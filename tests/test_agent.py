@@ -114,16 +114,58 @@ class AgentTests(unittest.TestCase):
             self.assertTrue(failures)
             self.assertNotIn(reply, report)
 
+    def test_citations_name_the_tool_that_produced_them(self):
+        # screen_etfs reaches Tencent through get_quotes too; without its own citation the
+        # model can only reuse the quote numbering, and the source log stops being checkable.
+        store = FakeStore()
+        client = FakeClient([message([("get_quotes", {"symbols": ["513100", "518880"]})]),
+                             message([("screen_etfs", {"limit": 3})]), final()])
+        fixture = {"source": "synthetic", "data": [{"symbol": "513100"}, {"symbol": "518880"}]}
+        with patch("qagent.data.get_quotes", return_value=fixture), patch("qagent.data.screen_etfs", return_value=fixture):
+            result = agent.run_research("测试", store, client, "fake")
+        recorded = {key: value["tool"] for key, value in result["sources"].items()}
+        self.assertIn("screen_etfs", recorded.values())
+        self.assertIn("get_quotes", recorded.values())
+        quotes = [key for key, tool in recorded.items() if tool == "get_quotes"]
+        screen = [key for key, tool in recorded.items() if tool == "screen_etfs"]
+        self.assertEqual(len(quotes), 2)  # One per returned quote, not per call.
+        self.assertTrue(screen)
+        for key in screen:
+            self.assertNotIn(key, quotes)
+        report = result["report"]
+        self.assertIn("screen_etfs", report)
+
+    def test_research_answer_survives_heading_drift(self):
+        # A model that decorates a heading or omits a section used to lose the whole answer.
+        sources, body = {"S1": {}}, "甲[S1]"
+        decorated = ("# 研究问题\n\n## 证据\n\n" + body + "\n\n## 影响推理\n\n乙\n\n## 反证\n\n丙\n\n"
+                     "## 未知项（暂缺）\n\n丁\n\n## 下一步验证\n\n戊\n")
+        report = agent.render_report("研究", decorated, dict(sources), [], [])
+        for expected in (body, "乙", "丙", "丁", "戊"):
+            self.assertIn(expected, report)
+        self.assertNotIn("未形成可验证结论", report)
+
+    def test_missing_section_is_named_and_kept_text_is_not_dropped(self):
+        sources = {"S1": {}}
+        failures = []
+        partial = "## 证据\n\n甲[S1]\n\n## 结论\n\n模型多写的一节\n"
+        report = agent.render_report("研究", partial, dict(sources), failures, [])
+        self.assertIn("甲[S1]", report)
+        self.assertIn("模型多写的一节", report)  # Unrecognised headings are kept, not silently dropped.
+        self.assertTrue(any("小节" in item for item in failures))
+
     def test_context_truncation_and_reasoning_redaction(self):
         store = FakeStore()
         store.memory_list = lambda status="approved": [{"text": "m" * 9000}] if status == "approved" else []
-        client = FakeClient([message(text=json.dumps({"reply": "收到"}))])
+        client = FakeClient([message(text=json.dumps({"summary": "此前长回答的摘要"})),
+                             message(text=json.dumps({"reply": "收到"}))])
         progress = []
         with patch.dict(os.environ, {"LLM_API_KEY": "reasoning roundtrip"}):
             result = agent.run_research("继续", store, client, "fake", previous={"answer": "p" * 13000},
                                         on_progress=lambda *event: progress.append(event))
         self.assertTrue(result["context"]["memory_truncated"])
         self.assertTrue(result["context"]["previous_truncated"])
+        self.assertEqual(result["context"]["summary_method"], "model")
         self.assertIn(("reasoning", "[REDACTED]"), progress)
         self.assertNotIn("reasoning roundtrip", json.dumps(progress))
 
@@ -200,6 +242,46 @@ class AgentTests(unittest.TestCase):
     def test_redaction(self):
         with patch.dict(os.environ, {"LLM_API_KEY": "private-token"}):
             self.assertNotIn("private-token", agent.encoded({"x": "private-token"}))
+
+    def test_action_cannot_complete_without_program_plan(self):
+        client = FakeClient([message(text="建议现在买入600519共10000股")])
+        result = agent.run_research("今天买什么", FakeStore(), client, "fake")
+        self.assertEqual(result["status"], "partial")
+        self.assertNotIn("600519", result["report"])
+        self.assertNotIn("10000股", result["report"])
+
+    def test_plan_tool_cannot_invent_portfolio_arguments(self):
+        with self.assertRaises(ValueError):
+            agent.dispatch("plan_rebalance", {"cash": 999999}, FakeStore(), "test", [])
+
+    def test_action_table_survives_prose_and_fabricated_references(self):
+        from test_planning import allocation, NOW
+        from qagent.planning import build_plan
+        payload = build_plan(allocation(), now=NOW)
+        with patch.object(agent, "dispatch", return_value=payload):
+            result, _, _ = self.run_fake([message([("plan_rebalance", {})]), message(text="推荐依据 [S999]")])
+        self.assertIn("49.5%", result["report"])
+        self.assertNotIn("推荐依据 [S999]", result["report"])
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(len(result["action_plans"]), 1)
+
+    def test_action_keeps_computed_plan_when_later_model_stream_fails(self):
+        from test_planning import allocation, NOW
+        from qagent.planning import build_plan
+        with patch.object(agent, "dispatch", return_value=build_plan(allocation(), now=NOW)):
+            result, _, _ = self.run_fake([message([("plan_rebalance", {})]), TimeoutError()])
+        self.assertEqual(result["status"], "partial")
+        self.assertIn("49.5%", result["report"])
+        self.assertEqual(result["action_plans"][0]["execution_status"], "not_executed")
+
+    def test_action_model_cannot_replace_quantity_table(self):
+        from test_planning import allocation, NOW
+        from qagent.planning import build_plan
+        with patch.object(agent, "dispatch", return_value=build_plan(allocation(), now=NOW)):
+            result, _, _ = self.run_fake([message([("plan_rebalance", {})]), message(text="建议买入510300共999999份")])
+        self.assertNotIn("999999", result["report"])
+        self.assertIn("49.5%", result["report"])
+        self.assertEqual(result["status"], "partial")
 
 
 if __name__ == "__main__":

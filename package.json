@@ -6,6 +6,6 @@
   "bin": { "qagent": "bin/qagent.cjs" },
   "engines": { "node": ">=20" },
   "repository": { "type": "git", "url": "git+https://github.com/magnesium037-dev/quant-research-agent.git" },
-  "files": ["bin/*.cjs", "pyproject.toml", "uv.lock", "src/qagent/*.py", "docs/DEVELOPMENT.md", "docs/VALIDATION.md", "docs/OPPORTUNITY_FRAMEWORK.md"],
+  "files": ["bin/*.cjs", "pyproject.toml", "uv.lock", "src/qagent/*.py", "src/qagent/knowledge/*.json", "docs/DEVELOPMENT.md", "docs/VALIDATION.md", "docs/OPPORTUNITY_FRAMEWORK.md", "docs/ETF_ACTION_PLAN_V1.md", "docs/MEMORY.md", "docs/EXPERT_PAPER.md", "docs/TRAJECTORY_EPISODES.md", "docs/research/*.md"],
   "scripts": { "test": "node --test --test-reporter=spec tests/npm.test.cjs tests/npm-bootstrap.test.cjs" }
 }

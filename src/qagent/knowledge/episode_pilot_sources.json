@@ -1,0 +1,434 @@
+{
+  "schema_version": 1,
+  "id": "china_policy_2024_autumn",
+  "title": "510300：2024年秋季政策转向逐时点证据包",
+  "symbols": [
+    "510300"
+  ],
+  "purpose": "供完整交易episode逐时点调查、假设检验和持仓管理引用的已抓取事实；该文件本身不是已完成交易轨迹。",
+  "collection": {
+    "fetched_at": "2026-10-23T11:39:29Z",
+    "primary_route": "deepseek_search.search/fetch",
+    "fallback": "国新办https抓取404后改用同站原始http；未调用其他搜索供应商。",
+    "source_count": 8,
+    "local_extract_directory": "QAGENT_HOME/research_sources/episode_pilot",
+    "archive_verified": false
+  },
+  "availability_policy": "published_at以页面明确显示时间为准；日期精度统一下一日00:00 UTC；发言/开会/成文时间不替代整页发布时间；available_at仅为保守公开可得边界，并无历史归档证明。",
+  "limitations": [
+    "官方陈述及当期安排可以核验，政策效果、资金实际使用和经济因果不能由这些声明单独证明。",
+    "未在本文件收录ETF行情、成交、持仓、收益或模型私有思维链；这些必须由回放工具和运行记录分别产生。",
+    "选择510300及政策窗口是事后挑选的示范场景，不能据此评价全部行情分布的泛化能力。"
+  ],
+  "sources": [
+    {
+      "id": "sse_holidays_2024",
+      "title": "关于上海证券交易所2024年部分节假日休市安排的通知",
+      "publisher": "上海证券交易所",
+      "url": "https://www.sse.com.cn/disclosure/announcement/general/c/c_20231226_5733939.shtml",
+      "published_at": "2023-12-26",
+      "published_at_precision": "date",
+      "available_at": "2023-12-27T00:00:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "b699205e3cf73c67b35ab2efae29e8a900e938286fdc2eda4f1ee91c7a682af3",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "calendar",
+        "holiday",
+        "execution_risk"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "10月1日至10月7日休市，10月8日起照常开市。",
+          "locator": "一、休市安排（七）国庆节"
+        },
+        {
+          "id": "F2",
+          "statement": "9月29日和10月12日为周末休市。",
+          "locator": "一、休市安排（七）国庆节"
+        },
+        {
+          "id": "F3",
+          "statement": "原通知落款为2023年12月26日，上证公告〔2023〕47号。",
+          "locator": "页首公告号及文末落款"
+        }
+      ],
+      "limitations": [
+        "原文只有落款日期，未显示发布时刻，统一推迟至次日00:00 UTC。",
+        "休市安排不提供逐日OHLC、停牌、ETF申赎及盘口；交易日序列须另由行情或交易日历校验。"
+      ]
+    },
+    {
+      "id": "fed_20240918",
+      "title": "Federal Reserve issues FOMC statement",
+      "publisher": "Board of Governors of the Federal Reserve System",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+      "published_at": "2024-09-18T18:00:00Z",
+      "published_at_precision": "minute",
+      "available_at": "2024-09-18T18:00:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "bcfdb91ab73ac6b6571b50b78e0328b312d3dd35acbdd532f500fa2510597613",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "external_liquidity",
+        "rate_cut",
+        "employment_risk"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "FOMC将联邦基金利率目标区间下调0.5个百分点至4.75%—5%。",
+          "locator": "policy decision paragraph: lower the target range"
+        },
+        {
+          "id": "F2",
+          "statement": "声明称就业增长放缓，失业率上升但仍处低位，通胀有所改善但仍偏高。",
+          "locator": "opening paragraph: economic activity, job gains and inflation"
+        },
+        {
+          "id": "F3",
+          "statement": "委员会继续缩减国债、机构债及机构抵押贷款支持证券持有量。",
+          "locator": "policy decision paragraph: continue reducing holdings"
+        },
+        {
+          "id": "F4",
+          "statement": "声明称经济前景不确定，后续调整将评估新数据、前景变化和风险平衡；一名委员倾向只降0.25个百分点。",
+          "locator": "outlook / assessment paragraphs and voting paragraph"
+        }
+      ],
+      "limitations": [
+        "原文明确为2:00 p.m. EDT，换算UTC为18:00；并非北京时间9月18日盘中消息。",
+        "美国降息不直接规定中国股票价格、资金跨境流向或人民币汇率，未在本材料中实证验证这些传导。"
+      ]
+    },
+    {
+      "id": "scio_finance_20240924",
+      "title": "国新办举行新闻发布会：介绍金融支持经济高质量发展有关情况",
+      "publisher": "国务院新闻办公室（人民银行、金融监管总局、证监会发布人）",
+      "url": "http://www.scio.gov.cn/live/2024/34875/tw/index_m.html",
+      "published_at": "2024-09-24",
+      "published_at_precision": "date",
+      "available_at": "2024-09-25T00:00:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "3a53d27ea40e02f13dbc87f734a848924b6fa2f390913a0e39447d230e880b39",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "monetary_policy",
+        "mortgage",
+        "capital_market_tools",
+        "implementation_gap"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "潘功胜宣布近期降准0.5个百分点、预计提供约1万亿元长期流动性；年内进一步降准取决于情况。",
+          "locator": "潘功胜开场政策宣布，一是降低存款准备金率；09:10:58后"
+        },
+        {
+          "id": "F2",
+          "statement": "宣布7天期逆回购政策利率从1.7%下调至1.5%，并引导市场报价利率和存款利率下行。",
+          "locator": "潘功胜开场政策宣布，一是降低存款准备金率和政策利率"
+        },
+        {
+          "id": "F3",
+          "statement": "宣布引导存量房贷利率降至新发放附近、预计平均降约0.5个百分点，房贷最低首付比例统一为15%。",
+          "locator": "潘功胜开场政策宣布，二是降低存量房贷利率和统一房贷最低首付比例"
+        },
+        {
+          "id": "F4",
+          "statement": "宣布证券基金保险公司互换便利首期5000亿元，抵押换取高流动性资产；通过该工具获取的资金只用于股票市场。",
+          "locator": "潘功胜最后答问：两项支持资本市场工具，11:42:50前"
+        },
+        {
+          "id": "F5",
+          "statement": "宣布股票回购增持再贷款首期3000亿元，央行对银行资金支持比例100%，服务上市公司及主要股东回购增持。",
+          "locator": "潘功胜最后答问：第二项工具是股票回购、增持再贷款"
+        },
+        {
+          "id": "F6",
+          "statement": "吴清指出中长期资金总量和结构仍存在问题，长钱长投制度环境尚未完全形成，指导意见近日将印发。",
+          "locator": "吴清答中国证券报记者：中长期资金入市；10:04:32前"
+        },
+        {
+          "id": "F7",
+          "statement": "发布人说明相关政策文件或公告将于近期逐项发布；银行房贷调整仍需技术准备。",
+          "locator": "潘功胜开场结尾及答路透社房贷问题"
+        }
+      ],
+      "limitations": [
+        "页面发布头仅到日期；实录中的发言时标不作为整个网页已发布的证明，所有事实保守到次日00:00 UTC才可见。",
+        "发布会为政策宣布与官方估计；额度不是已使用金额、房贷节息不是已实现消费、支持资本市场不构成价格托底承诺。",
+        "https原页抓取404；原始http国新办页面与证监会官方镜像均实际抓取成功，入库只计一份实录。"
+      ]
+    },
+    {
+      "id": "politburo_20240926",
+      "title": "中共中央政治局召开会议：分析研究当前经济形势和经济工作",
+      "publisher": "新华社会议通稿（中国共产党新闻网转载）",
+      "url": "http://cpc.people.com.cn/n1/2024/0926/c64094-40328825.html",
+      "published_at": "2024-09-26T05:53:00Z",
+      "published_at_precision": "minute",
+      "available_at": "2024-09-26T05:53:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "d7990f4ecf3c95f60a002657f3da65ab5642588118ca5b2c6518af76cfd04f90",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "policy_coordination",
+        "fiscal_direction",
+        "capital_markets",
+        "economic_pressure"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "会议要求加大财政货币政策逆周期调节力度，落实存量政策并加力推出增量政策。",
+          "locator": "会议指出/会议强调：经济形势及政策部署段"
+        },
+        {
+          "id": "F2",
+          "statement": "会议部署降准和有力度降息、发行使用好超长期特别国债与地方政府专项债。",
+          "locator": "会议强调：财政货币政策逆周期调节段"
+        },
+        {
+          "id": "F3",
+          "statement": "会议提出促进房地产市场止跌回稳，支持盘活存量闲置土地并调整住房限购政策。",
+          "locator": "会议强调：房地产政策段"
+        },
+        {
+          "id": "F4",
+          "statement": "会议提出引导中长期资金入市，打通社保、保险、理财入市堵点，并支持上市公司并购重组。",
+          "locator": "会议强调：资本市场政策段"
+        },
+        {
+          "id": "F5",
+          "statement": "通稿同时承认经济运行出现新的情况和问题，要求正视困难并增强紧迫感。",
+          "locator": "会议指出：经济基本面与新的情况和问题段"
+        }
+      ],
+      "limitations": [
+        "这是正式会议通稿的官方转载，非记者对市场反应的评论。页面明示北京时间13:53；未核实更早通稿可得时间。",
+        "会议部署未给出全部资金规模、执行细则和业绩兑现时间，不能把政策方向当作即日现金流。"
+      ]
+    },
+    {
+      "id": "pbc_rrr_20240927",
+      "title": "中国人民银行决定下调金融机构存款准备金率",
+      "publisher": "中国人民银行（中国政府网转载）",
+      "url": "https://www.gov.cn/lianbo/bumen/202409/content_6976814.htm",
+      "published_at": "2024-09-27T00:14:00Z",
+      "published_at_precision": "minute",
+      "available_at": "2024-09-27T00:14:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "e0945d0d97207193af6aa450b2e29e7759d8d891569c8c8baea9da17dcdb2205",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "monetary_policy",
+        "implementation",
+        "rrr"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "人民银行决定自2024年9月27日起将金融机构存款准备金率下调0.5个百分点。",
+          "locator": "正文：中国人民银行决定"
+        },
+        {
+          "id": "F2",
+          "statement": "本次调整不含已执行5%准备金率的机构，调整后金融机构加权平均准备金率约6.6%。",
+          "locator": "正文：降准范围与调整后比例"
+        }
+      ],
+      "limitations": [
+        "使用政府网明确显示的北京时间08:14作为本转载页可得时间；央行迁移后原页虽有正文但缺发布时间，未用于提早可得边界。",
+        "降准进入实施不等同于银行新增贷款、企业利润或股票资金流已经兑现；本公告不包含实际投放统计。"
+      ]
+    },
+    {
+      "id": "scio_ndrc_20241008",
+      "title": "国新办举行发布会：系统落实一揽子增量政策",
+      "publisher": "国务院新闻办公室（国家发展改革委发布人）",
+      "url": "http://www.scio.gov.cn/live/2024/34923/index.html",
+      "published_at": "2024-10-08",
+      "published_at_precision": "date",
+      "available_at": "2024-10-09T00:00:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "167a7c55a27a630a8f54a2e63cef67438c69a11ee0a49dec4a3e9824db4ffae1",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "fiscal_execution",
+        "domestic_demand",
+        "policy_expectations",
+        "economic_pressure"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "发布人承认三季度以来工业、投资、消费指标波动，国内经济下行压力加大、部分企业增产不增收不增利。",
+          "locator": "郑栅洁：一、关于当前经济形势，困难和问题段"
+        },
+        {
+          "id": "F2",
+          "statement": "一揽子增量政策围绕宏观逆周期、扩大内需、助企、房地产、资本市场五方面推进。",
+          "locator": "郑栅洁：二、关于贯彻落实一揽子增量政策的工作考虑"
+        },
+        {
+          "id": "F3",
+          "statement": "发布人称7000亿元中央预算内投资和1万亿元超长期特别国债已下达到项目地方，正在推进建设及资金拨付。",
+          "locator": "郑栅洁答央视记者：投资方面，用足用好今年各类资金"
+        },
+        {
+          "id": "F4",
+          "statement": "拟年内提前下达明年1000亿元中央预算内投资计划及1000亿元两重建设项目清单。",
+          "locator": "郑栅洁答央视记者：提前谋划明年安排；刘苏社答问第一点"
+        },
+        {
+          "id": "F5",
+          "statement": "刘苏社说明拟在本月底按程序提前下达两项安排，涉及项目经筛选、前期工作成熟、具备下达条件。",
+          "locator": "刘苏社：抓紧提前下达2025年部分两重建设项目清单和中央预算内投资计划"
+        },
+        {
+          "id": "F6",
+          "statement": "发改委强调保证必要财政支出、加快支出进度、支持地方债务置换，同时其他金融政策仍在推进。",
+          "locator": "郑栅洁答央视记者：加大宏观政策逆周期调节力度"
+        }
+      ],
+      "limitations": [
+        "发布头仅到日期，盘中实录时标不证明完整网页发布时刻，故次日00:00 UTC前不可注入回放。",
+        "1000亿元投资计划与1000亿元项目清单的性质不同，不能自行相加当作同口径新增财政现金支出，更不能把全部存量安排当新增刺激。",
+        "政策方向、拟下达计划与资金拨付、项目开工、形成收入之间仍有时间差。"
+      ]
+    },
+    {
+      "id": "mof_20241012",
+      "title": "加大财政政策逆周期调节力度、推动经济高质量发展：国新办新闻发布会文字实录",
+      "publisher": "财政部新闻办公室",
+      "url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202410/t20241012_3945410.htm",
+      "published_at": "2024-10-12",
+      "published_at_precision": "date",
+      "available_at": "2024-10-13T00:00:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "87b6eca8b65cae2c3fa16553aa6ed0bb0e4ddc8010e7a636e9b4a6276ffbe45e",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "fiscal_policy",
+        "debt_swap",
+        "bank_capital",
+        "property_inventory",
+        "implementation_gap"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "财政部拟较大规模增加债务额度置换地方存量隐性债务，相关政策待履行法定程序后再详尽说明。",
+          "locator": "蓝佛安答南方日报南方+：地方政府隐性债务与政策安排"
+        },
+        {
+          "id": "F2",
+          "statement": "拟发行特别国债支持国有大型商业银行补充核心一级资本；银行具体方案尚待提交并按规定披露。",
+          "locator": "蓝佛安开场第二项；廖岷答央视记者：国有大型银行补资本"
+        },
+        {
+          "id": "F3",
+          "statement": "拟运用专项债、专项资金和税收政策支持房地产，包括收购存量商品房用作保障房及土地储备。",
+          "locator": "蓝佛安开场第三项；廖岷房地产答问第一、第二点"
+        },
+        {
+          "id": "F4",
+          "statement": "蓝佛安说明开场四项已进入决策程序，中央财政还有较大举债空间和赤字提升空间，其他工具仍在研究。",
+          "locator": "蓝佛安开场介绍结尾"
+        },
+        {
+          "id": "F5",
+          "statement": "财政部称后三个月待发和已发未用专项债资金合计2.3万亿元可安排使用，需督促地方加快项目实施与拨付。",
+          "locator": "蓝佛安答新华社：用足用好各类债务资金"
+        },
+        {
+          "id": "F6",
+          "statement": "发布人表示全国一般公共预算收入执行低于年初目标，需采取综合措施保持必要支出。",
+          "locator": "蓝佛安答新华社：收入执行及三项措施"
+        }
+      ],
+      "limitations": [
+        "财政部页面仅显示发布日期，采用次日00:00 UTC边界；10月12日为周末休市由上交所通知另证。",
+        "这是财政部标为文字实录摘录的官方材料；尚未核实后续正式政策、额度获批及资金执行情况。",
+        "地方债置换和银行注资分别改善债务与资本约束，不能未经核算就把面值全额当作直接消费需求。"
+      ]
+    },
+    {
+      "id": "pbc_reloan_20241018",
+      "title": "中国人民银行设立股票回购增持再贷款：支持维护资本市场稳定运行",
+      "publisher": "中国人民银行（中国政府网转载）",
+      "url": "https://www.gov.cn/lianbo/bumen/202410/content_6981206.htm",
+      "published_at": "2024-10-18T03:37:00Z",
+      "published_at_precision": "minute",
+      "available_at": "2024-10-18T03:37:00Z",
+      "fetched_at": "2026-10-23T11:39:29Z",
+      "extract_sha256": "28fde8c6d4cea12c33749f31f640f75cbb5c77301daf24828fe0925661840164",
+      "hash_scope": "saved_utf8_extracted_markdown_bytes_not_original_html",
+      "content_status": "fetched_primary",
+      "retrieved_via": "deepseek_search.fetch",
+      "pit_archive_verified": false,
+      "topics": [
+        "capital_market_tools",
+        "implementation",
+        "repurchase",
+        "credit_conditions"
+      ],
+      "facts": [
+        {
+          "id": "F1",
+          "statement": "人民银行、金融监管总局、证监会10月18日发布股票回购增持再贷款通知，支持符合条件公司和主要股东。",
+          "locator": "正文第一段：发布通知与政策用途"
+        },
+        {
+          "id": "F2",
+          "statement": "再贷款首期3000亿元、年利率1.75%、期限1年，可视情展期，适用不同所有制上市公司。",
+          "locator": "正文第二段：再贷款基本要素"
+        },
+        {
+          "id": "F3",
+          "statement": "21家全国性金融机构可办理，是否放贷由银行自主决策、自担风险，贷款利率原则不超2.25%。",
+          "locator": "正文第二、第三段：金融机构与贷款条件"
+        },
+        {
+          "id": "F4",
+          "statement": "贷款资金专款专用、封闭运行；未获本政策豁免的信贷资金仍按现行规定管理。",
+          "locator": "正文第三段：资金管理及监管豁免范围"
+        },
+        {
+          "id": "F5",
+          "statement": "银行即日起可发放贷款，再贷款按季度发放，银行发贷后次季度首月申请，合格贷款获本金100%支持。",
+          "locator": "正文第四段：即日起办理及季度再贷款流程"
+        }
+      ],
+      "limitations": [
+        "采用政府网显示北京时间11:37；不把通知成文日10月17日误当公开可得日。",
+        "首期额度为资金上限安排，是否申请、银行审核、贷款发放和公司执行回购均未在本新闻中逐项验证。",
+        "本源只能支持10月18日发布后的决策；不能用它解释此前的买卖为当时已知。"
+      ]
+    }
+  ]
+}
+

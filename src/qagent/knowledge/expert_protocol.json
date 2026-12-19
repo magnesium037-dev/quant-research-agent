@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "expert_study_protocol_v1",
+  "title": "交易研究案例辅助流程",
+  "research_date": "2026-10-23",
+  "reference_url": "https://arxiv.org/html/2502.02180v3",
+  "research_document": "docs/research/EXPERT_ACTIVATION_RESEARCH.md",
+  "scope": "study_only",
+  "hypothesis": "少量经核查的案例检索和固定检查流程可能提高证据、时间、风险和工具使用的一致性；效果需要独立对照实验。",
+  "evidence_limits": [
+    "The Elicitation Game 研究人为隐藏能力的模型，不研究交易。200 是 APPS 测试集大小，不是能力激活阈值。",
+    "读取 JSON 不更新模型权重，不证明恢复完整能力，也不证明交易盈利。",
+    "历史重构是资料研究练习，不能代表当年交易者真实思考或实际成交。"
+  ],
+  "decision_record": [
+    "从当时可见事件和市场变化提出具体机会假设，记录发现线索和研究问题。",
+    "实际调用工具调查官方材料、交叉核对事实与冲突，保存来源、定位、可得时间和调用结果。",
+    "请求程序计算当时价格、收益、趋势、量能、波动、回撤与账户，引用实际指标说明机制与替代解释。",
+    "比较买入、卖出、持有、等待以及仓位和入场条件；由模型选择动作与受限目标暴露，程序核算与撮合。",
+    "记录当时的风险预算、证伪条件、退出条件和重新检查触发点。",
+    "持仓期间对照此前假设说明新证据改变什么，自主增仓、减仓、持有或退出，并保留每次理由。",
+    "退出或区间结束后读取程序账本、费用、基准与预登记反事实，再公开复盘判断、执行、运气和局限。",
+    "完整生命周期作为一份候选样本；人工审阅研究质量，失败、亏损和放弃机会都如实分类。"
+  ],
+  "record_policy": {
+    "public_decision_summary_only": true,
+    "private_chain_of_thought": "不得索取、保存、重建或伪造私有完整思维链；reasoning_content 不作为案例来源。",
+    "retrieval_limit": 3,
+    "outcomes": "只供评价，禁止进入决策检索。",
+    "paper_time_boundary": "案例严格早于本次虚拟盘开始时间，证据不得晚于本轮初始观察时点。",
+    "promotion": "案例和虚拟盘轨迹均为候选研究资料，不能自动进入长期记忆、默认案例库或修改策略。",
+    "sample_unit": "one opportunity lifecycle episode; daily decisions are steps within that episode",
+    "numeric_evidence": "公开研究解释可以引用工具的实际数值、日期及metric_refs；账本数值由程序负责。"
+  },
+  "experiment": {
+    "historical_budget": 50,
+    "paper_decision_budget": 150,
+    "batch_size": 50,
+    "baseline_comparisons": [
+      "原 qagent",
+      "仅方法",
+      "方法与历史案例",
+      "人工审阅后的虚拟盘案例"
+    ],
+    "blocking_checks": [
+      "未来信息违规",
+      "工具越权",
+      "账本不守恒",
+      "无来源的指标或成交"
+    ],
+    "primary_metrics": [
+      "时间与引用正确率",
+      "合法工具率",
+      "确定性计算一致性",
+      "失败率",
+      "调用成本"
+    ],
+    "financial_metrics": [
+      "扣费净值",
+      "最大回撤",
+      "换手",
+      "现金占比",
+      "费用敏感性"
+    ],
+    "limitations": "合成数据只证明工程链路；模型可能记住历史结局，相邻决策相关，收益与泛化需独立留出或前向评价。",
+    "historical_budget_unit": "complete historical opportunity episodes",
+    "paper_decision_budget_unit": "complete model-run opportunity episodes"
+  },
+  "protocol_revision": 2,
+  "episode_protocol_id": "trade_lifecycle_v1"
+}

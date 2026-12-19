@@ -47,6 +47,15 @@ class BacktestTests(unittest.TestCase):
         one_positive.b = 100 - close.b
         self.assertEqual(rotation_targets(one_positive, calendar, 1, 2, "daily").iloc[2].sum(), .495)
 
+    def test_supported_lookbacks_share_code_tie_break_and_fixed_slots(self):
+        calendar = pd.bdate_range("2024-01-01", periods=140)
+        close = pd.DataFrame({"510500": np.arange(len(calendar)) + 10.,
+                              "510300": np.arange(len(calendar)) + 10.}, index=calendar)
+        for lookback in (20, 60, 120):
+            with self.subTest(lookback=lookback):
+                weights = rotation_targets(close, calendar, lookback, 1, "daily").iloc[lookback + 1]
+                self.assertEqual(weights.to_dict(), {"510500": 0., "510300": .99})
+
     def _inputs(self):
         calendar = pd.bdate_range("2023-10-01", "2024-03-01")
         def history(symbol, start, end, adjust):

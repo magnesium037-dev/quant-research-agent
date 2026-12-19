@@ -94,6 +94,7 @@ class StreamingTests(unittest.TestCase):
 class TuiTests(unittest.IsolatedAsyncioTestCase):
     async def test_feishu_pairing_and_bound_turn(self):
         def runner(question, store, **kwargs):
+            self.assertNotIn("portfolio", kwargs)
             run_id = store.create_run(question, kind="feishu")
             result = {"run_id": run_id, "report": "飞书研究完成", "status": "completed",
                       "usage": {"model_calls": 1, "tool_calls": 0}, "parent_run_id": kwargs["parent_run_id"]}
@@ -102,7 +103,8 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             bridge = FakeFeishu()
-            app = ResearchApp(Path(folder), runner=runner, feishu=bridge)
+            app = ResearchApp(Path(folder), runner=runner, feishu=bridge,
+                              portfolio={"cash": 12345, "positions": []})
             async with app.run_test(size=(110, 38)) as pilot:
                 message = {"conversation_id": "chat-1", "conversation_type": "p2p", "subject_id": "user-1",
                            "subject_name": "Alice", "text": "你好", "message_id": "msg-1",
@@ -120,6 +122,57 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(any(item[1] == "飞书研究完成" for item in bridge.sent))
                 with closing(Store(Path(folder))) as store:
                     self.assertIsNotNone(store.channel_binding("feishu", "test-app", "chat-1"))
+
+    async def test_local_portfolio_validation_worker_and_session_boundaries(self):
+        seen = []
+        def runner(question, store, **kwargs):
+            seen.append(kwargs["portfolio"])
+            run_id = store.create_run(question)
+            result = {"run_id": run_id, "report": "合成目标组合", "status": "completed",
+                      "usage": {"model_calls": 1, "tool_calls": 0}, "parent_run_id": kwargs["parent_run_id"]}
+            store.finish_run(run_id, result)
+            return result
+
+        with tempfile.TemporaryDirectory() as folder:
+            app = ResearchApp(Path(folder), runner=runner, portfolio={"cash": 10000, "positions": []})
+            async with app.run_test(size=(110, 38)) as pilot:
+                editor = app.query_one(Composer)
+                editor.load_text("/portfolio broken")
+                await app.action_send()
+                self.assertEqual(editor.text, "/portfolio broken")
+                self.assertEqual(app.portfolio["cash"], 10000)
+                editor.load_text('/portfolio {"cash":20000,"positions":[]}')
+                await app.action_send()
+                self.assertEqual(editor.text, "")
+                self.assertEqual(app.portfolio["cash"], 20000)
+                editor.load_text("/portfolio")
+                await app.action_send()
+                self.assertIsInstance(app.screen, DetailScreen)
+                await pilot.press("escape")
+                editor.load_text("怎么调仓")
+                await app.action_send()
+                for _ in range(60):
+                    await pilot.pause(.05)
+                    if not app.busy:
+                        break
+                self.assertFalse(app.busy)
+                self.assertEqual(seen[0]["cash"], 20000)
+                original_run = app.active
+                app.busy = True
+                editor.load_text("/portfolio clear")
+                await app.action_send()
+                self.assertEqual(app.portfolio["cash"], 20000)
+                self.assertEqual(editor.text, "/portfolio clear")
+                app.busy = False
+                await app.action_send()
+                self.assertIsNone(app.portfolio)
+                editor.load_text('/portfolio {"cash":30000,"positions":[]}')
+                await app.action_send()
+                await app.action_new()
+                self.assertIsNone(app.portfolio)
+                app.portfolio = {"cash": 50000, "positions": []}
+                await app.load_session(original_run)
+                self.assertIsNone(app.portfolio)
 
     async def test_composer_stream_tools_context_resume_and_cancel(self):
         def runner(question, store, **kwargs):

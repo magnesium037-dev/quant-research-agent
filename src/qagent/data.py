@@ -1,10 +1,9 @@
 """Bounded public data adapters. Provider failures never become invented data."""
-import io
+import hashlib
 import json
 import math
 import re
-import subprocess
-import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import URLError
@@ -28,19 +27,33 @@ MARKET_TZ = timezone(timedelta(hours=8))
 
 
 def _call(name, **kwargs):
+    """Run one allow-listed AKShare call under a real deadline.
+
+    The deadline is enforced by the worker thread's socket timeouts (AKShare is HTTP-only);
+    a thread that overruns cannot be killed, so its exception is discarded and the caller
+    already has its TimeoutError. Read errors are reported verbatim, never as empty data.
+    """
     if name not in APIS:
         raise ValueError("Unknown data API")
-    try:
-        result = subprocess.run([sys.executable, "-m", "qagent.data", name, json.dumps(kwargs)],
-                                capture_output=True, timeout=CALL_TIMEOUT, check=False)
-    except subprocess.TimeoutExpired:
-        raise TimeoutError(f"AKShare {name} exceeded {CALL_TIMEOUT}s") from None
-    if result.returncode:
-        kind = result.stderr.decode("ascii", errors="ignore").strip()
-        detail = kind if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,80}", kind) else "ProviderError"
-        raise ValueError(f"AKShare {name} failed ({detail}); no data available")
-    import pandas as pd
-    return pd.read_json(io.StringIO(result.stdout.decode("utf-8")), orient="table")
+    outcome = {}
+
+    def work():
+        try:
+            import akshare as ak
+            outcome["frame"] = getattr(ak, name)(**kwargs)
+        except BaseException as exc:  # Surface the provider's own error type to the caller.
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(CALL_TIMEOUT)
+    if worker.is_alive():
+        raise TimeoutError(f"AKShare {name} exceeded {CALL_TIMEOUT}s")
+    if "error" in outcome:
+        exc = outcome["error"]
+        detail = type(exc).__name__ if isinstance(exc, Exception) else "ProviderError"
+        raise ValueError(f"AKShare {name} failed ({detail}); no data available") from None
+    return outcome["frame"]
 
 
 def _symbol(symbol):
@@ -157,7 +170,9 @@ def _fetch_tencent_daily(symbol, count=70):
     except (OSError, TimeoutError, UnicodeError, ValueError, URLError) as exc:
         raise ValueError(f"Tencent daily history failed ({type(exc).__name__})") from None
     node = payload.get("data", {}).get(market_symbol, {})
-    rows = node.get("qfqday") or node.get("day") or []
+    rows = node.get("qfqday")
+    if not rows:
+        raise ValueError("Tencent adjusted daily history unavailable; unadjusted fallback is forbidden")
     result = []
     for row in rows:
         if len(row) < 6:
@@ -224,60 +239,116 @@ def get_quotes(symbols):
     return format_quotes_for_llm(items, codes, missing, "Tencent Finance/qt.gtimg.cn", _now().isoformat(), warnings)
 
 
+def get_etf_allocation(now=None):
+    """Last scheduled weekly allocation using complete, same-source hfq bars."""
+    import pandas as pd
+    from .strategy import (LOOKBACK, TOP_K, STRATEGY_ID, STRATEGY_VERSION, UNIVERSE_VERSION,
+                           rank_momentum, validate_calendar, validate_frame, weekly_schedule)
+    current = _now() if now is None else now
+    result = {"strategy_id": STRATEGY_ID, "strategy_version": STRATEGY_VERSION,
+              "universe_version": UNIVERSE_VERSION, "price_basis": "hfq", "status": "data_blocked",
+              "signal_date": None, "execution_date": None, "next_execution_date": None,
+              "action": "wait", "target_weights": {}, "cash_weight": None, "data": [],
+              "snapshot_id": None, "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "fetched_at": _now().isoformat(), "missing": [], "universe": dict(ETF_UNIVERSE),
+              "warnings": ["Today's bars are excluded even after market close; prices use hfq research units.",
+                           "Targets follow the last weekly signal, not a new intraday ranking."]}
+    try:
+        if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+            raise ValueError("now must be a timezone-aware datetime")
+        today = pd.Timestamp(current.astimezone(MARKET_TZ).date())
+        calendar = validate_calendar(get_calendar())
+        schedule = weekly_schedule(calendar)
+        previous = [(signal, execution) for signal, execution in schedule if execution <= today]
+        upcoming = [(signal, execution) for signal, execution in schedule if execution > today]
+        if not previous or not upcoming:
+            raise ValueError("Trading calendar must cover the previous and next weekly execution dates")
+        signal, execution = previous[-1]
+        result.update(signal_date=signal.date().isoformat(), execution_date=execution.date().isoformat(),
+                      next_execution_date=upcoming[0][1].date().isoformat())
+        position = calendar.get_loc(signal)
+        completed = calendar[calendar < today]
+        if position < LOOKBACK or completed.empty:
+            raise ValueError("Trading calendar has insufficient 60-session warmup")
+        expected = calendar[position - LOOKBACK:calendar.get_loc(completed[-1]) + 1]
+        frames, failed = {}, {}
+
+        def fetch(symbol):
+            frame = get_history(symbol, expected[0].date().isoformat(), expected[-1].date().isoformat(), adjust="hfq")
+            if frame.attrs.get("adjust", "hfq") != "hfq":
+                raise ValueError(f"{symbol}: expected hfq research prices")
+            return validate_frame(frame, expected, symbol)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = {pool.submit(fetch, symbol): symbol for symbol in ETF_UNIVERSE}
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    frames[symbol] = future.result()
+                except Exception as exc:
+                    failed[symbol] = str(exc) if isinstance(exc, (ValueError, TimeoutError)) else type(exc).__name__
+        if failed:
+            result["missing"] = sorted(failed)
+            result["warnings"].extend(f"{symbol}: {failed[symbol]}" for symbol in sorted(failed))
+            return result
+        close = pd.DataFrame({symbol: frames[symbol].Close for symbol in sorted(frames)})
+        momentum = close.loc[signal] / close.loc[calendar[position - LOOKBACK]] - 1
+        weights, ranked = rank_momentum(momentum, TOP_K)
+        for row in ranked:
+            row.update(underlying=ETF_UNIVERSE[row["symbol"]], signal_date=result["signal_date"],
+                       return_60d=row["score"], source_type="quant_allocation", content_status="summary")
+        snapshot = {"strategy_id": STRATEGY_ID, "strategy_version": STRATEGY_VERSION,
+                    "universe_version": UNIVERSE_VERSION, "price_basis": "hfq",
+                    "signal_date": result["signal_date"], "execution_date": result["execution_date"],
+                    "source": result["source"], "dates": [day.date().isoformat() for day in expected],
+                    "calendar": [day.date().isoformat() for day in calendar[
+                        position - LOOKBACK:calendar.get_loc(upcoming[0][1]) + 1]],
+                    "columns": ["Open", "High", "Low", "Close", "Volume"],
+                    "prices": {symbol: frame.to_numpy().tolist() for symbol, frame in sorted(frames.items())}}
+        result.update(status="success", action="rebalance" if today == execution else "wait",
+                      target_weights=weights, cash_weight=1.0 - sum(weights.values()), data=ranked,
+                      _snapshot=snapshot,
+                      snapshot_id=hashlib.sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True,
+                                                           separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest())
+        return result
+    except Exception as exc:
+        result["warnings"].append(str(exc) if isinstance(exc, (ValueError, TimeoutError)) else type(exc).__name__)
+        return result
+
+
 def screen_etfs(limit=3):
-    """Rank a fixed diversified ETF pool using completed 20/60-session momentum."""
+    """Observation view of the same weekly 60-session strategy; quotes display only."""
     if type(limit) is not int or not 1 <= limit <= 5:
         raise ValueError("limit must be 1..5")
-    histories, failed = {}, {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(_fetch_tencent_daily, symbol): symbol for symbol in ETF_UNIVERSE}
-        for future in as_completed(futures):
-            symbol = futures[future]
-            try:
-                histories[symbol] = future.result()
-            except ValueError as exc:
-                failed[symbol] = str(exc)
-
-    now = _now().astimezone(MARKET_TZ)
-    ranked = []
-    for symbol, rows in histories.items():
-        if rows and rows[-1][0] == now.date().isoformat() and (now.hour, now.minute) < (15, 5):
-            rows = rows[:-1]
-        if len(rows) < 61:
-            failed[symbol] = "fewer than 61 completed daily bars"
-            continue
-        closes = [row[1] for row in rows]
-        return_20d = closes[-1] / closes[-21] - 1
-        return_60d = closes[-1] / closes[-61] - 1
-        ranked.append({"symbol": symbol, "underlying": ETF_UNIVERSE[symbol], "signal_date": rows[-1][0],
-                       "return_20d": round(return_20d, 6), "return_60d": round(return_60d, 6),
-                       "score": round((return_20d + return_60d) / 2, 6),
-                       "eligible": return_20d > 0 and return_60d > 0,
-                       "source_type": "quant_screen", "content_status": "summary"})
-
-    signal_date = max((row["signal_date"] for row in ranked), default=None)
-    for row in ranked:
-        if row["signal_date"] != signal_date:
-            row["eligible"] = False
-            failed[row["symbol"]] = f"stale history ending {row['signal_date']}"
-    ranked.sort(key=lambda row: (-row["score"], row["symbol"]))
-    selected = [row for row in ranked if row["eligible"]][:limit]
-    quotes = get_quotes([row["symbol"] for row in selected]) if selected else {"data": [], "missing": []}
+    result = get_etf_allocation()
+    result.update(method="fixed 10-ETF universe; 60-session positive momentum; top 2 at 49.5% each; weekly",
+                  evaluated=len(result["data"]))
+    if result["status"] != "success":
+        return result
+    selected = [dict(row) for row in result["data"] if row["eligible"]][:limit]
+    result["data"] = selected
+    result["warnings"].append("Realtime prices are display-only and do not change the scheduled target weights.")
+    if not selected:
+        result["status"] = "no_selection"
+        return result
+    try:
+        quotes = get_quotes([row["symbol"] for row in selected])
+    except (ValueError, TimeoutError) as exc:
+        result["status"] = "partial_success"
+        result["missing"] = [row["symbol"] for row in selected]
+        result["warnings"].append(str(exc))
+        return result
     quote_by_symbol = {row["symbol"]: row for row in quotes["data"]}
-    for rank, row in enumerate(selected, 1):
+    for row in selected:
         quote = quote_by_symbol.get(row["symbol"], {})
-        row.update(rank=rank, name=quote.get("name"), latest_price=quote.get("latest_price"),
+        row.update(name=quote.get("name"), latest_price=quote.get("latest_price"),
                    change_pct=quote.get("change_pct"), quote_time=quote.get("quote_time"))
-
-    missing = sorted(set(failed) | set(quotes.get("missing", [])))
-    status = "no_selection" if not selected else ("partial_success" if missing else "success")
-    return {"status": status, "signal_date": signal_date, "data": selected,
-            "method": "fixed 10-ETF universe; score=(20-session return + 60-session return)/2; both returns must be positive",
-            "universe": ETF_UNIVERSE, "evaluated": len(ranked), "missing": missing,
-            "source": "Tencent Finance/qt.gtimg.cn + web.ifzq.gtimg.cn",
-            "fetched_at": _now().isoformat(),
-            "warnings": ["Signals use the latest completed daily bar; realtime quotes are display-only.",
-                         "This is a deterministic shortlist, not an order or investment recommendation."]}
+    result["missing"] = sorted(quotes.get("missing", []))
+    result["warnings"].extend(quotes.get("warnings", []))
+    if result["missing"]:
+        result["status"] = "partial_success"
+    result["quote_source"] = quotes.get("source", "Tencent Finance/qt.gtimg.cn")
+    return result
 
 
 def get_disclosures(symbol, kind="company", start="", end="", limit=20):
@@ -351,19 +422,3 @@ def get_calendar():
     if result.has_duplicates or result.hasnans:
         raise ValueError("Invalid trading calendar")
     return result.sort_values()
-
-
-if __name__ == "__main__":
-    # Separate interpreter allows a hard timeout even when a provider's HTTP call hangs.
-    from contextlib import redirect_stdout, redirect_stderr
-    name = sys.argv[1]
-    if name not in APIS:
-        sys.exit(2)
-    try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            import akshare as ak
-            frame = getattr(ak, name)(**json.loads(sys.argv[2]))
-        sys.stdout.buffer.write(frame.to_json(orient="table", date_format="iso", force_ascii=False).encode("utf-8"))
-    except Exception as exc:
-        sys.stderr.write(type(exc).__name__)
-        sys.exit(1)

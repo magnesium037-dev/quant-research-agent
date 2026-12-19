@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .data import get_calendar, get_history
+from .strategy import rotation_targets, validate_frame as _validate_frame
 
 LIMITATIONS = [
     "复权价格上的小数单位组合研究模拟；同一开盘价格按先卖后买顺序撮合。",
@@ -16,22 +17,6 @@ LIMITATIONS = [
     "固定 ETF 池存在选择偏差；当前新闻不进入历史信号。",
     "留出被查看标记仅覆盖本地实验记录，不能证明其他渠道未查看。",
 ]
-
-
-def rotation_targets(close, calendar, lookback, top_k, rebalance):
-    """Targets indexed by EXECUTION day, determined solely at previous close."""
-    momentum = close / close.shift(lookback) - 1
-    targets = pd.DataFrame(np.nan, index=close.index, columns=close.columns)
-    for i in range(lookback, len(close) - 1):
-        day = close.index[i]
-        next_day = calendar[calendar.get_loc(day) + 1]
-        if rebalance == "weekly" and day.to_period("W-FRI") == next_day.to_period("W-FRI"):
-            continue
-        ranked = momentum.iloc[i].sort_values(ascending=False, kind="stable")
-        selected = ranked[ranked > 0].index[:top_k]
-        targets.iloc[i + 1] = 0.0
-        targets.loc[close.index[i + 1], selected] = .99 / top_k
-    return targets
 
 
 def simulate(close, opening, targets, initial_cash, fee):
@@ -79,25 +64,6 @@ def simulate(close, opening, targets, initial_cash, fee):
                "cost": sum(o["fees"] for o in orders), "order_count": len(orders),
                "partial_days": sum(d["partial_or_unfilled"] for d in days)}
     return summary, {"daily": days, "orders": orders}
-
-
-def _validate_frame(frame, expected, symbol):
-    if not isinstance(frame, pd.DataFrame) or not isinstance(frame.index, pd.DatetimeIndex):
-        raise ValueError(f"{symbol}: invalid daily history")
-    if frame.index.has_duplicates or not frame.index.is_monotonic_increasing or frame.index.tz is not None:
-        raise ValueError(f"{symbol}: invalid daily dates")
-    if not frame.index.equals(expected):
-        raise ValueError(f"{symbol}: missing or unexpected trading dates / insufficient warmup")
-    columns = ["Open", "High", "Low", "Close", "Volume"]
-    if not set(columns).issubset(frame):
-        raise ValueError(f"{symbol}: missing OHLCV columns")
-    frame = frame[columns].astype(float)
-    if not np.isfinite(frame.to_numpy()).all() or (frame <= 0).any().any():
-        raise ValueError(f"{symbol}: nonfinite, nonpositive price or zero volume")
-    if ((frame.High < frame[["Open", "Close", "Low"]].max(axis=1)) |
-            (frame.Low > frame[["Open", "Close", "High"]].min(axis=1))).any():
-        raise ValueError(f"{symbol}: illegal OHLC")
-    return frame
 
 
 def run_backtest(symbols, start, end, lookback=60, top_k=2, rebalance="weekly",

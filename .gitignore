@@ -16,3 +16,6 @@ smoke-results/
 .playwright-mcp/
 node_modules/
 *.tgz
+resume_pdf_render_*/
+resume_render_*/
+build_resume.py

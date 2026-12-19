@@ -175,9 +175,11 @@ class ResearchApp(App):
     Collapsible { margin: 0 0 1 0; padding: 0; }
     """
 
-    def __init__(self, home, allowed_files=(), show_thinking=True, runner=run_research, feishu=None):
+    def __init__(self, home, allowed_files=(), show_thinking=True, runner=run_research, feishu=None, portfolio=None):
         super().__init__()
+        from .planning import validate_portfolio
         self.home, self.allowed, self.runner = home, list(allowed_files), runner
+        self.portfolio = validate_portfolio(portfolio) if portfolio is not None else None
         self.show_thinking = show_thinking
         self.busy = False
         self.active = None
@@ -211,8 +213,8 @@ class ResearchApp(App):
                 yield Button("查看上下文", id="context")
             with Vertical(id="main"):
                 with VerticalScroll(id="transcript"):
-                    yield Markdown("## 今天想研究什么？\n\n可以直接聊天、查询公开资料，或运行固定 ETF 轮动实验。\n\n"
-                                   "工具参数与结果可展开查看；报告只在校验后保存。")
+                    yield Markdown("## 今天想做什么？\n\n可以问现在选什么、持仓怎么调、上次建议后来怎样，也可查询资料和回测。\n\n"
+                                   '用 `/portfolio {"cash":10000,"positions":[]}` 输入本次持仓；不提供持仓也能查看目标组合。')
                 yield Static(self.context_label, id="context-line", markup=False)
                 yield Static("就绪", id="status", markup=False)
                 yield Composer(id="composer", soft_wrap=True, show_line_numbers=False)
@@ -266,6 +268,7 @@ class ResearchApp(App):
             return
         with closing(Store(self.home)) as store:
             turns = conversation(store, run_id)
+        self.portfolio = None
         self.history = [{"question": row["question"], "answer": (row.get("result") or {}).get("report", "")} for row in turns]
         self.active = turns[-1]["id"]
         self.context_data = (turns[-1].get("result") or {}).get("context", {})
@@ -274,7 +277,7 @@ class ResearchApp(App):
         for row in turns:
             await transcript.mount(Static(row["question"], classes="user", markup=False),
                                    Markdown((row.get("result") or {}).get("report", "未完成的运行")))
-        self.query_one("#context-line", Static).update(f"已恢复 {self.active[:8]} · 最近 {len(turns)} 轮 · 下次请求重新加载已批准记忆")
+        self.query_one("#context-line", Static).update(f"已恢复 {self.active[:8]} · 最近 {len(turns)} 轮 · 下次请求恢复摘要和状态，重新加载已批准记忆")
         self.call_after_refresh(transcript.scroll_end, animate=False)
         self.query_one(Composer).focus()
 
@@ -299,6 +302,32 @@ class ResearchApp(App):
         if self.busy or not question:
             return  # Keep the draft editable while the current request runs.
         if question.startswith("/"):
+            if question == "/state":
+                editor.clear()
+                if self.active:
+                    with closing(Store(self.home)) as store:
+                        value = (store.get_run(self.active).get("result") or {}).get("working_memory",
+                            "这条旧记录没有会话状态；继续提问后会建立。")
+                else:
+                    value = "新会话尚无摘要或状态；发送问题后会建立。"
+                self.push_screen(DetailScreen("会话摘要与状态 · 可修订的会话线索", value))
+                return
+            if question == "/portfolio":
+                editor.clear()
+                self.push_screen(DetailScreen("本次本地持仓 · 新会话会清除", self.portfolio or
+                    '示例：/portfolio {"cash":10000,"positions":[]}；持仓项包含 symbol、quantity、available_quantity'))
+                return
+            if question.startswith("/portfolio "):
+                from .planning import parse_portfolio
+                value = question.split(None, 1)[1].strip()
+                try:
+                    self.portfolio = None if value == "clear" else parse_portfolio(value)
+                except ValueError as exc:
+                    self.notify("持仓未更改：" + str(exc) + "；内容已保留。", severity="warning")
+                    return
+                editor.clear()
+                self.notify("已清除本次持仓。" if self.portfolio is None else "已设置本次本地持仓；新会话会清除。")
+                return
             if question == "/memory":
                 editor.clear()
                 with closing(Store(self.home)) as store:
@@ -342,7 +371,7 @@ class ResearchApp(App):
                 elif question == "/exit":
                     self.action_quit()
                 else:
-                    self.notify("/memory 查看待确认记忆；/approve ID 批准；/reject ID 拒绝；Ctrl+X 查看上下文。", timeout=10)
+                    self.notify("/portfolio JSON 设置持仓；/portfolio 查看；/portfolio clear 清除；/state 查看摘要和状态；/memory 查看待确认记忆；Ctrl+X 查看上下文。", timeout=10)
             else:
                 self.notify("未知命令。输入 /help 查看；内容已保留。", severity="warning")
             return
@@ -371,6 +400,7 @@ class ResearchApp(App):
             with closing(Store(self.home)) as store:
                 result = self.runner(question, store, allowed_files=self.allowed, previous=history,
                                      stream=True, cancel_event=self.cancel_event, parent_run_id=parent,
+                                     portfolio=self.portfolio,
                                      on_progress=lambda kind, value: self.events.put((kind, value)))
                 from .cli import write_report
                 write_report(self.home, result, display=False)
@@ -428,7 +458,7 @@ class ResearchApp(App):
                 self.push_screen(PairingScreen(request), self.handle_pairing_decision)
             await self.send_feishu(conversation_id, "已收到绑定请求，请等待本机 qagent 确认后再发送问题。")
             return
-        if message["text"].startswith(("/approve", "/reject", "/memory", "/context", "/exit")):
+        if message["text"].startswith(("/approve", "/reject", "/memory", "/state", "/context", "/exit")):
             await self.send_feishu(conversation_id, "管理命令仅可在本机 qagent 界面执行。")
             return
         if conversation_id in self.feishu_busy:
@@ -477,8 +507,8 @@ class ResearchApp(App):
         conversation_id = message["conversation_id"]
         try:
             with closing(Store(self.home)) as store:
-                result = self.runner(message["text"], store, allowed_files=self.allowed, previous=history,
-                                     stream=False, parent_run_id=parent)
+                result = self.runner(message["text"], store, allowed_files=[], previous=history,
+                                     stream=False, parent_run_id=parent, local_context=False)
                 from .cli import write_report
                 write_report(self.home, result, display=False)
                 store.channel_session_set("feishu", self.feishu.config.app_id, conversation_id, result["run_id"])
@@ -524,16 +554,21 @@ class ResearchApp(App):
             self.context_label = (f"记忆 {value['memory_characters']} 字符 · 历史 {value.get('previous_turns', 0)} 轮 / {value['previous_characters']} 字符"
                                   f" · 待审 {value.get('pending_memory_count', 0)} · 方法 {value.get('business_framework_characters', 0)} 字符"
                                   f" · 文件 {value['authorized_files']} · 工具 {len(value['tools'])}"
+                                  f" · 摘要 {value.get('summary_characters', 0)} 字符 / {value.get('summary_method', 'none')}"
+                                  f" · 已压缩 {value.get('summary_compacted_turns', 0)} 轮"
                                   + (" · 已截断（Ctrl+X 查看）" if value['memory_truncated'] or value['previous_truncated'] else ""))
             self.query_one("#context-line", Static).update(self.context_label)
+            for warning in value.get("memory_warnings", []):
+                self.notify("记忆维护：" + warning, severity="warning", timeout=10)
         elif kind == "request":
             if value["round"] > 1:
                 self.thinking_box.collapsed = True
                 self.thinking_text = Static("等待接口返回推理…", classes="thinking", markup=False)
                 self.thinking_box = Collapsible(self.thinking_text, title=f"模型推理 · 请求 {value['round']}", collapsed=not self.show_thinking)
                 await self.query_one("#transcript").mount(self.thinking_box, before=self.answer)
-            self.phase = f"请求 {value['round']} · 等待首个片段"
-            self.turn_label.update(f"请求 {value['round']} · 消息 {value['characters']} 字符 · 工具结果 {value['tool_results']} 条")
+            purpose = "压缩会话摘要" if value.get("purpose") == "memory_compression" else "等待首个片段"
+            self.phase = f"请求 {value['round']} · {purpose}"
+            self.turn_label.update(f"请求 {value['round']} · {purpose} · 消息 {value['characters']} 字符 · 工具结果 {value['tool_results']} 条")
         elif kind == "reasoning" and value == "本轮接口未返回推理内容。":
             self.thinking_text.update(value)
         elif kind == "tool_start":
@@ -580,6 +615,8 @@ class ResearchApp(App):
                         box.title = box.title.replace("运行中", "已停止", 1)
                 self.query_one("#status", Static).update(f"已保存 · {self.active[:8]} · Ctrl+R 查看历史")
                 self.query_one("#status", Static).tooltip = str(self.home / 'reports' / (self.active + '.md'))
+                for warning in (result.get("working_memory") or {}).get("warnings", []):
+                    self.notify("记忆维护：" + warning, severity="warning", timeout=10)
                 await self.refresh_sessions()
             else:
                 self.answer.update("本轮未完成：" + value + "。上次输入可按 Ctrl+↑ 恢复。")
@@ -592,6 +629,7 @@ class ResearchApp(App):
             self.notify("请先停止当前请求。")
             return
         self.active, self.history, self.context_data = None, [], {}
+        self.portfolio = None
         await self.query_one("#transcript").remove_children()
         self.query_one("#context-line", Static).update("新会话 · 未注入此前对话")
         self.query_one(Composer).focus()
