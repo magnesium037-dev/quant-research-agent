@@ -447,9 +447,10 @@ fn weekly_schedule_py(py: Python<'_>, calendar: Bound<'_, PyAny>) -> PyResult<Py
 
 fn rank_momentum_inner(
     momentum: Bound<'_, PyAny>,
-    top_k: f64,
+    top_k: Bound<'_, PyAny>,
 ) -> Result<serde_json::Value, String> {
     let momentum: serde_json::Value = crate::pyconv::FromPy::from_py(&momentum)?;
+    let top_k: serde_json::Value = crate::pyconv::FromPy::from_py(&top_k)?;
     let out = port::rank_momentum(momentum, top_k)?;
     Ok(out)
 }
@@ -457,20 +458,26 @@ fn rank_momentum_inner(
 /// `rank_momentum`.
 #[pyfunction]
 #[pyo3(name = "rank_momentum", signature = (momentum, top_k))]
-fn rank_momentum_py(py: Python<'_>, momentum: Bound<'_, PyAny>, top_k: f64) -> PyResult<Py<PyAny>> {
+fn rank_momentum_py(
+    py: Python<'_>,
+    momentum: Bound<'_, PyAny>,
+    top_k: Bound<'_, PyAny>,
+) -> PyResult<Py<PyAny>> {
     rank_momentum_inner(momentum, top_k)
         .map_err(crate::error)
         .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
 }
 
 fn rotation_targets_inner(
-    close: f64,
+    close: Bound<'_, PyAny>,
     calendar: Bound<'_, PyAny>,
-    lookback: f64,
+    lookback: Bound<'_, PyAny>,
     top_k: Bound<'_, PyAny>,
     rebalance: Bound<'_, PyAny>,
 ) -> Result<serde_json::Value, String> {
+    let close: serde_json::Value = crate::pyconv::FromPy::from_py(&close)?;
     let calendar: serde_json::Value = crate::pyconv::FromPy::from_py(&calendar)?;
+    let lookback: serde_json::Value = crate::pyconv::FromPy::from_py(&lookback)?;
     let top_k: serde_json::Value = crate::pyconv::FromPy::from_py(&top_k)?;
     let rebalance: serde_json::Value = crate::pyconv::FromPy::from_py(&rebalance)?;
     let out = port::rotation_targets(close, calendar, lookback, top_k, rebalance)?;
@@ -482,9 +489,9 @@ fn rotation_targets_inner(
 #[pyo3(name = "rotation_targets", signature = (close, calendar, lookback, top_k, rebalance))]
 fn rotation_targets_py(
     py: Python<'_>,
-    close: f64,
+    close: Bound<'_, PyAny>,
     calendar: Bound<'_, PyAny>,
-    lookback: f64,
+    lookback: Bound<'_, PyAny>,
     top_k: Bound<'_, PyAny>,
     rebalance: Bound<'_, PyAny>,
 ) -> PyResult<Py<PyAny>> {
@@ -494,10 +501,11 @@ fn rotation_targets_py(
 }
 
 fn validate_frame_inner(
-    frame: f64,
+    frame: Bound<'_, PyAny>,
     expected: Bound<'_, PyAny>,
     symbol: Bound<'_, PyAny>,
 ) -> Result<serde_json::Value, String> {
+    let frame: serde_json::Value = crate::pyconv::FromPy::from_py(&frame)?;
     let expected: serde_json::Value = crate::pyconv::FromPy::from_py(&expected)?;
     let symbol: serde_json::Value = crate::pyconv::FromPy::from_py(&symbol)?;
     let out = port::validate_frame(frame, expected, symbol)?;
@@ -509,7 +517,7 @@ fn validate_frame_inner(
 #[pyo3(name = "validate_frame", signature = (frame, expected, symbol))]
 fn validate_frame_py(
     py: Python<'_>,
-    frame: f64,
+    frame: Bound<'_, PyAny>,
     expected: Bound<'_, PyAny>,
     symbol: Bound<'_, PyAny>,
 ) -> PyResult<Py<PyAny>> {

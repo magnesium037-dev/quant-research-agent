@@ -1,0 +1,112 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/qagent/trajectory.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "trajectory",
+  "exports": [
+    {
+      "name": "validate_decision",
+      "file": "src/qagent/trajectory.py",
+      "line": 80,
+      "params": [
+        {
+          "name": "decision",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "symbols",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false,
+          "keyword_only": true
+        },
+        {
+          "name": "evidence_ids",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false,
+          "keyword_only": true
+        },
+        {
+          "name": "metric_refs",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false,
+          "keyword_only": true
+        },
+        {
+          "name": "portfolio",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false,
+          "default": "None",
+          "keyword_only": true
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "assess_episode",
+      "file": "src/qagent/trajectory.py",
+      "line": 230,
+      "params": [
+        {
+          "name": "trajectory",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "review",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "render_episode",
+      "file": "src/qagent/trajectory.py",
+      "line": 389,
+      "params": [
+        {
+          "name": "trajectory",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "review",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "allocator": "rusty_alloc",
+  "messages": true,
+  "end_state": "scaffold"
+}

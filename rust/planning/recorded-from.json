@@ -1,0 +1,70 @@
+{
+  "unit": "src/qagent/planning.py",
+  "files": 3,
+  "fingerprint": "f2a8646452fad451",
+  "file_sha256": {
+    "src/qagent/data.py": "f9ad230b51fec37307c29b0e4a9892f0e87100b24a42234c0c8a16639551a313",
+    "src/qagent/planning.py": "b099a3d56decfd54d3108ceecb40cf03909beac5f5495143721c33f7e5b963c2",
+    "src/qagent/strategy.py": "de0239136806e28cda78bea49223ee18b8105ce2fc9b461c0984294e248d1421"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": "UTC",
+    "pinned": true
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 447,
+  "cases_hash": "b32b2a762358149b",
+  "coverage": {
+    "lines": 263,
+    "reached": 232,
+    "files": [
+      {
+        "file": "src/qagent/planning.py",
+        "lines": 263,
+        "reached": 232,
+        "missed": "111-112, 138-139, 196, 225-226, 274-297"
+      }
+    ]
+  },
+  "generated": 447,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "python",
+    "version": "Python 3.12.10"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\rust\\planning",
+      "--messages",
+      "--count",
+      "40",
+      "--pin-clock",
+      "--inputs",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\rust\\planning\\inputs.jsonl",
+      "--from-tests",
+      "--",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "tests/test_planning.py",
+      "-q"
+    ],
+    "cwd": "../.."
+  }
+}

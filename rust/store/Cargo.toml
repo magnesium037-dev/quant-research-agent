@@ -1,0 +1,29 @@
+[package]
+name = "store"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust port of `src/qagent/store.py` (manual port; rust-anything bridge refuses this Python class)"
+
+[lib]
+name = "store"
+path = "src/lib.rs"
+
+[[bin]]
+name = "store-driver"
+path = "src/bin/store-driver.rs"
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

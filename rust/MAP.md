@@ -17,11 +17,11 @@
 
 | 单元（源文件） | 依赖 | 状态 |
 |---|---|---|
-| `src/qagent/strategy.py` | 无 | open |
-| `src/qagent/trajectory.py` | 无 | open |
-| `src/qagent/planning.py` | 无 | open |
-| `src/qagent/expert.py` | 无 | open |
-| `src/qagent/store.py` | 无 | open |
+| `src/qagent/strategy.py` | 无 | partial: JSON paths gate passed 354/354; pandas success paths unverified (port-strategy, 2026-12-19) |
+| `src/qagent/trajectory.py` | 无 | done: gate passed, diff 192/192; awaiting independent review and app wire (port-trajectory, 2026-12-19) |
+| `src/qagent/planning.py` | 无 | blocked: diff 447/447、held-out 206 通过；gate fails size 10.1x + 6 literals；未获批准，留作直接端口候选 |
+| `src/qagent/expert.py` | 无 | blocked: diff 267/267, gate fails size 4.1x and runtime asset/data check (port-expert, 2026-12-19) |
+| `src/qagent/store.py` | 无 | direct Rust port complete: 25 Rust tests, 246/246 differential steps, 8/8 cross-db; not a rust-anything unit |
 | `src/qagent/materials.py` | 无（HTTP/PDF/HTML 依赖） | open |
 | `src/qagent/memory.py` | 无 | open |
 | `src/qagent/data.py` | 无（HTTP 行情/目录） | open |
@@ -48,6 +48,16 @@
 5. **回测与模拟**（Wave C）：`backtest.py`、`paper.py`、`episode_runtime.py`、`episode.py`、`episode_runner.py`、`paper_runner.py`；对照 Decimal、取整、费用、成交、日期与状态文件。
 6. **Agent 与 CLI**（Wave D）：`agent.py`、`cli.py`、`__main__.py`；SSE 工具循环、预算、引用、记忆、报告与全部子命令。
 7. **Lift**：`obligations --check` 清零、每个 gate 通过、`app lift` 完成；在目标平台跑纯 Rust 二进制。
+
+## 已完成/阻塞摘要（2026-12-20 00:40）
+
+- `trajectory.py`: rusty-anything unit gate passed; diff 192/192, held-out 109 fresh; 待独立复审后 app wire。
+- `store.py`: ADR-007 直接端口；cargo test 25 项、差分 246/246、Python/Rust 互读 DB 8/8 通过；不宣称 unit gate。
+- `strategy.py`: JSON 域 354/354 gate passed；pandas 成功路径未录到，不能当完整完成。
+- `expert.py`: diff 267/267；gate 仍 fail size 4.1x + runtime 资产检查，未接 app。
+- `planning.py`: diff 447/447；gate 仍 fail size 10.1x + 6 个 literal；未获批准，未接 app。
+- etflab-core（另一个仓库）：913/913 diff、extra-diff 0 差异、held-out 通过；gate 唯一 fail 是 size 8.7x；用户只同意更小上限，具体上限待定。
+- InfoHub/rss：仅有审计与依赖调研，尚未创建 Rust 代码。
 
 ## InfoHub/rss 与 etflab
 

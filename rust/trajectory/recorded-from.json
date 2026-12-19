@@ -1,0 +1,64 @@
+{
+  "unit": "src/qagent/trajectory.py",
+  "files": 1,
+  "fingerprint": "fd0421cf73a588dd",
+  "file_sha256": {
+    "src/qagent/trajectory.py": "6af30c41b5f72d44970dc2e6caa3704a9d778c484faeb98742a466ca3ce8ce2a"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 192,
+  "cases_hash": "dbfa4e02f88b24dd",
+  "coverage": {
+    "lines": 365,
+    "reached": 334,
+    "files": [
+      {
+        "file": "src/qagent/trajectory.py",
+        "lines": 365,
+        "reached": 334,
+        "missed": "34, 57, 64-66, 70, 74-76, 91, 95, 99, 113, 141, 150, 157-158, 168, 177, 193, 199, 260-262, 329-330, 332, 346-347, 399, 402"
+      }
+    ]
+  },
+  "generated": 192,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "python",
+    "version": "Python 3.12.10"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\rust\\trajectory",
+      "--messages",
+      "--count",
+      "40",
+      "--from-tests",
+      "--",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "tests/test_trajectory.py",
+      "-q"
+    ],
+    "cwd": "../../.."
+  }
+}

@@ -75,3 +75,13 @@ Context: 三个源项目的目录和依赖状态不同。
 Decision: qagent 的 Rust 工作区先放在本仓库 `rust/`；InfoHub 与 etflab 的 Rust 端口各自从原目录开始，等可编译且回归稳定后并入共享工作区。仓库最终是否合并为单仓、桌面后端用 axum 服务还是 Tauri 进程内模块、InfoHub 信息技能包的具体 crate 边界，作为后续架构决定记录。
 
 Consequences: 现在不移动 InfoHub/etflab 源码，不合并它们的 SQLite 或依赖环境；共享 DTO 和 crate 命名在接线时一次确定。
+
+## ADR-007: 桥接无法表达的单元走直接 Rust 移植
+
+Status: accepted (2026-12-20，用户确认)
+
+Context: 实测 `strategy.py` 依赖 pandas Series/DataFrame/DatetimeIndex；`store.py` 的 `Store` 有公共属性、类状态和 uuid4 时间戳；`expert.py` 依赖模块级知识库路径；`planning.py` 的失败分支依赖 `data.py`/网络。rust-anything 的自动 bridge 对这些形态产生 JSON `$repr`、捕获不到类调用或卡在不可达的 fallback 上，无法用其 unit gate 证明真实行为。
+
+Decision: 这些单元改用直接 Rust 库/模块移植，以原 Python 行为的差分测试（golden 向量、场景回放、现有 pytest 场景）证明；仍用 rust-anything 的 app record/replay/front door 做 CLI 外观验证。对 bridge 可表达的纯 JSON 单元继续使用 bridge → diff → gate。直接移植单元不宣称 rust-anything unit gate 通过，最终验收逐项列出其真实测试范围。
+
+Consequences: `rust/store` 已按此方式完成（25 项 Rust 测试、246/246 场景步骤+转储文本一致、跨库互读 8/8）。被 bridge 卡住的单元不再通过修改录制或接受差异来变绿；它们在 `MAP.md` 中保留 partial/blocked 状态。

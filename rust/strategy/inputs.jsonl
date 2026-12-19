@@ -1,0 +1,118 @@
+{"fn": "rank_momentum", "args": [{"510500": 0.1, "510300": 0.1, "159915": -0.1}, 1]}
+{"fn": "rank_momentum", "args": [{"510300": 0.1, "510500": 0, "159915": -0.1}, 2]}
+{"fn": "rank_momentum", "args": [{"510300": -0.1, "510500": 0}, 2]}
+{"fn": "rank_momentum", "args": [{"510300": {"$num": "NaN"}}, 2]}
+{"fn": "rank_momentum", "args": [{"510300": {"$num": "Infinity"}}, 1]}
+{"fn": "rank_momentum", "args": [{"510300": {"$num": "-Infinity"}}, 1]}
+{"fn": "rank_momentum", "args": [{}, 2]}
+{"fn": "rank_momentum", "args": [{}, 1]}
+{"fn": "rank_momentum", "args": [{"162411": 0.2}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 0.1, "b": 0.2, "c": 0.3, "d": -0.4, "e": 0.5}, 3]}
+{"fn": "rank_momentum", "args": [{"a": "0.5", "b": "1.5"}, 2]}
+{"fn": "rank_momentum", "args": [{"a": " 2.5 "}, 1]}
+{"fn": "rank_momentum", "args": [{"a": "inf"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": "nan"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": "1_0.5"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": "x"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": "1e400"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": null}, 1]}
+{"fn": "rank_momentum", "args": [{"a": [1]}, 1]}
+{"fn": "rank_momentum", "args": [{"a": {"x": 1}}, 1]}
+{"fn": "rank_momentum", "args": [{"a": true, "b": false}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 3, "b": 2}, 1]}
+{"fn": "rank_momentum", "args": [{"a": {"$num": "-0"}, "b": 0.0}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 0.1, "b": 0.2, "c": 0.3}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 0.1, "b": 0.2, "c": 0.3}, 5]}
+{"fn": "rank_momentum", "args": [{"a": 0.1, "b": 0.1}, 1]}
+{"fn": "rank_momentum", "args": [{"102": 0.1, "12": 0.1, "2": 0.1, "أ": 0.1, "😀": 0.1, "é": 0.1, "A": 0.1}, 4]}
+{"fn": "rank_momentum", "args": [{"a": 1e+308, "b": -1e+308}, 2]}
+{"fn": "rank_momentum", "args": [{"a": -0.0, "b": 0.0}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 0.1, "b": -0.1}, 2]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, 9007199254740993]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, {"$int": "1000000000000000000000"}]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, {"$int": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}]}
+{"fn": "rank_momentum", "args": [null, 1]}
+{"fn": "rank_momentum", "args": ["x", 1]}
+{"fn": "rank_momentum", "args": [5, 1]}
+{"fn": "rank_momentum", "args": [true, 1]}
+{"fn": "rank_momentum", "args": [[1], 1]}
+{"fn": "rank_momentum", "args": [{"$num": "0"}, 1]}
+{"fn": "rank_momentum", "args": [{}, 0]}
+{"fn": "rank_momentum", "args": [{}, -1]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, 2.0]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, 2.5]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, true]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, false]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, null]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, "2"]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, [2]]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, {"n": 2}]}
+{"fn": "rank_momentum", "args": [{"$num": "NaN"}, 1]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, {"$int": "-5"}]}
+{"fn": "rank_momentum", "args": [{"a": 0.1}, {"$int": "9223372036854775808"}]}
+{"fn": "validate_calendar", "args": [null]}
+{"fn": "validate_calendar", "args": [true]}
+{"fn": "validate_calendar", "args": [false]}
+{"fn": "validate_calendar", "args": [0]}
+{"fn": "validate_calendar", "args": [-1]}
+{"fn": "validate_calendar", "args": [1.5]}
+{"fn": "validate_calendar", "args": [""]}
+{"fn": "validate_calendar", "args": ["2024-01-01"]}
+{"fn": "validate_calendar", "args": [[]]}
+{"fn": "validate_calendar", "args": [{}]}
+{"fn": "validate_calendar", "args": [{"a": 1}]}
+{"fn": "validate_calendar", "args": [["2024-01-01", "2024-01-02"]]}
+{"fn": "validate_calendar", "args": [[["2024-01-01"]]]}
+{"fn": "validate_calendar", "args": [{"$num": "NaN"}]}
+{"fn": "validate_calendar", "args": [{"$int": "100000000000000000000"}]}
+{"fn": "validate_calendar", "args": [{"$tuple": ["2024-01-01"]}]}
+{"fn": "validate_calendar", "args": [{"$set": ["2024-01-01"]}]}
+{"fn": "validate_calendar", "args": [{"$bytes": [1, 2]}]}
+{"fn": "validate_calendar", "args": [{"$path": "x"}]}
+{"fn": "validate_calendar", "args": [{"$repr": "x", "text": "x"}]}
+{"fn": "weekly_schedule", "args": [null]}
+{"fn": "weekly_schedule", "args": [true]}
+{"fn": "weekly_schedule", "args": [0]}
+{"fn": "weekly_schedule", "args": [1.5]}
+{"fn": "weekly_schedule", "args": ["2024-01-01"]}
+{"fn": "weekly_schedule", "args": [[]]}
+{"fn": "weekly_schedule", "args": [{}]}
+{"fn": "weekly_schedule", "args": [["2024-01-01", "2024-01-02"]]}
+{"fn": "weekly_schedule", "args": [{"$num": "NaN"}]}
+{"fn": "rotation_targets", "args": [null, null, 1, 1, "weekly"]}
+{"fn": "rotation_targets", "args": [1, "2024-01-01", 1, 1, "daily"]}
+{"fn": "rotation_targets", "args": [[], [], 0, 0, "x"]}
+{"fn": "rotation_targets", "args": [{"a": 1}, {"2024-01-01": 1}, 1.0, 2.0, null]}
+{"fn": "rotation_targets", "args": ["x", ["2024-01-01"], 1, 1, "weekly"]}
+{"fn": "rotation_targets", "args": [null, null, null, null, null]}
+{"fn": "rotation_targets", "args": [1.0, [], {"$num": "NaN"}, 1, "weekly"]}
+{"fn": "rotation_targets", "args": [{"a": [1.0]}, ["2024-01-01"], 1, 1, "weekly"]}
+{"fn": "validate_frame", "args": [null, null, "510300"]}
+{"fn": "validate_frame", "args": ["x", [], "s"]}
+{"fn": "validate_frame", "args": [[], {}, "a b"]}
+{"fn": "validate_frame", "args": [{}, {"a": 1}, ""]}
+{"fn": "validate_frame", "args": [1, 2, "é😀"]}
+{"fn": "validate_frame", "args": [true, false, 123]}
+{"fn": "validate_frame", "args": [1.5, {"$num": "NaN"}, 1.5]}
+{"fn": "validate_frame", "args": [1.0, 2.0, 1.0]}
+{"fn": "validate_frame", "args": [0, 0, -0.0]}
+{"fn": "validate_frame", "args": [0, 0, {"$num": "NaN"}]}
+{"fn": "validate_frame", "args": [0, 0, {"$num": "Infinity"}]}
+{"fn": "validate_frame", "args": [0, 0, {"$num": "-Infinity"}]}
+{"fn": "validate_frame", "args": [0, 0, null]}
+{"fn": "validate_frame", "args": [0, 0, true]}
+{"fn": "validate_frame", "args": [0, 0, false]}
+{"fn": "validate_frame", "args": [0, 0, {"a": 1}]}
+{"fn": "validate_frame", "args": [0, 0, {"a": "b", "c": [1, 2, null, true]}]}
+{"fn": "validate_frame", "args": [0, 0, [1, "x", null, true]]}
+{"fn": "validate_frame", "args": [0, 0, [[], {}]]}
+{"fn": "validate_frame", "args": [0, 0, {"$int": "12345678901234567890"}]}
+{"fn": "validate_frame", "args": [0, 0, {"$int": "123456789012345678901234567890"}]}
+{"fn": "validate_frame", "args": [0, 0, "a'b"]}
+{"fn": "validate_frame", "args": [0, 0, "a\"b"]}
+{"fn": "validate_frame", "args": [0, 0, "a'b\"c"]}
+{"fn": "validate_frame", "args": [0, 0, "tab\there"]}
+{"fn": "validate_frame", "args": [0, 0, {"a": "x'y"}]}
+{"fn": "validate_frame", "args": [0, 0, {"a": "x\"y"}]}
+{"fn": "validate_frame", "args": [0, 0, {"a": {"b": [1.0, 2.5, null, false]}}]}
+{"fn": "validate_frame", "args": [0, 0, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]}

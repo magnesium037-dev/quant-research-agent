@@ -21,21 +21,21 @@
     "LC_MESSAGES": null,
     "LANG": null
   },
-  "cases": 236,
-  "cases_hash": "7b3364732538a669",
+  "cases": 354,
+  "cases_hash": "9fde36ce6334c15d",
   "coverage": {
     "lines": 72,
-    "reached": 27,
+    "reached": 38,
     "files": [
       {
         "file": "src/qagent/strategy.py",
         "lines": 72,
-        "reached": 27,
-        "missed": "16-17, 19, 25-26, 34-44, 52-65, 73-87"
+        "reached": 38,
+        "missed": "16-17, 19, 25-26, 52-65, 73-87"
       }
     ]
   },
-  "generated": 236,
+  "generated": 354,
   "dropped": 0,
   "inapplicable": 0,
   "explored": [],
@@ -51,14 +51,9 @@
       "--messages",
       "--count",
       "40",
-      "--from-tests",
-      "--",
-      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\.venv\\Scripts\\python.exe",
-      "-m",
-      "pytest",
-      "tests/test_strategy.py",
-      "-q"
+      "--inputs",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\rust\\strategy\\inputs.jsonl"
     ],
-    "cwd": "../../.."
+    "cwd": "../.."
   }
 }
