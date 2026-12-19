@@ -1,0 +1,5877 @@
+{
+ "clock": "2026-09-21T10:00:00+08:00",
+ "cases": [
+  {
+   "name": "no_portfolio_still_gives_allocation",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "integer_buys_fees_cash_expiry_from_quote_time",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T09:56:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:56:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:56:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:56:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "sales_precede_conditional_buys",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "518880",
+       "quantity": 500,
+       "available_quantity": 500
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "sellability_and_small_cash_block_buys",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "518880",
+       "quantity": 500,
+       "available_quantity": 50
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "odd_lot_full_sale_and_minimum_commission",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "518880",
+       "quantity": 155,
+       "available_quantity": 155
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "outside_pool_not_sold_or_counted",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [
+      {
+       "symbol": "600000",
+       "quantity": 90000,
+       "available_quantity": 90000
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "close_expiration_applies_without_portfolio",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T15:00:00+08:00"
+   }
+  },
+  {
+   "name": "incomplete_pool_is_not_a_cash_signal",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "data_blocked",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {},
+     "cash_weight": null,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "missing_stale_future_invalid_quote_blocks_quantities_stale",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T09:54:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:54:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:54:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:54:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "missing_stale_future_invalid_quote_blocks_quantities_future",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:02:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "missing_stale_future_invalid_quote_blocks_quantities_null_price",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": null,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "missing_stale_future_invalid_quote_blocks_quantities_empty",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "data": []
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "old_portfolio_is_not_reused_as_current",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-20T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "expensive_fees_cannot_make_cash_negative",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 1100,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00",
+     "min_fee": 900
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_empty_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {},
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_bad_symbol_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "51030": 0.5
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_negative_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": -0.1
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_over_one_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 1.5
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_sum_over_tolerance_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.6,
+      "510500": 0.5
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_sum_within_tolerance_is_accepted",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5000000005
+     },
+     "cash_weight": -5e-10,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_non_numeric_string_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": "0.5"
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_nan_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": {
+       "$num": "NaN"
+      }
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_inf_is_invalid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": {
+       "$num": "Infinity"
+      }
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_missing_key_is_key_error",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "x",
+     "status": "success"
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_list_is_attribute_error",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "status": "success",
+     "target_weights": [
+      "510300",
+      0.5
+     ]
+    },
+    "portfolio": null,
+    "quotes": null,
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_int_one_and_zero",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 1,
+      "518880": 0
+     },
+     "cash_weight": 0,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weights_float_zero_row_and_plan",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0.0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "weight_0_33_decimal_rounding",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.33,
+      "510500": 0.33,
+      "518880": 0.34
+     },
+     "cash_weight": 0.0,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 3.33,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 7.77,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 1.23,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "price_zero_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 0,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "price_negative_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": -1,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "price_over_max_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10000000001,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "price_nan_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": {
+        "$num": "NaN"
+       },
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_time_naive_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_time_wrong_day_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-20T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_age_exactly_300s_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T09:55:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_age_299s_is_valid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T09:55:01+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:01+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:01+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T09:55:01+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_future_exactly_60s_is_valid",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:01:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_future_61s_blocks_quotes",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:01:01+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:01+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:01+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:01:01+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_same_instant_other_offset_keeps_quote_offset",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T02:00:00+00:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T02:00:00+00:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T02:00:00+00:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T02:00:00+00:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "quote_cross_day_offset_uses_market_date",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T00:30:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-20T16:30:00+00:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T16:30:00+00:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T16:30:00+00:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-20T16:30:00+00:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T00:30:00+08:00"
+   }
+  },
+  {
+   "name": "future_portfolio_61s_needs_input",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:01:01+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "future_portfolio_60s_is_current",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:01:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "portfolio_as_of_other_offset_same_instant",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T02:00:00+00:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "zero_cash_zero_holdings_needs_input",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "zero_cash_with_managed_holding_sells_odd_lot_allowed",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100,
+       "available_quantity": 100
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "negative_zero_cash_signed_zero_outputs",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 1.0,
+      "518880": 0.0
+     },
+     "cash_weight": 0.0,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": -0.0,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100,
+       "available_quantity": 100
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "odd_lot_partial_sell_floors_to_lot",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.3,
+      "510500": 0.7,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 555,
+       "available_quantity": 155
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "buy_fee_ceiling_rounds_up_to_cent",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00",
+     "fee_bps": 25,
+     "min_fee": 0
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10.01,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10.01,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "min_fee_and_rate_zero_float_fee_sum",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "510500": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00",
+     "fee_bps": 0,
+     "min_fee": 0
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "sell_fee_exceeds_value_skips_sell_order",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "518880",
+       "quantity": 1,
+       "available_quantity": 1
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00",
+     "min_fee": 900
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "buy_budget_exact_boundary",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 1.0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 1005,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "buy_budget_just_short",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 1.0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 1004.99,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "buy_rank_order_limits_third_buy",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.3,
+      "510500": 0.3,
+      "518880": 0.3
+     },
+     "cash_weight": 0.1,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 3
+      },
+      {
+       "symbol": "510500",
+       "rank": 1
+      },
+      {
+       "symbol": "518880",
+       "rank": 2
+      },
+      {
+       "symbol": "600000",
+       "rank": 0
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "buy_default_rank_symbol_order",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.3,
+      "510500": 0.3,
+      "518880": 0.3
+     },
+     "cash_weight": 0.1,
+     "source": "synthetic daily bars",
+     "data": [],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "ten_buy_fees_use_neumaier_sum",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.04,
+      "510500": 0.04,
+      "518880": 0.04,
+      "159915": 0.04,
+      "588000": 0.04,
+      "512480": 0.04,
+      "512880": 0.04,
+      "513100": 0.04,
+      "513500": 0.04,
+      "511260": 0.04
+     },
+     "cash_weight": 0.6,
+     "source": "synthetic daily bars",
+     "data": [],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 39000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00",
+     "fee_bps": 1.25,
+     "min_fee": 0
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "159915",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "588000",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "512480",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "512880",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "513100",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "513500",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "511260",
+       "latest_price": 8,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "unmanaged_and_empty_managed_weight_zero",
+   "fn": "build_plan",
+   "args": {
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.5,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "portfolio": {
+     "cash": 10000,
+     "positions": [
+      {
+       "symbol": "600000",
+       "quantity": 100,
+       "available_quantity": 100
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    },
+    "now": "2026-09-21T10:00:00+08:00"
+   }
+  },
+  {
+   "name": "validate_defaults_and_missing_as_of_uses_clock",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 10000,
+     "positions": []
+    }
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "validate_sorts_positions_and_keeps_as_of",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 10000,
+     "positions": [
+      {
+       "symbol": "510500",
+       "quantity": 100,
+       "available_quantity": 100
+      },
+      {
+       "symbol": "510300",
+       "quantity": 0,
+       "available_quantity": 0
+      }
+     ],
+     "fee_bps": 2.5,
+     "min_fee": 0,
+     "as_of": "2026-09-21 10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "validate_as_of_offsets_canonicalized_or_kept",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "as_of": "2026-09-21T02:00:00+00:00"
+    }
+   }
+  },
+  {
+   "name": "validate_negative_zero_cash",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": -0.0,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "validate_falsy_as_of_uses_clock",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "as_of": ""
+    }
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "validate_truthy_non_str_as_of_errors",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "as_of": 5
+    }
+   }
+  },
+  {
+   "name": "validate_naive_as_of_errors",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00"
+    }
+   }
+  },
+  {
+   "name": "validate_bad_as_of_errors",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "as_of": "2026-13-01T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "validate_non_dict",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": [
+     "x"
+    ]
+   }
+  },
+  {
+   "name": "validate_extra_field",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "shell": "x"
+    }
+   }
+  },
+  {
+   "name": "validate_bool_cash",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": true,
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_nan_cash",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": {
+      "$num": "NaN"
+     },
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_inf_cash",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": {
+      "$num": "Infinity"
+     },
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_negative_cash",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": -1,
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_cash_over_max",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 10000000001,
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_cash_big_int",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": {
+      "$int": "123456789012345678901234567890"
+     },
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_cash_huge_int_overflows",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": {
+      "$int": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "positions": []
+    }
+   }
+  },
+  {
+   "name": "validate_positions_missing",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1
+    }
+   }
+  },
+  {
+   "name": "validate_positions_too_many",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "000000",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000001",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000002",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000003",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000004",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000005",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000006",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000007",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000008",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000009",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000010",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000011",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000012",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000013",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000014",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000015",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000016",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000017",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000018",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000019",
+       "quantity": 0,
+       "available_quantity": 0
+      },
+      {
+       "symbol": "000020",
+       "quantity": 0,
+       "available_quantity": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_position_missing_field",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_position_extra_field",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100,
+       "available_quantity": 100,
+       "x": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_position_not_dict",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      [
+       "510300",
+       1,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_symbol_bad",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "51030",
+       "quantity": 1,
+       "available_quantity": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_symbol_duplicate",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 1,
+       "available_quantity": 1
+      },
+      {
+       "symbol": "510300",
+       "quantity": 2,
+       "available_quantity": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_symbol_non_str",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": 510300,
+       "quantity": 1,
+       "available_quantity": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_qty_bool",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": true,
+       "available_quantity": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_qty_float",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100.0,
+       "available_quantity": 100
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_available_over_qty",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100,
+       "available_quantity": 101
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_negative_available",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 100,
+       "available_quantity": -1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_qty_over_max",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [
+      {
+       "symbol": "510300",
+       "quantity": 10000000001,
+       "available_quantity": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate_fee_bps_over_max",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "fee_bps": 1000.0001
+    }
+   }
+  },
+  {
+   "name": "validate_min_fee_over_max",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "min_fee": 10000.0001
+    }
+   }
+  },
+  {
+   "name": "validate_fee_bps_nan",
+   "fn": "validate_portfolio",
+   "args": {
+    "value": {
+     "cash": 1,
+     "positions": [],
+     "fee_bps": {
+      "$num": "NaN"
+     }
+    }
+   }
+  },
+  {
+   "name": "parse_valid_json",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 10000, \"positions\": [{\"symbol\": \"510300\", \"quantity\": 100, \"available_quantity\": 50}]}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_not_json",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "not json"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_nan_literal_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": NaN, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_infinity_literal_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": Infinity, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_overflow_float_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 1e400, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_big_int_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 123456789012345678901234567890, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_huge_int_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_duplicate_keys_last_wins",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 1, \"positions\": [], \"cash\": 2}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_negative_zero_cash",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": -0.0, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_default_as_of_clock",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 1, \"positions\": []}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "parse_trailing_comma",
+   "fn": "parse_portfolio",
+   "args": {
+    "text": "{\"cash\": 1, \"positions\": [],}"
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "render_allocation_ready_no_portfolio",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": null,
+     "quotes": null,
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_plan_ready_buys",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": {
+      "cash": 10000,
+      "positions": [],
+      "as_of": "2026-09-21T10:00:00+08:00"
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     },
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_plan_ready_sells_and_buys",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": {
+      "cash": 0,
+      "positions": [
+       {
+        "symbol": "518880",
+        "quantity": 500,
+        "available_quantity": 500
+       }
+      ],
+      "as_of": "2026-09-21T10:00:00+08:00"
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     },
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_data_blocked",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "data_blocked",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {},
+      "cash_weight": null,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": null,
+     "quotes": null,
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_expired",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": null,
+     "quotes": null,
+     "now": "2026-09-21T15:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_hold_with_fee_g_format",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 1.0,
+       "518880": 0.0
+      },
+      "cash_weight": 0.0,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": {
+      "cash": 1005,
+      "positions": [],
+      "as_of": "2026-09-21T10:00:00+08:00",
+      "fee_bps": 2.5,
+      "min_fee": 0
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     },
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_snapshot_id_present",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "abc123",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": null,
+     "quotes": null,
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "render_quotes_blocked_warnings",
+   "fn": "render_plan",
+   "args": {
+    "build": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": {
+      "cash": 10000,
+      "positions": [],
+      "as_of": "2026-09-21T10:00:00+08:00"
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T09:54:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T09:54:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T09:54:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T09:54:00+08:00"
+       }
+      ]
+     },
+     "now": "2026-09-21T10:00:00+08:00"
+    }
+   }
+  },
+  {
+   "name": "rebalance_fetches_allocation_and_quotes",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": null,
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_allocation_not_fetched_when_supplied",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "allocation": {
+      "$error": "should not be called"
+     },
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_wait_day_fetches_nothing",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "wait",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-22T10:00:00+08:00",
+    "market": {
+     "allocation": {
+      "$error": "should not be called"
+     },
+     "quotes": {
+      "$error": "should not be called"
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_data_blocked_fetches_no_quotes",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": null,
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "data_blocked",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {},
+      "cash_weight": null,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "quotes": {
+      "$error": "should not be called"
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_stale_portfolio_still_fetches_quotes",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-20T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_symbols_include_weight_zero_holding",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 0,
+     "positions": [
+      {
+       "symbol": "518880",
+       "quantity": 500,
+       "available_quantity": 500
+      }
+     ],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes": {
+      "source": "synthetic raw quotes",
+      "fetched_at": "2026-09-21T10:00:00+08:00",
+      "data": [
+       {
+        "symbol": "510300",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "510500",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       },
+       {
+        "symbol": "518880",
+        "latest_price": 10,
+        "quote_time": "2026-09-21T10:00:00+08:00"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_quotes_value_error_becomes_quotes_blocked",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes_error": "ValueError: Tencent realtime quotes failed (URLError)"
+    }
+   }
+  },
+  {
+   "name": "rebalance_quotes_timeout_error_becomes_quotes_blocked",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes_error": "TimeoutError: timed out"
+    }
+   }
+  },
+  {
+   "name": "rebalance_quotes_other_error_propagates",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes_error": "RuntimeError: boom"
+    }
+   }
+  },
+  {
+   "name": "rebalance_allocation_provider_error_propagates",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": {
+     "cash": 10000,
+     "positions": [],
+     "as_of": "2026-09-21T10:00:00+08:00"
+    },
+    "allocation": null,
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "allocation_error": "ValueError: AKShare tool_trade_date_hist_sina failed"
+    }
+   }
+  },
+  {
+   "name": "rebalance_no_portfolio_fetches_nothing",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": null,
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "quotes": {
+      "$error": "should not be called"
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_allocation_none_with_portfolio_none_fetches_allocation",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": null,
+    "allocation": null,
+    "now": "2026-09-21T10:00:00+08:00",
+    "market": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "quotes": {
+      "$error": "should not be called"
+     }
+    }
+   }
+  },
+  {
+   "name": "rebalance_now_none_defaults_clock_for_build",
+   "fn": "plan_rebalance",
+   "args": {
+    "portfolio": null,
+    "allocation": {
+     "strategy_id": "etf_momentum_60_2_weekly",
+     "strategy_version": 1,
+     "universe_version": 1,
+     "price_basis": "hfq",
+     "status": "success",
+     "signal_date": "2026-09-18",
+     "execution_date": "2026-09-21",
+     "next_execution_date": "2026-09-28",
+     "action": "rebalance",
+     "snapshot_id": "fixture",
+     "target_weights": {
+      "510300": 0.495,
+      "510500": 0.495,
+      "518880": 0
+     },
+     "cash_weight": 0.01,
+     "source": "synthetic daily bars",
+     "data": [
+      {
+       "symbol": "510300",
+       "rank": 1
+      },
+      {
+       "symbol": "510500",
+       "rank": 2
+      }
+     ],
+     "warnings": []
+    },
+    "now": null,
+    "market": {}
+   },
+   "clock": "2026-09-21T10:00:00+08:00"
+  },
+  {
+   "name": "persist_snapshot_stored_once",
+   "fn": "persist_plan",
+   "args": {
+    "rebalance": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": [],
+      "_snapshot": {
+       "prices": [
+        [
+         1,
+         2,
+         3
+        ]
+       ],
+       "calendar": [
+        "2026-09-18"
+       ]
+      }
+     },
+     "portfolio": null,
+     "now": "2026-09-21T10:00:00+08:00",
+     "market": {}
+    },
+    "store": {}
+   }
+  },
+  {
+   "name": "persist_no_snapshot_keeps_plan_id",
+   "fn": "persist_plan",
+   "args": {
+    "rebalance": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": []
+     },
+     "portfolio": null,
+     "now": "2026-09-21T10:00:00+08:00",
+     "market": {}
+    },
+    "store": {}
+   }
+  },
+  {
+   "name": "persist_null_snapshot_is_not_saved",
+   "fn": "persist_plan",
+   "args": {
+    "rebalance": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": [],
+      "_snapshot": null
+     },
+     "portfolio": null,
+     "now": "2026-09-21T10:00:00+08:00",
+     "market": {}
+    },
+    "store": {}
+   }
+  },
+  {
+   "name": "persist_store_error_after_pop",
+   "fn": "persist_plan",
+   "args": {
+    "rebalance": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": [],
+      "_snapshot": {
+       "prices": [
+        [
+         1,
+         2,
+         3
+        ]
+       ],
+       "calendar": [
+        "2026-09-18"
+       ]
+      }
+     },
+     "portfolio": null,
+     "now": "2026-09-21T10:00:00+08:00",
+     "market": {}
+    },
+    "store": {
+     "error": "ValueError: 快照不存在"
+    }
+   }
+  },
+  {
+   "name": "persist_snapshot_with_portfolio_and_quotes",
+   "fn": "persist_plan",
+   "args": {
+    "rebalance": {
+     "allocation": {
+      "strategy_id": "etf_momentum_60_2_weekly",
+      "strategy_version": 1,
+      "universe_version": 1,
+      "price_basis": "hfq",
+      "status": "success",
+      "signal_date": "2026-09-18",
+      "execution_date": "2026-09-21",
+      "next_execution_date": "2026-09-28",
+      "action": "rebalance",
+      "snapshot_id": "fixture",
+      "target_weights": {
+       "510300": 0.495,
+       "510500": 0.495,
+       "518880": 0
+      },
+      "cash_weight": 0.01,
+      "source": "synthetic daily bars",
+      "data": [
+       {
+        "symbol": "510300",
+        "rank": 1
+       },
+       {
+        "symbol": "510500",
+        "rank": 2
+       }
+      ],
+      "warnings": [],
+      "_snapshot": {
+       "prices": [
+        [
+         1,
+         2,
+         3
+        ]
+       ],
+       "calendar": [
+        "2026-09-18"
+       ]
+      }
+     },
+     "portfolio": {
+      "cash": 10000,
+      "positions": [],
+      "as_of": "2026-09-21T10:00:00+08:00"
+     },
+     "now": "2026-09-21T10:00:00+08:00",
+     "market": {
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      }
+     }
+    },
+    "store": {}
+   }
+  },
+  {
+   "name": "review_success_price_change",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:02:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 11,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 9,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_partial_missing_quote",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:02:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 11,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_not_later_than_original_partial",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:00:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      },
+      {
+       "symbol": "518880",
+       "latest_price": 10,
+       "quote_time": "2026-09-21T10:00:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_invalid_quote_blocks_that_symbol",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:02:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 0,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 9,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_after_close_uses_timestamped_prices",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T18:00:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T15:00:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 11,
+       "quote_time": "2026-09-21T15:00:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 9,
+       "quote_time": "2026-09-21T15:00:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_future_quote_is_not_valid",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:04:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 11,
+       "quote_time": "2026-09-21T10:04:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 9,
+       "quote_time": "2026-09-21T10:04:00+08:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "review_no_reference_does_not_fetch",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": null,
+      "quotes": null,
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00"
+   }
+  },
+  {
+   "name": "review_no_plans_errors",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [],
+    "now": "2026-09-21T10:02:00+08:00"
+   }
+  },
+  {
+   "name": "review_run_missing_propagates",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [],
+    "now": "2026-09-21T10:02:00+08:00",
+    "run_error": "ValueError: 运行不存在"
+   }
+  },
+  {
+   "name": "review_quotes_error_propagates",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes_error": "ValueError: Tencent realtime quotes failed (URLError)"
+   }
+  },
+  {
+   "name": "review_uses_last_archived_plan",
+   "fn": "review_plan",
+   "args": {
+    "run_id": "run-1",
+    "builds": [
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": null,
+      "quotes": null,
+      "now": "2026-09-21T10:00:00+08:00"
+     },
+     {
+      "allocation": {
+       "strategy_id": "etf_momentum_60_2_weekly",
+       "strategy_version": 1,
+       "universe_version": 1,
+       "price_basis": "hfq",
+       "status": "success",
+       "signal_date": "2026-09-18",
+       "execution_date": "2026-09-21",
+       "next_execution_date": "2026-09-28",
+       "action": "rebalance",
+       "snapshot_id": "fixture",
+       "target_weights": {
+        "510300": 0.495,
+        "510500": 0.495,
+        "518880": 0
+       },
+       "cash_weight": 0.01,
+       "source": "synthetic daily bars",
+       "data": [
+        {
+         "symbol": "510300",
+         "rank": 1
+        },
+        {
+         "symbol": "510500",
+         "rank": 2
+        }
+       ],
+       "warnings": []
+      },
+      "portfolio": {
+       "cash": 10000,
+       "positions": [],
+       "as_of": "2026-09-21T10:00:00+08:00"
+      },
+      "quotes": {
+       "source": "synthetic raw quotes",
+       "fetched_at": "2026-09-21T10:00:00+08:00",
+       "data": [
+        {
+         "symbol": "510300",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "510500",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        },
+        {
+         "symbol": "518880",
+         "latest_price": 10,
+         "quote_time": "2026-09-21T10:00:00+08:00"
+        }
+       ]
+      },
+      "now": "2026-09-21T10:00:00+08:00"
+     }
+    ],
+    "now": "2026-09-21T10:02:00+08:00",
+    "quotes": {
+     "source": "synthetic raw quotes",
+     "fetched_at": "2026-09-21T10:02:00+08:00",
+     "data": [
+      {
+       "symbol": "510300",
+       "latest_price": 11,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      },
+      {
+       "symbol": "510500",
+       "latest_price": 9,
+       "quote_time": "2026-09-21T10:02:00+08:00"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+[package]
+name = "qagent-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust port of `src/qagent/strategy.py` (direct port; differential-tested against the original Python)"
+
+[lib]
+name = "qagent_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "strategy-driver"
+path = "src/bin/strategy-driver.rs"
+
+[dependencies]
+jiff = "0.2"
+serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

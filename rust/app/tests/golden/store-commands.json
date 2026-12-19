@@ -1,0 +1,320 @@
+{
+  "schema": "qagent/app-store-golden@1",
+  "generated_by": "rust/app/tests/make_store_fixtures.py",
+  "fixture": "fixtures/store-commands/research.db",
+  "cases": [
+    {
+      "name": "runs-list",
+      "home": "fixture",
+      "args": [
+        "runs",
+        "list"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "[\r\n  {\r\n    \"id\": \"run-mm\",\r\n    \"question\": \"并列 M\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"running\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-zz\",\r\n    \"question\": \"并列 Z\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"running\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-hh\",\r\n    \"question\": \"空字符串记忆\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:32.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:33.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-gg\",\r\n    \"question\": \"空记忆\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:30.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:31.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-ff\",\r\n    \"question\": \"字符串结果\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:28.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:29.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-ee\",\r\n    \"question\": \"空列表结果\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:26.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:27.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-dd\",\r\n    \"question\": \"运行中的会话\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"running\",\r\n    \"created_at\": \"2026-12-19T08:00:25.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:25.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-cc\",\r\n    \"question\": \"旧会话没有工作记忆\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:23.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:24.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-bb\",\r\n    \"question\": \"paper account creation\",\r\n    \"kind\": \"paper_create\",\r\n    \"status\": \"partial\",\r\n    \"created_at\": \"2026-12-19T08:00:21.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:22.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"run-aa\",\r\n    \"question\": \"为什么 510300 最近跑输？请用证据回答\",\r\n    \"kind\": \"research\",\r\n    \"status\": \"completed\",\r\n    \"created_at\": \"2026-12-19T08:00:12.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:16.123456+00:00\"\r\n  }\r\n]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-list",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "list"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "[\r\n  {\r\n    \"id\": \"mem-01\",\r\n    \"text\": \"偏好：关注 510300 与 510500 的轮动\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"preference\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:00.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:00.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-02\",\r\n    \"text\": \"项目：回测 2024 年数据，含“引号”、反斜杠 \\\\ 与\\n换行\",\r\n    \"source\": \"cli\",\r\n    \"category\": \"project\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:01.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:01.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-03\",\r\n    \"text\": \"方法：先看趋势再定仓位 😀\\t制表\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"method\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:02.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:02.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-06\",\r\n    \"text\": \"接口密钥 [REDACTED] 与 [REDACTED] 不要外泄\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"constraint\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:05.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:05.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-04\",\r\n    \"text\": \"决策：回撤 8% 时减仓\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"decision\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-05\",\r\n    \"text\": \"约束：单只 ETF 不超过 40%\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"constraint\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  }\r\n]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-pending",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "pending"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "[\r\n  {\r\n    \"id\": \"mem-p1\",\r\n    \"text\": \"待确认：把回撤阈值调到 8%\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"decision\",\r\n    \"status\": \"pending\",\r\n    \"created_at\": \"2026-12-19T08:00:06.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:06.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-p2\",\r\n    \"text\": \"待确认：增加 510500 观察仓\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"general\",\r\n    \"status\": \"pending\",\r\n    \"created_at\": \"2026-12-19T08:00:07.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:07.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-p3\",\r\n    \"text\": \"待确认：记录失败实验原因\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"method\",\r\n    \"status\": \"pending\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-p4\",\r\n    \"text\": \"待确认：输出周报格式\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"preference\",\r\n    \"status\": \"pending\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  }\r\n]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "runs-show-rich",
+      "home": "fixture",
+      "args": [
+        "runs",
+        "show",
+        "run-aa"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "{\r\n  \"id\": \"run-aa\",\r\n  \"question\": \"为什么 510300 最近跑输？请用证据回答\",\r\n  \"kind\": \"research\",\r\n  \"status\": \"completed\",\r\n  \"created_at\": \"2026-12-19T08:00:12.123456+00:00\",\r\n  \"updated_at\": \"2026-12-19T08:00:16.123456+00:00\",\r\n  \"result\": {\r\n    \"empty_list\": [],\r\n    \"empty_obj\": {},\r\n    \"literal\": \"[REDACTED] and [REDACTED]\",\r\n    \"metrics\": {\r\n      \"big\": 1e+16,\r\n      \"drawdown\": 0.0125,\r\n      \"fifteen\": 1000000000000000.0,\r\n      \"million\": 1000000.0,\r\n      \"neg_zero\": -0.0,\r\n      \"round\": 1.0,\r\n      \"third\": 0.30000000000000004,\r\n      \"tiny\": 1e-07\r\n    },\r\n    \"secret\": \"[REDACTED]\",\r\n    \"steps\": [\r\n      {\r\n        \"note\": \"a\\\"b\\\\c\",\r\n        \"t\": 0.0001\r\n      },\r\n      {\r\n        \"ok\": true,\r\n        \"t\": 1000000000000000.0\r\n      },\r\n      null\r\n    ],\r\n    \"summary\": \"结论：估值与资金流共同作用。\",\r\n    \"working_memory\": \"会话状态 第一行\\n第二行 😀\\n已脱敏 [REDACTED]\"\r\n  },\r\n  \"events\": [\r\n    {\r\n      \"id\": 1,\r\n      \"run_id\": \"run-aa\",\r\n      \"kind\": \"question\",\r\n      \"payload\": {\r\n        \"symbols\": [\r\n          \"510300\",\r\n          \"510500\"\r\n        ],\r\n        \"text\": \"为什么 510300 最近跑输？\",\r\n        \"weights\": [\r\n          0.25,\r\n          0.75\r\n        ]\r\n      },\r\n      \"created_at\": \"2026-12-19T08:00:13.123456+00:00\"\r\n    },\r\n    {\r\n      \"id\": 2,\r\n      \"run_id\": \"run-aa\",\r\n      \"kind\": \"tool\",\r\n      \"payload\": {\r\n        \"args\": {\r\n          \"limit\": 3,\r\n          \"q\": \"510300 折溢价\"\r\n        },\r\n        \"name\": \"search\",\r\n        \"ok\": true,\r\n        \"score\": 1.0\r\n      },\r\n      \"created_at\": \"2026-12-19T08:00:14.123456+00:00\"\r\n    },\r\n    {\r\n      \"id\": 3,\r\n      \"run_id\": \"run-aa\",\r\n      \"kind\": \"answer\",\r\n      \"payload\": {\r\n        \"big\": 1e+16,\r\n        \"million\": 1000000.0,\r\n        \"report\": \"报告内容\\n第二行 控制\\u0001字符\",\r\n        \"tiny\": 1e-07\r\n      },\r\n      \"created_at\": \"2026-12-19T08:00:15.123456+00:00\"\r\n    }\r\n  ],\r\n  \"experiments\": [\r\n    {\r\n      \"id\": \"exp-1\",\r\n      \"run_id\": \"run-aa\",\r\n      \"params\": {\r\n        \"lookback\": 60,\r\n        \"ratio\": 1.5,\r\n        \"top_k\": 2\r\n      },\r\n      \"snapshot_id\": \"415abd4af6d192149a93c52872ffe9489272827488e645b1d99d562b6038b995\",\r\n      \"result\": {\r\n        \"holdout_end\": \"2024-06-28\",\r\n        \"holdout_previously_viewed\": false,\r\n        \"holdout_start\": \"2024-01-02\",\r\n        \"return\": 0.123456789,\r\n        \"sharpe\": 1e-05,\r\n        \"status\": \"completed\"\r\n      },\r\n      \"status\": \"completed\",\r\n      \"holdout_start\": \"2024-01-02\",\r\n      \"holdout_end\": \"2024-06-28\",\r\n      \"holdout_previously_viewed\": false,\r\n      \"created_at\": \"2026-12-19T08:00:18.123456+00:00\"\r\n    },\r\n    {\r\n      \"id\": \"exp-2\",\r\n      \"run_id\": \"run-aa\",\r\n      \"params\": {\r\n        \"lookback\": 20\r\n      },\r\n      \"snapshot_id\": null,\r\n      \"result\": {\r\n        \"attempts\": 2,\r\n        \"error\": \"数据不足\",\r\n        \"holdout_previously_viewed\": false,\r\n        \"status\": \"failed\"\r\n      },\r\n      \"status\": \"failed\",\r\n      \"holdout_start\": null,\r\n      \"holdout_end\": null,\r\n      \"holdout_previously_viewed\": false,\r\n      \"created_at\": \"2026-12-19T08:00:19.123456+00:00\"\r\n    },\r\n    {\r\n      \"id\": \"exp-3\",\r\n      \"run_id\": \"run-aa\",\r\n      \"params\": {\r\n        \"lookback\": 120\r\n      },\r\n      \"snapshot_id\": \"415abd4af6d192149a93c52872ffe9489272827488e645b1d99d562b6038b995\",\r\n      \"result\": {\r\n        \"holdout_end\": \"2024-04-01\",\r\n        \"holdout_previously_viewed\": true,\r\n        \"holdout_start\": \"2024-03-01\",\r\n        \"return\": -0.5,\r\n        \"status\": \"completed\"\r\n      },\r\n      \"status\": \"completed\",\r\n      \"holdout_start\": \"2024-03-01\",\r\n      \"holdout_end\": \"2024-04-01\",\r\n      \"holdout_previously_viewed\": true,\r\n      \"created_at\": \"2026-12-19T08:00:20.123456+00:00\"\r\n    }\r\n  ]\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "runs-show-running",
+      "home": "fixture",
+      "args": [
+        "runs",
+        "show",
+        "run-dd"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "{\r\n  \"id\": \"run-dd\",\r\n  \"question\": \"运行中的会话\",\r\n  \"kind\": \"research\",\r\n  \"status\": \"running\",\r\n  \"created_at\": \"2026-12-19T08:00:25.123456+00:00\",\r\n  \"updated_at\": \"2026-12-19T08:00:25.123456+00:00\",\r\n  \"result\": null,\r\n  \"events\": [],\r\n  \"experiments\": []\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "runs-show-string-result",
+      "home": "fixture",
+      "args": [
+        "runs",
+        "show",
+        "run-ff"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "{\r\n  \"id\": \"run-ff\",\r\n  \"question\": \"字符串结果\",\r\n  \"kind\": \"research\",\r\n  \"status\": \"completed\",\r\n  \"created_at\": \"2026-12-19T08:00:28.123456+00:00\",\r\n  \"updated_at\": \"2026-12-19T08:00:29.123456+00:00\",\r\n  \"result\": \"raw result 原始结果\",\r\n  \"events\": [],\r\n  \"experiments\": []\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "runs-show-missing",
+      "home": "fixture",
+      "args": [
+        "runs",
+        "show",
+        "nonexistent"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 运行不存在\r\n"
+    },
+    {
+      "name": "memory-state-string",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-aa"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "会话状态 第一行\r\n第二行 😀\r\n已脱敏 [REDACTED]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-object",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-bb"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "{\r\n  \"cash\": 10000.0,\r\n  \"holding\": [\r\n    \"510300\",\r\n    \"510500\"\r\n  ],\r\n  \"tiny\": 1e-07,\r\n  \"topic\": \"ETF 轮动\",\r\n  \"turn\": 3\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-default",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-cc"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "这条旧记录没有会话状态；恢复会话并继续提问后会建立。\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-null-result",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-dd"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "这条旧记录没有会话状态；恢复会话并继续提问后会建立。\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-empty-list",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-ee"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "这条旧记录没有会话状态；恢复会话并继续提问后会建立。\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-attribute-error",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-ff"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: AttributeError\r\n"
+    },
+    {
+      "name": "memory-state-null-memory",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-gg"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "null\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-empty-string",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "run-hh"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "memory-state-missing",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "state",
+        "nonexistent"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 运行不存在\r\n"
+    },
+    {
+      "name": "memory-list-no-secret-env",
+      "home": "fixture",
+      "args": [
+        "memory",
+        "list"
+      ],
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "[\r\n  {\r\n    \"id\": \"mem-01\",\r\n    \"text\": \"偏好：关注 510300 与 510500 的轮动\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"preference\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:00.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:00.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-02\",\r\n    \"text\": \"项目：回测 2024 年数据，含“引号”、反斜杠 \\\\ 与\\n换行\",\r\n    \"source\": \"cli\",\r\n    \"category\": \"project\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:01.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:01.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-03\",\r\n    \"text\": \"方法：先看趋势再定仓位 😀\\t制表\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"method\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:02.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:02.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-06\",\r\n    \"text\": \"接口密钥 llm-secret-key-123456 与 [REDACTED] 不要外泄\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"constraint\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T08:00:05.123456+00:00\",\r\n    \"updated_at\": \"2026-12-19T08:00:05.123456+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-04\",\r\n    \"text\": \"决策：回撤 8% 时减仓\",\r\n    \"source\": \"agent\",\r\n    \"category\": \"decision\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  },\r\n  {\r\n    \"id\": \"mem-05\",\r\n    \"text\": \"约束：单只 ETF 不超过 40%\",\r\n    \"source\": \"manual\",\r\n    \"category\": \"constraint\",\r\n    \"status\": \"approved\",\r\n    \"created_at\": \"2026-12-19T12:00:00+00:00\",\r\n    \"updated_at\": \"2026-12-19T12:00:00+00:00\"\r\n  }\r\n]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-runs-list",
+      "home": "empty",
+      "args": [
+        "runs",
+        "list"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "[]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-memory-list",
+      "home": "empty",
+      "args": [
+        "memory",
+        "list"
+      ],
+      "env": {
+        "LLM_API_KEY": "llm-secret-key-123456",
+        "FEISHU_APP_SECRET": "feishu-secret-abcdef"
+      },
+      "code": 0,
+      "stdout": "[]\r\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-memory-pending",
+      "home": "empty",
+      "args": [
+        "memory",
+        "pending"
+      ],
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "[]\r\n",
+      "stderr": ""
+    }
+  ]
+}

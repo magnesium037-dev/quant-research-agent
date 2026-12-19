@@ -1,0 +1,223 @@
+{"name":"cal: valid business days","ok":true,"value":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"]}
+{"name":"cal: valid short week (original)","ok":true,"value":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"]}
+{"name":"cal: single normalized day","ok":true,"value":["2024-01-02"]}
+{"name":"cal: explicit midnight accepted","ok":true,"value":["2024-01-02","2024-01-03"]}
+{"name":"cal: valid cross-year","ok":true,"value":["2021-12-30","2021-12-31","2022-01-03"]}
+{"name":"cal: empty","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: NaT present","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: NaT only","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: duplicate","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: duplicate later","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: unsorted","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: unsorted with duplicate","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: tz aware","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: tz aware range","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: tz aware non-normalized","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: non-normalized time","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: non-normalized among normalized","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: unsorted non-normalized","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"cal: non-DatetimeIndex","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"weekly: short week (original)","ok":true,"value":[["2024-01-04","2024-01-08"]]}
+{"name":"weekly: two full weeks","ok":true,"value":[["2024-01-05","2024-01-08"]]}
+{"name":"weekly: one day","ok":true,"value":[]}
+{"name":"weekly: empty","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"weekly: tz calendar","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"weekly: duplicate calendar","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"weekly: non-DatetimeIndex","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"weekly: fri to sat","ok":true,"value":[["2024-01-05","2024-01-06"]]}
+{"name":"weekly: sat to sun same W-FRI","ok":true,"value":[]}
+{"name":"weekly: sat to mon same W-FRI","ok":true,"value":[]}
+{"name":"weekly: sun to mon same W-FRI","ok":true,"value":[]}
+{"name":"weekly: fri to mon","ok":true,"value":[["2024-01-05","2024-01-08"]]}
+{"name":"weekly: cross-year fri to mon","ok":true,"value":[["2021-12-31","2022-01-03"]]}
+{"name":"weekly: cross-year mon to tue same W-FRI","ok":true,"value":[]}
+{"name":"weekly: cross-year week ending 2025-01-03","ok":true,"value":[["2025-01-03","2025-01-06"]]}
+{"name":"weekly: thursday to friday same week","ok":true,"value":[]}
+{"name":"weekly: thursday holiday friday missing","ok":true,"value":[["2024-01-04","2024-01-08"]]}
+{"name":"weekly: sat to next mon","ok":true,"value":[["2024-01-09","2024-01-15"]]}
+{"name":"rank: ties use symbol order top_k=1 (original)","ok":true,"value":{"weights":{"510300":0.99,"510500":0.0,"159915":0.0},"ranks":[{"symbol":"510300","rank":1,"score":0.1,"eligible":true,"target_weight":0.99},{"symbol":"510500","rank":2,"score":0.1,"eligible":true,"target_weight":0.0},{"symbol":"159915","rank":3,"score":-0.1,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: empty slots stay cash top_k=2 (original)","ok":true,"value":{"weights":{"510300":0.495,"510500":0.0,"159915":0.0},"ranks":[{"symbol":"510300","rank":1,"score":0.1,"eligible":true,"target_weight":0.495},{"symbol":"510500","rank":2,"score":0.0,"eligible":false,"target_weight":0.0},{"symbol":"159915","rank":3,"score":-0.1,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: empty slots stay cash top_k=5","ok":true,"value":{"weights":{"510300":0.198,"510500":0.0,"159915":0.0},"ranks":[{"symbol":"510300","rank":1,"score":0.1,"eligible":true,"target_weight":0.198},{"symbol":"510500","rank":2,"score":0.0,"eligible":false,"target_weight":0.0},{"symbol":"159915","rank":3,"score":-0.1,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: all nonpositive stay cash","ok":true,"value":{"weights":{"510500":0.0,"510300":0.0},"ranks":[{"symbol":"510500","rank":1,"score":0.0,"eligible":false,"target_weight":0.0},{"symbol":"510300","rank":2,"score":-0.1,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: negative ties stay cash","ok":true,"value":{"weights":{"a":0.0,"b":0.0,"c":0.0},"ranks":[{"symbol":"a","rank":1,"score":-0.1,"eligible":false,"target_weight":0.0},{"symbol":"b","rank":2,"score":-0.1,"eligible":false,"target_weight":0.0},{"symbol":"c","rank":3,"score":-0.2,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: nan value fails","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rank: inf value fails","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rank: -inf value fails","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rank: nan among values fails","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rank: negative zero and tiny positive","ok":true,"value":{"weights":{"d":0.495,"b":0.495,"a":0.0,"c":0.0},"ranks":[{"symbol":"d","rank":1,"score":1.0,"eligible":true,"target_weight":0.495},{"symbol":"b","rank":2,"score":5e-324,"eligible":true,"target_weight":0.495},{"symbol":"a","rank":3,"score":-0.0,"eligible":false,"target_weight":0.0},{"symbol":"c","rank":4,"score":0.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: int bool mixed values","ok":true,"value":{"weights":{"d":0.495,"a":0.495,"b":0.0,"c":0.0},"ranks":[{"symbol":"d","rank":1,"score":2.0,"eligible":true,"target_weight":0.495},{"symbol":"a","rank":2,"score":1.0,"eligible":true,"target_weight":0.495},{"symbol":"b","rank":3,"score":1.0,"eligible":true,"target_weight":0.0},{"symbol":"c","rank":4,"score":0.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: numeric string values","ok":true,"value":{"weights":{"a":0.495,"b":0.495},"ranks":[{"symbol":"a","rank":1,"score":1.5,"eligible":true,"target_weight":0.495},{"symbol":"b","rank":2,"score":0.5,"eligible":true,"target_weight":0.495}]}}
+{"name":"rank: tiny positive only eligible","ok":true,"value":{"weights":{"a":0.99,"b":0.0},"ranks":[{"symbol":"a","rank":1,"score":5e-324,"eligible":true,"target_weight":0.99},{"symbol":"b","rank":2,"score":0.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: top_k exceeds universe","ok":true,"value":{"weights":{"a":0.099,"b":0.099},"ranks":[{"symbol":"a","rank":1,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"b","rank":2,"score":0.5,"eligible":true,"target_weight":0.099}]}}
+{"name":"rank: k=3 float repr","ok":true,"value":{"weights":{"a":0.33,"b":0.33,"c":0.33,"d":0.0},"ranks":[{"symbol":"a","rank":1,"score":1.0,"eligible":true,"target_weight":0.33},{"symbol":"b","rank":2,"score":1.0,"eligible":true,"target_weight":0.33},{"symbol":"c","rank":3,"score":1.0,"eligible":true,"target_weight":0.33},{"symbol":"d","rank":4,"score":1.0,"eligible":true,"target_weight":0.0}]}}
+{"name":"rank: k=7 float repr","ok":true,"value":{"weights":{"0":0.14142857142857143,"1":0.14142857142857143,"2":0.14142857142857143,"3":0.14142857142857143,"4":0.14142857142857143,"5":0.14142857142857143,"6":0.14142857142857143,"7":0.0,"8":0.0,"9":0.0},"ranks":[{"symbol":"0","rank":1,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"1","rank":2,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"2","rank":3,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"3","rank":4,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"4","rank":5,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"5","rank":6,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"6","rank":7,"score":1.0,"eligible":true,"target_weight":0.14142857142857143},{"symbol":"7","rank":8,"score":1.0,"eligible":true,"target_weight":0.0},{"symbol":"8","rank":9,"score":1.0,"eligible":true,"target_weight":0.0},{"symbol":"9","rank":10,"score":1.0,"eligible":true,"target_weight":0.0}]}}
+{"name":"rank: k=100 float repr","ok":true,"value":{"weights":{"a":0.009899999999999999,"b":0.009899999999999999},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":0.009899999999999999},{"symbol":"b","rank":2,"score":0.1,"eligible":true,"target_weight":0.009899999999999999}]}}
+{"name":"rank: score float repr","ok":true,"value":{"weights":{"b":0.495,"a":0.495,"c":0.0,"d":0.0},"ranks":[{"symbol":"b","rank":1,"score":1e+16,"eligible":true,"target_weight":0.495},{"symbol":"a","rank":2,"score":0.30000000000000004,"eligible":true,"target_weight":0.495},{"symbol":"c","rank":3,"score":1e-07,"eligible":true,"target_weight":0.0},{"symbol":"d","rank":4,"score":-0.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: unicode and digit code order","ok":true,"value":{"weights":{"10":0.099,"2":0.099,"A":0.099,"a":0.099,"b":0.099,"中":0.099,"😀":0.099},"ranks":[{"symbol":"10","rank":1,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"2","rank":2,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"A","rank":3,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"a","rank":4,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"b","rank":5,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"中","rank":6,"score":1.0,"eligible":true,"target_weight":0.099},{"symbol":"😀","rank":7,"score":1.0,"eligible":true,"target_weight":0.099}]}}
+{"name":"rank: escaped symbols","ok":true,"value":{"weights":{"q\"uote":0.495,"back\\slash":0.495,"line\nbreak":0.0,"slash/":0.0,"tab\t":0.0,"中文":0.0},"ranks":[{"symbol":"q\"uote","rank":1,"score":0.3,"eligible":true,"target_weight":0.495},{"symbol":"back\\slash","rank":2,"score":0.2,"eligible":true,"target_weight":0.495},{"symbol":"line\nbreak","rank":3,"score":0.1,"eligible":true,"target_weight":0.0},{"symbol":"slash/","rank":4,"score":0.05,"eligible":true,"target_weight":0.0},{"symbol":"tab\t","rank":5,"score":0.0,"eligible":false,"target_weight":0.0},{"symbol":"中文","rank":6,"score":-0.1,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: empty momentum","ok":true,"value":{"weights":{},"ranks":[]}}
+{"name":"rank: empty momentum bool top_k","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: pairs duplicate symbol","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rank: pairs unsorted tie","ok":true,"value":{"weights":{"a":0.495,"b":0.495,"c":0.0},"ranks":[{"symbol":"a","rank":1,"score":0.2,"eligible":true,"target_weight":0.495},{"symbol":"b","rank":2,"score":0.2,"eligible":true,"target_weight":0.495},{"symbol":"c","rank":3,"score":0.1,"eligible":true,"target_weight":0.0}]}}
+{"name":"rank: pairs order and ties","ok":true,"value":{"weights":{"a":0.99,"b":0.0,"c":0.0},"ranks":[{"symbol":"a","rank":1,"score":0.2,"eligible":true,"target_weight":0.99},{"symbol":"b","rank":2,"score":0.2,"eligible":true,"target_weight":0.0},{"symbol":"c","rank":3,"score":0.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: bool top_k true","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: bool top_k false","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k zero","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k negative","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k float 2.0","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k scientific float","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k string","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k null","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k list","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k dict","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rank: top_k 10**19","ok":true,"value":{"weights":{"a":9.9e-20,"b":9.9e-20},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":9.9e-20},{"symbol":"b","rank":2,"score":0.1,"eligible":true,"target_weight":9.9e-20}]}}
+{"name":"rank: top_k 10**20","ok":true,"value":{"weights":{"a":9.9e-21,"b":9.9e-21},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":9.9e-21},{"symbol":"b","rank":2,"score":0.1,"eligible":true,"target_weight":9.9e-21}]}}
+{"name":"rank: top_k 10**21","ok":true,"value":{"weights":{"a":9.9e-22,"b":9.9e-22},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":9.9e-22},{"symbol":"b","rank":2,"score":0.1,"eligible":true,"target_weight":9.9e-22}]}}
+{"name":"rank: top_k 2**63","ok":true,"value":{"weights":{"a":1.0733601507606494e-19},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":1.0733601507606494e-19}]}}
+{"name":"rank: top_k 2**64","ok":true,"value":{"weights":{"a":5.366800753803247e-20},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":5.366800753803247e-20}]}}
+{"name":"rank: top_k i64 max","ok":true,"value":{"weights":{"a":1.0733601507606494e-19},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":1.0733601507606494e-19}]}}
+{"name":"rank: top_k 10**308","ok":true,"value":{"weights":{"a":9.9e-309,"b":9.9e-309},"ranks":[{"symbol":"a","rank":1,"score":0.1,"eligible":true,"target_weight":9.9e-309},{"symbol":"b","rank":2,"score":0.1,"eligible":true,"target_weight":9.9e-309}]}}
+{"name":"rank: top_k 10**309 overflow","ok":false,"error":{"type":"OverflowError","message":"int too large to convert to float"}}
+{"name":"rank: top_k 10**400 overflow","ok":false,"error":{"type":"OverflowError","message":"int too large to convert to float"}}
+{"name":"rank: top_k 10**400 nonpositive lazy","ok":true,"value":{"weights":{"b":0.0,"a":0.0},"ranks":[{"symbol":"b","rank":1,"score":0.0,"eligible":false,"target_weight":0.0},{"symbol":"a","rank":2,"score":-1.0,"eligible":false,"target_weight":0.0}]}}
+{"name":"rank: top_k 10**400 empty lazy","ok":true,"value":{"weights":{},"ranks":[]}}
+{"name":"rank: top_k 10**400 negative-only with nan fails values first","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rotation: original short week weekly","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: original column order reversed weekly","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510300","510500"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.99,0.0],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: original daily","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: weekly two weeks lookback 2 top_k 2","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.495,0.495],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: weekly midweek start","ok":true,"value":{"index":["2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12","2024-01-15","2024-01-16","2024-01-17","2024-01-18","2024-01-19"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: weekly year boundary","ok":true,"value":{"index":["2021-12-27","2021-12-28","2021-12-29","2021-12-30","2021-12-31","2022-01-03","2022-01-04","2022-01-05","2022-01-06","2022-01-07"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.99,0.0],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: weekly weekend calendar","ok":true,"value":{"index":["2024-01-05","2024-01-06","2024-01-08","2024-01-09"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: daily weekend calendar","ok":true,"value":{"index":["2024-01-05","2024-01-06","2024-01-08","2024-01-09"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[0.99,0.0],[0.99,0.0]]}}
+{"name":"rotation: daily all nonpositive","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12","2024-01-15","2024-01-16"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]]}}
+{"name":"rotation: daily top_k exceeds columns","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.198,0.198],[0.198,0.198],[0.198,0.198],[0.198,0.198],[0.198,0.198],[0.198,0.198],[0.198,0.198]]}}
+{"name":"rotation: daily short 2 rows no iteration bad top_k","ok":true,"value":{"index":["2024-01-01","2024-01-02"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: daily short 1 row no iteration zero top_k","ok":true,"value":{"index":["2024-01-01"],"columns":["510500","510300"],"values":[[NaN,NaN]]}}
+{"name":"rotation: weekly all skip bad top_k true","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: weekly all skip bad top_k 2.0","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: weekly all skip zero top_k","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: daily invalid top_k true","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rotation: daily invalid top_k float 2.0","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rotation: daily invalid top_k zero","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rotation: daily invalid top_k null","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rotation: invalid lookback zero","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback negative","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback true","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback float 1.0","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback string","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback null","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid lookback empty list","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance Daily","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance month","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance null","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance true","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance empty","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance daily space","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance weekly upper","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid rebalance list","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: invalid calendar empty wins over bad lookback","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"rotation: invalid calendar tz wins over bad rebalance","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"rotation: invalid calendar non-DatetimeIndex","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"rotation: lookback 10**19 overflow","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: lookback 2**63 overflow","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: lookback i64 max+1 overflow","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: lookback 10**400 overflow","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: lookback i64 max no overflow","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: lookback 10**10 no overflow","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: lookback 10**19 empty close no overflow","ok":true,"value":{"index":[],"columns":["510500","510300"],"values":[]}}
+{"name":"rotation: lookback 10**19 zero columns no overflow","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":[],"values":[[],[],[],[],[],[],[],[],[]]}}
+{"name":"rotation: lookback 10**19 bad rebalance wins","ok":false,"error":{"type":"ValueError","message":"Invalid momentum schedule"}}
+{"name":"rotation: lookback 10**19 overflow beats bad top_k","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: lookback 10**19 one-row close overflow","ok":false,"error":{"type":"OverflowError","message":"int too big to convert"}}
+{"name":"rotation: missing calendar date in close","ok":false,"error":{"type":"ValueError","message":"Price dates must follow the trading calendar"}}
+{"name":"rotation: close unsorted","ok":false,"error":{"type":"ValueError","message":"Price dates must follow the trading calendar"}}
+{"name":"rotation: close duplicate next","ok":false,"error":{"type":"ValueError","message":"Price dates must follow the trading calendar"}}
+{"name":"rotation: close date not in calendar visited","ok":false,"error":{"type":"KeyError","message":"Timestamp('2024-01-06 00:00:00')"}}
+{"name":"rotation: close date not in calendar unvisited","ok":true,"value":{"index":["2024-01-01","2024-01-06","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: bogus prefix before lookback","ok":true,"value":{"index":["2030-01-01","2030-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: close extra future date index error","ok":false,"error":{"type":"IndexError","message":"index 9 is out of bounds for axis 0 with size 9"}}
+{"name":"rotation: close shorter prefix than calendar","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: close missing last calendar day","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: close drops first day","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: close tail subset weekly","ok":true,"value":{"index":["2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: close tail subset daily","ok":true,"value":{"index":["2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: calendar longer head and tail","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99],[0.0,0.99]]}}
+{"name":"rotation: calendar longer head weekly","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: close non-normalized index key error","ok":false,"error":{"type":"KeyError","message":"Timestamp('2024-01-02 09:30:00')"}}
+{"name":"rotation: close non-normalized index no iteration","ok":true,"value":{"index":["2024-01-01 09:30:00","2024-01-02 09:30:00"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: zero lag price nonfinite momentum","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rotation: nan close at visited row","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rotation: weekly skipped rows ignore nan prices","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: duplicate columns iteration","ok":false,"error":{"type":"ValueError","message":"Momentum values must be finite with unique symbols"}}
+{"name":"rotation: duplicate columns no iteration","ok":true,"value":{"index":["2024-01-01","2024-01-02"],"columns":["a","b","a","b"],"values":[[NaN,NaN,NaN,NaN],[NaN,NaN,NaN,NaN]]}}
+{"name":"rotation: zero columns with iteration","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":[],"values":[[],[],[],[],[],[],[],[],[]]}}
+{"name":"rotation: zero columns invalid top_k","ok":false,"error":{"type":"ValueError","message":"top_k must be a positive integer"}}
+{"name":"rotation: zero columns huge top_k lazy","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":[],"values":[[],[],[],[],[],[],[],[],[]]}}
+{"name":"rotation: empty close nonempty calendar","ok":true,"value":{"index":[],"columns":["510500","510300"],"values":[]}}
+{"name":"rotation: empty close empty calendar invalid","ok":false,"error":{"type":"ValueError","message":"Invalid trading calendar"}}
+{"name":"rotation: huge top_k all nonpositive","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["a","b"],"values":[[NaN,NaN],[NaN,NaN],[0.0,0.0],[0.0,0.0],[0.0,0.0]]}}
+{"name":"rotation: huge top_k positive overflow","ok":false,"error":{"type":"OverflowError","message":"int too large to convert to float"}}
+{"name":"rotation: lookback 7 len 9 daily","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[0.0,0.99]]}}
+{"name":"rotation: lookback 7 len 9 weekly","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: lookback 8 len 9 daily","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"rotation: lookback 2 len 3","ok":true,"value":{"index":["2024-01-01","2024-01-02","2024-01-03"],"columns":["510500","510300"],"values":[[NaN,NaN],[NaN,NaN],[NaN,NaN]]}}
+{"name":"frame: valid","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: extra columns dropped","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: reordered columns","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: not a DataFrame","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily history"}}
+{"name":"frame: index not DatetimeIndex","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily history"}}
+{"name":"frame: NaT index","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: duplicate index","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: duplicate index nonadjacent","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: unsorted index","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: tz-aware index","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: tz-aware non-normalized index","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: wrong dates","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected fewer dates","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected reordered","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected NaT","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected tz-aware","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected not DatetimeIndex","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected non-normalized same","ok":true,"value":{"index":["2024-01-02 09:30:00","2024-01-03 09:30:00","2024-01-04 09:30:00","2024-01-05 09:30:00"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: expected non-normalized mismatch","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected non-normalized vs normalized frame","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: expected midnight vs non-normalized frame","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: empty frame + empty expected","ok":true,"value":{"index":[],"columns":["Open","High","Low","Close","Volume"],"values":[]}}
+{"name":"frame: empty frame + non-index expected","ok":false,"error":{"type":"ValueError","message":"510300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: missing volume","ok":false,"error":{"type":"ValueError","message":"510300: missing OHLCV columns"}}
+{"name":"frame: lowercase open","ok":false,"error":{"type":"ValueError","message":"510300: missing OHLCV columns"}}
+{"name":"frame: only open","ok":false,"error":{"type":"ValueError","message":"510300: missing OHLCV columns"}}
+{"name":"frame: nan open","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: inf open","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: ninf open","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: zero open","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: negative open","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: nan close","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: zero high","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: negative low","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: zero volume","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: negative volume","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: negative zero volume","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: high too low","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: high below close","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: low too high","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: low above open","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: high below low","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: low above high","ok":false,"error":{"type":"ValueError","message":"510300: illegal OHLC"}}
+{"name":"frame: high equals close is legal","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.2,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: low equals open is legal","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.1,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.3,1.4,400.0]]}}
+{"name":"frame: tiny positive volume","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,5e-324],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: precision preserved","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0000000000000002,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: int values","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,2.0,1.0,1.0,100.0],[1.0,2.0,1.0,1.0,100.0],[1.0,2.0,1.0,1.0,100.0],[1.0,2.0,1.0,1.0,100.0]]}}
+{"name":"frame: bool values","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.0,1.0,1.0,1.0],[1.0,1.0,1.0,1.0,1.0],[1.0,1.0,1.0,1.0,1.0],[1.0,1.0,1.0,1.0,1.0]]}}
+{"name":"frame: numeric string values","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,2.0,1.0,1.5,100.0],[1.0,2.0,1.0,1.5,100.0],[1.0,2.0,1.0,1.5,100.0],[1.0,2.0,1.0,1.5,100.0]]}}
+{"name":"frame: nonfinite beats illegal ohlc","ok":false,"error":{"type":"ValueError","message":"510300: nonfinite, nonpositive price or zero volume"}}
+{"name":"frame: missing column beats nonfinite","ok":false,"error":{"type":"ValueError","message":"510300: missing OHLCV columns"}}
+{"name":"frame: invalid dates beat wrong expected","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: tz beats wrong expected","ok":false,"error":{"type":"ValueError","message":"510300: invalid daily dates"}}
+{"name":"frame: explicit midnight time accepted","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}
+{"name":"frame: symbol with spaces","ok":false,"error":{"type":"ValueError","message":" a : missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: symbol unicode","ok":false,"error":{"type":"ValueError","message":"沪深300: missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: symbol empty","ok":false,"error":{"type":"ValueError","message":": missing or unexpected trading dates / insufficient warmup"}}
+{"name":"frame: empty symbol valid","ok":true,"value":{"index":["2024-01-02","2024-01-03","2024-01-04","2024-01-05"],"columns":["Open","High","Low","Close","Volume"],"values":[[1.0,1.2,0.9,1.1,100.0],[1.1,1.3,1.0,1.2,200.0],[1.2,1.4,1.1,1.3,300.0],[1.3,1.5,1.2,1.4,400.0]]}}

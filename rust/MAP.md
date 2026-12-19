@@ -17,11 +17,11 @@
 
 | 单元（源文件） | 依赖 | 状态 |
 |---|---|---|
-| `src/qagent/strategy.py` | 无 | partial: JSON paths gate passed 354/354; pandas success paths unverified (port-strategy, 2026-12-19) |
-| `src/qagent/trajectory.py` | 无 | done: gate passed, diff 192/192; awaiting independent review and app wire (port-trajectory, 2026-12-19) |
-| `src/qagent/planning.py` | 无 | blocked: diff 447/447、held-out 206 通过；gate fails size 10.1x + 6 literals；未获批准，留作直接端口候选 |
+| `src/qagent/strategy.py` | 无 | direct Rust port complete in `qagent-core`: 41 tests, 223/223 differential, 0 mismatches; not wired; bridge crate covers JSON paths only |
+| `src/qagent/trajectory.py` | 无 | blocked by review: unit gate passed 192/192, but fresh review found P0/P1 behavior differences; not wired |
+| `src/qagent/planning.py` | 无 | direct Rust port complete in `qagent-planning`: 43 tests, 137/137 differential; not wired; bridge crate not accepted |
 | `src/qagent/expert.py` | 无 | blocked: diff 267/267, gate fails size 4.1x and runtime asset/data check (port-expert, 2026-12-19) |
-| `src/qagent/store.py` | 无 | direct Rust port complete: 25 Rust tests, 246/246 differential steps, 8/8 cross-db; not a rust-anything unit |
+| `src/qagent/store.py` | 无 | direct Rust port complete: 25 Rust tests, 246/246 differential steps, 8/8 cross-db; wired into `rust/app` for runs/memory commands |
 | `src/qagent/materials.py` | 无（HTTP/PDF/HTML 依赖） | open |
 | `src/qagent/memory.py` | 无 | open |
 | `src/qagent/data.py` | 无（HTTP 行情/目录） | open |
@@ -49,15 +49,15 @@
 6. **Agent 与 CLI**（Wave D）：`agent.py`、`cli.py`、`__main__.py`；SSE 工具循环、预算、引用、记忆、报告与全部子命令。
 7. **Lift**：`obligations --check` 清零、每个 gate 通过、`app lift` 完成；在目标平台跑纯 Rust 二进制。
 
-## 已完成/阻塞摘要（2026-12-20 00:40）
+## 已完成/阻塞摘要（2026-12-20 01:55）
 
-- `trajectory.py`: rusty-anything unit gate passed; diff 192/192, held-out 109 fresh; 待独立复审后 app wire。
-- `store.py`: ADR-007 直接端口；cargo test 25 项、差分 246/246、Python/Rust 互读 DB 8/8 通过；不宣称 unit gate。
-- `strategy.py`: JSON 域 354/354 gate passed；pandas 成功路径未录到，不能当完整完成。
+- `trajectory.py`: unit gate passed; diff 192/192, held-out 109 fresh; 独立复审发现 `_when` ISO 周日期、fill/number 类型、bytes/`$dict`、浮点 repr 等 P0/P1 差异（`rust/trajectory/REVIEW.md`）；未 wire。
+- `store.py`: ADR-007 直接端口；cargo test 25 项、差分 246/246、Python/Rust 互读 DB 8/8 通过；`runs list/show`、`memory list/pending/state` 已接入 `rust/app`。app replay 7/7，fallback 从 100% 降到 42.9%（3/7 仍回退）。
+- `strategy.py`: 直接端口 `rust/qagent-core` 完成：41 项测试、223/223 差分（0 mismatch）、clippy/fmt 通过；typed 边界未穷举，未接 app。
 - `expert.py`: diff 267/267；gate 仍 fail size 4.1x + runtime 资产检查，未接 app。
-- `planning.py`: diff 447/447；gate 仍 fail size 10.1x + 6 个 literal；未获批准，未接 app。
-- etflab-core（另一个仓库）：913/913 diff、extra-diff 0 差异、held-out 通过；gate 唯一 fail 是 size 8.7x；用户只同意更小上限，具体上限待定。
-- InfoHub/rss：仅有审计与依赖调研，尚未创建 Rust 代码。
+- `planning.py`: 直接端口 `rust/qagent-planning` 完成：43 项测试、137/137 差分、golden exact；未接 app；桥接 crate 的 size/literal 问题不采用。
+- etflab-core（另一个仓库）：913/913 diff、额外差分曾 0 差异；独立复审发现 F1/F2/F3 高严重度问题（日期切片 panic、手写 Decimal 舍入、data_bytes 浮点表示）；gate 仅 size 8.7x 属实；未完成，未 wire。
+- InfoHub/rss 起步：`rss/rust/info-core` 直接移植 `content.py` 五函数；180/180 差分、11 单测+2 集成测试通过；rss 有独立 `rust/MAP.md`，后端/桌面未动。
 
 ## InfoHub/rss 与 etflab
 

@@ -1,0 +1,10109 @@
+[
+ {
+  "name": "cal: valid business days",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: valid short week (original)",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: single normalized day",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: explicit midnight accepted",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02 00:00:00",
+     "2024-01-03 00:00:00"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: valid cross-year",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2021-12-30",
+     "2021-12-31",
+     "2022-01-03"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: empty",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": []
+   }
+  }
+ },
+ {
+  "name": "cal: NaT present",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "NaT"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: NaT only",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "NaT"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: duplicate",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: duplicate later",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-03"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: unsorted",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-03",
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: unsorted with duplicate",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-03",
+     "2024-01-02",
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: tz aware",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T00:00:00+08:00"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: tz aware range",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T00:00:00+08:00",
+     "2024-01-03T00:00:00+08:00"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: tz aware non-normalized",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T09:30:00+08:00"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: non-normalized time",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02 09:30"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: non-normalized among normalized",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03 09:30",
+     "2024-01-04"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: unsorted non-normalized",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-03 09:30",
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "cal: non-DatetimeIndex",
+  "fn": "validate_calendar",
+  "args": {
+   "calendar": {
+    "kind": "other",
+    "values": [
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: short week (original)",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: two full weeks",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: one day",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: empty",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": []
+   }
+  }
+ },
+ {
+  "name": "weekly: tz calendar",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T00:00:00+08:00",
+     "2024-01-03T00:00:00+08:00"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: duplicate calendar",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: non-DatetimeIndex",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "other",
+    "values": [
+     "2024-01-02"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: fri to sat",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-05",
+     "2024-01-06"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: sat to sun same W-FRI",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-06",
+     "2024-01-07"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: sat to mon same W-FRI",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-06",
+     "2024-01-08"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: sun to mon same W-FRI",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-07",
+     "2024-01-08"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: fri to mon",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-05",
+     "2024-01-08"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: cross-year fri to mon",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2021-12-31",
+     "2022-01-03"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: cross-year mon to tue same W-FRI",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-12-30",
+     "2024-12-31"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: cross-year week ending 2025-01-03",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-12-30",
+     "2024-12-31",
+     "2025-01-01",
+     "2025-01-02",
+     "2025-01-03",
+     "2025-01-06"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: thursday to friday same week",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: thursday holiday friday missing",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-04",
+     "2024-01-08"
+    ]
+   }
+  }
+ },
+ {
+  "name": "weekly: sat to next mon",
+  "fn": "weekly_schedule",
+  "args": {
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-06",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-15"
+    ]
+   }
+  }
+ },
+ {
+  "name": "rank: ties use symbol order top_k=1 (original)",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510500": 0.1,
+    "510300": 0.1,
+    "159915": -0.1
+   },
+   "top_k": 1
+  }
+ },
+ {
+  "name": "rank: empty slots stay cash top_k=2 (original)",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": 0.1,
+    "510500": 0.0,
+    "159915": -0.1
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: empty slots stay cash top_k=5",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": 0.1,
+    "510500": 0.0,
+    "159915": -0.1
+   },
+   "top_k": 5
+  }
+ },
+ {
+  "name": "rank: all nonpositive stay cash",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": -0.1,
+    "510500": 0.0
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: negative ties stay cash",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": -0.1,
+    "b": -0.1,
+    "c": -0.2
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: nan value fails",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": "NaN"
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: inf value fails",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": "Infinity"
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: -inf value fails",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "510300": "-Infinity"
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: nan among values fails",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": "NaN",
+    "c": 0.2
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: negative zero and tiny positive",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": -0.0,
+    "b": 5e-324,
+    "c": 0.0,
+    "d": 1.0
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: int bool mixed values",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 1,
+    "b": true,
+    "c": false,
+    "d": 2
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: numeric string values",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": "1.5",
+    "b": "0.5"
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: tiny positive only eligible",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 5e-324,
+    "b": 0.0
+   },
+   "top_k": 1
+  }
+ },
+ {
+  "name": "rank: top_k exceeds universe",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 1.0,
+    "b": 0.5
+   },
+   "top_k": 10
+  }
+ },
+ {
+  "name": "rank: k=3 float repr",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 1.0,
+    "b": 1.0,
+    "c": 1.0,
+    "d": 1.0
+   },
+   "top_k": 3
+  }
+ },
+ {
+  "name": "rank: k=7 float repr",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "0": 1.0,
+    "1": 1.0,
+    "2": 1.0,
+    "3": 1.0,
+    "4": 1.0,
+    "5": 1.0,
+    "6": 1.0,
+    "7": 1.0,
+    "8": 1.0,
+    "9": 1.0
+   },
+   "top_k": 7
+  }
+ },
+ {
+  "name": "rank: k=100 float repr",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": 0.1
+   },
+   "top_k": 100
+  }
+ },
+ {
+  "name": "rank: score float repr",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.30000000000000004,
+    "b": 1e+16,
+    "c": 1e-07,
+    "d": -0.0
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: unicode and digit code order",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "b": 1.0,
+    "A": 1.0,
+    "a": 1.0,
+    "10": 1.0,
+    "2": 1.0,
+    "中": 1.0,
+    "😀": 1.0
+   },
+   "top_k": 10
+  }
+ },
+ {
+  "name": "rank: escaped symbols",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "q\"uote": 0.3,
+    "back\\slash": 0.2,
+    "line\nbreak": 0.1,
+    "tab\t": 0.0,
+    "中文": -0.1,
+    "slash/": 0.05
+   },
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: empty momentum",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {},
+   "top_k": 1
+  }
+ },
+ {
+  "name": "rank: empty momentum bool top_k",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {},
+   "top_k": true
+  }
+ },
+ {
+  "name": "rank: pairs duplicate symbol",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": [
+    [
+     "a",
+     0.1
+    ],
+    [
+     "a",
+     0.2
+    ]
+   ],
+   "top_k": 1
+  }
+ },
+ {
+  "name": "rank: pairs unsorted tie",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": [
+    [
+     "b",
+     0.2
+    ],
+    [
+     "a",
+     0.2
+    ],
+    [
+     "c",
+     0.1
+    ]
+   ],
+   "top_k": 2
+  }
+ },
+ {
+  "name": "rank: pairs order and ties",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": [
+    [
+     "c",
+     0.0
+    ],
+    [
+     "a",
+     0.2
+    ],
+    [
+     "b",
+     0.2
+    ]
+   ],
+   "top_k": 1
+  }
+ },
+ {
+  "name": "rank: bool top_k true",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": true
+  }
+ },
+ {
+  "name": "rank: bool top_k false",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": false
+  }
+ },
+ {
+  "name": "rank: top_k zero",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 0
+  }
+ },
+ {
+  "name": "rank: top_k negative",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": -1
+  }
+ },
+ {
+  "name": "rank: top_k float 2.0",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 2.0
+  }
+ },
+ {
+  "name": "rank: top_k scientific float",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 100.0
+  }
+ },
+ {
+  "name": "rank: top_k string",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": "2"
+  }
+ },
+ {
+  "name": "rank: top_k null",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": null
+  }
+ },
+ {
+  "name": "rank: top_k list",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "rank: top_k dict",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": {
+    "k": 2
+   }
+  }
+ },
+ {
+  "name": "rank: top_k 10**19",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": 0.1
+   },
+   "top_k": 10000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**20",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": 0.1
+   },
+   "top_k": 100000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**21",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": 0.1
+   },
+   "top_k": 1000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 2**63",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 9223372036854775808
+  }
+ },
+ {
+  "name": "rank: top_k 2**64",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 18446744073709551616
+  }
+ },
+ {
+  "name": "rank: top_k i64 max",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 9223372036854775807
+  }
+ },
+ {
+  "name": "rank: top_k 10**308",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1,
+    "b": 0.1
+   },
+   "top_k": 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**309 overflow",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**400 overflow",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": 0.1
+   },
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**400 nonpositive lazy",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": -1.0,
+    "b": 0.0
+   },
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**400 empty lazy",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {},
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rank: top_k 10**400 negative-only with nan fails values first",
+  "fn": "rank_momentum",
+  "args": {
+   "momentum": {
+    "a": "NaN"
+   },
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  }
+ },
+ {
+  "name": "rotation: original short week weekly",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: original column order reversed weekly",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510300",
+     "510500"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: original daily",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: weekly two weeks lookback 2 top_k 2",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 2,
+   "top_k": 2,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: weekly midweek start",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16",
+     "2024-01-17",
+     "2024-01-18",
+     "2024-01-19"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ],
+     [
+      19.0,
+      19.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16",
+     "2024-01-17",
+     "2024-01-18",
+     "2024-01-19"
+    ]
+   },
+   "lookback": 2,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: weekly year boundary",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2021-12-27",
+     "2021-12-28",
+     "2021-12-29",
+     "2021-12-30",
+     "2021-12-31",
+     "2022-01-03",
+     "2022-01-04",
+     "2022-01-05",
+     "2022-01-06",
+     "2022-01-07"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      19.0
+     ],
+     [
+      11.0,
+      18.0
+     ],
+     [
+      12.0,
+      17.0
+     ],
+     [
+      13.0,
+      16.0
+     ],
+     [
+      14.0,
+      15.0
+     ],
+     [
+      15.0,
+      14.0
+     ],
+     [
+      16.0,
+      13.0
+     ],
+     [
+      17.0,
+      12.0
+     ],
+     [
+      18.0,
+      11.0
+     ],
+     [
+      19.0,
+      10.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2021-12-27",
+     "2021-12-28",
+     "2021-12-29",
+     "2021-12-30",
+     "2021-12-31",
+     "2022-01-03",
+     "2022-01-04",
+     "2022-01-05",
+     "2022-01-06",
+     "2022-01-07"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: weekly weekend calendar",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-05",
+     "2024-01-06",
+     "2024-01-08",
+     "2024-01-09"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      13.0
+     ],
+     [
+      11.0,
+      12.0
+     ],
+     [
+      12.0,
+      11.0
+     ],
+     [
+      13.0,
+      10.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-05",
+     "2024-01-06",
+     "2024-01-08",
+     "2024-01-09"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: daily weekend calendar",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-05",
+     "2024-01-06",
+     "2024-01-08",
+     "2024-01-09"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      13.0
+     ],
+     [
+      11.0,
+      12.0
+     ],
+     [
+      12.0,
+      11.0
+     ],
+     [
+      13.0,
+      10.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-05",
+     "2024-01-06",
+     "2024-01-08",
+     "2024-01-09"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily all nonpositive",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      20.0,
+      10.0
+     ],
+     [
+      19.0,
+      9.0
+     ],
+     [
+      18.0,
+      8.0
+     ],
+     [
+      17.0,
+      7.0
+     ],
+     [
+      16.0,
+      6.0
+     ],
+     [
+      15.0,
+      5.0
+     ],
+     [
+      14.0,
+      4.0
+     ],
+     [
+      13.0,
+      3.0
+     ],
+     [
+      12.0,
+      2.0
+     ],
+     [
+      11.0,
+      1.0
+     ],
+     [
+      10.0,
+      0.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily top_k exceeds columns",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 5,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily short 2 rows no iteration bad top_k",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02"
+    ]
+   },
+   "lookback": 1,
+   "top_k": true,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily short 1 row no iteration zero top_k",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01"
+    ]
+   },
+   "lookback": 5,
+   "top_k": 0,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: weekly all skip bad top_k true",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": true,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: weekly all skip bad top_k 2.0",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 2.0,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: weekly all skip zero top_k",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 0,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: daily invalid top_k true",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": true,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily invalid top_k float 2.0",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 2.0,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily invalid top_k zero",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 0,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: daily invalid top_k null",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": null,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback zero",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 0,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback negative",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": -1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback true",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": true,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback float 1.0",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1.0,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback string",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": "1",
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback null",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": null,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid lookback empty list",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": [],
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance Daily",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "Daily"
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance month",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "month"
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance null",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": null
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance true",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": true
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance empty",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": ""
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance daily space",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily "
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance weekly upper",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "WEEKLY"
+  }
+ },
+ {
+  "name": "rotation: invalid rebalance list",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": [
+    "daily"
+   ]
+  }
+ },
+ {
+  "name": "rotation: invalid calendar empty wins over bad lookback",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": []
+   },
+   "lookback": 0,
+   "top_k": 1,
+   "rebalance": "bad"
+  }
+ },
+ {
+  "name": "rotation: invalid calendar tz wins over bad rebalance",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T00:00:00+08:00",
+     "2024-01-03T00:00:00+08:00"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "bad"
+  }
+ },
+ {
+  "name": "rotation: invalid calendar non-DatetimeIndex",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "other",
+    "values": [
+     "2024-01-02"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 2**63 overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 9223372036854775808,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback i64 max+1 overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 9223372036854775808,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**400 overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback i64 max no overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 9223372036854775807,
+   "top_k": true,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**10 no overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 empty close no overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": []
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 zero columns no overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [],
+    "values": [
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     []
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 bad rebalance wins",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": 1,
+   "rebalance": "bad"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 overflow beats bad top_k",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": true,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 10**19 one-row close overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01"
+    ]
+   },
+   "lookback": 10000000000000000000,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: missing calendar date in close",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close unsorted",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-12",
+     "2024-01-11",
+     "2024-01-10",
+     "2024-01-09",
+     "2024-01-08",
+     "2024-01-04",
+     "2024-01-03",
+     "2024-01-02",
+     "2024-01-01"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close duplicate next",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-02",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close date not in calendar visited",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-06",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close date not in calendar unvisited",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-06",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 2,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: bogus prefix before lookback",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2030-01-01",
+     "2030-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 2,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close extra future date index error",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ],
+     [
+      19.0,
+      19.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close shorter prefix than calendar",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close missing last calendar day",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close drops first day",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close tail subset weekly",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: close tail subset daily",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: calendar longer head and tail",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2023-12-25",
+     "2023-12-26",
+     "2023-12-27",
+     "2023-12-28",
+     "2023-12-29",
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16",
+     "2024-01-17",
+     "2024-01-18",
+     "2024-01-19"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: calendar longer head weekly",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2023-12-25",
+     "2023-12-26",
+     "2023-12-27",
+     "2023-12-28",
+     "2023-12-29",
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12",
+     "2024-01-15",
+     "2024-01-16",
+     "2024-01-17",
+     "2024-01-18",
+     "2024-01-19"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: close non-normalized index key error",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01 09:30",
+     "2024-01-02 09:30",
+     "2024-01-03 09:30",
+     "2024-01-04 09:30",
+     "2024-01-08 09:30",
+     "2024-01-09 09:30",
+     "2024-01-10 09:30",
+     "2024-01-11 09:30",
+     "2024-01-12 09:30"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: close non-normalized index no iteration",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01 09:30",
+     "2024-01-02 09:30"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: zero lag price nonfinite momentum",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      0.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: nan close at visited row",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      "NaN",
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: weekly skipped rows ignore nan prices",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      "NaN",
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": true,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: duplicate columns iteration",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "a",
+     "b",
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      20.0,
+      30.0,
+      40.0
+     ],
+     [
+      11.0,
+      21.0,
+      31.0,
+      41.0
+     ],
+     [
+      12.0,
+      22.0,
+      32.0,
+      42.0
+     ],
+     [
+      13.0,
+      23.0,
+      33.0,
+      43.0
+     ],
+     [
+      14.0,
+      24.0,
+      34.0,
+      44.0
+     ],
+     [
+      15.0,
+      25.0,
+      35.0,
+      45.0
+     ],
+     [
+      16.0,
+      26.0,
+      36.0,
+      46.0
+     ],
+     [
+      17.0,
+      27.0,
+      37.0,
+      47.0
+     ],
+     [
+      18.0,
+      28.0,
+      38.0,
+      48.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: duplicate columns no iteration",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02"
+    ],
+    "columns": [
+     "a",
+     "b",
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      20.0,
+      30.0,
+      40.0
+     ],
+     [
+      11.0,
+      21.0,
+      31.0,
+      41.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: zero columns with iteration",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [],
+    "values": [
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     []
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: zero columns invalid top_k",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [],
+    "values": [
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     []
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": true,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: zero columns huge top_k lazy",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [],
+    "values": [
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     [],
+     []
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: empty close nonempty calendar",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": []
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: empty close empty calendar invalid",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": []
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": []
+   },
+   "lookback": 1,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: huge top_k all nonpositive",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      20.0,
+      10.0
+     ],
+     [
+      19.0,
+      9.0
+     ],
+     [
+      18.0,
+      8.0
+     ],
+     [
+      17.0,
+      7.0
+     ],
+     [
+      16.0,
+      6.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: huge top_k positive overflow",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ],
+    "columns": [
+     "a",
+     "b"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "lookback": 1,
+   "top_k": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 7 len 9 daily",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 7,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 7 len 9 weekly",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 7,
+   "top_k": 1,
+   "rebalance": "weekly"
+  }
+ },
+ {
+  "name": "rotation: lookback 8 len 9 daily",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ],
+     [
+      13.0,
+      13.0
+     ],
+     [
+      14.0,
+      14.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      16.0,
+      16.0
+     ],
+     [
+      17.0,
+      17.0
+     ],
+     [
+      18.0,
+      18.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08",
+     "2024-01-09",
+     "2024-01-10",
+     "2024-01-11",
+     "2024-01-12"
+    ]
+   },
+   "lookback": 8,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "rotation: lookback 2 len 3",
+  "fn": "rotation_targets",
+  "args": {
+   "close": {
+    "index": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03"
+    ],
+    "columns": [
+     "510500",
+     "510300"
+    ],
+    "values": [
+     [
+      10.0,
+      10.0
+     ],
+     [
+      11.0,
+      11.0
+     ],
+     [
+      12.0,
+      12.0
+     ]
+    ]
+   },
+   "calendar": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-01",
+     "2024-01-02",
+     "2024-01-03"
+    ]
+   },
+   "lookback": 2,
+   "top_k": 1,
+   "rebalance": "daily"
+  }
+ },
+ {
+  "name": "frame: valid",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: extra columns dropped",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume",
+     "Extra"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0,
+      7.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0,
+      7.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0,
+      7.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0,
+      7.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: reordered columns",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Volume",
+     "Close",
+     "Low",
+     "High",
+     "Open"
+    ],
+    "values": [
+     [
+      100.0,
+      1.1,
+      0.9,
+      1.2,
+      1.0
+     ],
+     [
+      200.0,
+      1.2,
+      1.0,
+      1.3,
+      1.1
+     ],
+     [
+      300.0,
+      1.3,
+      1.1,
+      1.4,
+      1.2
+     ],
+     [
+      400.0,
+      1.4,
+      1.2,
+      1.5,
+      1.3
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: not a DataFrame",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "not_frame"
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: index not DatetimeIndex",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "other",
+     "values": []
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      2.0,
+      1.0,
+      1.5,
+      100.0
+     ],
+     [
+      1.0,
+      2.0,
+      1.0,
+      1.5,
+      100.0
+     ],
+     [
+      1.0,
+      2.0,
+      1.0,
+      1.5,
+      100.0
+     ],
+     [
+      1.0,
+      2.0,
+      1.0,
+      1.5,
+      100.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: NaT index",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "NaT",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: duplicate index",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: duplicate index nonadjacent",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-02",
+      "2024-01-04"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: unsorted index",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-05",
+      "2024-01-04",
+      "2024-01-03",
+      "2024-01-02"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: tz-aware index",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02T00:00:00+08:00",
+      "2024-01-03T00:00:00+08:00",
+      "2024-01-04T00:00:00+08:00",
+      "2024-01-05T00:00:00+08:00"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: tz-aware non-normalized index",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02T09:30:00+08:00",
+      "2024-01-03T09:30:00+08:00",
+      "2024-01-04T09:30:00+08:00",
+      "2024-01-05T09:30:00+08:00"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: wrong dates",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-08"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected fewer dates",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected reordered",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-05",
+     "2024-01-04",
+     "2024-01-03",
+     "2024-01-02"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected NaT",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "NaT",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected tz-aware",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02T00:00:00+08:00",
+     "2024-01-03T00:00:00+08:00",
+     "2024-01-04T00:00:00+08:00",
+     "2024-01-05T00:00:00+08:00"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected not DatetimeIndex",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "other",
+    "values": [
+     "2024-01-02"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected non-normalized same",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02 09:30",
+      "2024-01-03 09:30",
+      "2024-01-04 09:30",
+      "2024-01-05 09:30"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02 09:30",
+     "2024-01-03 09:30",
+     "2024-01-04 09:30",
+     "2024-01-05 09:30"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected non-normalized mismatch",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02 09:30",
+      "2024-01-03 09:30",
+      "2024-01-04 09:30",
+      "2024-01-05 09:30"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02 09:40",
+     "2024-01-03 09:40",
+     "2024-01-04 09:40",
+     "2024-01-05 09:40"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected non-normalized vs normalized frame",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02 09:30",
+     "2024-01-03 09:30",
+     "2024-01-04 09:30",
+     "2024-01-05 09:30"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: expected midnight vs non-normalized frame",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02 09:30",
+      "2024-01-03 09:30",
+      "2024-01-04 09:30",
+      "2024-01-05 09:30"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: empty frame + empty expected",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": []
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": []
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": []
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: empty frame + non-index expected",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": []
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": []
+   },
+   "expected": {
+    "kind": "other",
+    "values": [
+     "2024-01-02"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: missing volume",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: lowercase open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: only open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open"
+    ],
+    "values": [
+     [
+      1.0
+     ],
+     [
+      1.1
+     ],
+     [
+      1.2
+     ],
+     [
+      1.3
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: nan open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      "NaN",
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: inf open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      "Infinity",
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: ninf open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      "-Infinity",
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: zero open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      0.0,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: negative open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      -1.0,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: nan close",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      "NaN",
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: zero high",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      0.0,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: negative low",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      -0.5,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: zero volume",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      0.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: negative volume",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      -1.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: negative zero volume",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      -0.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: high too low",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.0,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: high below close",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.1,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: low too high",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.5,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: low above open",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.11,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: high below low",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      0.5,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: low above high",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      2.0,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: high equals close is legal",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.2,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: low equals open is legal",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.1,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.3,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: tiny positive volume",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      5e-324
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: precision preserved",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0000000000000002,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: int values",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1,
+      2,
+      1,
+      1,
+      100
+     ],
+     [
+      1,
+      2,
+      1,
+      1,
+      100
+     ],
+     [
+      1,
+      2,
+      1,
+      1,
+      100
+     ],
+     [
+      1,
+      2,
+      1,
+      1,
+      100
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: bool values",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: numeric string values",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      "1.0",
+      "2.0",
+      "1.0",
+      "1.5",
+      "100"
+     ],
+     [
+      "1.0",
+      "2.0",
+      "1.0",
+      "1.5",
+      "100"
+     ],
+     [
+      "1.0",
+      "2.0",
+      "1.0",
+      "1.5",
+      "100"
+     ],
+     [
+      "1.0",
+      "2.0",
+      "1.0",
+      "1.5",
+      "100"
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: nonfinite beats illegal ohlc",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.0,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      -1.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: missing column beats nonfinite",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close"
+    ],
+    "values": [
+     [
+      "NaN",
+      1.2,
+      0.9,
+      1.1
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: invalid dates beat wrong expected",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-05",
+      "2024-01-04",
+      "2024-01-03",
+      "2024-01-02"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2030-01-02"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: tz beats wrong expected",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02T00:00:00+08:00",
+      "2024-01-03T00:00:00+08:00",
+      "2024-01-04T00:00:00+08:00",
+      "2024-01-05T00:00:00+08:00"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2030-01-02"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: explicit midnight time accepted",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02 00:00:00",
+      "2024-01-03 00:00:00",
+      "2024-01-04 00:00:00",
+      "2024-01-05 00:00:00"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": "510300"
+  }
+ },
+ {
+  "name": "frame: symbol with spaces",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2030-01-02"
+    ]
+   },
+   "symbol": " a "
+  }
+ },
+ {
+  "name": "frame: symbol unicode",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2030-01-02"
+    ]
+   },
+   "symbol": "沪深300"
+  }
+ },
+ {
+  "name": "frame: symbol empty",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2030-01-02"
+    ]
+   },
+   "symbol": ""
+  }
+ },
+ {
+  "name": "frame: empty symbol valid",
+  "fn": "validate_frame",
+  "args": {
+   "frame": {
+    "kind": "dataframe",
+    "index": {
+     "kind": "datetime",
+     "values": [
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05"
+     ]
+    },
+    "columns": [
+     "Open",
+     "High",
+     "Low",
+     "Close",
+     "Volume"
+    ],
+    "values": [
+     [
+      1.0,
+      1.2,
+      0.9,
+      1.1,
+      100.0
+     ],
+     [
+      1.1,
+      1.3,
+      1.0,
+      1.2,
+      200.0
+     ],
+     [
+      1.2,
+      1.4,
+      1.1,
+      1.3,
+      300.0
+     ],
+     [
+      1.3,
+      1.5,
+      1.2,
+      1.4,
+      400.0
+     ]
+    ]
+   },
+   "expected": {
+    "kind": "datetime",
+    "values": [
+     "2024-01-02",
+     "2024-01-03",
+     "2024-01-04",
+     "2024-01-05"
+    ]
+   },
+   "symbol": ""
+  }
+ }
+]
