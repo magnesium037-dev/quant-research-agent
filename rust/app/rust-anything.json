@@ -1,0 +1,18 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "qagent",
+  "commands": [
+    "allocation",
+    "ask",
+    "backtest",
+    "chat",
+    "doctor",
+    "episode",
+    "memory",
+    "paper",
+    "plan",
+    "review",
+    "runs"
+  ],
+  "units": []
+}

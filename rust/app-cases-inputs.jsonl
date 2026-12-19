@@ -1,0 +1,7 @@
+{"name":"runs-list-empty","args":["runs","list"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"memory-list-empty","args":["memory","list"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"paper-list-empty","args":["paper","list"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"memory-state-missing","args":["memory","state","nonexistent"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"runs-show-missing","args":["runs","show","nonexistent"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"paper-status-missing","args":["paper","status","nonexistent"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}
+{"name":"episode-status-missing","args":["episode","status","nonexistent"],"env":{"QAGENT_HOME":"rust/qa-seed","QAGENT_CONFIG":"rust/missing-config.json"}}

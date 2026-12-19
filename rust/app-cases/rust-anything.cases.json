@@ -1,0 +1,36 @@
+{
+  "schema": "rust-anything-cases/1",
+  "original": {
+    "runtime": "python Python 3.12.10"
+  },
+  "cases": {
+    "episode-status-missing": {
+      "digest": "90d81e68c93b35346f339b79d84cfa44044139fe75d2d9c8bcc140c5ab703a3a",
+      "wild": []
+    },
+    "memory-list-empty": {
+      "digest": "ed25208f2ca8a0657b26b5e67ef2413cb3630cf4256de2aedb6ec16a166183d7",
+      "wild": []
+    },
+    "memory-state-missing": {
+      "digest": "ef50be62ebc334866c7ec808c5e5558d2a4124274616adbd2d74d768f9ea682b",
+      "wild": []
+    },
+    "paper-list-empty": {
+      "digest": "c56a85953682d5cc52c1763d41c5bd28144bceaca0bdc1a16e98d60b1533262c",
+      "wild": []
+    },
+    "paper-status-missing": {
+      "digest": "a932d02583208f50fb220de17bdae7b5b2cc4e311fe55c0069f448cefc232814",
+      "wild": []
+    },
+    "runs-list-empty": {
+      "digest": "ddc2281b4fb1fc1dc24d29991cc2d97feb56196c90488fe27aa94309bdba9fa7",
+      "wild": []
+    },
+    "runs-show-missing": {
+      "digest": "0899c92db2a053911a9757b72df36953bb93670f9396eaa6e792b8b4db0d60e1",
+      "wild": []
+    }
+  }
+}

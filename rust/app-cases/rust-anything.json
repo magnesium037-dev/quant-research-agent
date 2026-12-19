@@ -1,0 +1,21 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "qagent",
+  "run": [
+    "python",
+    "scripts/record_original.py"
+  ],
+  "timeout_secs": 30,
+  "fresh": [
+    "rust/qa-seed"
+  ],
+  "recorded": [
+    "runs-list-empty",
+    "memory-list-empty",
+    "paper-list-empty",
+    "memory-state-missing",
+    "runs-show-missing",
+    "paper-status-missing",
+    "episode-status-missing"
+  ]
+}

@@ -19,3 +19,6 @@ node_modules/
 resume_pdf_render_*/
 resume_render_*/
 build_resume.py
+rust/qa-home/
+!rust/qa-seed/research.db
+!rust/app-cases/files/rust/qa-seed/research.db
