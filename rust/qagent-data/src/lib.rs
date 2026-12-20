@@ -30,6 +30,7 @@ pub mod allocation;
 pub mod calendar_decode;
 pub mod client;
 pub mod error;
+pub mod gbk_reject;
 pub mod paper_data;
 pub mod time;
 pub mod transport;
@@ -44,6 +45,7 @@ pub use client::{
     SOURCE_CALENDAR, SOURCE_HISTORY,
 };
 pub use error::{DataError, ProviderError};
+pub use gbk_reject::decode_gbk_strict;
 pub use paper_data::{parse_history, SOURCE_TENCENT_HISTORY, TENCENT_LIMITATION};
 pub use time::{Clock, FixedClock, PyDateTime, SystemClock, MARKET_OFFSET};
 pub use transport::{

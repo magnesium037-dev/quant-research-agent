@@ -16,7 +16,8 @@ use crate::error::ProviderError;
 use crate::time::Clock;
 use crate::transport::{http_get, HttpRequest, HttpTransport};
 use crate::value::{
-    coerce_date_cell, get, get_raw, pandas_numeric_coerce, py_obj, python_str, Row,
+    coerce_date_cell, get, get_raw, is_truthy, pandas_numeric_coerce, pandas_numeric_column,
+    py_obj, python_str, raw_cell, Row,
 };
 
 /// Python `CALL_TIMEOUT` (seconds) used as the default per-request bound.
@@ -24,8 +25,14 @@ pub const CALL_TIMEOUT_SECS: u64 = 30;
 /// Python `QUOTE_TIMEOUT` (seconds).
 pub const QUOTE_TIMEOUT_SECS: u64 = 5;
 /// Per-request byte cap for AKShare endpoints (safety bound; the original relies on the
-/// 30 s thread deadline). Exceeding it is an explicit provider failure, never truncation.
-pub const AK_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// 30 s thread deadline and has no byte cap). Exceeding it is an explicit provider
+/// failure, never truncation; 64 MiB is far above the largest known page (research 5000
+/// rows) and is documented as a deliberate safety bound.
+pub const AK_MAX_BYTES: usize = 64 * 1024 * 1024;
+/// Per-request deadline for AKShare calls: deliberately longer than the outer `_call`
+/// deadline (30 s) so the original `join(30)` path wins deterministically, except
+/// `fund_etf_hist_em`, where AKShare itself passes `timeout=15` (mapped to `ReadTimeout`).
+pub const AK_REQUEST_TIMEOUT_SECS: u64 = 300;
 /// Maximum pages followed for paginated notice/research endpoints.
 pub const MAX_PAGES: usize = 200;
 
@@ -161,7 +168,7 @@ impl HttpAkSource {
             transport,
             clock,
             endpoints: Endpoints::default(),
-            call_timeout: Duration::from_secs(CALL_TIMEOUT_SECS),
+            call_timeout: Duration::from_secs(AK_REQUEST_TIMEOUT_SECS),
         }
     }
 
@@ -206,7 +213,7 @@ impl HttpAkSource {
 /// Map transport error kind to the Python exception type name an AKShare call would show.
 fn map_transport_detail(kind: &str) -> &'static str {
     match kind {
-        "TimeoutError" => "TimeoutError",
+        "TimeoutError" => "ReadTimeout",
         "URLError" | "OSError" => "ConnectionError",
         "HTTPError" => "HTTPError",
         "TooLarge" => "ValueError",
@@ -274,23 +281,10 @@ pub fn json_escape_string(text: &str) -> String {
     out
 }
 
-fn as_array<'a>(
-    value: &'a crate::value::PyJson,
-    key: &'static str,
-) -> Result<&'a Vec<crate::value::PyJson>, ProviderError> {
+fn obj_or_type_error(value: &crate::value::PyJson) -> Result<&crate::value::PyJson, ProviderError> {
     match value {
-        crate::value::PyJson::Array(items) => Ok(items),
-        _ => Err(ProviderError::new(key)),
-    }
-}
-
-fn field_obj<'a>(
-    item: &'a crate::value::PyJson,
-    key: &'static str,
-) -> Result<&'a crate::value::PyJson, ProviderError> {
-    match item {
-        crate::value::PyJson::Object(_) => Ok(item),
-        _ => Err(ProviderError::new(key)),
+        crate::value::PyJson::Object(_) => Ok(value),
+        _ => Err(ProviderError::new("TypeError")),
     }
 }
 
@@ -298,65 +292,59 @@ fn raw_or_null(value: Option<&crate::value::PyJson>) -> crate::value::PyJson {
     value.cloned().unwrap_or(crate::value::PyJson::Null)
 }
 
+/// A row cell after pandas `to_json` + `json.loads`: floats rounded to 10 decimals,
+/// non-finite floats become null.
+fn field_cell(row: &crate::value::PyJson, key: &str) -> crate::value::PyJson {
+    raw_cell(&raw_or_null(get_raw(row, key)))
+}
+
+/// pandas DataFrame column existence: a key present in at least one row (even with a
+/// `null` value) creates the column; a key absent from every row raises `KeyError`.
 fn required_columns(rows: &[crate::value::PyJson], keys: &[&str]) -> Result<(), ProviderError> {
     if rows.is_empty() {
         return Err(ProviderError::new("KeyError"));
     }
     for key in keys {
-        let present = rows
-            .iter()
-            .any(|row| matches!(get_raw(row, key), Some(value) if !matches!(value, crate::value::PyJson::Null)));
-        if !present {
+        if !rows.iter().any(|row| get_raw(row, key).is_some()) {
             return Err(ProviderError::new("KeyError"));
         }
     }
     Ok(())
 }
 
-fn numeric_or_null(value: &crate::value::PyJson) -> crate::value::PyJson {
-    use crate::value::PyJson;
-    match value {
-        // pandas `to_numeric` keeps an int64 column as ints: `to_json` emits them without
-        // a `.0` suffix. String tokens that are integers are also coerced to int64.
-        PyJson::Int(number) => return PyJson::Int(*number),
-        PyJson::Str(text) => {
-            let trimmed = text.trim();
-            if crate::value::is_integer_token(trimmed) {
-                if let Ok(number) = trimmed.parse::<i128>() {
-                    return PyJson::Int(number);
-                }
-            }
-        }
-        _ => {}
-    }
-    let number = pandas_numeric_coerce(value);
-    if number.is_nan() {
-        PyJson::Null
-    } else {
-        PyJson::Float(number)
-    }
-}
-
-fn string_or_null(value: &crate::value::PyJson) -> crate::value::PyJson {
-    match value {
-        crate::value::PyJson::Null => crate::value::PyJson::Null,
-        other => crate::value::PyJson::Str(python_str(other)),
-    }
-}
-
-fn int_field(value: &crate::value::PyJson, pos: usize) -> Result<i64, ProviderError> {
+/// Python `int`-only field (`TotalPage`, `currentYear`): non-int values raise TypeError.
+fn strict_int(value: &crate::value::PyJson) -> Result<i64, ProviderError> {
     match value {
         crate::value::PyJson::Int(number) => Ok(*number as i64),
-        crate::value::PyJson::Float(number) if number.is_finite() => Ok(*number as i64),
-        crate::value::PyJson::Str(text) => text
-            .trim()
-            .parse::<i64>()
-            .map_err(|_| ProviderError::new("TypeError")),
-        _ => {
-            let _ = pos;
-            Err(ProviderError::new("TypeError"))
-        }
+        _ => Err(ProviderError::new("TypeError")),
     }
+}
+
+/// `math.ceil(total_hits / 100)` input: Python division accepts int/bool/float.
+fn count_int(value: &crate::value::PyJson) -> Result<i64, ProviderError> {
+    match value {
+        crate::value::PyJson::Int(number) => Ok(*number as i64),
+        crate::value::PyJson::Bool(flag) => Ok(i64::from(*flag)),
+        crate::value::PyJson::Float(number) if number.is_finite() => Ok(*number as i64),
+        _ => Err(ProviderError::new("TypeError")),
+    }
+}
+
+/// Clean a stock-news cell like AKShare's `.str.replace` chain; non-string cells become
+/// NaN/null after pandas' `.str` accessor.
+fn clean_news_cell(value: Option<&crate::value::PyJson>, is_content: bool) -> crate::value::PyJson {
+    let Some(crate::value::PyJson::Str(text)) = value else {
+        return crate::value::PyJson::Null;
+    };
+    let mut cleaned = text
+        .replace("(<em>", "")
+        .replace("</em>)", "")
+        .replace("<em>", "")
+        .replace("</em>", "");
+    if is_content {
+        cleaned = cleaned.replace('\u{3000}', "").replace("\r\n", " ");
+    }
+    crate::value::PyJson::Str(cleaned)
 }
 
 impl AkSource for HttpAkSource {
@@ -397,30 +385,43 @@ impl HttpAkSource {
         ]);
         let url = format!("{}?{}", self.endpoints.fast_news, q);
         let root = self.get_json(&url, Vec::new())?;
-        let data = get(&root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let list = get(data, "fastNewsList").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items = as_array(list, "KeyError")?;
+        let root = obj_or_type_error(&root)?;
+        let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let data = match data {
+            crate::value::PyJson::Object(_) => data,
+            _ => return Err(ProviderError::new("TypeError")),
+        };
+        let list = get_raw(data, "fastNewsList").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let items: Vec<crate::value::PyJson> = match list {
+            crate::value::PyJson::Array(items) => items.clone(),
+            // `pd.DataFrame(None)` is empty; the required column selection then KeyErrors.
+            crate::value::PyJson::Null => return Err(ProviderError::new("KeyError")),
+            _ => return Err(ProviderError::new("ValueError")),
+        };
+        required_columns(&items, &["title", "summary", "showTime", "code"])?;
         let rows: Vec<Row> = items
             .iter()
             .map(|item| {
-                field_obj(item, "KeyError")?;
-                Ok(py_obj(vec![
-                    ("标题", raw_or_null(get(item, "title"))),
-                    ("摘要", raw_or_null(get(item, "summary"))),
-                    ("发布时间", raw_or_null(get(item, "showTime"))),
+                // Python f-string: explicit null -> "None"; key absent in this row -> NaN
+                // -> "nan" (pandas fills the row); numeric code -> its str().
+                let code_text = match get_raw(item, "code") {
+                    Some(crate::value::PyJson::Null) => "None".to_string(),
+                    Some(value) => python_str(value),
+                    None => "nan".to_string(),
+                };
+                py_obj(vec![
+                    ("标题", field_cell(item, "title")),
+                    ("摘要", field_cell(item, "summary")),
+                    ("发布时间", field_cell(item, "showTime")),
                     (
                         "链接",
                         crate::value::PyJson::Str(format!(
-                            "https://finance.eastmoney.com/a/{}.html",
-                            get(item, "code")
-                                .map(python_str)
-                                .unwrap_or_else(|| "nan".to_string())
+                            "https://finance.eastmoney.com/a/{code_text}.html"
                         )),
                     ),
-                ]))
+                ])
             })
-            .collect::<Result<Vec<_>, ProviderError>>()?;
-        required_columns(&rows, &["标题", "摘要", "发布时间", "链接"])?;
+            .collect();
         Ok(rows)
     }
 
@@ -451,46 +452,51 @@ impl HttpAkSource {
         let text =
             String::from_utf8(bytes).map_err(|_| ProviderError::new("UnicodeDecodeError"))?;
         // Python: data_text.strip("jQuery35101792940631092459_1764599530165(")[:-1]
+        // `str.strip(chars)` and `[:-1]` operate on *characters*, not bytes.
         let strip_chars = "jQuery35101792940631092459_1764599530165(";
         let trimmed = text.trim_matches(|ch: char| strip_chars.contains(ch));
-        let body = &trimmed[..trimmed.len().saturating_sub(1)];
+        let body = match trimmed.char_indices().next_back() {
+            Some((index, _)) => &trimmed[..index],
+            None => "",
+        };
         let root = crate::value::parse_json_bytes(body.as_bytes())
             .map_err(|_| ProviderError::new("JSONDecodeError"))?;
-        let result = get(&root, "result").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let list = get(result, "cmsArticleWebOld").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items = as_array(list, "KeyError")?;
+        let root = obj_or_type_error(&root)?;
+        let result = get_raw(root, "result").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let result = match result {
+            crate::value::PyJson::Object(_) => result,
+            _ => return Err(ProviderError::new("TypeError")),
+        };
+        let list =
+            get_raw(result, "cmsArticleWebOld").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let items: Vec<crate::value::PyJson> = match list {
+            crate::value::PyJson::Array(items) => items.clone(),
+            crate::value::PyJson::Null => return Err(ProviderError::new("KeyError")),
+            _ => return Err(ProviderError::new("ValueError")),
+        };
+        required_columns(&items, &["date", "mediaName", "code", "title", "content"])?;
         let rows: Vec<Row> = items
             .iter()
             .map(|item| {
-                field_obj(item, "KeyError")?;
-                let code = get(item, "code");
-                let link = format!(
-                    "http://finance.eastmoney.com/a/{}.html",
-                    code.map(python_str).unwrap_or_else(|| "nan".to_string())
-                );
+                // `"http://..." + temp_df["code"] + ".html"`: NaN code (missing/null)
+                // yields a null URL; numeric code raises TypeError on str + int.
+                let link = match get_raw(item, "code") {
+                    None | Some(crate::value::PyJson::Null) => crate::value::PyJson::Null,
+                    Some(crate::value::PyJson::Str(code)) => crate::value::PyJson::Str(format!(
+                        "http://finance.eastmoney.com/a/{code}.html"
+                    )),
+                    Some(_) => return Err(ProviderError::new("TypeError")),
+                };
                 Ok(py_obj(vec![
                     ("关键词", crate::value::PyJson::Str(symbol.to_string())),
-                    (
-                        "新闻标题",
-                        string_or_null(&clean_news_text(&raw_or_null(get(item, "title")), false)),
-                    ),
-                    (
-                        "新闻内容",
-                        string_or_null(&clean_news_text(&raw_or_null(get(item, "content")), true)),
-                    ),
-                    ("发布时间", raw_or_null(get(item, "date"))),
-                    (
-                        "文章来源",
-                        string_or_null(&raw_or_null(get(item, "mediaName"))),
-                    ),
-                    ("新闻链接", crate::value::PyJson::Str(link)),
+                    ("新闻标题", clean_news_cell(get_raw(item, "title"), false)),
+                    ("新闻内容", clean_news_cell(get_raw(item, "content"), true)),
+                    ("发布时间", field_cell(item, "date")),
+                    ("文章来源", field_cell(item, "mediaName")),
+                    ("新闻链接", link),
                 ]))
             })
             .collect::<Result<Vec<_>, ProviderError>>()?;
-        required_columns(
-            &rows,
-            &["新闻标题", "新闻内容", "发布时间", "文章来源", "新闻链接"],
-        )?;
         Ok(rows)
     }
 
@@ -515,7 +521,13 @@ impl HttpAkSource {
             "" => "0",
             _ => return Err(ProviderError::new("KeyError")),
         };
-        let market_id = if symbol.starts_with(['5', '6']) { 1 } else { 0 };
+        // AKShare `get_market_id`: codes starting 5/6 -> market 1; 0/1/2/3 -> 0; any other
+        // leading digit (4/7/8/9) -> 1.
+        let market_id = match symbol.as_bytes().first() {
+            Some(b'5') | Some(b'6') => 1,
+            Some(b'0') | Some(b'1') | Some(b'2') | Some(b'3') => 0,
+            _ => 1,
+        };
         let q = query(&[
             ("fields1", "f1,f2,f3,f4,f5,f6"),
             (
@@ -534,18 +546,35 @@ impl HttpAkSource {
         let bytes = self.get(&url, Vec::new(), Duration::from_secs(15))?;
         let root = crate::value::parse_json_bytes(&bytes)
             .map_err(|_| ProviderError::new("JSONDecodeError"))?;
-        let data = get(&root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let klines = get(data, "klines");
-        let Some(klines) = klines else {
+        let root = obj_or_type_error(&root)?;
+        let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
+        // Python: `if not (data_json["data"] and data_json["data"]["klines"]): return
+        // pd.DataFrame()` — falsy data (null/{}) or falsy klines (null/[]/{}/"") give an
+        // empty frame; a truthy non-object data, or a truthy object without `klines`, fails.
+        if !is_truthy(data) {
             return Ok(Vec::new());
+        }
+        let data = obj_or_type_error(data)?;
+        let klines = get_raw(data, "klines").ok_or_else(|| ProviderError::new("KeyError"))?;
+        if !is_truthy(klines) {
+            return Ok(Vec::new());
+        }
+        let items: Vec<String> = match klines {
+            crate::value::PyJson::Array(items) => items
+                .iter()
+                .map(|item| match item {
+                    crate::value::PyJson::Str(line) => Ok(line.clone()),
+                    _ => Err(ProviderError::new("AttributeError")),
+                })
+                .collect::<Result<Vec<_>, ProviderError>>()?,
+            // Iterating a string yields its characters; each has one column -> ValueError.
+            crate::value::PyJson::Str(text) => text.chars().map(|ch| ch.to_string()).collect(),
+            // Iterating a non-empty object yields its keys (strings).
+            crate::value::PyJson::Object(entries) => {
+                entries.iter().map(|(key, _)| key.clone()).collect()
+            }
+            _ => return Err(ProviderError::new("TypeError")),
         };
-        if matches!(klines, crate::value::PyJson::Null) {
-            return Ok(Vec::new());
-        }
-        let items = as_array(klines, "TypeError")?;
-        if items.is_empty() {
-            return Ok(Vec::new());
-        }
         let columns = [
             "日期",
             "开盘",
@@ -559,29 +588,39 @@ impl HttpAkSource {
             "涨跌额",
             "换手率",
         ];
-        let mut rows = Vec::with_capacity(items.len());
-        for item in items {
-            let crate::value::PyJson::Str(line) = item else {
-                return Err(ProviderError::new("AttributeError"));
-            };
-            let parts: Vec<&str> = line.split(',').collect();
-            if parts.len() != columns.len() {
-                return Err(ProviderError::new("ValueError"));
-            }
+        let parts_list: Vec<Vec<String>> = items
+            .iter()
+            .map(|line| line.split(',').map(str::to_string).collect())
+            .collect();
+        let max_cols = parts_list.iter().map(Vec::len).max().unwrap_or(0);
+        // `temp_df.columns = [11 names]` fails unless the widest row has exactly 11 cells;
+        // shorter rows are padded with NaN by `pd.DataFrame` (null in the raw record).
+        if max_cols != columns.len() {
+            return Err(ProviderError::new("ValueError"));
+        }
+        let mut rows = Vec::with_capacity(parts_list.len());
+        for parts in &parts_list {
             let mut fields: Vec<(&str, crate::value::PyJson)> = Vec::with_capacity(11);
-            fields.push(("日期", crate::value::PyJson::Str(parts[0].to_string())));
-            for (index, value) in parts.iter().enumerate().skip(1) {
-                let parsed = if value.trim().is_empty() {
-                    f64::NAN
-                } else {
-                    crate::value::parse_python_float_text(value).unwrap_or(f64::NAN)
+            fields.push((
+                "日期",
+                crate::value::PyJson::Str(parts.first().cloned().unwrap_or_default()),
+            ));
+            for (index, column) in columns.iter().enumerate().skip(1) {
+                let cell = match parts.get(index) {
+                    Some(part) => {
+                        // AKShare applies `pd.to_numeric(errors="coerce")`; NaN/±inf become
+                        // null in the record (and would later fail qagent's finite check).
+                        let number =
+                            pandas_numeric_coerce(&crate::value::PyJson::Str(part.clone()));
+                        if number.is_finite() {
+                            crate::value::PyJson::Float(number)
+                        } else {
+                            crate::value::PyJson::Null
+                        }
+                    }
+                    None => crate::value::PyJson::Null,
                 };
-                let cell = if parsed.is_nan() {
-                    crate::value::PyJson::Null
-                } else {
-                    crate::value::PyJson::Float(parsed)
-                };
-                fields.push((columns[index], cell));
+                fields.push((column, cell));
             }
             rows.push(py_obj(fields));
         }
@@ -631,77 +670,163 @@ impl HttpAkSource {
         };
         // AKShare fetches page 1 once to read total_hits, then loops 1..=total_page.
         let first = self.get_json(&build_url(1), Vec::new())?;
-        let data = get(&first, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let total_hits = get(data, "total_hits").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let total_hits = int_field(total_hits, 0).map_err(|_| ProviderError::new("TypeError"))?;
-        let total_page = if total_hits <= 0 {
-            0
-        } else {
-            (total_hits + 99) / 100
-        };
+        let first = obj_or_type_error(&first)?;
+        let first_data = get_raw(first, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let first_data = obj_or_type_error(first_data)?;
+        let total_hits_raw =
+            get_raw(first_data, "total_hits").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let total_hits = count_int(total_hits_raw).map_err(|_| ProviderError::new("TypeError"))?;
+        if total_hits < 0 {
+            return Err(ProviderError::new("ValueError"));
+        }
+        let total_page = (total_hits + 99) / 100;
         if total_page > MAX_PAGES as i64 {
             return Err(ProviderError::new("ValueError"));
         }
         let mut rows: Vec<Row> = Vec::new();
+        let mut seen_art_code = false;
+        let mut seen_notice_date = false;
+        let mut seen_title = false;
+        let mut seen_column_name = false;
+        let mut seen_stock_code = false;
+        let mut seen_short_name = false;
         for page in 1..=total_page {
             let root = self.get_json(&build_url(page as usize), Vec::new())?;
-            let data = get(&root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-            let list = get(data, "list").ok_or_else(|| ProviderError::new("KeyError"))?;
-            let items = as_array(list, "KeyError")?;
-            for item in items {
-                field_obj(item, "KeyError")?;
-                let codes = get(item, "codes").ok_or_else(|| ProviderError::new("KeyError"))?;
-                let codes = as_array(codes, "KeyError")?;
-                let code = if codes.len() == 1 {
+            let root = obj_or_type_error(&root)?;
+            let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
+            let data = obj_or_type_error(data)?;
+            let list = get_raw(data, "list").ok_or_else(|| ProviderError::new("KeyError"))?;
+            let items: Vec<crate::value::PyJson> = match list {
+                crate::value::PyJson::Array(items) => items.clone(),
+                _ => return Err(ProviderError::new("TypeError")),
+            };
+            // `temp_columns_df = pd.DataFrame([item["columns"][0] for item in list])` sits
+            // in a bare try/except `continue`: any missing/empty/null `columns` skips the
+            // *entire page*, including otherwise valid items on it.
+            let mut page_columns: Vec<crate::value::PyJson> = Vec::with_capacity(items.len());
+            let mut page_ok = true;
+            for item in &items {
+                let columns = match item {
+                    crate::value::PyJson::Object(_) => get_raw(item, "columns"),
+                    _ => None,
+                };
+                let Some(columns) = columns else {
+                    page_ok = false;
+                    break;
+                };
+                let crate::value::PyJson::Array(columns) = columns else {
+                    page_ok = false;
+                    break;
+                };
+                let Some(first_column) = columns.first() else {
+                    page_ok = false;
+                    break;
+                };
+                page_columns.push(first_column.clone());
+            }
+            if !page_ok {
+                continue;
+            }
+            // `temp_code_list` is built before the try/except: `codes` failures are provider
+            // errors. An item with multiple codes and no `A` entry contributes nothing, so
+            // the code dataframe is shorter and `concat(axis=1)` aligns it *by position*
+            // (reproducing the original misalignment for subsequent rows).
+            let mut page_codes: Vec<crate::value::PyJson> = Vec::new();
+            for item in &items {
+                let codes = match get_raw(item, "codes") {
+                    Some(crate::value::PyJson::Array(codes)) => codes,
+                    Some(_) => return Err(ProviderError::new("TypeError")),
+                    None => return Err(ProviderError::new("KeyError")),
+                };
+                let chosen: Option<&crate::value::PyJson> = if codes.len() == 1 {
                     codes.first()
                 } else {
                     codes.iter().find(|code| {
                         matches!(get(code, "ann_type"), Some(crate::value::PyJson::Str(kind)) if kind.starts_with('A'))
                     })
                 };
-                let Some(code) = code else {
-                    continue;
+                if let Some(code) = chosen {
+                    page_codes.push(code.clone());
+                }
+            }
+            for (index, item) in items.iter().enumerate() {
+                if !matches!(item, crate::value::PyJson::Object(_)) {
+                    return Err(ProviderError::new("TypeError"));
+                }
+                let code_row = page_codes.get(index);
+                if code_row.is_some_and(|code| get_raw(code, "stock_code").is_some()) {
+                    seen_stock_code = true;
+                }
+                if code_row.is_some_and(|code| get_raw(code, "short_name").is_some()) {
+                    seen_short_name = true;
+                }
+                let code_key_present =
+                    code_row.is_some_and(|code| get_raw(code, "stock_code").is_some());
+                if get_raw(item, "art_code").is_some() {
+                    seen_art_code = true;
+                }
+                if get_raw(item, "notice_date").is_some() {
+                    seen_notice_date = true;
+                }
+                if get_raw(item, "title").is_some() {
+                    seen_title = true;
+                }
+                let column_row = &page_columns[index];
+                if get_raw(column_row, "column_name").is_some() {
+                    seen_column_name = true;
+                }
+                let art_value = raw_or_null(get_raw(item, "art_code"));
+                let code_value = if code_key_present {
+                    raw_or_null(get_raw(code_row.expect("code row"), "stock_code"))
+                } else {
+                    crate::value::PyJson::Null
                 };
-                let columns = match get(item, "columns") {
-                    Some(columns) => columns,
-                    None => continue,
+                // `url + big_df["代码"] + "/" + big_df["编码"] + ".html"`:
+                // missing/null 代码 -> NaN URL; numeric 代码/编码 raises UFuncTypeError.
+                let url = match (&code_value, &art_value) {
+                    (crate::value::PyJson::Null, _) => crate::value::PyJson::Null,
+                    (crate::value::PyJson::Str(code), crate::value::PyJson::Str(art)) => {
+                        crate::value::PyJson::Str(format!(
+                            "https://data.eastmoney.com/notices/detail/{code}/{art}.html"
+                        ))
+                    }
+                    (crate::value::PyJson::Str(_), crate::value::PyJson::Null) => {
+                        crate::value::PyJson::Null
+                    }
+                    (crate::value::PyJson::Str(_), _) => {
+                        return Err(ProviderError::new("UFuncTypeError"))
+                    }
+                    _ => return Err(ProviderError::new("UFuncTypeError")),
                 };
-                let columns = as_array(columns, "KeyError")?;
-                let Some(column) = columns.first() else {
-                    continue;
+                let name = match code_row {
+                    Some(code) => field_cell(code, "short_name"),
+                    None => crate::value::PyJson::Null,
                 };
-                let column_name = raw_or_null(get(column, "column_name"));
-                let code_text = get(code, "stock_code")
-                    .map(python_str)
-                    .unwrap_or_else(|| "nan".to_string());
-                let name_text = get(code, "short_name")
-                    .map(python_str)
-                    .unwrap_or_else(|| "nan".to_string());
-                let art_code = get(item, "art_code")
-                    .map(python_str)
-                    .unwrap_or_else(|| "nan".to_string());
-                let date = coerce_date_cell(&raw_or_null(get(item, "notice_date")));
+                let date = coerce_date_cell(&raw_or_null(get_raw(item, "notice_date")));
                 rows.push(py_obj(vec![
-                    ("代码", crate::value::PyJson::Str(code_text.clone())),
-                    ("名称", crate::value::PyJson::Str(name_text)),
-                    ("公告标题", raw_or_null(get(item, "title"))),
-                    ("公告类型", column_name),
+                    ("代码", raw_cell(&code_value)),
+                    ("名称", raw_cell(&name)),
+                    ("公告标题", field_cell(item, "title")),
+                    ("公告类型", field_cell(column_row, "column_name")),
                     (
                         "公告日期",
                         date.map(crate::value::PyJson::Str)
                             .unwrap_or(crate::value::PyJson::Null),
                     ),
-                    (
-                        "网址",
-                        crate::value::PyJson::Str(format!(
-                            "https://data.eastmoney.com/notices/detail/{code_text}/{art_code}.html"
-                        )),
-                    ),
+                    ("网址", url),
                 ]));
             }
         }
-        if rows.is_empty() {
-            // pandas rename/selection on the empty concat raises KeyError in AKShare.
+        // Empty `big_df` reaches `big_df["代码"]` -> KeyError. Missing required columns
+        // (`编码`/`公告标题`/`公告类型`/`公告日期`/`代码`/`名称`) also raise KeyError there.
+        if rows.is_empty()
+            || !(seen_art_code
+                && seen_notice_date
+                && seen_title
+                && seen_column_name
+                && seen_stock_code
+                && seen_short_name)
+        {
             return Err(ProviderError::new("KeyError"));
         }
         Ok(rows)
@@ -738,12 +863,13 @@ impl HttpAkSource {
             format!("{}?{}", self.endpoints.research, query(&pairs))
         };
         let first = self.get_json(&build_url(1), Vec::new())?;
-        let total_page = get(&first, "TotalPage").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let total_page = int_field(total_page, 0).map_err(|_| ProviderError::new("TypeError"))?;
-        let current_year =
-            get(&first, "currentYear").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let current_year =
-            int_field(current_year, 0).map_err(|_| ProviderError::new("TypeError"))?;
+        let first = obj_or_type_error(&first)?;
+        let total_page_raw =
+            get_raw(first, "TotalPage").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let total_page = strict_int(total_page_raw)?;
+        let current_year_raw =
+            get_raw(first, "currentYear").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let current_year = strict_int(current_year_raw)?;
         if total_page > MAX_PAGES as i64 {
             return Err(ProviderError::new("ValueError"));
         }
@@ -752,9 +878,14 @@ impl HttpAkSource {
             // AKShare's first request only reads TotalPage/currentYear; the loop then
             // requests every page (including page 1) again.
             let root = self.get_json(&build_url(page as usize), Vec::new())?;
-            let data = get(&root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-            let items = as_array(data, "KeyError")?;
-            raw_items.extend(items.iter().cloned());
+            let root = obj_or_type_error(&root)?;
+            let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
+            match data {
+                // `pd.DataFrame(None)` is an empty frame; concat keeps the other pages.
+                crate::value::PyJson::Null => continue,
+                crate::value::PyJson::Array(items) => raw_items.extend(items.iter().cloned()),
+                _ => return Err(ProviderError::new("ValueError")),
+            }
         }
         let eps_this = format!("{current_year}-盈利预测-收益");
         let pe_this = format!("{current_year}-盈利预测-市盈率");
@@ -762,61 +893,100 @@ impl HttpAkSource {
         let pe_next = format!("{}-盈利预测-市盈率", current_year + 1);
         let eps_two = format!("{}-盈利预测-收益", current_year + 2);
         let pe_two = format!("{}-盈利预测-市盈率", current_year + 2);
+        if raw_items.is_empty() {
+            // `big_df["infoCode"]` on the empty frame -> KeyError.
+            return Err(ProviderError::new("KeyError"));
+        }
+        let required = [
+            "title",
+            "stockName",
+            "stockCode",
+            "emRatingName",
+            "orgSName",
+            "count",
+            "predictThisYearEps",
+            "predictThisYearPe",
+            "predictNextYearEps",
+            "predictNextYearPe",
+            "predictNextTwoYearEps",
+            "predictNextTwoYearPe",
+            "indvInduName",
+            "publishDate",
+            "infoCode",
+        ];
+        required_columns(&raw_items, &required)?;
+        for item in &raw_items {
+            obj_or_type_error(item)?;
+        }
+        // Numeric columns go through pandas column dtype promotion + `to_json`
+        // double_precision=10 rounding + non-finite -> null.
+        let count_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "count"))
+                .collect(),
+        );
+        let eps_this_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictThisYearEps"))
+                .collect(),
+        );
+        let pe_this_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictThisYearPe"))
+                .collect(),
+        );
+        let eps_next_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictNextYearEps"))
+                .collect(),
+        );
+        let pe_next_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictNextYearPe"))
+                .collect(),
+        );
+        let eps_two_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictNextTwoYearEps"))
+                .collect(),
+        );
+        let pe_two_col = pandas_numeric_column(
+            raw_items
+                .iter()
+                .map(|item| get_raw(item, "predictNextTwoYearPe"))
+                .collect(),
+        );
         let mut rows = Vec::with_capacity(raw_items.len());
         for (index, item) in raw_items.iter().enumerate() {
-            field_obj(item, "KeyError")?;
-            let info_code = get(item, "infoCode")
-                .map(python_str)
-                .unwrap_or_else(|| "nan".to_string());
-            let date = coerce_date_cell(&raw_or_null(get(item, "publishDate")));
+            // `big_df["infoCode"].apply(lambda x: f"...{x}...")`: NaN (key absent in this
+            // row) -> "nan"; explicit null -> "None".
+            let info_code = match get_raw(item, "infoCode") {
+                Some(crate::value::PyJson::Null) => "None".to_string(),
+                Some(value) => python_str(value),
+                None => "nan".to_string(),
+            };
+            let date = coerce_date_cell(&raw_or_null(get_raw(item, "publishDate")));
             rows.push(py_obj(vec![
                 ("序号", crate::value::PyJson::Int(index as i128 + 1)),
-                (
-                    "股票代码",
-                    string_or_null(&raw_or_null(get(item, "stockCode"))),
-                ),
-                (
-                    "股票简称",
-                    string_or_null(&raw_or_null(get(item, "stockName"))),
-                ),
-                ("报告名称", raw_or_null(get(item, "title"))),
-                (
-                    "东财评级",
-                    string_or_null(&raw_or_null(get(item, "emRatingName"))),
-                ),
-                ("机构", string_or_null(&raw_or_null(get(item, "orgSName")))),
-                (
-                    "近一月个股研报数",
-                    numeric_or_null(&raw_or_null(get(item, "count"))),
-                ),
-                (
-                    &eps_this,
-                    numeric_or_null(&raw_or_null(get(item, "predictThisYearEps"))),
-                ),
-                (
-                    &pe_this,
-                    numeric_or_null(&raw_or_null(get(item, "predictThisYearPe"))),
-                ),
-                (
-                    &eps_next,
-                    numeric_or_null(&raw_or_null(get(item, "predictNextYearEps"))),
-                ),
-                (
-                    &pe_next,
-                    numeric_or_null(&raw_or_null(get(item, "predictNextYearPe"))),
-                ),
-                (
-                    &eps_two,
-                    numeric_or_null(&raw_or_null(get(item, "predictNextTwoYearEps"))),
-                ),
-                (
-                    &pe_two,
-                    numeric_or_null(&raw_or_null(get(item, "predictNextTwoYearPe"))),
-                ),
-                (
-                    "行业",
-                    string_or_null(&raw_or_null(get(item, "indvInduName"))),
-                ),
+                ("股票代码", field_cell(item, "stockCode")),
+                ("股票简称", field_cell(item, "stockName")),
+                ("报告名称", field_cell(item, "title")),
+                ("东财评级", field_cell(item, "emRatingName")),
+                ("机构", field_cell(item, "orgSName")),
+                ("近一月个股研报数", count_col[index].clone()),
+                (eps_this.as_str(), eps_this_col[index].clone()),
+                (pe_this.as_str(), pe_this_col[index].clone()),
+                (eps_next.as_str(), eps_next_col[index].clone()),
+                (pe_next.as_str(), pe_next_col[index].clone()),
+                (eps_two.as_str(), eps_two_col[index].clone()),
+                (pe_two.as_str(), pe_two_col[index].clone()),
+                ("行业", field_cell(item, "indvInduName")),
                 (
                     "日期",
                     date.map(crate::value::PyJson::Str)
@@ -830,19 +1000,6 @@ impl HttpAkSource {
                 ),
             ]));
         }
-        if rows.is_empty() {
-            return Err(ProviderError::new("KeyError"));
-        }
-        let keys: Vec<&str> = rows
-            .first()
-            .and_then(|row| match row {
-                crate::value::PyJson::Object(entries) => {
-                    Some(entries.iter().map(|(key, _)| key.as_str()).collect())
-                }
-                _ => None,
-            })
-            .unwrap_or_default();
-        required_columns(&rows, &keys)?;
         Ok(rows)
     }
 
@@ -872,39 +1029,58 @@ impl HttpAkSource {
             ),
         ];
         let root = self.get_json(&url, headers)?;
-        let data = get(&root, "Data").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items = as_array(data, "KeyError")?;
-        let mut raw: Vec<(crate::value::PyJson, Row)> = Vec::new();
-        for item in items {
+        let root = obj_or_type_error(&root)?;
+        let data = get_raw(root, "Data").ok_or_else(|| ProviderError::new("KeyError"))?;
+        let items: Vec<crate::value::PyJson> = match data {
+            crate::value::PyJson::Array(items) => items.clone(),
+            // `pd.DataFrame(None)` is empty; assigning eight column names raises ValueError.
+            crate::value::PyJson::Null => return Err(ProviderError::new("ValueError")),
+            _ => return Err(ProviderError::new("ValueError")),
+        };
+        if items.is_empty() {
+            return Err(ProviderError::new("ValueError"));
+        }
+        let mut cells_list: Vec<Vec<crate::value::PyJson>> = Vec::with_capacity(items.len());
+        let mut max_cols = 0usize;
+        for item in &items {
             let crate::value::PyJson::Array(cells) = item else {
                 return Err(ProviderError::new("ValueError"));
             };
-            if cells.len() != 8 {
-                return Err(ProviderError::new("ValueError"));
-            }
-            let date_cell = cells[5].clone();
-            let date_iso = coerce_date_cell(&date_cell);
+            max_cols = max_cols.max(cells.len());
+            cells_list.push(cells.clone());
+        }
+        // `pd.DataFrame([...])` pads short rows to the widest row; the 8-column assignment
+        // fails when the widest row is not exactly 8 cells (9 cells, or all-short rows).
+        if max_cols != 8 {
+            return Err(ProviderError::new("ValueError"));
+        }
+        let mut raw: Vec<(String, Row)> = Vec::with_capacity(cells_list.len());
+        for cells in &cells_list {
+            let cell = |index: usize| -> crate::value::PyJson {
+                cells
+                    .get(index)
+                    .cloned()
+                    .unwrap_or(crate::value::PyJson::Null)
+            };
+            let date_raw = cell(5);
+            let date_iso = coerce_date_cell(&date_raw);
+            // `sort_values(by=["公告日期"])` runs on the raw values before date coercion.
+            let sort_key = python_str(&date_raw);
             let row = py_obj(vec![
-                ("基金代码", string_or_null(&cells[0])),
-                ("公告标题", string_or_null(&cells[1])),
-                ("基金名称", string_or_null(&cells[2])),
+                ("基金代码", raw_cell(&cell(0))),
+                ("公告标题", raw_cell(&cell(1))),
+                ("基金名称", raw_cell(&cell(2))),
                 (
                     "公告日期",
                     date_iso
                         .map(crate::value::PyJson::Str)
                         .unwrap_or(crate::value::PyJson::Null),
                 ),
-                ("报告ID", string_or_null(&cells[7])),
+                ("报告ID", raw_cell(&cell(7))),
             ]);
-            raw.push((date_cell, row));
+            raw.push((sort_key, row));
         }
-        if raw.is_empty() {
-            // Assigning 8 columns to an empty DataFrame raises ValueError in AKShare.
-            return Err(ProviderError::new("ValueError"));
-        }
-        raw.sort_by(|left, right| {
-            crate::value::python_str(&left.0).cmp(&crate::value::python_str(&right.0))
-        });
+        raw.sort_by(|left, right| left.0.cmp(&right.0));
         Ok(raw.into_iter().map(|(_, row)| row).collect())
     }
 
@@ -918,22 +1094,6 @@ impl HttpAkSource {
             .map(|date| py_obj(vec![("trade_date", crate::value::PyJson::Str(date))]))
             .collect())
     }
-}
-
-/// Clean `stock_news_em` title/content exactly like AKShare's `.str.replace` chain.
-fn clean_news_text(value: &crate::value::PyJson, is_content: bool) -> crate::value::PyJson {
-    let crate::value::PyJson::Str(text) = value else {
-        return value.clone();
-    };
-    let mut cleaned = text
-        .replace("(<em>", "")
-        .replace("</em>)", "")
-        .replace("<em>", "")
-        .replace("</em>", "");
-    if is_content {
-        cleaned = cleaned.replace('\u{3000}', "").replace("\r\n", " ");
-    }
-    crate::value::PyJson::Str(cleaned)
 }
 
 /// Convenience for tests: a `trade_date` row list from date strings.

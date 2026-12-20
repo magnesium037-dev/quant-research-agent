@@ -1157,3 +1157,40 @@ fn test_paper_history_end_to_end_corrects_column_order() {
     assert_eq!(class, "ValueError");
     assert_eq!(message, "Require start <= end and hfq research prices");
 }
+
+#[test]
+fn non_ascii_dates_and_bounds_never_panic() {
+    // Arbitrary UTF-8 provider text must become a DateParseError, never a byte-slice panic.
+    let payload = json_to_py(&serde_json::json!({
+        "data": {"sh510300": {"hfqday": [["中中中中-0-0", 10.0, 11.0, 12.0, 9.0, 100.0]]}}
+    }));
+    let error = parse_history(
+        &payload,
+        "510300",
+        "2024-01-01",
+        "2024-01-03",
+        "2026-09-21T00:00:00+00:00",
+    )
+    .unwrap_err();
+    assert_eq!(error.class_name(), "DateParseError");
+    let payload = json_to_py(&serde_json::json!({
+        "data": {"sh510300": {"hfqday": [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]}}
+    }));
+    let error = parse_history(
+        &payload,
+        "510300",
+        "中中中中-0-0",
+        "2024-01-03",
+        "2026-09-21T00:00:00+00:00",
+    )
+    .unwrap_err();
+    assert_eq!(error.class_name(), "DateParseError");
+    for text in [
+        "中中中中-0-0",
+        "2024-01-02中",
+        "2026-09-16T08:00:00+中中",
+        "2026-09-16-中:00",
+    ] {
+        let _ = qagent_data::client::python_time(Some(&PyJson::Str(text.to_string())));
+    }
+}

@@ -65,6 +65,19 @@ pub fn home_from(env: &UserEnv, cwd: &Path) -> Result<Option<PathBuf>, StoreErro
     Ok(Some(resolve_existing_prefix(&normalize_lexical(&absolute))))
 }
 
+/// `str(Path(raw).expanduser().resolve(strict=True))` for `ask`/`chat --file`: `None` when the
+/// original would raise (missing path, unresolvable `~user`, non-UTF-8) so the caller can fall
+/// back to the original and keep its exact error text.
+pub fn resolve_strict(raw: &OsStr, env: &UserEnv, cwd: &Path) -> Option<PathBuf> {
+    let expanded = expand_user(raw, env).ok()??;
+    let absolute = if expanded.is_absolute() {
+        expanded
+    } else {
+        cwd.join(expanded)
+    };
+    std::fs::canonicalize(&absolute).ok().map(strip_verbatim)
+}
+
 fn expand_error(_error: ExpandError) -> StoreError {
     StoreError::new("RuntimeError", "Could not determine home directory.")
 }

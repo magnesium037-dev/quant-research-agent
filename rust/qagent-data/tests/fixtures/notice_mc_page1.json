@@ -1,0 +1,48 @@
+{
+ "data": {
+  "total_hits": 2,
+  "list": [
+   {
+    "notice_date": "2026-09-10 00:00:00",
+    "title": "多代码无A",
+    "codes": [
+     {
+      "stock_code": "600520",
+      "short_name": "A520",
+      "ann_type": "B"
+     },
+     {
+      "stock_code": "600521",
+      "short_name": "A521",
+      "ann_type": "C"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "重大事项"
+     }
+    ],
+    "art_code": "AN001"
+   },
+   {
+    "notice_date": "2026-09-04 00:00:00",
+    "title": "单代码",
+    "codes": [
+     {
+      "stock_code": "000001",
+      "short_name": "平安银行",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "持股变动"
+     }
+    ],
+    "art_code": "AN002"
+   }
+  ]
+ }
+}

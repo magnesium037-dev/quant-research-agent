@@ -6,8 +6,11 @@
 //! [`dispatch`] before falling back to the original Python CLI; returning `None` keeps
 //! that fallback, and every unclaimed command or argument shape does so.
 
+mod ask;
 mod backtest;
 mod commands;
+mod doctor;
+mod episode;
 mod fixture;
 mod home;
 mod market;
@@ -26,6 +29,25 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         .get_many::<OsString>("args")
         .map(|values| values.cloned().collect())
         .unwrap_or_default();
+    if let Some(request) = doctor::parse(command, &args) {
+        return Some(doctor::run(request));
+    }
+    if let Some(request) = ask::parse(command, &args) {
+        let home = match commands::store_home() {
+            Ok(Some(home)) => home,
+            Ok(None) => return None,
+            Err(error) => return Some(fail(&error)),
+        };
+        return ask::run(&home, request);
+    }
+    if let Some(request) = episode::parse(command, &args) {
+        let home = match commands::store_home() {
+            Ok(Some(home)) => home,
+            Ok(None) => return None,
+            Err(error) => return Some(fail(&error)),
+        };
+        return Some(episode::run(&home, request));
+    }
     if let Some(request) = plan::parse(command, &args) {
         let home = match commands::store_home() {
             Ok(Some(home)) => home,

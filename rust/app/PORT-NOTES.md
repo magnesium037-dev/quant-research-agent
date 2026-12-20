@@ -196,3 +196,142 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 .venv\Scripts\python.exe rust\app\tests\make_paper_fixtures.py
 & 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
 ```
+
+---
+
+## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
+
+Status: wired into the Rust front door; golden-tested against the original Python CLI. The
+original Python source and the other crates are untouched; no commits/pushes were made.
+
+### What is wired
+
+| Command | Rust path |
+|---|---|
+| `episode status ID` | `units/episode.rs` → `qagent_episode::observe_episode` (plus the original's `Store(home)` open order) |
+| `episode export ID` | `qagent_episode::export_episode` → `episode_exports/<id>.json/.md/-assessment.json` |
+| `episode assess ID` | `qagent_episode::episode_trajectory` → `qagent_episode::assess_episode(..., None)` |
+| `ask QUESTION [--file F]... [--no-thinking] [--portfolio JSON]` | `units/ask.rs` → `qagent_agent::run_research` + `BuiltinDispatcher::live` + `qagent_llm` model config/client; `write_report` writes `reports/<run_id>.md` (Windows CRLF text bytes) and prints the cleaned report, `运行: id \| status \| path`, memory warnings |
+| `chat --plain [--file F]... [--no-thinking] [--portfolio JSON]` | same turn path plus the original plain line loop (`/help`, `/portfolio [JSON\|clear]`, `/sessions`, `/context`, `/state`, `/memory`, `/approve`, `/reject`, `/thinking on\|off`, `/open`, `/resume`, `/new`, `/exit`) over the real `Store` and `QAGENT_HOME` |
+| `doctor` | `units/doctor.rs` → `qagent_llm::model_config(SystemConfigSource)`; prints the cleaned JSON report (`python`, `configuration_present`, `configuration_source`, `model`); exit 1 when any of `LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` is absent; never constructs a client or prints a key |
+
+Error text follows `cli.main`: `错误: <clean(detail)>` on stderr with exit 1 (`detail` = message
+for `ValueError`/`FileNotFoundError`/JSON/Unicode-decode subclasses, otherwise the class
+basename); `chat --plain` returns 0 at `/exit`/EOF regardless of individual turn status, `ask`
+returns 1 unless the run is `completed`; episode commands return 1 for `partial`/`failed`
+results or errors and 0 for `active`/`completed`/assess/export.
+
+New/changed files under `rust/app`:
+
+- `src/units/episode.rs`, `src/units/doctor.rs`, `src/units/ask.rs` (new); `src/units/mod.rs`
+  dispatch; `src/units/home.rs` (`resolve_strict` for `--file`); `src/units/fixture.rs`
+  (`model_responses`); `src/units/output.rs` (`render_pretty`); `src/units/plan.rs`
+  (`text_file_bytes`/`io_error` shared); `Cargo.toml`/`Cargo.lock` add `qagent-agent`,
+  `qagent-episode`, `qagent-llm`.
+- `tests/make_episode_fixtures.py` — creates `state-active.json` (67-session synthetic history,
+  pinned clock/uuid, empty sources, explicit opportunity) and `state-completed.json` (one
+  original `decide_episode` wait step) with the ORIGINAL `qagent.episode` API; runs the original
+  `qagent.cli.main` for 15 cases and records stdout/stderr/exit code/export files.
+  Fixtures: `tests/fixtures/episode-commands/`; golden: `tests/golden/episode-commands.json`.
+- `tests/episode_commands.rs` — 1 test: 15 cases (5 status / 5 export / 5 assess; invalid ID,
+  valid-format missing, active, completed, tampered state), comparing stdout/stderr bytes, exit
+  code, `episode_exports/*` bytes, read-only state files unchanged, and empty fallback log.
+- `tests/make_agent_fixtures.py` — builds `QAGENT_APP_FIXTURE` documents with
+  `model_responses` (raw non-streaming bodies), pinned store ids/timestamps, a seeded
+  `seed.db` (old run + two pending memories), config/evidence files, and runs the ORIGINAL CLI
+  for 20 cases. `qagent.agent.client_from_env` is patched to one shared offline FakeClient per
+  CLI invocation (queue consumed across chat turns); empty `model_responses` keeps the real
+  missing-config path. `qagent.store.uuid4`/`_now` are patched. Doctor cases use real
+  `model_config()` with controlled `LLM_*`/`QAGENT_CONFIG`. Fixtures:
+  `tests/fixtures/agent-commands/`; golden: `tests/golden/agent-commands.json`.
+- `tests/agent_commands.rs` — 1 test: 20 cases (8 ask / 5 chat / 7 doctor: plain reply,
+  structured report with `--no-thinking`, model `ValueError`, missing model config, explicit
+  portfolio, authorized `--file`, invalid portfolio, empty question, full plain-chat command
+  loop, chat model error, seeded `/open`/`/resume`/`/approve`/`/reject`, `/open` missing,
+  invalid initial `--portfolio`, doctor missing/env/config/partial/invalid/non-object/no-key).
+  Compares stdout/stderr bytes, exit code, `reports/*.md` bytes, `memory/*.{json,md}` bytes,
+  full stored run rows, and empty fallback log.
+
+### Verification numbers (2026-12-20, Windows x64, cargo 1.99.1)
+
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **50 passed, 0 failed, 0 ignored**
+  — 40 unit tests (`src/`), 10 integration tests (`agent_commands` 1, `backtest_commands` 2,
+  `episode_commands` 1, `paper_commands` 2, `plan_commands` 2, `store_commands` 2).
+- Episode golden: **15/15** byte-equal — 9 error cases (invalid ID, valid-format missing, bad
+  state × `status`/`export`/`assess`) and 6 success cases (active + completed ×
+  `status`/`export`/`assess`); golden 64,807 bytes; state fixtures `state-active.json` 4,113 B,
+  `state-completed.json` 7,765 B, `bad-state.json` 65 B.
+- Agent golden: **20/20** byte-equal after normalizing temp-home paths (`{HOME}`), wall-clock
+  memory timestamps (`{TS}`), and the prompt character count in `[请求 N] 消息 … 字符`
+  (`{CHARS}`, because it includes the absolute `--file` path / temp-home length). 8 ask, 5 chat,
+  7 doctor; 20 cases, 158,375 bytes, seed DB 69,632 bytes.
+- `cargo clippy --manifest-path rust/app/Cargo.toml --offline --all-targets -- -D warnings`:
+  clean (0 warnings).
+- `cargo fmt --manifest-path rust/app/Cargo.toml -- --check`: clean.
+- `app replay` (7 recorded cases, build `rust\app\target\debug\qagent.exe`): **7/7 passed,
+  fallback 0.0% (0/7)** — `episode-status-missing` is now answered by Rust (`错误: Invalid
+  episode ID`, exit 1); no recorded case was changed. Previously 7/7 with 14.3% (1/7) fallback.
+- No live model, network, or Python was used by the Rust tests. `doctor --online` is not
+  claimed.
+
+### Remaining fallback (verified shapes, fallback log line written and original runs)
+
+- `episode create` / `episode run` (market-data creation and the agent/episode bridge);
+  malformed/abbreviated episode shapes and `--`.
+- `chat` without `--plain` (interactive TUI or piped default plain loop) and bare `qagent`;
+  `chat --plain` with extra positionals/unknown/abbreviated flags.
+- `doctor --online`; `doctor` with arguments/abbreviations.
+- `ask`/`chat --plain`/`episode` argparse-owned shapes: missing/extra positionals, unknown or
+  abbreviated options, `--`, help flags, non-UTF-8 args.
+- `ask`/`chat --plain` with an unresolvable `--file` (missing path, unresolvable `~user`,
+  `RuntimeError` home): `resolve_strict` returns `None` **before** any output so the original
+  raises its own locale-specific `FileNotFoundError`/`RuntimeError` text. Existing regular
+  files are canonicalized and claimed.
+- All other unclaimed commands (`memory add/edit/...`, `paper run`, etc.) unchanged.
+
+### Declared limits / boundaries (do not claim these)
+
+- **`doctor.python`**: the original reports `sys.version.split()[0]`; the pure-Rust CLI has no
+  interpreter and reports the verified compatibility target `"3.12.10"` (`PYTHON_COMPAT_VERSION`
+  in `units/doctor.rs`). Golden generated with Python 3.12.10 asserts that literal.
+- **Normalization in agent golden**: temp-home paths, wall-clock memory timestamps
+  (`memory.updated_at`, memory export timestamps, memory approval `updated_at`) and the
+  prompt character count are normalized. Report content, run status/usage/context/report text,
+  stored run row structure, memory export structure, and all non-timestamp CLI bytes are still
+  compared exactly.
+- **Model transport**: offline Rust runs inject `qagent_agent::testing::ScriptedModelClient`
+  through `QAGENT_APP_FIXTURE.model_responses` (production builds no fixture → `run_research`
+  resolves `qagent_llm::client_from_env`). No production HTTP/SSE path is exercised by the app
+  tests (qagent-llm's own loopback tests cover transport/SSE). Streaming is not claimed:
+  `ask`/`chat --plain` are non-streaming; `paper run`/`episode run` remain fallback.
+- **Tools**: the app passes a live `BuiltinDispatcher::live(DataClient)` (fixture data client
+  when `QAGENT_APP_FIXTURE` is set, production `ReqwestTransport`/`HttpAkSource`);
+  `qagent-agent`'s tool loop/dispatch is covered by its own differential, not by these app
+  goldens (the scripted replies here make no tool calls). The live provider adapters remain
+  compile-checked only.
+- **Client close**: Python's `run_research` closes an internally owned client and appends
+  `模型连接关闭失败；研究结果已保留。` if `close()` raises; `qagent-agent`'s Rust loop does not
+  call `close()` (documented in `qagent-agent/PORT-NOTES.md`). The golden FakeClient `close()`
+  is a no-op, so no warning appears on either side; a raising `close()` is not covered.
+- **Chat input**: Rust reads stdin as UTF-8 lines and `trim()`s them (Python `input().strip()`);
+  invalid UTF-8 / Ctrl+C console behavior, TUI mode, and console encoding are not covered.
+  `KeyboardInterrupt` on a read error maps to `已取消。` / 130.
+- **File/report I/O errors**: same class-name mapping boundary as the plan wave
+  (`PermissionError`/`FileNotFoundError`/`OSError` mapped from Rust `io::Error`; Python's
+  `[Errno N] …` wording is not reproduced for non-`ValueError`/`FileNotFoundError` details).
+- **`--portfolio` without `as_of`**: both implementations fill the current market time via
+  their own clocks; goldens use explicit `as_of` so output is deterministic.
+- **Seeded chat DB**: `seed.db` is generated by the original `Store` API with pinned
+  ids/timestamps; `/approve`/`/reject` timestamps are normalized.
+
+Reproduce:
+
+```powershell
+$cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
+& $cargo test    --manifest-path rust\app\Cargo.toml --offline
+& $cargo clippy  --manifest-path rust\app\Cargo.toml --offline --all-targets -- -D warnings
+& $cargo fmt     --manifest-path rust\app\Cargo.toml -- --check
+.venv\Scripts\python.exe rust\app\tests\make_episode_fixtures.py   # regenerate episode fixture/golden
+.venv\Scripts\python.exe rust\app\tests\make_agent_fixtures.py    # regenerate agent fixture/golden
+& 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
+```

@@ -371,7 +371,7 @@ pub(super) fn failed_result(error: &StoreError) -> Value {
 
 /// The bytes `Path.write_text(text, encoding="utf-8")` writes on this platform (Windows text
 /// mode translates `\n` to `\r\n`; the original reports are `\n`-only Markdown).
-fn text_file_bytes(text: &str) -> Vec<u8> {
+pub(super) fn text_file_bytes(text: &str) -> Vec<u8> {
     #[cfg(windows)]
     {
         let mut bytes = Vec::with_capacity(text.len() + 8);
@@ -391,7 +391,7 @@ fn text_file_bytes(text: &str) -> Vec<u8> {
 }
 
 /// The original `os`/`pathlib` error class names for the report directory/file operations.
-fn io_error(error: std::io::Error) -> StoreError {
+pub(super) fn io_error(error: std::io::Error) -> StoreError {
     let class = match error.kind() {
         IoErrorKind::PermissionDenied => "PermissionError",
         IoErrorKind::NotFound => "FileNotFoundError",

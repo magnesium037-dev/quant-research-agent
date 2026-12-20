@@ -38,6 +38,9 @@ use crate::simulate::Side;
 /// vectorbt `rel_tol` / `abs_tol` (`vectorbt/utils/math_.py`).
 pub(crate) const REL_TOL: f64 = 1e-9;
 pub(crate) const ABS_TOL: f64 = 1e-12;
+/// `vbt.settings.portfolio['min_size']` default (used because `from_orders` does not pass
+/// `min_size`, so `buy_nb`/`sell_nb` reject fills smaller than 1e-8 shares).
+pub(crate) const MIN_SIZE: f64 = 1e-8;
 /// NumPy pairwise-summation block size (`loops_utils.h.src`).
 const PW_BLOCKSIZE: usize = 128;
 
@@ -162,6 +165,17 @@ pub fn pairwise_sum(values: &[f64]) -> f64 {
     let mut half = n / 2;
     half -= half % 8;
     pairwise_sum(&values[..half]) + pairwise_sum(&values[half..])
+}
+
+/// Sequential left-to-right float64 sum starting at `-0.0`, the reduction numba 0.61.2 uses
+/// for `np.sum(a[:, from:to], axis=1)` inside `sum_grouped_nb` (`@njit`), unlike NumPy's
+/// pairwise `np.sum` used by the pandas/NumPy reductions outside numba.
+pub(crate) fn sequential_sum(values: &[f64]) -> f64 {
+    let mut result = -0.0;
+    for value in values {
+        result += *value;
+    }
+    result
 }
 
 /// NumPy `mean` of a non-empty slice (`pairwise_sum / count`; NaNs propagate).
@@ -345,6 +359,12 @@ fn execute_order(
             return Ok((cash, position, None));
         }
         let adj_size = order_size;
+        // buy_nb: LongOnly attempt to spend infinite cash on an infinite request.
+        if adj_size.is_infinite() && cash_limit.is_infinite() {
+            return Err(BacktestError::value(
+                "Attempt to go in long direction infinitely",
+            ));
+        }
         if adj_size == 0.0 {
             return Ok((cash, position, None));
         }
@@ -366,7 +386,9 @@ fn execute_order(
         if is_close_nb(adj_size, 0.0) {
             return Ok((cash, position, None));
         }
-        if is_less_nb(final_size, 0.0) {
+        // min_size defaults to 1e-8 shares; the check uses vectorbt's tolerance, so a
+        // fill within ~1e-12 of 1e-8 still counts.
+        if is_less_nb(final_size, MIN_SIZE) {
             return Ok((cash, position, None));
         }
         let new_cash = add_nb(cash, -final_req_cash);
@@ -395,7 +417,7 @@ fn execute_order(
         if is_close_nb(size_limit, 0.0) {
             return Ok((cash, position, None));
         }
-        if is_less_nb(size_limit, 0.0) {
+        if is_less_nb(size_limit, MIN_SIZE) {
             return Ok((cash, position, None));
         }
         let acq_cash = size_limit * adj_price;
@@ -428,7 +450,8 @@ pub(crate) fn run_book(
     close: &SymbolFrame,
     opening: &SymbolFrame,
     targets: &SymbolFrame,
-    initial_cash: f64,
+    simulation_init_cash: f64,
+    report_init_cash: f64,
     fee: f64,
 ) -> Result<BookOutput, BacktestError> {
     let rows = close.len();
@@ -440,7 +463,7 @@ pub(crate) fn run_book(
     let mut last_position = vec![0.0f64; columns];
     let mut last_val_price = vec![f64::NAN; columns];
     let mut order_price = vec![0.0f64; columns];
-    let mut state_cash = initial_cash;
+    let mut state_cash = simulation_init_cash;
     let mut fills: Vec<Fill> = Vec::new();
 
     for i in 0..rows {
@@ -538,12 +561,12 @@ pub(crate) fn run_book(
             add_nb(column_asset_flows[fill.idx][fill.col], signed_size);
     }
 
-    // cash_flow_grouped_nb = np.sum(per-column flows, axis=1); cash_grouped_nb accumulates
-    // with add_nb from the initial cash.
+    // cash_flow_grouped_nb = np.sum(per-column flows, axis=1) inside numba (sequential, not
+    // NumPy pairwise); cash_grouped_nb accumulates with add_nb from `get_init_cash`.
     let mut cash = vec![0.0f64; rows];
-    let mut cash_running = initial_cash;
+    let mut cash_running = report_init_cash;
     for i in 0..rows {
-        let row_flow = pairwise_sum(&column_cash_flows[i]);
+        let row_flow = sequential_sum(&column_cash_flows[i]);
         cash_running = add_nb(cash_running, row_flow);
         cash[i] = cash_running;
     }
@@ -558,8 +581,40 @@ pub(crate) fn run_book(
         }
     }
 
-    // asset_value_nb = close * assets (close zeroed where assets == 0); grouped by sum;
-    // value_nb = cash + asset_value.
+    // Portfolio.asset_value() uses `get_filled_close()` (ffill then bfill per column, because
+    // `fillna_close=True` by default), zeroes close where assets == 0, multiplies, then
+    // `asset_value_grouped_nb` sums with numba's sequential reduction; value_nb = cash +
+    // asset_value.
+    let mut columns_data: Vec<Vec<f64>> = vec![Vec::with_capacity(rows); columns];
+    for row in close_values {
+        for (col, value) in row.iter().enumerate() {
+            columns_data[col].push(*value);
+        }
+    }
+    for column in &mut columns_data {
+        let mut last = f64::NAN;
+        for value in column.iter_mut() {
+            if value.is_nan() {
+                *value = last;
+            } else {
+                last = *value;
+            }
+        }
+        let mut next = f64::NAN;
+        for value in column.iter_mut().rev() {
+            if value.is_nan() {
+                *value = next;
+            } else {
+                next = *value;
+            }
+        }
+    }
+    let mut filled_close = vec![vec![0.0f64; columns]; rows];
+    for (row_index, row) in filled_close.iter_mut().enumerate() {
+        for (col, cell) in row.iter_mut().enumerate() {
+            *cell = columns_data[col][row_index];
+        }
+    }
     let mut equity = vec![0.0f64; rows];
     for i in 0..rows {
         let mut asset_values = vec![0.0f64; columns];
@@ -568,10 +623,10 @@ pub(crate) fn run_book(
             asset_values[col] = if held == 0.0 {
                 0.0
             } else {
-                close_values[i][col] * held
+                filled_close[i][col] * held
             };
         }
-        equity[i] = cash[i] + pairwise_sum(&asset_values);
+        equity[i] = cash[i] + sequential_sum(&asset_values);
     }
 
     // `backtest.py` L34-35: negative cash/positions beyond 1e-7 are a constraint violation.

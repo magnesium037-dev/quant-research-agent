@@ -224,6 +224,18 @@ fn same_shape(close: &SymbolFrame, other: &SymbolFrame) -> bool {
     close.len() == other.len() && close.columns() == other.columns()
 }
 
+/// Scalar `np.maximum(a, b)` as used by `np.maximum.accumulate` and `.max()`: NaN wins over
+/// any value (NumPy propagates NaN instead of skipping it).
+fn numpy_maximum(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a >= b {
+        a
+    } else {
+        b
+    }
+}
+
 /// Run one simulation (`backtest.simulate`).
 ///
 /// The first row of the matrices is prior-close valuation only; rows `1..` are evaluated and
@@ -259,7 +271,35 @@ pub fn simulate(
         ));
     }
 
-    let book = run_book(close, opening, targets, initial_cash_f64, fee)?;
+    // vectorbt's `InitCashMode` (0 = Auto, 1 = AutoAlign): `from_orders` treats a Python
+    // `int` equal to 0 or 1 as "auto" initial cash, runs the simulation with `np.inf` cash,
+    // and later reports `get_init_cash()` from the order cash flows (1.0 when no order ever
+    // fills). With infinite cash every positive target on an evaluated row requests an
+    // infinite long order and raises `Attempt to go in long direction infinitely`; a
+    // completed auto-mode simulation therefore has no fills and reports 1.0.
+    let init_cash_mode = match initial_cash {
+        PyNumber::Int(int) => matches!(int.to_i64(), Some(0) | Some(1)),
+        PyNumber::Float(_) => false,
+    };
+    let simulation_init_cash = if init_cash_mode {
+        f64::INFINITY
+    } else {
+        initial_cash_f64
+    };
+    let report_init_cash = if init_cash_mode {
+        1.0
+    } else {
+        initial_cash_f64
+    };
+
+    let book = run_book(
+        close,
+        opening,
+        targets,
+        simulation_init_cash,
+        report_init_cash,
+        fee,
+    )?;
 
     let orders: Vec<SimOrder> = book
         .fills
@@ -280,12 +320,19 @@ pub fn simulate(
 
     let mut daily: Vec<SimDay> = Vec::with_capacity(rows.saturating_sub(1));
     for i in 1..rows {
-        let opening_value = book.cash[i]
-            + pairwise_sum(
-                &(0..columns.len())
-                    .map(|col| book.holdings[i][col] * opening_values[i][col])
-                    .collect::<Vec<_>>(),
-            );
+        // `(holdings.iloc[i] * opening.iloc[i]).sum()` is pandas' sum with skipna=True:
+        // NaN products become 0.0 before NumPy's pairwise sum.
+        let products: Vec<f64> = (0..columns.len())
+            .map(|col| {
+                let product = book.holdings[i][col] * opening_values[i][col];
+                if product.is_nan() {
+                    0.0
+                } else {
+                    product
+                }
+            })
+            .collect();
+        let opening_value = book.cash[i] + pairwise_sum(&products);
         let target_row = &target_values[i];
         let has_target = target_row.iter().any(|value| !value.is_nan());
         let quantities: Vec<f64> = (0..columns.len())
@@ -369,16 +416,14 @@ pub fn simulate(
         None
     };
 
+    // `(1 - values / np.maximum.accumulate(values)).max()`: NumPy propagates NaN through
+    // both `maximum.accumulate` and `.max()`, unlike the comparison loop used before.
     let mut running_max = book.equity[0];
     let mut max_drawdown = 1.0 - book.equity[0] / running_max;
     for value in &book.equity[1..] {
-        if *value > running_max {
-            running_max = *value;
-        }
+        running_max = numpy_maximum(running_max, *value);
         let drawdown = 1.0 - *value / running_max;
-        if drawdown > max_drawdown {
-            max_drawdown = drawdown;
-        }
+        max_drawdown = numpy_maximum(max_drawdown, drawdown);
     }
 
     let turnover_numerator = if orders.is_empty() {
@@ -388,11 +433,7 @@ pub fn simulate(
     };
     let mean_equity = numpy_mean(&book.equity[1..]);
     if mean_equity == 0.0 {
-        return Err(BacktestError::zero_division(if orders.is_empty() {
-            "division by zero"
-        } else {
-            "float division by zero"
-        }));
+        return Err(BacktestError::zero_division("float division by zero"));
     }
     let turnover = turnover_numerator / mean_equity;
     let cost = neumaier_sum(orders.iter().map(|order| order.fees));

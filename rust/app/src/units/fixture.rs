@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
+use qagent_agent::testing::ScriptedResponse;
 use qagent_data::ak::{AkCall, AkSource};
 use qagent_data::value::json_to_py;
 use qagent_data::{
@@ -53,6 +54,9 @@ pub struct Fixture {
     pub quote_error: Option<String>,
     /// Deterministic `paper.create_session` session id (Python `paper.uuid4().hex`).
     pub paper_session_id: Option<String>,
+    /// Scripted model responses for offline `ask`/`chat --plain` runs (`ScriptedModelClient`
+    /// stand-in for `qagent.agent.client_from_env`); empty means the production client path.
+    pub model_responses: Vec<ScriptedResponse>,
 }
 
 /// `load_from_env()`: `Ok(None)` when the variable is unset (production path).
@@ -223,6 +227,14 @@ impl Fixture {
             Some(_) => return Err("quotes 须为对象".to_string()),
         }
         let paper_session_id = optional_string(obj.get("paper_session_id"), "paper_session_id")?;
+        let model_responses = match obj.get("model_responses") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(parse_model_response)
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err("model_responses 须为响应对象列表".to_string()),
+        };
         Ok(Fixture {
             now,
             store_base,
@@ -235,6 +247,7 @@ impl Fixture {
             quote_bytes,
             quote_error,
             paper_session_id,
+            model_responses,
         })
     }
 
@@ -244,6 +257,38 @@ impl Fixture {
             StoreError::value(format!("夹具 now 不是带时区的 ISO 时间: {}", self.now))
         })
     }
+}
+
+/// One scripted model response:
+/// * `{"error": {"class": "ValueError", "message": "..."}}` — raised by the client;
+/// * `{"cancelled": true}` — `KeyboardInterrupt` (cancel);
+/// * any other object — the raw non-streaming response body (`{"choices": [...]}`) returned by
+///   `ScriptedModelClient::create` (and consumed by the agent loop like a `FakeClient` reply).
+fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
+    let Some(object) = value.as_object() else {
+        return Err("model_responses 的每一项须为对象".to_string());
+    };
+    if let Some(error) = object.get("error") {
+        let Some(error) = error.as_object() else {
+            return Err("model_responses.error 须为对象".to_string());
+        };
+        let class = error
+            .get("class")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "model_responses.error.class 须为字符串".to_string())?;
+        let message = error
+            .get("message")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "model_responses.error.message 须为字符串".to_string())?;
+        return Ok(ScriptedResponse::Error {
+            class: class.to_string(),
+            message: message.to_string(),
+        });
+    }
+    if object.get("cancelled").and_then(Value::as_bool) == Some(true) {
+        return Ok(ScriptedResponse::Cancelled);
+    }
+    Ok(ScriptedResponse::Message(value.clone()))
 }
 
 fn optional_string(value: Option<&Value>, field: &str) -> Result<Option<String>, String> {
@@ -456,6 +501,7 @@ mod tests {
             quote_bytes: None,
             quote_error: None,
             paper_session_id: None,
+            model_responses: Vec::new(),
         };
         let mut store = open_store(&dir, Some(&fixture)).unwrap();
         let first = store.create_run("q", "k").unwrap();

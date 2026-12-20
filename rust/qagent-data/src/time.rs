@@ -157,44 +157,74 @@ impl PyDateTime {
             self.year, self.month, self.day, self.hour, self.minute, self.second
         );
         if self.microsecond != 0 {
-            if self.microsecond.is_multiple_of(1000) {
-                out.push_str(&format!(".{:03}", self.microsecond / 1000));
-            } else {
-                out.push_str(&format!(".{:06}", self.microsecond));
-            }
+            out.push_str(&format!(".{:06}", self.microsecond));
         }
         let sign = if self.offset_secs < 0 { '-' } else { '+' };
         let abs = self.offset_secs.unsigned_abs();
         out.push_str(&format!("{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60));
+        if !abs.is_multiple_of(60) {
+            out.push_str(&format!(":{:02}", abs % 60));
+        }
         out
     }
 
-    /// Parse the ISO subset Python's `datetime.fromisoformat` accepts for our inputs:
-    /// `YYYY-MM-DD`, optional `T`/space time `HH:MM[:SS[.f]]`, optional `±HH:MM`/`±HHMM`/`Z`.
-    /// Naive values get `MARKET_TZ` (`+08:00`), matching `_time`.
+    /// Parse the ISO forms CPython 3.12's `datetime.fromisoformat` accepts for `_time`:
+    /// extended/basic dates (`YYYY-MM-DD`, `YYYYMMDD`, ISO week dates), optional
+    /// `T`/space time (`HH:MM[:SS[.f...]]` or basic `HHMM[SS[.f...]]`, comma or dot
+    /// decimal, fractions truncated to microseconds), and optional offsets
+    /// (`±HH[:MM[:SS]]`, `±HHMM[SS]`, `Z`; lowercase `z` is rejected). Naive values get
+    /// `MARKET_TZ` (`+08:00`). Like CPython, an offset on a *date-only* string is ignored
+    /// and yields a naive midnight (`2026-09-16+00:00` → `2026-09-16T00:00:00+08:00`).
     pub fn from_iso(value: &str) -> Option<Self> {
-        let date_part = value.get(0..10)?;
-        let (year, month, day) = parse_extended_date(date_part)?;
-        let mut rest = &value[10..];
-        let (mut hour, mut minute, mut second, mut microsecond) = (0u8, 0u8, 0u8, 0u32);
-        let mut offset: Option<i32> = None;
-        if let Some(stripped) = rest.strip_prefix('T').or_else(|| rest.strip_prefix(' ')) {
-            rest = stripped;
-            // Time part ends at a sign or at the end.
-            let (time_text, tail) = split_offset(rest);
-            let (h, m, s, us) = parse_time(time_text)?;
-            hour = h;
-            minute = m;
-            second = s;
-            microsecond = us;
-            rest = tail;
-        }
-        if !rest.is_empty() {
-            if offset.is_some() {
-                return None;
-            }
-            offset = Some(parse_offset(rest)?);
-        }
+        let (date_text, time_rest) = match value.find(['T', ' ']) {
+            Some(index) => (&value[..index], Some(&value[index + 1..])),
+            None => (value, None),
+        };
+        let Some(time_text) = time_rest else {
+            // Date-only. CPython 3.12's `fromisoformat` parses an appended
+            // `±HH[:MM[:SS]]`/`Z` as a naive *time-of-day* (sign ignored): e.g.
+            // `2026-09-16-05:00` -> 2026-09-16 05:00 naive, `2026-09-16Z` -> midnight.
+            let (date_text, suffix) = date_only_prefix(date_text);
+            let date = parse_py_date(date_text).ok()?;
+            let (hour, minute, second) = match suffix {
+                None => (0, 0, 0),
+                Some(suffix) => {
+                    if suffix == "Z" {
+                        (0, 0, 0)
+                    } else {
+                        let rest = suffix.strip_prefix(['+', '-'])?;
+                        parse_offset_time(rest)?
+                    }
+                }
+            };
+            return Some(Self::new(
+                date.year(),
+                date.month() as u8,
+                date.day() as u8,
+                hour,
+                minute,
+                second,
+                0,
+                MARKET_OFFSET,
+            ));
+        };
+        let date = parse_py_date(date_text).ok()?;
+        let (year, month, day) = (date.year(), date.month() as u8, date.day() as u8);
+        // Offset starts at the first '+'/'-' (time itself uses ':'/'.'/','), or a trailing
+        // uppercase 'Z'. A lowercase 'z' is not accepted by CPython.
+        let (time_body, offset) = if let Some(index) = time_text.find(['+', '-']) {
+            (
+                &time_text[..index],
+                Some(parse_offset(&time_text[index..])?),
+            )
+        } else if let Some(body) = time_text.strip_suffix('Z') {
+            (body, Some(0))
+        } else if time_text.ends_with('z') {
+            return None;
+        } else {
+            (time_text, None)
+        };
+        let (hour, minute, second, microsecond) = parse_time(time_body)?;
         Some(Self::new(
             year,
             month,
@@ -220,7 +250,8 @@ impl PyDateTime {
         let hour = num(8..10)? as u8;
         let minute = num(10..12)? as u8;
         let second = num(12..14)? as u8;
-        if !(1..=12).contains(&month)
+        if !(1..=9999).contains(&year)
+            || !(1..=12).contains(&month)
             || day < 1
             || i64::from(day) > days_in_month(i64::from(year), i64::from(month))
             || hour > 23
@@ -261,25 +292,6 @@ pub fn system_now_utc() -> PyDateTime {
     PyDateTime::from_epoch_micros(micros, 0)
 }
 
-fn parse_extended_date(text: &str) -> Option<(i16, u8, u8)> {
-    let bytes = text.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return None;
-    }
-    if bytes
-        .iter()
-        .enumerate()
-        .any(|(index, byte)| index != 4 && index != 7 && !byte.is_ascii_digit())
-    {
-        return None;
-    }
-    let year = text[0..4].parse::<i32>().ok()?;
-    let month = text[5..7].parse::<u8>().ok()?;
-    let day = text[8..10].parse::<u8>().ok()?;
-    let (y, m, d) = validate_civil(year, month, day).ok()?;
-    Some((y, m, d))
-}
-
 /// Validate civil components (Python `date` range 1..=9999).
 pub fn validate_civil(year: i32, month: u8, day: u8) -> Result<(i16, u8, u8), String> {
     if !(1..=9999).contains(&year) {
@@ -294,35 +306,137 @@ pub fn validate_civil(year: i32, month: u8, day: u8) -> Result<(i16, u8, u8), St
     Ok((year as i16, month, day))
 }
 
-/// Split a time+offset tail at the first `+`/`-`/`Z` (after at least one time char).
-fn split_offset(text: &str) -> (&str, &str) {
-    if let Some(index) = text.find(['+', '-', 'Z', 'z']) {
-        (&text[..index], &text[index..])
-    } else {
-        (text, "")
+/// Split a date-only string from an appended `±...`/`Z` suffix (CPython 3.12 quirk:
+/// `fromisoformat` turns that suffix into a naive time-of-day).
+fn date_only_prefix(text: &str) -> (&str, Option<&str>) {
+    if !text.is_ascii() {
+        return (text, None);
+    }
+    let bytes = text.as_bytes();
+    let extended = bytes.len() > 10 && bytes[4] == b'-' && bytes[7] == b'-';
+    let basic = bytes.len() > 8 && bytes[..8].iter().all(u8::is_ascii_digit);
+    if extended {
+        if matches!(bytes[10], b'+' | b'-' | b'Z') {
+            return (&text[..10], Some(&text[10..]));
+        }
+    } else if basic && matches!(bytes[8], b'+' | b'-' | b'Z') {
+        return (&text[..8], Some(&text[8..]));
+    }
+    (text, None)
+}
+
+/// Parse the `HH[:MM[:SS]]` / `HHMM[SS]` tail of a CPython date-only offset quirk.
+fn parse_offset_time(text: &str) -> Option<(u8, u8, u8)> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let (clock, _) = match text.find('.') {
+        Some(index) => (&text[..index], Some(&text[index + 1..])),
+        None => (text, None),
+    };
+    if clock.contains(':') {
+        let parts: Vec<&str> = clock.split(':').collect();
+        if parts.len() > 3 || parts.iter().any(|part| part.is_empty() || part.len() > 2) {
+            return None;
+        }
+        if parts
+            .iter()
+            .any(|part| !part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        let hour = parts[0].parse::<u8>().ok()?;
+        let minute = parts
+            .get(1)
+            .map(|p| p.parse::<u8>().ok())
+            .unwrap_or(Some(0))?;
+        let second = parts
+            .get(2)
+            .map(|p| p.parse::<u8>().ok())
+            .unwrap_or(Some(0))?;
+        if hour > 23 || minute > 59 || second > 59 {
+            return None;
+        }
+        return Some((hour, minute, second));
+    }
+    if !clock.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match clock.len() {
+        2 => {
+            let hour = clock.parse::<u8>().ok()?;
+            if hour > 23 {
+                return None;
+            }
+            Some((hour, 0, 0))
+        }
+        4 => {
+            let hour = clock[0..2].parse::<u8>().ok()?;
+            let minute = clock[2..4].parse::<u8>().ok()?;
+            if hour > 23 || minute > 59 {
+                return None;
+            }
+            Some((hour, minute, 0))
+        }
+        6 => {
+            let hour = clock[0..2].parse::<u8>().ok()?;
+            let minute = clock[2..4].parse::<u8>().ok()?;
+            let second = clock[4..6].parse::<u8>().ok()?;
+            if hour > 23 || minute > 59 || second > 59 {
+                return None;
+            }
+            Some((hour, minute, second))
+        }
+        _ => None,
     }
 }
 
+/// Time portion of an ISO datetime: `HH:MM[:SS[.f...]]` (extended) or `HHMM[SS[.f...]]`
+/// (basic); the decimal separator may be `.` or `,` and fractions beyond microseconds are
+/// truncated (CPython truncates, e.g. 7 digits → 6).
 fn parse_time(text: &str) -> Option<(u8, u8, u8, u32)> {
-    let (clock, fraction) = match text.split_once('.') {
-        Some((clock, fraction)) => (clock, Some(fraction)),
+    let (clock, fraction) = match text.find(['.', ',']) {
+        Some(index) => (&text[..index], Some(&text[index + 1..])),
         None => (text, None),
     };
-    let parts: Vec<&str> = clock.split(':').collect();
-    if parts.len() < 2 || parts.len() > 3 {
-        return None;
-    }
-    if parts.iter().any(|part| part.is_empty() || part.len() > 2)
-        || parts.iter().any(|p| !p.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    let hour = parts[0].parse::<u8>().ok()?;
-    let minute = parts[1].parse::<u8>().ok()?;
-    let second = if parts.len() == 3 {
-        parts[2].parse::<u8>().ok()?
+    let (hour, minute, second) = if clock.contains(':') {
+        let parts: Vec<&str> = clock.split(':').collect();
+        if parts.len() < 2 || parts.len() > 3 {
+            return None;
+        }
+        if parts.iter().any(|part| part.is_empty() || part.len() > 2)
+            || parts
+                .iter()
+                .any(|part| !part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        let hour = parts[0].parse::<u8>().ok()?;
+        let minute = parts[1].parse::<u8>().ok()?;
+        let second = if parts.len() == 3 {
+            parts[2].parse::<u8>().ok()?
+        } else {
+            0
+        };
+        (hour, minute, second)
     } else {
-        0
+        // Basic time: HHMM or HHMMSS.
+        if !clock.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        match clock.len() {
+            4 => (
+                clock[0..2].parse::<u8>().ok()?,
+                clock[2..4].parse::<u8>().ok()?,
+                0,
+            ),
+            6 => (
+                clock[0..2].parse::<u8>().ok()?,
+                clock[2..4].parse::<u8>().ok()?,
+                clock[4..6].parse::<u8>().ok()?,
+            ),
+            _ => return None,
+        }
     };
     if hour > 23 || minute > 59 || second > 59 {
         return None;
@@ -330,19 +444,20 @@ fn parse_time(text: &str) -> Option<(u8, u8, u8, u32)> {
     let microsecond = match fraction {
         None => 0,
         Some(digits) => {
-            if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
-            {
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            let padded = format!("{digits:0<6}");
+            let truncated: String = digits.chars().take(6).collect();
+            let padded = format!("{truncated:0<6}");
             padded.parse::<u32>().ok()?
         }
     };
     Some((hour, minute, second, microsecond))
 }
 
+/// Offset after a time: `+HH:MM[:SS]`, `+HHMM[SS]`, `+HH`, `-...`, or `Z` (no lowercase z).
 fn parse_offset(text: &str) -> Option<i32> {
-    if text == "Z" || text == "z" {
+    if text == "Z" {
         return Some(0);
     }
     let bytes = text.as_bytes();
@@ -354,30 +469,46 @@ fn parse_offset(text: &str) -> Option<i32> {
         b'-' => (-1, &text[1..]),
         _ => return None,
     };
-    let (hours, minutes) = match rest.split_once(':') {
-        Some((h, m)) => (h, m),
-        None => {
-            if rest.len() == 4 {
-                (&rest[..2], &rest[2..])
-            } else if rest.len() == 2 {
-                (rest, "00")
-            } else {
+    if !rest.is_ascii() {
+        return None;
+    }
+    let (h_text, m_text, s_text) = if let Some((h, tail)) = rest.split_once(':') {
+        if let Some((m, s)) = tail.split_once(':') {
+            (h, m, Some(s))
+        } else {
+            (h, tail, None)
+        }
+    } else if rest.len() == 2 {
+        (rest, "00", None)
+    } else if rest.len() == 4 {
+        (&rest[..2], &rest[2..4], None)
+    } else if rest.len() == 6 {
+        (&rest[..2], &rest[2..4], Some(&rest[4..6]))
+    } else {
+        return None;
+    };
+    if h_text.len() != 2
+        || m_text.len() != 2
+        || !h_text.bytes().all(|b| b.is_ascii_digit())
+        || !m_text.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let h = h_text.parse::<i32>().ok()?;
+    let m = m_text.parse::<i32>().ok()?;
+    let s = match s_text {
+        None => 0,
+        Some(s) => {
+            if s.len() != 2 || !s.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
+            s.parse::<i32>().ok()?
         }
     };
-    if hours.len() != 2 || minutes.len() != 2 {
+    if h > 23 || m > 59 || s > 59 {
         return None;
     }
-    if !hours.bytes().all(|b| b.is_ascii_digit()) || !minutes.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let h = hours.parse::<i32>().ok()?;
-    let m = minutes.parse::<i32>().ok()?;
-    if h > 23 || m > 59 {
-        return None;
-    }
-    Some(sign * (h * 3600 + m * 60))
+    Some(sign * (h * 3600 + m * 60 + s))
 }
 
 /// `_time(value)` from a string: replace `Z` with `+00:00`, parse ISO; naive gets `+08:00`.
@@ -390,6 +521,11 @@ pub fn parse_python_time(value: &str) -> Option<PyDateTime> {
 /// Accepts the ISO forms CPython 3.12 accepts for `date.fromisoformat`: extended
 /// `YYYY-MM-DD`, basic `YYYYMMDD`, and ISO week dates `YYYY-Www-D` / `YYYYWwwD`.
 pub fn parse_py_date(value: &str) -> Result<Date, DataError> {
+    // Non-ASCII input can never be a valid ISO date; guarding here also keeps every byte
+    // index below on a character boundary (no panic on arbitrary provider text).
+    if !value.is_ascii() {
+        return Err(invalid_isoformat(value));
+    }
     let bytes = value.as_bytes();
     if bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' {
         return make_date(
@@ -408,23 +544,33 @@ pub fn parse_py_date(value: &str) -> Result<Date, DataError> {
         );
     }
     if let Some((year, week, weekday)) = parse_week_date(value) {
-        let jan4 = Date::new(year, 1, 4).map_err(|_| invalid_isoformat(value))?;
-        let monday_offset = i64::from(jan4.weekday().to_monday_zero_offset());
-        let week1_monday = days_from_civil(i64::from(year), 1, 4) - monday_offset;
-        let days = week1_monday + i64::from(week - 1) * 7 + i64::from(weekday - 1);
-        let (y, m, d) = civil_from_days(days);
-        let date = Date::new(y, m as i8, d as i8).map_err(|_| invalid_isoformat(value))?;
-        // Reject week 53 when the year has only 52 ISO weeks.
-        let next_jan4 = Date::new(year + 1, 1, 4).map_err(|_| invalid_isoformat(value))?;
-        let next_monday = days_from_civil(i64::from(year) + 1, 1, 4)
-            - i64::from(next_jan4.weekday().to_monday_zero_offset());
+        // ISO weeks: week 1 contains January 4; Monday of week 1 is the Monday of that week.
+        // Weekday offsets are derived from day numbers so year 9999 can still look at
+        // January 4 of year 10000 without constructing an out-of-range civil date.
+        let jan4_days = days_from_civil(i64::from(year), 1, 4);
+        let week1_monday = jan4_days - iso_monday_offset(jan4_days);
+        let next_jan4_days = days_from_civil(i64::from(year) + 1, 1, 4);
+        let next_monday = next_jan4_days - iso_monday_offset(next_jan4_days);
         let weeks = (next_monday - week1_monday) / 7;
-        if i64::from(week) > weeks || date.year() != year {
+        // Reject week 53 when the year has only 52 ISO weeks.
+        if i64::from(week) > weeks {
             return Err(invalid_isoformat(value));
         }
+        let days = week1_monday + i64::from(week - 1) * 7 + i64::from(weekday - 1);
+        let (y, m, d) = civil_from_days(days);
+        // E.g. `9999-W52-6` is 10000-01-01: CPython's date range check message.
+        if !(1..=9999).contains(&y) {
+            return Err(DataError::value(format!("year {y} is out of range")));
+        }
+        let date = Date::new(y, m as i8, d as i8).map_err(|_| invalid_isoformat(value))?;
         return Ok(date);
     }
     Err(invalid_isoformat(value))
+}
+
+/// Monday-zero weekday offset from days since 1970-01-01 (a Thursday = offset 3).
+fn iso_monday_offset(days: i64) -> i64 {
+    (days + 3).rem_euclid(7)
 }
 
 fn make_date(
@@ -442,20 +588,37 @@ fn make_date(
 
 fn parse_week_date(value: &str) -> Option<(i16, u8, u8)> {
     let bytes = value.as_bytes();
+    // Extended `YYYY-Www-D`.
     if bytes.len() == 10 && bytes[4] == b'-' && bytes[5] == b'W' && bytes[8] == b'-' {
         let year = value[0..4].parse::<i32>().ok()?;
         let week = value[6..8].parse::<u8>().ok()?;
         let weekday = value[9..10].parse::<u8>().ok()?;
-        if (1..=9).contains(&weekday) && (1..=53).contains(&week) && (1..=9999).contains(&year) {
+        if (1..=7).contains(&weekday) && (1..=53).contains(&week) && (1..=9999).contains(&year) {
             return Some((year as i16, week, weekday));
         }
     }
+    // Basic `YYYYWwwD`.
     if bytes.len() == 8 && bytes[4] == b'W' {
         let year = value[0..4].parse::<i32>().ok()?;
         let week = value[5..7].parse::<u8>().ok()?;
         let weekday = value[7..8].parse::<u8>().ok()?;
-        if (1..=9).contains(&weekday) && (1..=53).contains(&week) && (1..=9999).contains(&year) {
+        if (1..=7).contains(&weekday) && (1..=53).contains(&week) && (1..=9999).contains(&year) {
             return Some((year as i16, week, weekday));
+        }
+    }
+    // Week-only forms default to Monday (weekday 1), like CPython 3.12.
+    if bytes.len() == 8 && bytes[4] == b'-' && bytes[5] == b'W' {
+        let year = value[0..4].parse::<i32>().ok()?;
+        let week = value[6..8].parse::<u8>().ok()?;
+        if (1..=53).contains(&week) && (1..=9999).contains(&year) {
+            return Some((year as i16, week, 1));
+        }
+    }
+    if bytes.len() == 7 && bytes[4] == b'W' {
+        let year = value[0..4].parse::<i32>().ok()?;
+        let week = value[5..7].parse::<u8>().ok()?;
+        if (1..=53).contains(&week) && (1..=9999).contains(&year) {
+            return Some((year as i16, week, 1));
         }
     }
     None
@@ -520,9 +683,25 @@ pub fn parse_plain_date(value: &str) -> Option<Date> {
 /// Parse a date from the first 10 characters or a full ISO timestamp's date part.
 pub fn parse_date_prefix(value: &str) -> Option<Date> {
     let text = value.trim();
-    if text.len() >= 10 {
-        if let Ok(date) = parse_py_date(&text[..10]) {
+    // Safe slicing: non-ASCII text within the first 10 bytes never panics.
+    if let Some(prefix) = text.get(..10) {
+        if let Ok(date) = parse_py_date(prefix) {
             return Some(date);
+        }
+        // pandas-style "YYYY/MM/DD" prefix.
+        let bytes = prefix.as_bytes();
+        if prefix.is_ascii() && bytes[4] == b'/' && bytes[7] == b'/' {
+            if let (Ok(y), Ok(m), Ok(d)) = (
+                prefix[0..4].parse::<i32>(),
+                prefix[5..7].parse::<u8>(),
+                prefix[8..10].parse::<u8>(),
+            ) {
+                if let Ok((y, m, d)) = validate_civil(y, m, d) {
+                    if let Ok(date) = Date::new(y, m as i8, d as i8) {
+                        return Some(date);
+                    }
+                }
+            }
         }
     }
     parse_plain_date(text)
@@ -606,5 +785,44 @@ mod tests {
             parse_py_date("2024-13-01").unwrap_err().message(),
             "month must be in 1..12"
         );
+        // ISO week-only forms default to Monday; weekdays are 1..=7; week 1 may fall in the
+        // previous calendar year; year 9999 week dates can overflow into year 10000.
+        for (text, expected) in [
+            ("2024-W01", "2024-01-01"),
+            ("2024W01", "2024-01-01"),
+            ("2020-W53", "2020-12-28"),
+            ("2020-W01-1", "2019-12-30"),
+            ("2020W011", "2019-12-30"),
+            ("9999-W52-5", "9999-12-31"),
+            ("9999-W01-1", "9999-01-04"),
+        ] {
+            assert_eq!(
+                format_date(parse_py_date(text).unwrap()),
+                expected,
+                "{text}"
+            );
+        }
+        for text in [
+            "2024-W01-8",
+            "2024-W01-9",
+            "2024-W01-0",
+            "9999-W53-1",
+            "0000-W01-1",
+            "2024-W00-1",
+            "2024-W54-1",
+        ] {
+            assert_eq!(
+                parse_py_date(text).unwrap_err().message(),
+                format!("Invalid isoformat string: '{text}'"),
+                "{text}"
+            );
+        }
+        for text in ["9999-W52-6", "9999-W52-7"] {
+            assert_eq!(
+                parse_py_date(text).unwrap_err().message(),
+                "year 10000 is out of range",
+                "{text}"
+            );
+        }
     }
 }

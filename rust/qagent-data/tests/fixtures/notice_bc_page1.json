@@ -1,0 +1,38 @@
+{
+ "data": {
+  "total_hits": 200,
+  "list": [
+   {
+    "notice_date": "2026-09-10 00:00:00",
+    "title": "坏列",
+    "codes": [
+     {
+      "stock_code": "600520",
+      "short_name": "A520",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [],
+    "art_code": "AN010"
+   },
+   {
+    "notice_date": "2026-09-09 00:00:00",
+    "title": "同页正常",
+    "codes": [
+     {
+      "stock_code": "600521",
+      "short_name": "A521",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "重大事项"
+     }
+    ],
+    "art_code": "AN011"
+   }
+  ]
+ }
+}

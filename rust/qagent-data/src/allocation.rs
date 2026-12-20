@@ -16,9 +16,7 @@ use qagent_core::{
     STRATEGY_VERSION, TOP_K, UNIVERSE_VERSION,
 };
 
-use crate::client::{
-    universe_name, DataClient, HistoryFrame, QuotesResult, ETF_UNIVERSE, QUOTE_SOURCE,
-};
+use crate::client::{universe_name, DataClient, HistoryFrame, QuotesResult, ETF_UNIVERSE};
 use crate::error::DataError;
 use crate::time::{format_date, Clock, PyDateTime, MARKET_OFFSET};
 use crate::value::{canonical_dumps, py_obj, sha256_hex};
@@ -648,13 +646,11 @@ pub fn screen_etfs(market: &dyn MarketData, limit: i64) -> Result<AllocationResu
     object_set(
         &mut entries,
         "missing",
-        PyJson::Array(
-            quotes
-                .missing
-                .iter()
-                .map(|s| PyJson::Str(s.clone()))
-                .collect(),
-        ),
+        PyJson::Array({
+            let mut missing = quotes.missing.clone();
+            missing.sort();
+            missing.into_iter().map(PyJson::Str).collect()
+        }),
     );
     if let Some((_, PyJson::Array(warnings))) =
         entries.iter_mut().find(|(name, _)| name == "warnings")
@@ -670,11 +666,10 @@ pub fn screen_etfs(market: &dyn MarketData, limit: i64) -> Result<AllocationResu
             PyJson::Str("partial_success".to_string()),
         );
     }
-    let quote_source = if quotes.source.is_empty() {
-        QUOTE_SOURCE.to_string()
-    } else {
-        quotes.source.clone()
-    };
+    // Python: `quotes.get("source", "Tencent Finance/qt.gtimg.cn")` keeps an explicitly
+    // present empty string; `get_quotes` always sets a non-empty source, while a custom
+    // MarketData may supply "" (kept as "").
+    let quote_source = quotes.source.clone();
     entries.push(("quote_source".to_string(), PyJson::Str(quote_source)));
     Ok(AllocationResult::from_payload(PyJson::Object(entries)))
 }

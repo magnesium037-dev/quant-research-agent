@@ -1,0 +1,57 @@
+{
+ "TotalPage": 1,
+ "currentYear": 2026,
+ "data": [
+  {
+   "title": "精度一",
+   "stockName": "贵州茅台",
+   "stockCode": "600519",
+   "emRatingName": "买入",
+   "orgSName": "中信证券",
+   "publishDate": "2026-09-05",
+   "infoCode": "INFO001",
+   "count": 1.00000000005,
+   "predictThisYearEps": 0.1234567890123,
+   "predictThisYearPe": 25.1,
+   "predictNextYearEps": 31.5,
+   "predictNextYearPe": 24.1,
+   "predictNextTwoYearEps": 32.5,
+   "predictNextTwoYearPe": 23.1,
+   "indvInduName": "白酒"
+  },
+  {
+   "title": "精度二",
+   "stockName": "贵州茅台",
+   "stockCode": "600519",
+   "emRatingName": "买入",
+   "orgSName": "中信证券",
+   "publishDate": "2026-09-05",
+   "infoCode": "INFO001",
+   "count": 123456789.12345679,
+   "predictThisYearEps": 1.23456789012345,
+   "predictThisYearPe": 25.1,
+   "predictNextYearEps": 31.5,
+   "predictNextYearPe": 24.1,
+   "predictNextTwoYearEps": 32.5,
+   "predictNextTwoYearPe": 23.1,
+   "indvInduName": "白酒"
+  },
+  {
+   "title": "精度三",
+   "stockName": "贵州茅台",
+   "stockCode": "600519",
+   "emRatingName": "买入",
+   "orgSName": "中信证券",
+   "publishDate": "2026-09-05",
+   "infoCode": "INFO001",
+   "count": 5e-11,
+   "predictThisYearEps": 1e+20,
+   "predictThisYearPe": 25.1,
+   "predictNextYearEps": 31.5,
+   "predictNextYearPe": 24.1,
+   "predictNextTwoYearEps": 32.5,
+   "predictNextTwoYearPe": 23.1,
+   "indvInduName": "白酒"
+  }
+ ]
+}

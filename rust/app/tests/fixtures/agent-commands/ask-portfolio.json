@@ -1,0 +1,1 @@
+{"schema":"qagent/app-plan-fixture@1","extends":"_base.json","store":{"clock_base":"2026-04-27T01:00:00.200000+00:00","clock_step_seconds":1,"run_ids":["run-ask-portfolio"]},"model_responses":[{"choices":[{"index":0,"message":{"role":"assistant","content":"已按提供的持仓给出合成建议。","tool_calls":null,"reasoning_content":"持仓推理"},"finish_reason":"stop"}]}]}

@@ -88,6 +88,17 @@
 - InfoHub: `daily`、`items/{id}/related`、`openapi.json` 已做；api golden 39/39；原 Python 局部 35 tests 通过；写路由/任务/桌面未做。
 - `qagent-paper` 尚未独立复审；`qagent-agent`/`qagent-episode` 尚未独立复审。
 
+## 更新（2026-12-20 20:30）
+
+- `rust/app`: `ask`、`chat --plain`、`doctor`、`episode status/export/assess` 已接 Rust；app cargo **50 passed**，golden agent **20/20**、episode **15/15**；app replay 7/7，**fallback 0.0%（0/7）**。仍然回退的形态：TUI chat、`doctor --online`、`episode create/run`、`paper run`、argparse 未认领形态。
+- `qagent-data`: REVIEW P0/P1 修复完成（hfq/API 形状、公告错位、research/GBK、日期/传输）；cargo **53 passed**、差分 **70/70**；仍有 D15 日历类型、NaN 字面量、non-2xx 映射、Cookie/TLS/代理 live 未验证；无真实联网。
+- `qagent-backtest`: REVIEW F1–F8 修复；cargo **31 passed**、差分 **121/121**；F9 动态类型等仍为边界；跨 crate `qagent-core` 浮点 tie 修复通过 180k 对照。
+- `qagent-paper` 独立复审 `rust/qagent-paper/REVIEW.md`: R1 浮点 tie 已由 working tree 的 core 修复；R2 非有限价格写状态、R3 初始资金字符串指数、R4/A 日期、R5–R8 状态互操作等仍待修；建议在修完前不把 `paper create/run` 当生产默认。
+- `qagent-agent` 独立复审 `rust/qagent-agent/REVIEW.md`: 45/45 基线外 30 行差异归并 12 项（日期 Unicode 数字 panic、historical as_of、真实 run_backtest、畸形工具名、paper/episode 成功路径等）；待修后复审。
+- `trajectory` 第二次复审未过（残余 ISO/refresh/非 JSON 类型），仍未 wire；`qagent-episode` 内嵌了临时 trajectory 子集。
+- InfoHub: `info-api` 增加 settings/media 只读路由；api golden **45/45** 请求；其余写路由/任务/桌面未做。
+- etflab-core: 未变，1012/1012 diff、gate 仅 size 12.1x，未获具体上限。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

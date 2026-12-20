@@ -1,0 +1,25 @@
+{
+ "data": {
+  "total_hits": 200,
+  "list": [
+   {
+    "notice_date": "2026-09-08 00:00:00",
+    "title": "下一页",
+    "codes": [
+     {
+      "stock_code": "600522",
+      "short_name": "A522",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "重大事项"
+     }
+    ],
+    "art_code": "AN012"
+   }
+  ]
+ }
+}

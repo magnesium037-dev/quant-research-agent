@@ -1,7 +1,10 @@
 # `src/qagent/data.py` + `src/qagent/paper_data.py` → `rust/qagent-data` — direct pure-Rust port
 
 Status: **direct port complete for the data layer and verified by offline golden/differential
-tests; NOT a rust-anything bridged unit and no unit `gate` is claimed** (ADR-007). The
+tests; NOT a rust-anything bridged unit and no unit `gate` is claimed** (ADR-007). A second
+review pass (`REVIEW.md`) found P0/P1 gaps; fixes, added differential cases and the remaining
+unfixed items are recorded in [`REVIEW-FIXES.md`](REVIEW-FIXES.md) (70 differential cases,
+53 Rust tests as of 2026-12-20 evening). The
 original Python is untouched; no commits/pushes were made; `rust/MAP.md` was not edited and no
 other agent's crate was modified. No PyO3, no AKShare Python package and no Python runtime are
 required by the crate. `rust/qagent-core` is reused as a **path dependency** for the typed
@@ -53,24 +56,36 @@ repository. Tests and the differential harness never touch the network.
 - `src/allocation.rs` — `MarketData` trait (injectable calendar/history/quotes/clock),
   `get_etf_allocation`, `screen_etfs`, `AllocationResult` (typed accessors + exact `PyJson`
   payload), snapshot JSON and canonical SHA-256; `impl MarketData for DataClient`.
-- `src/bin/data-driver.rs` — offline differential driver (28 cases, one Python-compatible
+- `src/gbk_reject.rs` — strict CP936 (`gbk`) decoder matching CPython: 2,149 rejected byte
+  pairs (generated offline against CPython 3.12.10 × encoding_rs 0.8.44) + `0x80`; used by
+  Tencent quote parsing. `encoding_rs::GBK` alone is a WHATWG superset.
+- `src/bin/data-driver.rs` — offline differential driver (70 cases, one Python-compatible
   JSON line per case).
-- `tests/fixtures/*` — 17 synthetic fixtures (7,010 bytes): raw Eastmoney JSON / JSONP /
-  GBK quote bytes / Tencent hfq JSON / encoded Sina calendar (`calendar.txt`, verified
-  against the original JS decoder via `py_mini_racer` by `make_fixtures.py`).
+- `tests/fixtures/*` — 73 synthetic fixtures (2,019,550 bytes incl. the 2,000,001-byte hfq
+  oversize sample): raw Eastmoney JSON / JSONP / GBK quote bytes / Tencent hfq JSON /
+  encoded Sina calendar (`calendar.txt`, verified against the original JS decoder via
+  `py_mini_racer` by `make_fixtures.py`) / REVIEW null-container, pagination, multi-code,
+  precision and invalid-GBK samples.
 - `tests/make_fixtures.py` — regenerates the fixtures and validates the calendar encoder
   against `akshare.stock.cons.hk_js_decode` (offline). It also contains the independent
   Python encoder for the packed calendar stream.
 - `tests/differential.py` — Python↔Rust differential; default writes/compares the golden
   and uses `.venv\Scripts\python.exe` + `PYTHONPATH=src`; no network.
-- `tests/golden/expected.jsonl` — 28 lines, **234,659 bytes**, literal Python output.
+- `tests/golden/expected.jsonl` — 70 lines, **256,484 bytes**, literal Python output.
 - `tests/golden.rs` — runs `data-driver` against the golden byte-for-byte (no Python needed).
-- `tests/data_test.rs` — 20 tests: all 13 `tests/test_data.py` scenarios, all 3
+- `tests/data_test.rs` — 21 tests: all 13 `tests/test_data.py` scenarios, all 3
   `tests/test_paper_data.py` scenarios, plus quote validation/transport, screen quote
-  failure, and paper end-to-end hfq column order.
-- `tests/http_adapter_test.rs` — 10 tests: raw fixtures through the 7 direct HTTP adapters
+  failure, paper end-to-end hfq column order, and non-ASCII date/bound no-panic checks.
+- `tests/http_adapter_test.rs` — 16 tests: raw fixtures through the 7 direct HTTP adapters
   and Tencent quote/hfq endpoints; asserts URLs, query encoding, headers, timeouts, byte
-  caps, pagination call counts, raw-row field order/types and error text.
+  caps, pagination call counts, raw-row field order/types and error text; plus REVIEW
+  regressions (hfq oversize/non-object, `secid` market id, invalid GBK, full-width quote
+  code, JSONP multibyte tail, research null/Infinity/precision).
+- `tests/transport_test.rs` — 5 tests against a local `TcpListener` (no external network):
+  `ReqwestTransport` same-host redirect + header forwarding, cross-host redirect rejection,
+  total timeout, non-2xx single request, byte cap.
+- `REVIEW-FIXES.md` — per-item status for `REVIEW.md` D1–D18/network/§5, added cases, and
+  the explicit remaining-unfixed list.
 
 ## Public interface (for backtest / paper / planning / episode / agent / CLI wiring)
 
@@ -179,21 +194,24 @@ repository. Tests and the differential harness never touch the network.
 
 ## Verification numbers (2026-12-20, Windows x64, Rust 1.99.1, Python 3.12.10, pandas 2.3.3, akshare 1.18.96)
 
-- `cargo test --manifest-path rust/qagent-data/Cargo.toml`: **39 passed, 0 failed, 0 ignored**
-  — 8 lib unit tests (`src/`), 20 data/paper scenarios (`tests/data_test.rs`), 10 HTTP
-  adapter tests (`tests/http_adapter_test.rs`), 1 golden test (`tests/golden.rs`); 0 ignored.
+- `cargo test --manifest-path rust/qagent-data/Cargo.toml`: **53 passed, 0 failed, 0 ignored**
+  — 10 lib unit tests (`src/`; includes the two week-date tests added by the backtest
+  agent), 21 data/paper scenarios (`tests/data_test.rs`), 16 HTTP adapter tests
+  (`tests/http_adapter_test.rs`), 5 transport tests (`tests/transport_test.rs`), 1 golden
+  test (`tests/golden.rs`); 0 ignored.
 - `cargo clippy --all-targets -- -D warnings`: **clean (0 warnings)**.
 - `cargo fmt -- --check`: **clean** (exit 0).
-- `tests/differential.py` (offline, original Python + real AKShare 1.18.96 parsing with HTTP
-  mocked + original JS calendar decoder via `py_mini_racer` + original strategy): **28 cases,
-  28 ok, 5 error cases, 0 mismatches; 28/28 lines byte-exact; golden 234,659 bytes;
+- `tests/differential.py` (offline, original Python + original `data._call` wrapper + real
+  AKShare 1.18.96 parsing with HTTP mocked + original JS calendar decoder via
+  `py_mini_racer` + original strategy): **70 cases, 70 ok, 23 error cases, 0 mismatches;
+  70/70 lines byte-exact; golden 256,484 bytes;
   `store_hash_checked: 3`** (Python `Store.save_snapshot(snapshot) == snapshot_id` for the
   allocation snapshot, `screen_ok` and `screen_quote_failure`).
 - Original Python tests (`tests/test_data.py`, `tests/test_paper_data.py`) were **not
   modified**; the Rust scenarios mirror their 16 tests, and `tests/test_data.py`'s
   13 scenarios are additionally covered end-to-end by the differential (some via raw HTTP
   fixtures, allocation/screen via synthetic market data).
-- Fixtures: 17 files, 7,010 bytes. Golden: 28 lines, 234,659 bytes.
+- Fixtures: 73 files, 2,019,550 bytes. Golden: 70 lines, 256,484 bytes.
 
 Reproduce from the repository root:
 
@@ -284,11 +302,16 @@ reversed → `data_blocked`, provider not called), `screen_ok`, `screen_failure`
   `pandas.to_numeric`, while `inf`/`Infinity` are accepted and then fail the finite check.
   `float()` parsing supports underscores/whitespace/`inf`/`nan` for `_number`; container
   `repr` in `python_str` is approximate (raw rows use primitives).
-- **Quotes parsing edge cases**: strict GBK via `encoding_rs` (Python's `gbk` codec maps a
-  few invalid/special bytes differently; `had_errors` → `UnicodeDecodeError`); `splitlines`
-  covers `\n`, `\r\n`, `\r`, `\x0b`, `\x0c`, `\x1c-\x1e`, `\x85`, `\u2028`, `\u2029`; the
-  regex is `^v_(?:sh|sz)([0-9]{6})="(.*)";$`; duplicate response lines for one symbol are
-  preserved in `data` (`returned_symbols` keeps duplicates) while `found` is a set.
+- **Quotes parsing edge cases**: strict CP936 GBK via `gbk_reject::decode_gbk_strict`
+  (WHATWG `encoding_rs::GBK` alone accepts `0x80` and 2,149 byte pairs CPython `gbk`
+  rejects; the embedded rejection table closes that gap; other Python/encoding_rs
+  versions were not re-enumerated). `splitlines` covers `\n`, `\r\n`, `\r`, `\x0b`,
+  `\x0c`, `\x1c-\x1e`, `\x85`, `\u2028`, `\u2029`; the regex is
+  `^v_(?:sh|sz)(\d{6})="(.*)";$` (Unicode `\d`, matching Python's full-width digits);
+  duplicate response lines for one symbol are preserved in `data` (`returned_symbols`
+  keeps duplicates) while `found` is a set. `QuoteItem.volume` is `i128`: amounts beyond
+  ~1.7e38 saturate (Python `int(float)` is arbitrary precision; unfixed, see
+  REVIEW-FIXES.md).
 - **Calendar decoder**: valid packed payloads match the original JS decoder (fixture + JS
   oracle); wrong dispatch id / version `s>1` / truncated / empty payloads map to explicit
   provider failures (`ValueError`/`IndexError`) matching the eventual AKShare failure, and
@@ -343,3 +366,33 @@ reversed → `data_blocked`, provider not called), `screen_ok`, `screen_failure`
    in default tests.
 7. **MAP**: lead registers `qagent-data` and the final gate/diff numbers; this note does not
    edit `rust/MAP.md`.
+
+## Second review (`REVIEW.md`, 2026-12-20 evening): fixes, network policy, remaining gaps
+
+Full per-item status is in [`REVIEW-FIXES.md`](REVIEW-FIXES.md); the headline:
+
+- **P0 D1–D10 + D13 fixed and covered by new differential cases** (hfq oversize/non-object;
+  `fund_etf_hist_em` null/`klines` shapes and ragged rows; all-null columns/absent keys;
+  notice multi-code positional alignment and whole-page `columns` skip; news `code` /
+  research `infoCode` null-vs-missing; research pandas numeric dtype + `double_precision=10`
+  + non-finite→null; strict CP936 GBK; container-null error classes; JSONP multibyte tail
+  no-panic). D11/D12/D14/D16/D17/D18 were also fixed as listed there.
+- **Network policy** (`transport.rs`): `ReqwestTransport::new()` enables `system-proxy`
+  (environment + Windows/macOS system proxy), native OS roots **and** bundled webpki roots
+  (`rustls-tls-native-roots` + `rustls-tls-webpki-roots`, both `tls_built_in_*_certs(true)`),
+  same-host-only redirects (≤10, `http`/`https`), `retry::never()`, gzip/deflate decoding;
+  `without_proxy()` is for local tests. Per-request timeout is a **total** deadline
+  (Tencent 5 s, fund 15 s, other AKShare 300 s so the outer `_call` 30 s wins); Python's
+  per-socket read timeout differs on slow-drip responses (known boundary). Local TCP tests
+  cover redirect/timeout/no-retry/cap; **no real endpoint or TLS handshake was exercised**.
+  `HttpAkSource` has its own `call_timeout`; `DataClient::with_timeouts` does not update an
+  already-built `HttpAkSource` — wiring must set both (defaults are already consistent).
+- **Deliberately still unfixed** (details in REVIEW-FIXES.md §3): D15 `get_calendar`
+  non-normalized/tz-aware/int rows (typed `TradingCalendar` cannot represent them; direct
+  callers differ, allocation still `data_blocked` both sides); `QuoteItem.volume` beyond
+  `i128`; `get_history` `YYYY/MM/DD` index dates; incomplete pandas flexible-date formats;
+  research `currentYear` non-int; exotic notice/fund/klines shapes; provider JSON
+  `NaN`/`Infinity` literals rejected by serde_json; 32/64 MiB safety caps and explicit
+  non-2xx `HTTPError` (known-diffs vs Python); stock-news anti-bot headers/fingerprint;
+  error-type-name approximations; `endTime` +08 year vs host-local year; `_` ms truncation;
+  optional `fetched_at` parameter on the public `parse_history`.

@@ -163,6 +163,205 @@ fn python_repr(value: &PyJson) -> String {
     python_str(value)
 }
 
+/// Python `type(value).__name__` for JSON-shaped values (used in `AttributeError` and
+/// `TypeError` texts).
+pub fn python_type_name(value: &PyJson) -> &'static str {
+    match value {
+        PyJson::Null => "NoneType",
+        PyJson::Bool(_) => "bool",
+        PyJson::Int(_) => "int",
+        PyJson::Float(_) => "float",
+        PyJson::Str(_) => "str",
+        PyJson::Array(_) => "list",
+        PyJson::Object(_) => "dict",
+    }
+}
+
+/// `pd.DataFrame.to_json(double_precision=10)` followed by `json.loads`: floats are
+/// rendered with 10 fixed decimal places (trailing zeros/dot stripped) and parsed back;
+/// non-finite values become JSON `null` (`None`).
+pub fn pandas_json_float(value: f64) -> Option<f64> {
+    if !value.is_finite() {
+        return None;
+    }
+    let text = format!("{value:.10}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    let normalized = if trimmed.is_empty() {
+        "0.0".to_string()
+    } else if trimmed == "-" {
+        "-0.0".to_string()
+    } else {
+        trimmed.to_string()
+    };
+    normalized.parse::<f64>().ok()
+}
+
+/// A raw DataFrame cell as it appears in `_records(frame)`:
+/// `frame.to_json(orient="records", date_format="iso", force_ascii=False)` + `json.loads`.
+///
+/// Floats are rounded to 10 decimal places; non-finite floats (NaN/Inf) become `null`.
+/// Ints, bools, strings, arrays/objects and nulls pass through.
+pub fn raw_cell(value: &PyJson) -> PyJson {
+    match value {
+        PyJson::Float(number) => pandas_json_float(*number)
+            .map(PyJson::Float)
+            .unwrap_or(PyJson::Null),
+        other => other.clone(),
+    }
+}
+
+/// `pd.to_numeric(value, errors="coerce")` for one cell (null/missing/invalid → `NaN`).
+///
+/// Matches pandas 2.3.3: empty string → NaN, whitespace-only non-empty → NaN for
+/// `coerce`; `Inf`/`Infinity`/`-Infinity` → ±inf; overflow (`1e999`) and underscores → NaN.
+pub fn pandas_numeric_coerce(value: &PyJson) -> f64 {
+    match value {
+        PyJson::Null => f64::NAN,
+        PyJson::Int(number) => *number as f64,
+        PyJson::Float(number) => *number,
+        PyJson::Bool(true) => 1.0,
+        PyJson::Bool(false) => 0.0,
+        PyJson::Str(text) => pandas_coerce_text(text),
+        _ => f64::NAN,
+    }
+}
+
+fn pandas_coerce_text(text: &str) -> f64 {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.contains('_') {
+        return f64::NAN;
+    }
+    let lowered = trimmed.to_ascii_lowercase();
+    match lowered.as_str() {
+        "inf" | "+inf" | "infinity" | "+infinity" => return f64::INFINITY,
+        "-inf" | "-infinity" => return f64::NEG_INFINITY,
+        "nan" | "+nan" | "-nan" => return f64::NAN,
+        _ => {}
+    }
+    match parse_python_float_text(trimmed) {
+        Some(number) if number.is_finite() => number,
+        // `1e999` overflows to +inf in Python float() but pandas maps overflow to NaN.
+        _ => f64::NAN,
+    }
+}
+
+fn is_infinite_literal(trimmed: &str) -> bool {
+    matches!(
+        trimmed.to_ascii_lowercase().as_str(),
+        "inf" | "+inf" | "-inf" | "infinity" | "+infinity" | "-infinity"
+    )
+}
+
+/// `pd.to_numeric(series, errors="raise")` for a whole column, reproducing pandas column
+/// dtype promotion and `to_json(double_precision=10)` cell semantics:
+///
+/// * all bools (no nulls) → bools;
+/// * only ints / bools / integer strings (no nulls) → ints (bools become 1/0);
+/// * otherwise float64 (bools → 1.0/0.0, nulls/invalid → NaN → JSON null, finite values
+///   rounded to 10 decimals, non-finite → null).
+///
+/// `cells` is one entry per row; `None` marks a key absent from that row (DataFrame NaN).
+pub fn pandas_numeric_column(cells: Vec<Option<&PyJson>>) -> Vec<PyJson> {
+    enum Cell {
+        Null,
+        Bool(bool),
+        Int(i128),
+        Float(f64),
+    }
+    fn classify(value: Option<&PyJson>) -> Cell {
+        match value {
+            None | Some(PyJson::Null) => Cell::Null,
+            Some(PyJson::Bool(flag)) => Cell::Bool(*flag),
+            Some(PyJson::Int(number)) => Cell::Int(*number),
+            Some(PyJson::Float(number)) => Cell::Float(*number),
+            Some(PyJson::Str(text)) => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() || trimmed.contains('_') {
+                    return Cell::Float(f64::NAN);
+                }
+                let lowered = trimmed.to_ascii_lowercase();
+                if matches!(
+                    lowered.as_str(),
+                    "nan" | "+nan" | "-nan" | "n" | "+n" | "-n"
+                ) {
+                    return Cell::Float(f64::NAN);
+                }
+                if matches!(lowered.as_str(), "inf" | "+inf" | "infinity" | "+infinity") {
+                    return Cell::Float(f64::INFINITY);
+                }
+                if matches!(lowered.as_str(), "-inf" | "-infinity") {
+                    return Cell::Float(f64::NEG_INFINITY);
+                }
+                if is_integer_token(trimmed) {
+                    if let Ok(number) = trimmed.parse::<i128>() {
+                        return Cell::Int(number);
+                    }
+                }
+                match parse_python_float_text(trimmed) {
+                    Some(number) if number.is_finite() => Cell::Float(number),
+                    _ => Cell::Float(f64::NAN),
+                }
+            }
+            Some(_) => Cell::Float(f64::NAN),
+        }
+    }
+    let classified: Vec<Cell> = cells.into_iter().map(classify).collect();
+    let non_null: Vec<&Cell> = classified
+        .iter()
+        .filter(|cell| !matches!(cell, Cell::Null))
+        .collect();
+    let has_null = classified.len() > non_null.len();
+    if non_null.is_empty() {
+        return classified.iter().map(|_| PyJson::Null).collect();
+    }
+    let all_bool = non_null.iter().all(|cell| matches!(cell, Cell::Bool(_)));
+    let all_int_like = non_null
+        .iter()
+        .all(|cell| matches!(cell, Cell::Bool(_) | Cell::Int(_)));
+    if all_bool && !has_null {
+        return classified
+            .iter()
+            .map(|cell| match cell {
+                Cell::Bool(flag) => PyJson::Bool(*flag),
+                _ => PyJson::Null,
+            })
+            .collect();
+    }
+    if all_int_like && !has_null {
+        return classified
+            .iter()
+            .map(|cell| match cell {
+                Cell::Bool(flag) => PyJson::Int(i128::from(*flag)),
+                Cell::Int(number) => PyJson::Int(*number),
+                _ => PyJson::Null,
+            })
+            .collect();
+    }
+    classified
+        .iter()
+        .map(|cell| {
+            let value = match cell {
+                Cell::Null => return PyJson::Null,
+                Cell::Bool(flag) => {
+                    if *flag {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                Cell::Int(number) => *number as f64,
+                Cell::Float(number) => *number,
+            };
+            if !value.is_finite() {
+                return PyJson::Null;
+            }
+            pandas_json_float(value)
+                .map(PyJson::Float)
+                .unwrap_or(PyJson::Null)
+        })
+        .collect()
+}
+
 /// Python `float(value)`; `None` on `TypeError`/`ValueError`.
 pub fn python_float(value: &PyJson) -> Option<f64> {
     match value {
@@ -242,19 +441,6 @@ pub fn parse_python_float_text(text: &str) -> Option<f64> {
     normalized.parse::<f64>().ok()
 }
 
-/// pandas `pd.to_numeric(value, errors="coerce")`: invalid strings and `null` become `NaN`.
-pub fn pandas_numeric_coerce(value: &PyJson) -> f64 {
-    match value {
-        PyJson::Null => f64::NAN,
-        PyJson::Int(number) => *number as f64,
-        PyJson::Float(number) => *number,
-        PyJson::Bool(true) => 1.0,
-        PyJson::Bool(false) => 0.0,
-        PyJson::Str(text) => parse_python_float_text(text).unwrap_or(f64::NAN),
-        _ => f64::NAN,
-    }
-}
-
 /// pandas `pd.to_numeric(value, errors="raise")`.
 pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, DataError> {
     match value {
@@ -268,6 +454,11 @@ pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, Data
         PyJson::Str(text) => {
             let trimmed = text.trim();
             let lowered = trimmed.to_ascii_lowercase();
+            // pandas treats an empty string as NaN, but whitespace-only non-empty text
+            // as an unparseable value.
+            if trimmed.is_empty() {
+                return Ok(f64::NAN);
+            }
             let nan_text = matches!(
                 lowered.as_str(),
                 "nan" | "+nan" | "-nan" | "n" | "+n" | "-n"
@@ -278,8 +469,8 @@ pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, Data
                 )));
             }
             match parse_python_float_text(trimmed) {
-                Some(number) => Ok(number),
-                None => Err(DataError::value(format!(
+                Some(number) if number.is_finite() || is_infinite_literal(trimmed) => Ok(number),
+                _ => Err(DataError::value(format!(
                     "Unable to parse string \"{text}\" at position {position}"
                 ))),
             }

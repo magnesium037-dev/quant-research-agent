@@ -72,6 +72,48 @@ CASES = [
     "screen_failure",
     "screen_quote_failure",
     "screen_no_selection",
+    "tencent_hfq_oversize",
+    "tencent_hfq_non_object",
+    "history_data_null",
+    "history_data_foo",
+    "history_klines_str",
+    "history_klines_obj",
+    "history_ragged_rows",
+    "fast_news_null_title",
+    "fast_news_null_showtime",
+    "fast_news_null_summary",
+    "fast_news_null_code",
+    "fast_news_missing_code",
+    "stock_news_null_title",
+    "stock_news_null_code",
+    "stock_news_missing_code",
+    "stock_news_multibyte_tail",
+    "null_containers",
+    "notice_multicode_without_a",
+    "notice_page_with_bad_columns",
+    "notice_missing_fields",
+    "notice_numeric_codes",
+    "research_all_null_forecast",
+    "research_mixed_numeric",
+    "research_precision",
+    "research_inf_raw",
+    "research_page2_data_null",
+    "research_missing_infocode",
+    "research_total_page_zero",
+    "fund_short_row",
+    "fund_data_null",
+    "fund_numeric_id",
+    "quotes_gbk_80",
+    "quotes_gbk_a140",
+    "quotes_gbk_fefe",
+    "quotes_fullwidth_code",
+    "parse_history_duplicate_nan",
+    "parse_history_empty_numeric",
+    "parse_history_nonmidnight_bound",
+    "parse_history_bounds",
+    "format_quotes_dupes",
+    "utils_time_forms",
+    "utils_date_forms",
 ]
 
 
@@ -168,10 +210,14 @@ def original_call():
 
 
 def with_ak_module(module, responses):
-    """Patch `module.requests.get` and `data._call`, restore both afterwards."""
+    """Patch only the HTTP boundary (`module.requests.get`) and restore afterwards.
+
+    `data._call` stays the ORIGINAL implementation, so provider exceptions are wrapped into
+    `ValueError("AKShare {api} failed ({type}); no data available")` exactly like
+    production and like the Rust `_call` boundary.
+    """
     stack = contextlib.ExitStack()
     stack.enter_context(patch.object(module.requests, "get", fake_get(responses)))
-    stack.enter_context(original_call())
     return stack
 
 
@@ -605,6 +651,361 @@ def case_screen_no_selection():
     market = NoSelectionMarket(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC))
     with market_env(market):
         return capture(lambda: data.screen_etfs(limit=3))
+
+
+# --- REVIEW P0/P1 cases -------------------------------------------------------
+
+TIME_INPUTS = [
+    "2026-09-16T08:00:00.1234567",
+    "2026-09-16T08:00:00,5",
+    "20260916T080000",
+    "20260916",
+    "2026-09-16T08:00:00+08:00:00",
+    "2026-09-16T08:00:00z",
+    "2026-09-16Z",
+    "2026-09-16+00:00",
+    "2026-W01-1",
+    "2026-W01",
+    "2026-09-16 08:00",
+    "unknown",
+    "",
+    "2026-09-16-05:00",
+]
+
+DATE_INPUTS = [
+    "2024-W01",
+    "2024W01",
+    "20240101",
+    "2024-W01-1",
+    "2024-01-02",
+    "2024/01/02",
+    "not-a-date",
+    "2024-02-30",
+    "2024-13-01",
+]
+
+
+def _raw_news(name, keyword):
+    with with_ak_module(
+        ak.stock_feature.stock_info,
+        [("json", fixture_json(name))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_news(keyword=keyword, days=7, limit=20))
+
+
+def _raw_stock_news(name):
+    with with_ak_module(
+        ak.news.news_stock,
+        [("text", fixture_text(name))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_news(keyword="510300", days=7, limit=20))
+
+
+def _raw_history(name):
+    with with_ak_module(
+        ak.fund.fund_etf_em,
+        [("json", fixture_json(name))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: frame_payload(
+                data.get_history("510300", "2024-01-01", "2024-01-05", adjust="hfq")
+            )
+        )
+
+
+def _raw_disclosures(names, kind):
+    with with_ak_module(
+        ak.stock_fundamental.stock_notice,
+        [("json", fixture_json(name)) for name in names],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: data.get_disclosures("600519", kind=kind, limit=20)
+        )
+
+
+def _raw_research(names):
+    with with_ak_module(
+        ak.stock_feature.stock_research_report_em,
+        [("json", fixture_json(name)) for name in names],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_research_reports("600519", limit=20))
+
+
+def _raw_fund(name):
+    with with_ak_module(
+        ak.fund.fund_announcement_em,
+        [("json", fixture_json(name))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_disclosures("510300", kind="fund", limit=20))
+
+
+def _raw_quotes(name, symbols):
+    raw = fixture_bytes(name)
+    with patch.object(data, "urlopen", urlopen_with(raw)), patched_now(
+        datetime.datetime(2026, 9, 18, tzinfo=UTC)
+    ):
+        return capture(lambda: data.get_quotes(symbols))
+
+
+def _tencent_payload(name):
+    with patch.object(paper_data, "urlopen", urlopen_with(fixture_bytes(name))), patch.object(
+        paper_data, "_now", lambda: datetime.datetime(2026, 9, 21, tzinfo=UTC)
+    ):
+        return capture(
+            lambda: frame_payload(
+                paper_data.get_tencent_history("510300", "2024-01-01", "2024-01-03")
+            )
+        )
+
+
+def case_tencent_hfq_oversize():
+    return _tencent_payload("tencent_hfq_oversize.bin")
+
+
+def case_tencent_hfq_non_object():
+    return [
+        _tencent_payload(name)
+        for name in ("tencent_null.json", "tencent_list.json", "tencent_str.json")
+    ]
+
+
+def case_history_data_null():
+    return _raw_history("etf_history_data_null.json")
+
+
+def case_history_data_foo():
+    return _raw_history("etf_history_data_foo.json")
+
+
+def case_history_klines_str():
+    return _raw_history("etf_history_klines_str.json")
+
+
+def case_history_klines_obj():
+    return _raw_history("etf_history_klines_obj.json")
+
+
+def case_history_ragged_rows():
+    return _raw_history("etf_history_ragged.json")
+
+
+def case_fast_news_null_title():
+    return _raw_news("fast_news_null_title.json", "")
+
+
+def case_fast_news_null_showtime():
+    return _raw_news("fast_news_null_showtime.json", "")
+
+
+def case_fast_news_null_summary():
+    return _raw_news("fast_news_null_summary.json", "")
+
+
+def case_fast_news_null_code():
+    return _raw_news("fast_news_null_code.json", "")
+
+
+def case_fast_news_missing_code():
+    return _raw_news("fast_news_missing_code.json", "")
+
+
+def case_stock_news_null_title():
+    return _raw_stock_news("stock_news_null_title.txt")
+
+
+def case_stock_news_null_code():
+    return _raw_stock_news("stock_news_null_code.txt")
+
+
+def case_stock_news_missing_code():
+    return _raw_stock_news("stock_news_missing_code.txt")
+
+
+def case_stock_news_multibyte_tail():
+    return _raw_stock_news("stock_news_multibyte_tail.txt")
+
+
+def case_null_containers():
+    return [
+        _raw_news("fast_news_data_null.json", ""),
+        _raw_stock_news("stock_news_result_null.txt"),
+        _raw_disclosures(["notice_data_null.json"], "company"),
+    ]
+
+
+def case_notice_multicode_without_a():
+    return _raw_disclosures(["notice_mc_initial.json", "notice_mc_page1.json"], "company")
+
+
+def case_notice_page_with_bad_columns():
+    return _raw_disclosures(
+        ["notice_bc_initial.json", "notice_bc_page1.json", "notice_bc_page2.json"],
+        "company",
+    )
+
+
+def case_notice_missing_fields():
+    return [
+        _raw_disclosures(
+            ["notice_mf_%s_initial.json" % label, "notice_mf_%s_page1.json" % label],
+            "company",
+        )
+        for label in ("title", "date", "art")
+    ]
+
+
+def case_notice_numeric_codes():
+    return _raw_disclosures(["notice_num_initial.json", "notice_num_page1.json"], "company")
+
+
+def case_research_all_null_forecast():
+    return _raw_research(
+        ["research_all_null_forecast_initial.json", "research_all_null_forecast_page1.json"]
+    )
+
+
+def case_research_mixed_numeric():
+    return _raw_research(["research_mixed_initial.json", "research_mixed_page1.json"])
+
+
+def case_research_precision():
+    return _raw_research(["research_precision_initial.json", "research_precision_page1.json"])
+
+
+def case_research_inf_raw():
+    return _raw_research(["research_inf_initial.json", "research_inf_page1.json"])
+
+
+def case_research_page2_data_null():
+    return _raw_research(
+        [
+            "research_page2_null_initial.json",
+            "research_page2_null_page1.json",
+            "research_page2_null_page2.json",
+        ]
+    )
+
+
+def case_research_missing_infocode():
+    return _raw_research(
+        ["research_missing_infocode_initial.json", "research_missing_infocode_page1.json"]
+    )
+
+
+def case_research_total_page_zero():
+    return _raw_research(["research_total_page_zero_initial.json"])
+
+
+def case_fund_short_row():
+    return _raw_fund("fund_short_row.json")
+
+
+def case_fund_data_null():
+    return _raw_fund("fund_data_null.json")
+
+
+def case_fund_numeric_id():
+    return _raw_fund("fund_numeric_id.json")
+
+
+def case_quotes_gbk_80():
+    return _raw_quotes("quotes_gbk_80.gbk", ["510300"])
+
+
+def case_quotes_gbk_a140():
+    return _raw_quotes("quotes_gbk_a140.gbk", ["510300"])
+
+
+def case_quotes_gbk_fefe():
+    return _raw_quotes("quotes_gbk_fefe.gbk", ["510300"])
+
+
+def case_quotes_fullwidth_code():
+    return _raw_quotes("quotes_fullwidth.gbk", ["510300"])
+
+
+def _parse_history_case(hfqday, start, end):
+    payload = {"data": {"sh510300": {"hfqday": hfqday}}}
+    with patch.object(paper_data, "_now", lambda: datetime.datetime(2026, 9, 21, tzinfo=UTC)):
+        return capture(
+            lambda: frame_payload(
+                paper_data._parse_history(payload, "510300", start, end)
+            )
+        )
+
+
+def case_parse_history_duplicate_nan():
+    return _parse_history_case(
+        [
+            ["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0],
+            ["2024-01-02", 10.0, "NaN", 12.0, 9.0, 100.0],
+        ],
+        "2024-01-01",
+        "2024-01-03",
+    )
+
+
+def case_parse_history_empty_numeric():
+    return _parse_history_case(
+        [["2024-01-02", 10.0, 11.0, "", 9.0, 100.0]], "2024-01-01", "2024-01-03"
+    )
+
+
+def case_parse_history_nonmidnight_bound():
+    return _parse_history_case(
+        [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]],
+        "2024-01-02 12:00:00",
+        "2024-01-03",
+    )
+
+
+def case_parse_history_bounds():
+    valid = [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]
+    bounds = [
+        ("bogus", "2024-01-03"),
+        ("2024-13-01", "2024-12-31"),
+        ("2024-W01-1", "2024-01-03"),
+        ("2024/01/02", "2024/01/03"),
+        ("2024-01-02T00:00:00+08:00", "2024-01-03"),
+        ("2024-01-02 24:00:00", "2024-01-03"),
+    ]
+    return [_parse_history_case(valid, start, end) for start, end in bounds]
+
+
+def case_format_quotes_dupes():
+    item = {
+        "symbol": "510300",
+        "name": "沪深300ETF",
+        "latest_price": 1.0,
+        "change_pct": 0.1,
+        "volume": 100,
+        "provider_discount_rate": None,
+        "market_date": "2026-09-18",
+        "quote_time": "2026-09-18T15:00:00+08:00",
+        "data_quality": [],
+        "source_type": "market_quote",
+        "content_status": "summary",
+    }
+    return data.format_quotes_for_llm(
+        [item],
+        ["510300", "510300"],
+        ["510500", "510500"],
+        "S",
+        "2026-09-18T00:00:00+00:00",
+        ["w1"],
+    )
+
+
+def case_utils_time_forms():
+    outputs = []
+    for value in TIME_INPUTS + [20260916]:
+        stamp = data._time(value)
+        outputs.append(stamp.isoformat() if stamp else None)
+    return outputs
+
+
+def case_utils_date_forms():
+    return [capture(lambda value=value: data._date(value)) for value in DATE_INPUTS]
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

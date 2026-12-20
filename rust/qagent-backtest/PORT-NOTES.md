@@ -37,16 +37,18 @@ the crate. `qagent-core` and `qagent-data` are reused as path dependencies.
   `StoreContext`, `MemoryStore`, `split_index`, `StoredExperiment`.
 - `src/provider.rs` — `MarketDataProvider<M: qagent_data::MarketData>` adapter.
 - `src/bin/backtest-driver.rs` — offline fixture driver (simulate/run/split cases).
-- `tests/make_fixtures.py` — generates `tests/fixtures/cases.json` (71 cases, 246,749 bytes).
+- `tests/make_fixtures.py` — generates `tests/fixtures/cases.json` (121 cases, 537,013 bytes).
 - `tests/differential.py` — live Python↔Rust differential (real `qagent.backtest` + real
   `Store` in a temp SQLite dir + real vectorbt 0.28.5; patched `get_calendar`/`get_history`,
   injected `datetime.now`; offline). `--write-golden` regenerates the golden.
-- `tests/golden/expected.jsonl` — 71 lines, **1,123,259 bytes**, literal Python output.
+- `tests/golden/expected.jsonl` — 121 lines, **2,293,835 bytes**, literal Python output.
 - `tests/golden.rs` — runs `backtest-driver` on the fixtures and compares byte-for-byte,
   plus coverage assertions (no Python needed).
-- `tests/backtest_test.rs` — 14 direct API tests: the 6 `tests/test_backtest.py` scenarios
+- `tests/backtest_test.rs` — 20 direct API tests: the 6 `tests/test_backtest.py` scenarios
   plus hash paths, split/sensitivity, truncation, NaN targets, no-order cost typing, failed
-  experiments (before/after snapshot), store validation and `qagent-data` adapter wiring.
+  experiments (before/after snapshot), store validation, `qagent-data` adapter wiring and
+  the F1–F8 review regressions (min_size, fillna/skipna, ≥8-column grouped sums, int 0/1
+  InitCashMode, infinite cash, NaN max_drawdown, zero-mean turnover text, ISO week dates).
 
 ## Public interface
 
@@ -142,12 +144,98 @@ returned `["result"]`. `run_id` is required when a store is supplied (`StoreCont
   experiment propagates that store error (NaN `initial_cash` + store → `_json(params)`
   `ValueError: Out of range float values are not JSON compliant: nan`, no experiment row).
 
-## Differential coverage (71 cases: 11 simulate, 1 split, 59 run; 60 run executions)
+## Independent review fixes F1–F8 (second round, 2026-12-20)
+
+`REVIEW.md` (independent audit of the first 71-case cut) found real gaps. F1–F8 are fixed and
+covered by new oracle cases and/or unit tests; F9 remains a documented boundary.
+
+- **F1 `min_size=1e-8` (P0)**: `from_orders` does not pass `min_size`, so
+  `vbt.settings.portfolio['min_size'] = 1e-8` shares is active. `buy_nb`/`sell_nb` now reject
+  fills with `is_less_nb(size, 1e-8)` after partial-fill sizing (`engine::MIN_SIZE`), not
+  `is_less_nb(size, 0)`. Cases: `sim_min_size_buy_9_9e_9` (0 orders, final 100),
+  `sim_min_size_boundary_9_9e9` (1e-8 fills), `sim_min_size_just_below_9_900001e9` (within
+  tolerance, fills), `sim_min_size_sell_5e_9` (tiny sell rejected), `sim_tiny_cash_1e_9`,
+  `run_min_size_prev_close_1e13_{nostore,store}` (first-evaluation target is 5e-9 shares;
+  python and Rust both end with 0 orders / final 100000).
+- **F2 `fillna_close=True` + pandas skipna (P1)**: reported `value()/asset_value()` now
+  values positions on the `ffill().bfill()` close (per column) while sizing still uses raw
+  close; `opening_value = cash + (holdings * opening).sum()` replaces NaN products with 0.0
+  before NumPy pairwise sum (pandas `sum(skipna=True)`); `actual_open_weights` still
+  propagates per-cell NaN (`0 * NaN`), and `target_quantities` still uses raw close.
+  Cases: `sim_nan_close_held_2rows` (equity 99.9505, turnover 0.9904902926948839),
+  `sim_nan_close_mid_other_cols` (other column's target quantity 0.0),
+  `sim_nan_close_final_held`, `sim_nan_opening_2rows` (`a: NaN, b: 0.0`, partial true).
+- **F3 ≥8-column grouped reductions (P1)**: inside `@njit`, numba 0.61.2's
+  `np.sum(a[:, from:to], axis=1)` in `sum_grouped_nb` is a sequential left-to-right float
+  sum (initial `-0.0`), not NumPy pairwise. `cash_flow_grouped` and `asset_value_grouped`
+  now use `engine::sequential_sum`; the outer pandas/NumPy reductions
+  (`(holdings*opening).sum()`, `values[1:].mean()`) still use `pairwise_sum`. Cases:
+  `sim_8col_hold_2rows` (final 1009.4952523738131), `sim_21col_equal_weight`,
+  `run_symbols_8_{nostore,store}`, `run_symbols_9`, `run_symbols_10`, `run_symbols_16`,
+  `run_symbols_20` (all equal-weight orders fill; 8..20 symbol equal-weight reductions
+  byte-identical to Python).
+- **F4 `int` `initial_cash` 0/1 `InitCashMode` + infinite cash (P1)**: `simulate` now keeps
+  the `PyNumber` int/float identity. Python `int` 0 (Auto) / 1 (AutoAlign) selects
+  `init_cash=inf` for simulation; any positive target on an evaluated row reaches
+  `buy_nb` with infinite size and infinite cash → `ValueError: Attempt to go in long
+  direction infinitely`, while a completed auto-mode run has no fills and `get_init_cash()`
+  reports 1.0 for the cash/equity series (the original int 0/1 is still used for
+  `net_value`/`total_return`). `buy_nb` also has the `isinf(size) && isinf(cash_limit)`
+  guard for `float('inf')` cash. `run_backtest(initial_cash=1)` therefore fails with the
+  same message (and with a store records a failed experiment carrying the saved
+  `snapshot_id`). Cases: `sim_cash_int1_{target,nan}`, `sim_cash_int0_{target,no_orders,
+  negative_target,reverse_weights}`, `sim_cash_float0_{nan_target,target}`,
+  `sim_cash_float1_target` (ordinary 1.0 path), `sim_cash_inf_{target,nan,
+  negative_target}`, `run_cash_int1_{nostore,store_failed}`.
+- **F5 CPython float `repr` tie (P1)**: `qagent_core::format_python_float` now takes the
+  shortest round-trip digits from `serde_json` (zmij, CPython-compatible round-half-even
+  tie) and keeps the old CPython layout rules; Rust's `{:e}` broke ties the other way
+  (`971153242725972.25` → `...3` instead of CPython's `...2`). Fuzz check: 180,000 f64
+  values (30k uniform 1e14–1e16, 30k uniform 1e-4..1e4, 30k log-uniform 1e-6..1e6, 30k random
+  64-bit patterns, 60k targeted `.5/.25/.75` ties) vs CPython `repr`: **0 mismatches**.
+  Cases: `sim_float_tie_cash_{16digits,17digits}` (initial/final/cash print
+  `971153242725972.2`), `run_attrs_float_tie_{nostore,store}` (attrs
+  `x=971153242725972.2, y=971153242725972.25`; no-store snapshot
+  `2a3271cb17952882193cb0bd56520649fb187173a9f8b39d0b135a339478f908`, store snapshot
+  `100845199303c64f480f727b62c97eb87c67a13971b7340bde49a76af3ad7a8f`, both equal to
+  Python). Regression: `qagent-core` 41 tests pass; `qagent-data` lib/data/golden tests and
+  `qagent-episode`/`qagent-paper` golden tests pass (see Verification).
+- **F6 NaN `max_drawdown` (P2)**: drawdown now mirrors
+  `(1 - values / np.maximum.accumulate(values)).max()` with NumPy NaN propagation for both
+  `maximum.accumulate` and `.max()` (`numpy_maximum`), instead of ignoring NaN comparisons.
+  Cases: `sim_overflow_maxdd` (final inf, `max_drawdown` NaN, `annualized_return` None,
+  turnover 0.0), `sim_overflow_mid_then_recover` (NaN even after the equity recovers).
+- **F7 zero-mean turnover error text (P2)**: `turnover = sum(...) / float(values[1:].mean())`
+  with mean 0.0 always raises `ZeroDivisionError: float division by zero` (Python 3.12
+  message for `int 0 / 0.0` and `float / 0.0`); the old `"division by zero"` branch is
+  removed. Cases: `sim_cash_float0_nan_target`, `sim_cash_float0_target`; direct test
+  `max_drawdown_propagates_nan_and_zero_mean_turnover_uses_float_message`.
+- **F8 ISO week date parsing (P2, in `qagent-data/src/time.rs`)**: `parse_py_date` now
+  accepts week-only `YYYY-Www` and `YYYYWww` (default Monday), restricts weekdays to
+  1..=7 (8/9 are invalid), drops the wrong "week date must stay in the named year" check
+  (e.g. `2020-W01-1` = 2019-12-30 is valid), computes ISO weeks from day numbers so
+  `9999-W52-5` works and `9999-W52-6/7` raise `ValueError: year 10000 is out of range`,
+  and rejects non-existent week 53 / year 0000 as invalid isoformat. Cases:
+  `run_weekonly_2024-W01`, `run_weekonly_2024W01` (same snapshot id as `2024-01-01`,
+  `parameters.start` keeps the week string), `run_weekonly_2020-W53_coverage`,
+  `run_weekday{8,9,0}_*`, `run_week9999_{W52_5_start_gt_end,W52_6,W52_7,W53_1}`,
+  `run_week0000_W01_1_invalid`; unit tests in `qagent-data/src/time.rs`.
+
+**Remaining (F9 and friends)**: `KeyError` `str(exc)` quoting (Python `"'x'"` vs raw
+message), Python dynamic argument types (non-list symbols, `bool`/`float` lookback,
+`bool` initial cash, non-str rebalance, >i64 ints), non-DataFrame history
+(`dict(frame.attrs)` AttributeError), `run_id=None`/unknown-run SQLite errors, real
+`rust/store` `record_experiment` failures after a completed run, `BaseException` handling,
+and long-panel (1250 sessions) × 8–20 symbol combinations.
+
+## Differential coverage (121 cases: 38 simulate, 1 split, 82 run; 83 run executions)
 
 - simulate: the two original simulate scenarios; zero fee vs 0.0005 equal-weight
   full/partial fills; partial-NaN target row; row-0 non-NaN target; open≠close gap;
   no orders (int-zero cost); all-NaN target row; single-row ZeroDivisionError;
-  sell-before-buy gap switch. (10 ok, 1 error.)
+  sell-before-buy gap switch; plus the F1–F7 cases above (min_size buy/sell/boundary/tiny
+  cash, NaN close/opening, 8/21 columns, int 0/1/inf/float 0/1 cash modes, float tie
+  formatting, overflow drawdown, zero-mean turnover). (31 ok, 7 errors.)
 - split: `n` = 4..20 plus 50, 70, 100, 101, 500, 1000, 1250 (Python `int(n*0.7)`).
 - run: public run without store / with store + repeat holdout / float cash (both paths);
   unicode + extra-key attrs; short week + negative momentum; lookbacks 20/60/120 with
@@ -163,23 +251,37 @@ returned `["result"]`. `run_id` is required when a store is supplied (`StoreCont
   non-DatetimeIndex history; permuted + extra columns (validated frame canonicalizes, same
   snapshot hash); failure after snapshot (momentum overflow to inf, snapshot saved, failed
   experiment carries `snapshot_id`).
-- Totals: 18 completed run executions, 42 error run executions (59 cases, one repeated);
-  11 experiment rows (5 completed, 6 failed, 1 viewed=true); 5 stored snapshots; 90 provider
-  calls checked (calendar + history args); 43 output lines carry an error.
-- Golden byte-exact: 71/71 lines; 0 mismatches; 0 stale.
+- run additions for F1–F8: 8/9/10/16/20-symbol daily panels (8-symbol store + no-store);
+  min_size previous-close 1e13 (store + no-store); int initial_cash 1 (store failed +
+  no-store); float-tie attrs (store + no-store); ISO week start forms, week-only 2020-W53
+  coverage, weekday 8/9/0, year-9999 overflow, year-0000; plus the warmup-failure case now
+  genuinely reaches `Trading calendar has insufficient warmup` (calendar extends past the
+  range) and records the failed experiment.
+- Totals: 30 completed run executions, 53 error run executions (82 cases, one repeated);
+  15 experiment rows (8 completed, 7 failed, 1 viewed=true); 9 stored snapshots; 192
+  provider calls checked (calendar + history args); 60 output lines carry an error.
+- Golden byte-exact: 121/121 lines; 0 mismatches; 0 stale.
 
 ## Verification numbers (2026-12-20, Windows x64, Rust 1.99.1, Python 3.12.10, pandas 2.3.3, numpy 2.2.6, vectorbt 0.28.5)
 
-- `cargo test --offline`: **25 passed, 0 failed, 0 ignored** — 9 lib unit tests
-  (`src/engine.rs`, `src/json.rs`), 14 integration tests (`tests/backtest_test.rs`), 2 golden
+- `cargo test --offline`: **31 passed, 0 failed, 0 ignored** — 9 lib unit tests
+  (`src/engine.rs`, `src/json.rs`), 20 integration tests (`tests/backtest_test.rs`), 2 golden
   tests (`tests/golden.rs`); 0 tests in the driver binary.
 - `cargo clippy --offline --all-targets -- -D warnings`: clean (0 warnings).
 - `cargo fmt --check`: clean.
-- `tests/differential.py`: **71 cases, 0 mismatches, 0 golden_stale; 71/71 lines
-  byte-exact; golden 1,123,259 bytes** (real vectorbt + real `Store`, offline).
+- `tests/differential.py`: **121 cases, 0 mismatches, 0 golden_stale; 121/121 lines
+  byte-exact; golden 2,293,835 bytes** (real vectorbt + real `Store`, offline).
 - Original `pytest tests/test_backtest.py -q`: **6 passed, 3 subtests passed** (unchanged
   Python); the six scenarios are mirrored in `tests/backtest_test.rs` / the fixtures.
-- Fixtures: 71 synthetic cases, 246,749 bytes; no network and no real quotes.
+- Fixtures: 121 synthetic cases, 537,013 bytes; no network and no real quotes.
+- Cross-crate regression after the `qagent-core` float-formatter fix:
+  `qagent-core` **41 passed** (30 lib + 2 golden + 9 integration); `qagent-data`
+  **10 lib + 20 data_test + 1 golden passed**; `qagent-episode` golden **1 passed**;
+  `qagent-paper` golden **1 passed**; `qagent-backtest` differential **121/121**. In the
+  currently concurrent `qagent-data` tree two `http_adapter_test` tests fail on unrelated
+  transport edits (`fast_news` timeout 300s vs 30s, calendar endpoint; not touched by this
+  port). The `qagent-data` `Cargo.toml`/`transport.rs` reqwest-feature mismatch during the
+  window was fixed by the data agent; this crate has no direct `reqwest` dependency.
 
 Reproduce from the repo root:
 
@@ -213,24 +315,29 @@ Python. `make_fixtures.py` / `differential.py` / `test_backtest.py` are offline.
   checks, `10**400` overflow and NaN/Inf cash errors are covered.
 - **`simulate` domain is the single `from_orders` call in `backtest.py`.** Not ported:
   short direction, other `size_type`s (Amount/Value/Percent/TargetAmount/TargetValue),
-  slippage, fixed fees, min/max size, size granularity, `lock_cash`, `reject_prob`,
+  slippage, fixed fees, `max_size`, size granularity, `lock_cash`, `reject_prob`,
   `update_value=True`, `ffill_val_price=False`, multiple groups/cash-sharing variants,
   non-DatetimeIndex/duplicate column labels, pandas label alignment/broadcast for
-  mismatched shapes, and vectorbt's error texts for non-finite/zero prices. Typed guards:
-  matrices must share rows and column order; an empty matrix returns `ValueError` (Python
-  raises an internal numba `TypingError`); single-row input matches Python's
-  `ZeroDivisionError`. Non-positive price/`val_price` checks are implemented from
-  `execute_order_nb` but direct invalid-input scenarios were not differential-tested.
+  mismatched shapes, and vectorbt's error texts for non-finite/zero prices. The default
+  `min_size=1e-8`, `fillna_close=True`, `InitCashMode` int 0/1, infinite-cash guard, NaN
+  `max_drawdown`, `float division by zero` turnover text and numba's sequential grouped sum
+  *are* ported and covered (F1–F7). Typed guards: matrices must share rows and column order;
+  an empty matrix returns `ValueError` (Python raises an internal numba `TypingError`);
+  single-row input matches Python's `ZeroDivisionError`. Non-positive price/`val_price`
+  checks are implemented from `execute_order_nb` but direct invalid-input scenarios were
+  not differential-tested.
 - **`simulate` arithmetic ordering beyond the covered cases**: exact byte parity is shown for
-  the 11 synthetic cases (2–4 rows, 2 symbols) and for the 18 completed `run_backtest`
-  executions (2 symbols, up to ~165 rows of history with 20–120 lookback and 4–20
-  evaluation sessions), including NumPy pairwise sums and Neumaier sums. Longer panels
-  (up to the 1250-session cap) and 10-symbol panels were not differential-tested; the
-  helpers are unit-tested against NumPy-derived samples.
+  the 38 synthetic cases (2–3 rows, 2/8/21 columns) and for the 30 completed `run_backtest`
+  executions (2–20 symbols, up to ~165 rows of history with 20–120 lookback and 4–20
+  evaluation sessions), including NumPy pairwise sums, numba sequential grouped sums and
+  Neumaier sums. Longer panels (near the 1250-session cap) with 8–20 symbols were not
+  differential-tested; the 1250-session cap was only exercised in the split-index case and
+  earlier 2-symbol notes. The helpers are unit-tested against NumPy-derived samples.
 - **Date parsing**: `date.fromisoformat` is delegated to `qagent_data::time::parse_py_date`
-  (extended/basic/week dates); the compact `20240101` form and the tested invalid
+  (extended/basic/week-only/weekday dates); the compact `20240101` form, week-only forms,
+  weekday 8/9 rejection, week-1-in-previous-year, year-9999 overflow and the tested invalid
   strings/`day is out of range` errors match Python, but Python 3.12's full acceptance set
-  and every error text were not exhaustively probed.
+  (other odd ISO forms) and every error text were not exhaustively probed.
 - **Calendar/history injectable forms**: `CalendarInput` raw entries (NaT, zoned, time,
   duplicates, non-monotonic, not-DatetimeIndex) and raw history frames (`FrameInput`/
   `RawIndex`) are covered through the driver's fixture decoding. A non-DataFrame history
@@ -248,7 +355,11 @@ Python. `make_fixtures.py` / `differential.py` / `test_backtest.py` are offline.
   (`ValueError`); arbitrary store exceptions, `record_experiment` failing after a completed
   run, `TimeoutError` provider errors, `KeyboardInterrupt`/`BaseException` (not caught by
   Python's `except Exception`) and `date.fromisoformat` raising before `params` construction
-  are not separately covered.
+  are not separately covered. `KeyError` messages keep the raw `str(exc)` mismatch
+  (`'x'` vs `x`; F9) because `BacktestError` stores only class+message; production
+  `data.py` only raises `ValueError`/`TimeoutError`, so the gap is limited to custom
+  providers. `initial_cash=true`/non-str rebalance/etc. belong to the typed-argument
+  boundary above and must be rejected in the CLI/agent adapter.
 - **`qagent-planning`**: not a dependency; the Neumaier sum is implemented locally (the
   plan crate uses the same algorithm for Python 3.12 `sum`)
 - **No real data / no alpha claims**: all fixtures are synthetic; no AKShare/Tencent

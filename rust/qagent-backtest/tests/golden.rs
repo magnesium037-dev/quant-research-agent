@@ -79,16 +79,16 @@ fn fixture_outputs_match_python_golden_byte_for_byte() {
     // Coverage assertions so a shrunk fixture/golden cannot pass silently.
     let cases: Value = serde_json::from_str(&cases_text).expect("cases JSON");
     let cases = cases["cases"].as_array().expect("case array");
-    assert_eq!(cases.len(), 71, "fixture case count");
+    assert_eq!(cases.len(), 121, "fixture case count");
     let mut kind_counts = BTreeMap::<String, usize>::new();
     for case in cases {
         *kind_counts
             .entry(case["kind"].as_str().expect("kind").to_string())
             .or_default() += 1;
     }
-    assert_eq!(kind_counts.get("simulate"), Some(&11));
+    assert_eq!(kind_counts.get("simulate"), Some(&38));
     assert_eq!(kind_counts.get("split"), Some(&1));
-    assert_eq!(kind_counts.get("run"), Some(&59));
+    assert_eq!(kind_counts.get("run"), Some(&82));
     for scenario in [
         "sim_shared_cash_next_open_sell_before_buy_and_cost",
         "sim_gap_uses_prior_close_quantity_and_partial_fill",
@@ -99,6 +99,19 @@ fn fixture_outputs_match_python_golden_byte_for_byte() {
         "run_public_no_store",
         "run_public_store_repeat",
         "run_insufficient_warmup_store_failed",
+        "sim_min_size_buy_9_9e_9",
+        "sim_min_size_sell_5e_9",
+        "sim_nan_close_held_2rows",
+        "sim_8col_hold_2rows",
+        "run_symbols_8_nostore",
+        "run_symbols_20",
+        "sim_cash_int1_target",
+        "sim_cash_int0_no_orders",
+        "run_cash_int1_store_failed",
+        "run_attrs_float_tie_nostore",
+        "sim_overflow_maxdd",
+        "run_weekonly_2024-W01",
+        "run_week9999_W52_6_year10000",
     ] {
         assert!(
             expected_lines
@@ -144,12 +157,32 @@ fn fixture_outputs_match_python_golden_byte_for_byte() {
                 && line.contains("\"snapshot_id\":\"be22c599fde08ec22d63cd3870dd6584bf4dbf86f08998bf1837ae4bbf9e2431\"")),
         "failure after snapshot keeps snapshot_id"
     );
+    // attrs x/y = 971153242725972.2/.25 (the f64 whose CPython repr is ".2", while Rust's
+    // `{:e}` used to produce ".3"); both snapshot hashes match the Python golden.
+    assert!(
+        expected_lines.iter().any(|line| {
+            line.contains("\"name\":\"run_attrs_float_tie_nostore\"")
+                && line.contains(
+                    "\"snapshot_id\":\"2a3271cb17952882193cb0bd56520649fb187173a9f8b39d0b135a339478f908\""
+                )
+        }),
+        "float tie no-store snapshot hash"
+    );
+    assert!(
+        expected_lines.iter().any(|line| {
+            line.contains("\"name\":\"run_attrs_float_tie_store\"")
+                && line.contains(
+                    "\"snapshot_id\":\"100845199303c64f480f727b62c97eb87c67a13971b7340bde49a76af3ad7a8f\""
+                )
+        }),
+        "float tie compact store snapshot hash"
+    );
     let store_snapshots = expected_lines
         .iter()
         .filter(|line| line.contains("\"store_snapshots\":[\""))
         .count();
     assert!(
-        store_snapshots >= 5,
+        store_snapshots >= 8,
         "store snapshot coverage: {store_snapshots}"
     );
 }

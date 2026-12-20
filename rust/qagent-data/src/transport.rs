@@ -57,18 +57,54 @@ pub trait HttpTransport: Send + Sync {
 
 /// Production transport: `reqwest::blocking` with rustls TLS, one request per call, no
 /// automatic retries.
+///
+/// Network policy (documented in `PORT-NOTES.md`):
+/// * proxies: `new()` honors environment proxies and the Windows/macOS system proxy
+///   (`system-proxy` feature); `without_proxy()` is for local/offline tests;
+/// * TLS: the OS trust store plus bundled webpki roots (`rustls-tls-native-roots`);
+/// * redirects: at most 10 hops, same host, `http`/`https` only; cross-host redirects are
+///   rejected instead of followed (deliberate SSRF-safe difference from `requests`);
+/// * retries: explicitly disabled (`reqwest::retry::never()`);
+/// * compression: `gzip`/`deflate` are negotiated and decoded (`brotli`/`zstd` are not
+///   requested; servers answer with identity or a supported encoding);
+/// * timeouts: each request has a total deadline (`HttpRequest::timeout`); Python's
+///   per-socket connect/read timeout differs on slow-drip responses (known difference;
+///   AKShare calls are additionally bounded by the `_call` deadline).
 pub struct ReqwestTransport {
-    client: reqwest::blocking::Client,
+    use_system_proxy: bool,
 }
 
 impl ReqwestTransport {
-    /// Build the client. Redirects follow `reqwest`'s default limit (10); per-request
-    /// timeouts and the response byte cap are enforced below.
+    /// Production transport: environment/system proxy, native + webpki roots, same-host
+    /// redirects, no retries, gzip/deflate decoding.
     pub fn new() -> Result<Self, TransportError> {
-        let client = reqwest::blocking::Client::builder()
+        Ok(Self {
+            use_system_proxy: true,
+        })
+    }
+
+    /// Transport without any proxy (env or system), same TLS/redirect/retry policy.
+    /// Used by local TCP tests and offline harnesses.
+    pub fn without_proxy() -> Result<Self, TransportError> {
+        Ok(Self {
+            use_system_proxy: false,
+        })
+    }
+
+    fn build_client(&self, timeout: Duration) -> Result<reqwest::blocking::Client, TransportError> {
+        let mut builder = reqwest::blocking::Client::builder()
+            .connect_timeout(timeout)
+            .timeout(timeout)
+            .redirect(redirect_policy())
+            .retry(reqwest::retry::never())
+            .tls_built_in_native_certs(true)
+            .tls_built_in_webpki_certs(true);
+        if !self.use_system_proxy {
+            builder = builder.no_proxy();
+        }
+        builder
             .build()
-            .map_err(|error| TransportError::new(map_reqwest_error(&error)))?;
-        Ok(Self { client })
+            .map_err(|error| TransportError::new(map_reqwest_error(&error)))
     }
 
     /// Standard headers for the Tencent endpoints (`User-Agent: qagent/0.1`,
@@ -81,10 +117,32 @@ impl ReqwestTransport {
     }
 }
 
+/// Redirect policy: at most 10 hops, same host, `http`/`https` only.
+fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("redirect limit exceeded");
+        }
+        let previous_host = attempt
+            .previous()
+            .last()
+            .and_then(|url| url.host_str())
+            .map(str::to_string);
+        let next_host = attempt.url().host_str().map(str::to_string);
+        if previous_host != next_host {
+            return attempt.error("cross-host redirect rejected");
+        }
+        if !matches!(attempt.url().scheme(), "http" | "https") {
+            return attempt.error("unsupported redirect scheme");
+        }
+        attempt.follow()
+    })
+}
+
 fn map_reqwest_error(error: &reqwest::Error) -> String {
     if error.is_timeout() {
         "TimeoutError".to_string()
-    } else if error.is_connect() {
+    } else if error.is_connect() || error.is_redirect() {
         "URLError".to_string()
     } else {
         "OSError".to_string()
@@ -93,7 +151,8 @@ fn map_reqwest_error(error: &reqwest::Error) -> String {
 
 impl HttpTransport for ReqwestTransport {
     fn get(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        let mut builder = self.client.get(&request.url).timeout(request.timeout);
+        let client = self.build_client(request.timeout)?;
+        let mut builder = client.get(&request.url).timeout(request.timeout);
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
         }

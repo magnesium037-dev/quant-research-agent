@@ -53,7 +53,7 @@ pub const SOURCE_HISTORY: &str = "AKShare/fund_etf_hist_em";
 /// AKShare calendar source label.
 pub const SOURCE_CALENDAR: &str = "AKShare/tool_trade_date_hist_sina";
 /// Quote byte cap (safety bound; the original has no explicit cap).
-const QUOTE_MAX_BYTES: usize = 16 * 1024 * 1024;
+const QUOTE_MAX_BYTES: usize = 32 * 1024 * 1024;
 
 /// Look up the universe name for a symbol.
 pub fn universe_name(symbol: &str) -> Option<&'static str> {
@@ -433,9 +433,19 @@ pub fn format_quotes_for_llm(
         status: status.to_string(),
         data_date,
         data: items,
-        requested_symbols: sorted_unique(requested),
+        // `sorted(requested)` / `sorted(missing)` keep duplicates passed by direct callers;
+        // `get_quotes` itself always supplies unique requested codes.
+        requested_symbols: {
+            let mut values = requested;
+            values.sort();
+            values
+        },
         returned_symbols,
-        missing: sorted_unique(missing),
+        missing: {
+            let mut values = missing;
+            values.sort();
+            values
+        },
         source: source.to_string(),
         fetched_at: fetched_at.to_string(),
         warnings,
@@ -444,16 +454,19 @@ pub fn format_quotes_for_llm(
 
 /// `_parse_tencent_quotes(raw)`: strict GBK decode, line regex, `~` fields.
 pub fn parse_tencent_quotes(raw: &[u8]) -> Result<Vec<QuoteItem>, DataError> {
-    let (decoded, _, had_errors) = encoding_rs::GBK.decode(raw);
-    if had_errors {
+    // Strict CPython `gbk` (CP936) semantics: `encoding_rs::GBK` is WHATWG GBK, which
+    // accepts 0x80 and 2,149 byte pairs that CPython's codec rejects; `decode_gbk_strict`
+    // re-imposes the CP936 rejection table.
+    let Some(decoded) = crate::gbk_reject::decode_gbk_strict(raw) else {
         return Err(DataError::other(
             "UnicodeDecodeError",
             "'gbk' codec can't decode bytes in position: invalid byte sequence",
         ));
-    }
+    };
     static LINE_PATTERN: OnceLock<regex::Regex> = OnceLock::new();
     let pattern = LINE_PATTERN.get_or_init(|| {
-        regex::Regex::new(r#"^v_(?:sh|sz)([0-9]{6})="(.*)";$"#).expect("valid quote regex")
+        // Python's `\d` is Unicode-aware (`\d{6}` matches full-width digits too).
+        regex::Regex::new(r#"^v_(?:sh|sz)(\d{6})="(.*)";$"#).expect("valid quote regex")
     });
     let mut items = Vec::new();
     for line in python_splitlines(&decoded) {

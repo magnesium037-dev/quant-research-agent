@@ -19,6 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
 FIXTURES.mkdir(exist_ok=True)
+_MISSING = object()
 
 BASE = datetime.date(1990, 12, 19)  # epoch day 7657 in the original decoder
 
@@ -332,6 +333,259 @@ def main():
             }
         },
     )
+    # --- REVIEW P0 fixtures (synthetic, offline) -------------------------------------
+    # Tencent hfq oversize: valid JSON padded to 2,000,001 bytes (Python read cap 2,000,001).
+    hfq_valid = json.dumps(
+        {"data": {"sh510300": {"hfqday": [["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]}}},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    (FIXTURES / "tencent_hfq_oversize.bin").write_bytes(
+        hfq_valid + b" " * (2_000_001 - len(hfq_valid))
+    )
+    (FIXTURES / "tencent_null.json").write_text("null", encoding="utf-8")
+    (FIXTURES / "tencent_list.json").write_text("[]", encoding="utf-8")
+    (FIXTURES / "tencent_str.json").write_text('"x"', encoding="utf-8")
+
+    # ETF history container/klines edge shapes.
+    write_json("etf_history_data_null.json", {"data": None})
+    write_json("etf_history_data_foo.json", {"data": {"foo": 1}})
+    write_json("etf_history_klines_str.json", {"data": {"klines": "abc"}})
+    write_json("etf_history_klines_obj.json", {"data": {"klines": {}}})
+    write_json(
+        "etf_history_ragged.json",
+        {
+            "data": {
+                "klines": [
+                    "2024-01-02,1.0,2.0,2.0,1.0,100.0,1000.0,0.0,0.0,0.0,0.0",
+                    "2024-01-04,2.0,2.0,3.0,1.0,200.0,2000.0,0.0,0.0,0.0",
+                ]
+            }
+        },
+    )
+
+    # Fast-news null/missing columns.
+    def fast_news(item):
+        return {"data": {"fastNewsList": [item]}}
+
+    write_json("fast_news_null_title.json", fast_news({"title": None, "summary": "s", "showTime": "2026-09-16 08:00:00", "code": "c1"}))
+    write_json("fast_news_null_showtime.json", fast_news({"title": "t", "summary": "s", "showTime": None, "code": "c1"}))
+    write_json("fast_news_null_summary.json", fast_news({"title": "t", "summary": None, "showTime": "2026-09-16 08:00:00", "code": "c1"}))
+    write_json("fast_news_null_code.json", fast_news({"title": "t", "summary": "s", "showTime": "2026-09-16 08:00:00", "code": None}))
+    write_json("fast_news_missing_code.json", fast_news({"title": "t", "summary": "s", "showTime": "2026-09-16 08:00:00"}))
+
+    # Stock-news JSONP variants.
+    def jsonp(items):
+        return callback + "(" + json.dumps({"result": {"cmsArticleWebOld": items}}, ensure_ascii=False) + ")"
+
+    def article(title, code, date="2026-09-16 10:00:00"):
+        item = {"date": date, "mediaName": "证券时报", "title": title, "content": "正文", "image": ""}
+        if code is not _MISSING:
+            item["code"] = code
+        return item
+
+    (FIXTURES / "stock_news_null_title.txt").write_text(
+        jsonp([{"date": "2026-09-16 10:00:00", "mediaName": "证券时报", "code": "c1", "title": None, "content": "正文", "image": ""}]),
+        encoding="utf-8",
+    )
+    (FIXTURES / "stock_news_null_code.txt").write_text(
+        jsonp([article("一", None), article("二", "cv2")]), encoding="utf-8"
+    )
+    (FIXTURES / "stock_news_missing_code.txt").write_text(
+        jsonp([article("一", _MISSING), article("二", _MISSING)]), encoding="utf-8"
+    )
+    (FIXTURES / "stock_news_multibyte_tail.txt").write_text(
+        jsonp([]) + "\u3000", encoding="utf-8"
+    )
+    # Null containers (D10): fast-news `data:null`, stock-news `result:null`, notice `data:null`.
+    write_json("fast_news_data_null.json", {"data": None})
+    (FIXTURES / "stock_news_result_null.txt").write_text(
+        callback + "(" + json.dumps({"result": None}, ensure_ascii=False) + ")", encoding="utf-8"
+    )
+    write_json("notice_data_null.json", {"data": None})
+
+    # Notice multi-code/positional-alignment, bad-columns page skip, missing fields, numeric code.
+    def notice_item(art_code, notice_date, title, codes, columns):
+        item = {"notice_date": notice_date, "title": title, "codes": codes, "columns": columns}
+        if art_code is not _MISSING:
+            item["art_code"] = art_code
+        return item
+
+    def code(stock_code, short_name, ann_type="A"):
+        return {"stock_code": stock_code, "short_name": short_name, "ann_type": ann_type}
+
+    def column(name="重大事项"):
+        return [{"column_code": "col1", "column_name": name}]
+
+    write_json("notice_mc_initial.json", {"data": {"total_hits": 2, "list": []}})
+    write_json(
+        "notice_mc_page1.json",
+        {
+            "data": {
+                "total_hits": 2,
+                "list": [
+                    notice_item("AN001", "2026-09-10 00:00:00", "多代码无A", [code("600520", "A520", "B"), code("600521", "A521", "C")], column()),
+                    notice_item("AN002", "2026-09-04 00:00:00", "单代码", [code("000001", "平安银行")], column("持股变动")),
+                ],
+            }
+        },
+    )
+    write_json("notice_bc_initial.json", {"data": {"total_hits": 200, "list": []}})
+    write_json(
+        "notice_bc_page1.json",
+        {
+            "data": {
+                "total_hits": 200,
+                "list": [
+                    notice_item("AN010", "2026-09-10 00:00:00", "坏列", [code("600520", "A520")], []),
+                    notice_item("AN011", "2026-09-09 00:00:00", "同页正常", [code("600521", "A521")], column()),
+                ],
+            }
+        },
+    )
+    write_json(
+        "notice_bc_page2.json",
+        {
+            "data": {
+                "total_hits": 200,
+                "list": [notice_item("AN012", "2026-09-08 00:00:00", "下一页", [code("600522", "A522")], column())],
+            }
+        },
+    )
+    for label, field in (("title", "title"), ("date", "notice_date"), ("art", "art_code")):
+        write_json("notice_mf_%s_initial.json" % label, {"data": {"total_hits": 1, "list": []}})
+        item = notice_item("AN020", "2026-09-10 00:00:00", "缺字段", [code("600520", "A520")], column())
+        del item[field]
+        write_json("notice_mf_%s_page1.json" % label, {"data": {"total_hits": 1, "list": [item]}})
+    write_json("notice_num_initial.json", {"data": {"total_hits": 1, "list": []}})
+    write_json(
+        "notice_num_page1.json",
+        {
+            "data": {
+                "total_hits": 1,
+                "list": [notice_item("AN100", "2026-09-10 00:00:00", "数字代码", [code(600519, "贵州茅台")], column())],
+            }
+        },
+    )
+
+    # Research variants.
+    def report(title, **overrides):
+        item = {
+            "title": title,
+            "stockName": "贵州茅台",
+            "stockCode": "600519",
+            "emRatingName": "买入",
+            "orgSName": "中信证券",
+            "publishDate": "2026-09-05",
+            "infoCode": "INFO001",
+            "count": 12,
+            "predictThisYearEps": 30.5,
+            "predictThisYearPe": 25.1,
+            "predictNextYearEps": 31.5,
+            "predictNextYearPe": 24.1,
+            "predictNextTwoYearEps": 32.5,
+            "predictNextTwoYearPe": 23.1,
+            "indvInduName": "白酒",
+        }
+        item.update(overrides)
+        return item
+
+    write_json("research_all_null_forecast_initial.json", {"TotalPage": 1, "currentYear": 2026, "data": []})
+    write_json(
+        "research_all_null_forecast_page1.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": [report("预测为空", predictNextTwoYearEps=None)]},
+    )
+    write_json("research_mixed_initial.json", {"TotalPage": 1, "currentYear": 2026, "data": []})
+    write_json(
+        "research_mixed_page1.json",
+        {
+            "TotalPage": 1,
+            "currentYear": 2026,
+            "data": [
+                report("混合一", count=12, predictThisYearEps=30, stockCode=600519, predictNextTwoYearEps=None),
+                report("混合二", count=11.5, predictThisYearEps=30.5, stockCode="600520", predictNextTwoYearEps=None),
+            ],
+        },
+    )
+    write_json("research_precision_initial.json", {"TotalPage": 1, "currentYear": 2026, "data": []})
+    write_json(
+        "research_precision_page1.json",
+        {
+            "TotalPage": 1,
+            "currentYear": 2026,
+            "data": [
+                report("精度一", predictThisYearEps=0.1234567890123, count=1.00000000005),
+                report("精度二", predictThisYearEps=1.23456789012345, count=123456789.12345679),
+                report("精度三", predictThisYearEps=1e20, count=5e-11),
+            ],
+        },
+    )
+    inf_row1 = report(
+        "非有限一",
+        count=True,
+        predictThisYearEps=0,
+        predictThisYearPe="Inf",
+        predictNextYearEps="1e999",
+        predictNextYearPe="-Infinity",
+        predictNextTwoYearEps=" 30.5 ",
+        predictNextTwoYearPe=0.1234567890123,
+        stockCode=600519,
+    )
+    inf_row2 = report("非有限二", count=12, predictThisYearEps=30, predictNextTwoYearEps=None, predictNextTwoYearPe=None)
+    # Raw text so the JSON number `1e999` reaches Python's json.loads as `inf` and Rust as an
+    # arbitrary-precision token (both strict JSON; no NaN/Infinity literals in the fixture).
+    inf_row1_text = json.dumps(inf_row1, ensure_ascii=False).replace('"predictThisYearEps": 0', '"predictThisYearEps": 1e999')
+    inf_row2_text = json.dumps(inf_row2, ensure_ascii=False)
+    (FIXTURES / "research_inf_initial.json").write_text(
+        '{"TotalPage": 1, "currentYear": 2026, "data": []}', encoding="utf-8"
+    )
+    (FIXTURES / "research_inf_page1.json").write_text(
+        '{"TotalPage": 1, "currentYear": 2026, "data": [%s, %s]}' % (inf_row1_text, inf_row2_text),
+        encoding="utf-8",
+    )
+    write_json("research_page2_null_initial.json", {"TotalPage": 2, "currentYear": 2026, "data": []})
+    write_json(
+        "research_page2_null_page1.json",
+        {"TotalPage": 2, "currentYear": 2026, "data": [report("第一页", infoCode="INFO010")]},
+    )
+    write_json("research_page2_null_page2.json", {"TotalPage": 2, "currentYear": 2026, "data": None})
+    write_json("research_missing_infocode_initial.json", {"TotalPage": 1, "currentYear": 2026, "data": []})
+    missing_info = report("缺infoCode")
+    del missing_info["infoCode"]
+    write_json(
+        "research_missing_infocode_page1.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": [missing_info]},
+    )
+    write_json("research_total_page_zero_initial.json", {"TotalPage": 0, "currentYear": 2026, "data": []})
+
+    # Fund periodic report variants.
+    write_json(
+        "fund_short_row.json",
+        {
+            "Data": [
+                ["510300", "2026年第二季度报告", "沪深300ETF", "", "", "2026-06-30", "", "RID001"],
+                ["510300", "2026年第一季度报告", "沪深300ETF", "", "", "2026-03-31", ""],
+            ]
+        },
+    )
+    write_json("fund_data_null.json", {"Data": None})
+    write_json(
+        "fund_numeric_id.json",
+        {"Data": [[510300, "2026年第二季度报告", "沪深300ETF", "", "", "2026-06-30", "", 123]]},
+    )
+
+    # GBK: invalid CP936 pairs (accepted by WHATWG GBK) + full-width quote code.
+    valid_line = quote_line("510300", "nan", "20260918150000")
+    for name, extra in (("quotes_gbk_80.gbk", b"\x80"), ("quotes_gbk_a140.gbk", b"\xa1\x40"), ("quotes_gbk_fefe.gbk", b"\xfe\xfe")):
+        (FIXTURES / name).write_bytes(valid_line.encode("gbk") + extra + b"\n")
+    fields = [""] * 88
+    fields[1] = "沪深300ETF"
+    fields[2] = "５１０３００"
+    fields[3] = "1.0"
+    fields[6] = "100.0"
+    fields[30] = "20260918150000"
+    fields[32] = "0.0"
+    fw_line = 'v_sh５１０３００="%s";\n' % "~".join(fields)
+    (FIXTURES / "quotes_fullwidth.gbk").write_bytes(fw_line.encode("gbk"))
 
     print("fixtures written:", sorted(p.name for p in FIXTURES.iterdir()))
 

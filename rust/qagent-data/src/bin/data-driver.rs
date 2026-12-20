@@ -324,6 +324,128 @@ fn screen_case(
     screen_etfs(&market, 3).map(|result| result.to_pyjson().clone())
 }
 
+// --- helpers for the REVIEW P0/P1 cases ------------------------------------
+
+fn raw_news(fixture_name: &str, keyword: &str) -> PyJson {
+    let (client, _) = raw_client(
+        vec![ScriptedResponse::ok(fixture(fixture_name))],
+        utc(2026, 9, 17, 0),
+    );
+    ok_or_error(|| {
+        client
+            .get_news(keyword, 7, 20)
+            .map(|result| result.to_pyjson())
+    })
+}
+
+fn raw_history(fixture_name: &str) -> PyJson {
+    let (client, _) = raw_client(
+        vec![ScriptedResponse::ok(fixture(fixture_name))],
+        utc(2026, 9, 17, 0),
+    );
+    ok_or_error(|| {
+        client
+            .get_history("510300", "2024-01-01", "2024-01-05", "hfq")
+            .map(|frame| frame_payload(&frame))
+    })
+}
+
+fn raw_disclosures(fixture_names: &[&str], kind: &str) -> PyJson {
+    let responses: Vec<ScriptedResponse> = fixture_names
+        .iter()
+        .map(|name| ScriptedResponse::ok(fixture(name)))
+        .collect();
+    let (client, _) = raw_client(responses, utc(2026, 9, 17, 0));
+    ok_or_error(|| {
+        client
+            .get_disclosures("600519", kind, "", "", 20)
+            .map(|result| result.to_pyjson())
+    })
+}
+
+fn raw_research(fixture_names: &[&str]) -> PyJson {
+    let responses: Vec<ScriptedResponse> = fixture_names
+        .iter()
+        .map(|name| ScriptedResponse::ok(fixture(name)))
+        .collect();
+    let (client, _) = raw_client(responses, utc(2026, 9, 17, 0));
+    ok_or_error(|| {
+        client
+            .get_research_reports("600519", 20)
+            .map(|result| result.to_pyjson())
+    })
+}
+
+fn raw_fund(fixture_name: &str) -> PyJson {
+    let (client, _) = raw_client(
+        vec![ScriptedResponse::ok(fixture(fixture_name))],
+        utc(2026, 9, 17, 0),
+    );
+    ok_or_error(|| {
+        client
+            .get_disclosures("510300", "fund", "", "", 20)
+            .map(|result| result.to_pyjson())
+    })
+}
+
+fn raw_quotes(fixture_names: &[&str], symbols: &[String]) -> PyJson {
+    let responses: Vec<ScriptedResponse> = fixture_names
+        .iter()
+        .map(|name| ScriptedResponse::ok(fixture(name)))
+        .collect();
+    let (client, _) = raw_client(responses, utc(2026, 9, 18, 0));
+    ok_or_error(|| client.get_quotes(symbols).map(|result| result.to_pyjson()))
+}
+
+fn tencent_payload(fixture_name: &str) -> PyJson {
+    let (client, _) = raw_client(
+        vec![ScriptedResponse::ok(fixture(fixture_name))],
+        utc(2026, 9, 21, 0),
+    );
+    ok_or_error(|| {
+        client
+            .get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq")
+            .map(|frame| frame_payload(&frame))
+    })
+}
+
+fn parse_history_case(hfqday: serde_json::Value, start: &str, end: &str) -> PyJson {
+    let payload = json_to_py(&serde_json::json!({ "data": { "sh510300": { "hfqday": hfqday } } }));
+    ok_or_error(|| {
+        parse_history(&payload, "510300", start, end, "2026-09-21T00:00:00+00:00")
+            .map(|f| frame_payload(&f))
+    })
+}
+
+const TIME_INPUTS: [&str; 14] = [
+    "2026-09-16T08:00:00.1234567",
+    "2026-09-16T08:00:00,5",
+    "20260916T080000",
+    "20260916",
+    "2026-09-16T08:00:00+08:00:00",
+    "2026-09-16T08:00:00z",
+    "2026-09-16Z",
+    "2026-09-16+00:00",
+    "2026-W01-1",
+    "2026-W01",
+    "2026-09-16 08:00",
+    "unknown",
+    "",
+    "2026-09-16-05:00",
+];
+
+const DATE_INPUTS: [&str; 9] = [
+    "2024-W01",
+    "2024W01",
+    "20240101",
+    "2024-W01-1",
+    "2024-01-02",
+    "2024/01/02",
+    "not-a-date",
+    "2024-02-30",
+    "2024-13-01",
+];
+
 fn run(id: &str) -> PyJson {
     match id {
         "news_global" => {
@@ -721,6 +843,188 @@ fn run(id: &str) -> PyJson {
             );
             result.unwrap()
         }
+        "tencent_hfq_oversize" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("tencent_hfq_oversize.bin"))],
+                utc(2026, 9, 21, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq")
+                    .map(|frame| frame_payload(&frame))
+            })
+        }
+        "tencent_hfq_non_object" => PyJson::Array(vec![
+            tencent_payload("tencent_null.json"),
+            tencent_payload("tencent_list.json"),
+            tencent_payload("tencent_str.json"),
+        ]),
+        "history_data_null" => raw_history("etf_history_data_null.json"),
+        "history_data_foo" => raw_history("etf_history_data_foo.json"),
+        "history_klines_str" => raw_history("etf_history_klines_str.json"),
+        "history_klines_obj" => raw_history("etf_history_klines_obj.json"),
+        "history_ragged_rows" => raw_history("etf_history_ragged.json"),
+        "fast_news_null_title" => raw_news("fast_news_null_title.json", ""),
+        "fast_news_null_showtime" => raw_news("fast_news_null_showtime.json", ""),
+        "fast_news_null_summary" => raw_news("fast_news_null_summary.json", ""),
+        "fast_news_null_code" => raw_news("fast_news_null_code.json", ""),
+        "fast_news_missing_code" => raw_news("fast_news_missing_code.json", ""),
+        "stock_news_null_title" => raw_news("stock_news_null_title.txt", "510300"),
+        "stock_news_null_code" => raw_news("stock_news_null_code.txt", "510300"),
+        "stock_news_missing_code" => raw_news("stock_news_missing_code.txt", "510300"),
+        "stock_news_multibyte_tail" => raw_news("stock_news_multibyte_tail.txt", "510300"),
+        "null_containers" => PyJson::Array(vec![
+            raw_news("fast_news_data_null.json", ""),
+            raw_news("stock_news_result_null.txt", "510300"),
+            raw_disclosures(&["notice_data_null.json"], "company"),
+        ]),
+        "notice_multicode_without_a" => raw_disclosures(
+            &["notice_mc_initial.json", "notice_mc_page1.json"],
+            "company",
+        ),
+        "notice_page_with_bad_columns" => raw_disclosures(
+            &[
+                "notice_bc_initial.json",
+                "notice_bc_page1.json",
+                "notice_bc_page2.json",
+            ],
+            "company",
+        ),
+        "notice_missing_fields" => PyJson::Array(vec![
+            raw_disclosures(
+                &["notice_mf_title_initial.json", "notice_mf_title_page1.json"],
+                "company",
+            ),
+            raw_disclosures(
+                &["notice_mf_date_initial.json", "notice_mf_date_page1.json"],
+                "company",
+            ),
+            raw_disclosures(
+                &["notice_mf_art_initial.json", "notice_mf_art_page1.json"],
+                "company",
+            ),
+        ]),
+        "notice_numeric_codes" => raw_disclosures(
+            &["notice_num_initial.json", "notice_num_page1.json"],
+            "company",
+        ),
+        "research_all_null_forecast" => raw_research(&[
+            "research_all_null_forecast_initial.json",
+            "research_all_null_forecast_page1.json",
+        ]),
+        "research_mixed_numeric" => {
+            raw_research(&["research_mixed_initial.json", "research_mixed_page1.json"])
+        }
+        "research_precision" => raw_research(&[
+            "research_precision_initial.json",
+            "research_precision_page1.json",
+        ]),
+        "research_inf_raw" => {
+            raw_research(&["research_inf_initial.json", "research_inf_page1.json"])
+        }
+        "research_page2_data_null" => raw_research(&[
+            "research_page2_null_initial.json",
+            "research_page2_null_page1.json",
+            "research_page2_null_page2.json",
+        ]),
+        "research_missing_infocode" => raw_research(&[
+            "research_missing_infocode_initial.json",
+            "research_missing_infocode_page1.json",
+        ]),
+        "research_total_page_zero" => raw_research(&["research_total_page_zero_initial.json"]),
+        "fund_short_row" => raw_fund("fund_short_row.json"),
+        "fund_data_null" => raw_fund("fund_data_null.json"),
+        "fund_numeric_id" => raw_fund("fund_numeric_id.json"),
+        "quotes_gbk_80" => raw_quotes(&["quotes_gbk_80.gbk"], &["510300".to_string()]),
+        "quotes_gbk_a140" => raw_quotes(&["quotes_gbk_a140.gbk"], &["510300".to_string()]),
+        "quotes_gbk_fefe" => raw_quotes(&["quotes_gbk_fefe.gbk"], &["510300".to_string()]),
+        "quotes_fullwidth_code" => raw_quotes(&["quotes_fullwidth.gbk"], &["510300".to_string()]),
+        "parse_history_duplicate_nan" => parse_history_case(
+            serde_json::json!([
+                ["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0],
+                ["2024-01-02", 10.0, "NaN", 12.0, 9.0, 100.0]
+            ]),
+            "2024-01-01",
+            "2024-01-03",
+        ),
+        "parse_history_empty_numeric" => parse_history_case(
+            serde_json::json!([["2024-01-02", 10.0, 11.0, "", 9.0, 100.0]]),
+            "2024-01-01",
+            "2024-01-03",
+        ),
+        "parse_history_nonmidnight_bound" => parse_history_case(
+            serde_json::json!([["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]),
+            "2024-01-02 12:00:00",
+            "2024-01-03",
+        ),
+        "parse_history_bounds" => {
+            let valid = serde_json::json!([["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]);
+            let bounds = [
+                ("bogus", "2024-01-03"),
+                ("2024-13-01", "2024-12-31"),
+                ("2024-W01-1", "2024-01-03"),
+                ("2024/01/02", "2024/01/03"),
+                ("2024-01-02T00:00:00+08:00", "2024-01-03"),
+                ("2024-01-02 24:00:00", "2024-01-03"),
+            ];
+            PyJson::Array(
+                bounds
+                    .iter()
+                    .map(|(start, end)| parse_history_case(valid.clone(), start, end))
+                    .collect(),
+            )
+        }
+        "format_quotes_dupes" => {
+            let item = QuoteItem {
+                symbol: "510300".to_string(),
+                name: "沪深300ETF".to_string(),
+                latest_price: Some(1.0),
+                change_pct: Some(0.1),
+                volume: Some(100),
+                provider_discount_rate: None,
+                market_date: Some("2026-09-18".to_string()),
+                quote_time: Some("2026-09-18T15:00:00+08:00".to_string()),
+                data_quality: vec![],
+                source_type: "market_quote".to_string(),
+                content_status: "summary".to_string(),
+            };
+            format_quotes_for_llm(
+                vec![item],
+                vec!["510300".to_string(), "510300".to_string()],
+                vec!["510500".to_string(), "510500".to_string()],
+                "S",
+                "2026-09-18T00:00:00+00:00",
+                vec!["w1".to_string()],
+            )
+            .to_pyjson()
+        }
+        "utils_time_forms" => {
+            let mut outputs: Vec<PyJson> = TIME_INPUTS
+                .iter()
+                .map(|text| {
+                    let value = PyJson::Str((*text).to_string());
+                    match qagent_data::client::python_time(Some(&value)) {
+                        Some(stamp) => PyJson::Str(stamp.isoformat()),
+                        None => PyJson::Null,
+                    }
+                })
+                .collect();
+            let int_value = PyJson::Int(20260916);
+            outputs.push(match qagent_data::client::python_time(Some(&int_value)) {
+                Some(stamp) => PyJson::Str(stamp.isoformat()),
+                None => PyJson::Null,
+            });
+            PyJson::Array(outputs)
+        }
+        "utils_date_forms" => PyJson::Array(
+            DATE_INPUTS
+                .iter()
+                .map(|text| match qagent_data::time::parse_py_date(text) {
+                    Ok(date) => PyJson::Str(format_date(date)),
+                    Err(error) => error_payload(&error),
+                })
+                .collect(),
+        ),
         other => panic!("unknown case {other}"),
     }
 }
@@ -756,7 +1060,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 28] = [
+const CASES: [&str; 70] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -785,6 +1089,48 @@ const CASES: [&str; 28] = [
     "screen_failure",
     "screen_quote_failure",
     "screen_no_selection",
+    "tencent_hfq_oversize",
+    "tencent_hfq_non_object",
+    "history_data_null",
+    "history_data_foo",
+    "history_klines_str",
+    "history_klines_obj",
+    "history_ragged_rows",
+    "fast_news_null_title",
+    "fast_news_null_showtime",
+    "fast_news_null_summary",
+    "fast_news_null_code",
+    "fast_news_missing_code",
+    "stock_news_null_title",
+    "stock_news_null_code",
+    "stock_news_missing_code",
+    "stock_news_multibyte_tail",
+    "null_containers",
+    "notice_multicode_without_a",
+    "notice_page_with_bad_columns",
+    "notice_missing_fields",
+    "notice_numeric_codes",
+    "research_all_null_forecast",
+    "research_mixed_numeric",
+    "research_precision",
+    "research_inf_raw",
+    "research_page2_data_null",
+    "research_missing_infocode",
+    "research_total_page_zero",
+    "fund_short_row",
+    "fund_data_null",
+    "fund_numeric_id",
+    "quotes_gbk_80",
+    "quotes_gbk_a140",
+    "quotes_gbk_fefe",
+    "quotes_fullwidth_code",
+    "parse_history_duplicate_nan",
+    "parse_history_empty_numeric",
+    "parse_history_nonmidnight_bound",
+    "parse_history_bounds",
+    "format_quotes_dupes",
+    "utils_time_forms",
+    "utils_date_forms",
 ];
 
 fn main() {

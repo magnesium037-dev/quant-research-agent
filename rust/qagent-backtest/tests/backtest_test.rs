@@ -1208,3 +1208,416 @@ fn memory_store_validation_and_failed_json_roundtrip() {
     );
     assert!(store.experiments().is_empty());
 }
+
+// ---------------------------------------------------------------------------------------
+// Independent-review fixes F1-F8 (direct API regressions; differential cases mirror them)
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn min_size_default_rejects_tiny_buys_and_sells() {
+    let days = vec![d(2024, 1, 1), d(2024, 1, 2)];
+    // Target 0.99 * 100 / 1e10 = 9.9e-9 shares: below vectorbt's default min_size 1e-8.
+    let close_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![1e10, 10.0], vec![10.0, 10.0]],
+    );
+    let open_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0]],
+    );
+    let (metrics, detail) = simulate(
+        &close_frame,
+        &open_frame,
+        &targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("simulate");
+    assert_eq!(metrics.order_count, 0);
+    assert!(detail.orders.is_empty());
+    assert_eq!(metrics.final_equity, 100.0);
+    assert_eq!(metrics.cost, 0.0);
+    assert_eq!(
+        metrics.to_json().get("cost"),
+        Some(&Json::Int("0".to_string()))
+    );
+    // The target quantity dict is still emitted for the unfilled order.
+    let quantities = detail.daily[0]
+        .target_quantities
+        .as_ref()
+        .expect("quantities");
+    assert_eq!(quantities[0].1, 9.9e-9);
+
+    // Boundary: qty == 1e-8 exactly is within tolerance and fills.
+    let boundary_close = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![9.9e9, 10.0], vec![10.0, 10.0]],
+    );
+    let (metrics, detail) = simulate(
+        &boundary_close,
+        &open_frame,
+        &targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("simulate");
+    assert_eq!(metrics.order_count, 1);
+    assert_eq!(detail.orders[0].quantity, 1e-8);
+    assert_eq!(metrics.final_equity, 99.99999999994999);
+    assert_eq!(metrics.cost, 5e-11);
+
+    // Sell below min_size is rejected: buy 1e-8 shares, then a target quantity of ~5e-9.
+    let sell_days = vec![d(2024, 1, 1), d(2024, 1, 2), d(2024, 1, 3)];
+    let sell_close = symbol_frame(
+        &sell_days,
+        &["a0", "a1"],
+        vec![vec![9.9e9, 10.0], vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let sell_open = symbol_frame(
+        &sell_days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let sell_targets = symbol_frame(
+        &sell_days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0], vec![5e-10, 0.0]],
+    );
+    let (metrics, detail) = simulate(
+        &sell_close,
+        &sell_open,
+        &sell_targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("simulate");
+    assert_eq!(metrics.order_count, 1);
+    assert_eq!(detail.orders[0].side.as_str(), "buy");
+    assert_eq!(metrics.final_equity, 99.99999999994999);
+}
+
+#[test]
+fn fillna_close_ffeeds_equity_and_pandas_sum_skips_nan_open() {
+    let days = vec![d(2024, 1, 1), d(2024, 1, 2)];
+    let targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0]],
+    );
+    // Close NaN on the held row: Portfolio.value() uses ffill/bfill close; raw close is only
+    // used for sizing/target_quantities.
+    let close_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![f64::NAN, 10.0]],
+    );
+    let open_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let (metrics, detail) = simulate(
+        &close_frame,
+        &open_frame,
+        &targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("simulate");
+    assert_eq!(metrics.final_equity, 99.9505);
+    assert_eq!(metrics.total_return, -0.0004949999999999122);
+    assert_eq!(metrics.max_drawdown, 0.0004949999999999122);
+    assert_eq!(metrics.turnover, 0.9904902926948839);
+    assert_eq!(detail.daily[0].equity, 99.9505);
+    assert_eq!(
+        detail.daily[0]
+            .target_quantities
+            .as_ref()
+            .expect("quantities")[0]
+            .1,
+        9.9
+    );
+    assert_eq!(detail.daily[0].actual_open_weights[0].1, 0.9904902926948839);
+    assert!(!detail.daily[0].partial_or_unfilled);
+
+    // Opening NaN: pandas `(holdings * opening).sum()` skips NaN products, so b's weight is
+    // 0.0 instead of NaN while a's product NaN propagates.
+    let close_ok = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let open_nan = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![f64::NAN, 10.0]],
+    );
+    let (metrics, detail) =
+        simulate(&close_ok, &open_nan, &targets, &PyNumber::int(100), 0.0005).expect("simulate");
+    assert_eq!(metrics.order_count, 0);
+    let weights = &detail.daily[0].actual_open_weights;
+    assert!(weights[0].1.is_nan());
+    assert_eq!(weights[1].1, 0.0);
+    assert!(detail.daily[0].partial_or_unfilled);
+}
+
+#[test]
+fn grouped_reduction_above_eight_columns_is_sequential_like_numba() {
+    let days = vec![d(2024, 1, 1), d(2024, 1, 2)];
+    let columns: Vec<String> = (0..8).map(|index| format!("s{index}")).collect();
+    let close_frame = symbol_frame(
+        &days,
+        &columns.iter().map(String::as_str).collect::<Vec<_>>(),
+        vec![vec![10.0; 8], vec![10.1; 8]],
+    );
+    let open_frame = symbol_frame(
+        &days,
+        &columns.iter().map(String::as_str).collect::<Vec<_>>(),
+        vec![vec![10.0; 8], vec![10.0; 8]],
+    );
+    let targets = symbol_frame(
+        &days,
+        &columns.iter().map(String::as_str).collect::<Vec<_>>(),
+        vec![vec![f64::NAN; 8], vec![0.125; 8]],
+    );
+    let (metrics, _detail) = simulate(
+        &close_frame,
+        &open_frame,
+        &targets,
+        &PyNumber::int(1000),
+        0.0005,
+    )
+    .expect("simulate");
+    assert_eq!(metrics.final_equity, 1009.4952523738131);
+    assert_eq!(metrics.order_count, 8);
+    assert_eq!(metrics.partial_days, 1);
+}
+
+#[test]
+fn init_cash_mode_ints_zero_and_one_and_infinite_cash() {
+    let days = vec![d(2024, 1, 1), d(2024, 1, 2)];
+    let close_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let positive_targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0]],
+    );
+    let no_targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![f64::NAN, f64::NAN]],
+    );
+    // Python int 0/1 are InitCashMode Auto/AutoAlign: simulation cash is inf, any positive
+    // target raises the vectorbt error.
+    for cash in [
+        PyNumber::int(1),
+        PyNumber::int(0),
+        PyNumber::float(f64::INFINITY),
+    ] {
+        let error = simulate(&close_frame, &close_frame, &positive_targets, &cash, 0.0005)
+            .expect_err("infinite long");
+        assert_eq!(error.class_name(), "ValueError");
+        assert_eq!(
+            error.message(),
+            "Attempt to go in long direction infinitely"
+        );
+    }
+    // int 1 (AutoAlign) with no targets completes: auto initial cash reported as 1.0.
+    let (metrics, detail) = simulate(
+        &close_frame,
+        &close_frame,
+        &no_targets,
+        &PyNumber::int(1),
+        0.0005,
+    )
+    .expect("auto no orders");
+    assert_eq!(metrics.initial_cash, PyNumber::int(1));
+    assert_eq!(metrics.final_equity, 1.0);
+    assert_eq!(metrics.total_return, 0.0);
+    assert_eq!(metrics.order_count, 0);
+    assert_eq!(detail.daily[0].cash, 1.0);
+    // int 0 (Auto): reported cash/equity is 1.0, net_value divides by the original int 0.
+    let (metrics, detail) = simulate(
+        &close_frame,
+        &close_frame,
+        &no_targets,
+        &PyNumber::int(0),
+        0.0005,
+    )
+    .expect("auto zero no orders");
+    assert_eq!(metrics.final_equity, 1.0);
+    assert_eq!(metrics.total_return, f64::INFINITY);
+    assert_eq!(metrics.annualized_return, None);
+    assert_eq!(metrics.max_drawdown, 0.0);
+    assert_eq!(metrics.turnover, 0.0);
+    assert_eq!(metrics.order_count, 0);
+    assert_eq!(detail.daily[0].equity, 1.0);
+    assert_eq!(detail.daily[0].cash, 1.0);
+    assert_eq!(detail.daily[0].net_value, f64::INFINITY);
+    assert_eq!(
+        metrics.to_json().get("cost"),
+        Some(&Json::Int("0".to_string()))
+    );
+    // float 1.0 is an ordinary init_cash (not InitCashMode).
+    let (metrics, detail) = simulate(
+        &close_frame,
+        &close_frame,
+        &positive_targets,
+        &PyNumber::float(1.0),
+        0.0005,
+    )
+    .expect("float one");
+    assert_eq!(metrics.order_count, 1);
+    assert_eq!(detail.orders[0].quantity, 0.099);
+    assert_eq!(metrics.final_equity, 0.999505);
+    // float inf with no targets: inf equity, NaN return/drawdown, 0 turnover.
+    let (metrics, _detail) = simulate(
+        &close_frame,
+        &close_frame,
+        &no_targets,
+        &PyNumber::float(f64::INFINITY),
+        0.0005,
+    )
+    .expect("infinite no orders");
+    assert_eq!(metrics.final_equity, f64::INFINITY);
+    assert!(metrics.total_return.is_nan());
+    assert_eq!(metrics.annualized_return, None);
+    assert!(metrics.max_drawdown.is_nan());
+    assert_eq!(metrics.turnover, 0.0);
+}
+
+#[test]
+fn max_drawdown_propagates_nan_and_zero_mean_turnover_uses_float_message() {
+    let days = vec![d(2024, 1, 1), d(2024, 1, 2)];
+    let close_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![1e-11, 10.0], vec![1e308, 10.0]],
+    );
+    let open_frame = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![1e-11, 10.0], vec![1e-11, 10.0]],
+    );
+    let targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0]],
+    );
+    let (metrics, _detail) = simulate(
+        &close_frame,
+        &open_frame,
+        &targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("overflow");
+    assert_eq!(metrics.final_equity, f64::INFINITY);
+    assert_eq!(metrics.total_return, f64::INFINITY);
+    assert_eq!(metrics.annualized_return, None);
+    assert!(metrics.max_drawdown.is_nan());
+    assert_eq!(metrics.turnover, 0.0);
+
+    // Infinity in the middle then recovery: running max stays inf -> NaN drawdown wins.
+    let mid_days = vec![d(2024, 1, 1), d(2024, 1, 2), d(2024, 1, 3)];
+    let mid_close = symbol_frame(
+        &mid_days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![1e308, 10.0], vec![10.0, 10.0]],
+    );
+    let mid_open = symbol_frame(
+        &mid_days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let mid_targets = symbol_frame(
+        &mid_days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![0.99, 0.0], vec![0.99, 0.0]],
+    );
+    let (metrics, _detail) = simulate(
+        &mid_close,
+        &mid_open,
+        &mid_targets,
+        &PyNumber::int(100),
+        0.0005,
+    )
+    .expect("overflow then recover");
+    assert!(metrics.max_drawdown.is_nan());
+    assert!(metrics.final_equity.is_finite());
+
+    // float initial_cash 0.0 with no orders: mean equity is 0 -> float division by zero.
+    let flat_close = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![10.0, 10.0], vec![10.0, 10.0]],
+    );
+    let no_targets = symbol_frame(
+        &days,
+        &["a0", "a1"],
+        vec![vec![f64::NAN, f64::NAN], vec![f64::NAN, f64::NAN]],
+    );
+    let error = simulate(
+        &flat_close,
+        &flat_close,
+        &no_targets,
+        &PyNumber::float(0.0),
+        0.0005,
+    )
+    .expect_err("zero mean");
+    assert_eq!(error.class_name(), "ZeroDivisionError");
+    assert_eq!(error.message(), "float division by zero");
+}
+
+#[test]
+fn iso_week_dates_match_python_in_run_backtest() {
+    let (_expected, provider) = public_setup();
+    let week_request = BacktestRequest::new(
+        vec!["510300".to_string(), "510500".to_string()],
+        "2024-W01",
+        "2024-01-31",
+    )
+    .with_lookback(20)
+    .with_rebalance("daily");
+    let result = run_backtest(&provider, &week_request, None).expect("week-only start");
+    assert_eq!(
+        value(&result, &["parameters", "start"]),
+        &Json::str("2024-W01")
+    );
+    assert_eq!(
+        value(&result, &["snapshot_id"]),
+        &Json::str(NO_STORE_SNAPSHOT_ID)
+    );
+    // Weekday 8 is outside 1..=7: invalid isoformat, before any provider call.
+    let calls_before = provider.calls.borrow().len();
+    let bad_weekday = BacktestRequest::new(
+        vec!["510300".into(), "510500".into()],
+        "2024-W01-8",
+        "2024-01-31",
+    );
+    let error = run_backtest(&provider, &bad_weekday, None).expect_err("weekday 8");
+    assert_eq!(error.class_name(), "ValueError");
+    assert_eq!(error.message(), "Invalid isoformat string: '2024-W01-8'");
+    assert_eq!(provider.calls.borrow().len(), calls_before);
+    // Year 9999 week dates that spill into year 10000.
+    let year_overflow = BacktestRequest::new(
+        vec!["510300".into(), "510500".into()],
+        "9999-W52-6",
+        "2024-01-31",
+    );
+    let error = run_backtest(&provider, &year_overflow, None).expect_err("year 10000");
+    assert_eq!(error.class_name(), "ValueError");
+    assert_eq!(error.message(), "year 10000 is out of range");
+}

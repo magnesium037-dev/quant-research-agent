@@ -34,6 +34,14 @@ pub fn render_output(value: &Value, keys: &[String]) -> Result<String, StoreErro
     }
 }
 
+/// `json.dumps(value, ensure_ascii=False, indent=2)` without `clean()` (used by the plain-chat
+/// `/open` branch, which prints stored results directly).
+pub fn render_pretty(value: &Value) -> Result<String, StoreError> {
+    let mut pretty = String::new();
+    write_json(value, true, 0, &mut pretty)?;
+    Ok(pretty)
+}
+
 /// `agent.clean(value)`: `json.dumps(value, ensure_ascii=False, default=str, allow_nan=False)`,
 /// literal secret replacement in `LLM_API_KEY`/`FEISHU_APP_SECRET` order then `sk-` tokens,
 /// then `json.loads` back into a value. Used before the plan/review result is persisted.

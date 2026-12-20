@@ -77,7 +77,9 @@ fn fast_news_endpoint_maps_and_filters() {
         "https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=200&req_trace=1710315450384"
     );
     assert!(requests[0].headers.is_empty());
-    assert_eq!(requests[0].timeout, std::time::Duration::from_secs(30));
+    // Per-request timeout is 300 s so the outer `_call` 30 s deadline wins (Python has no
+    // per-request timeout for this endpoint).
+    assert_eq!(requests[0].timeout, std::time::Duration::from_secs(300));
 }
 
 #[test]
@@ -343,7 +345,7 @@ fn calendar_endpoint_decodes_sina_payload_offline() {
         requests[0].url,
         "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt"
     );
-    assert_eq!(requests[0].timeout, std::time::Duration::from_secs(30));
+    assert_eq!(requests[0].timeout, std::time::Duration::from_secs(300));
 }
 
 #[test]
@@ -475,4 +477,143 @@ fn http_status_and_transport_errors_map_to_original_texts() {
     assert_eq!(transport.requests().len(), 1);
     assert_eq!(transport.remaining(), 0);
     let _ = std::marker::PhantomData::<TransportError>;
+}
+
+// --- REVIEW P0/P1 regressions --------------------------------------------------
+
+#[test]
+fn tencent_hfq_oversize_bytes_map_to_unavailable() {
+    // 2,000,001 bytes: the transport cap returns TooLarge, which `get_tencent_history`
+    // must collapse to "unavailable or invalid" like the original's >2,000,000 ValueError.
+    let (client, _) = client_with(
+        vec![ScriptedResponse::ok(fixture("tencent_hfq_oversize.bin"))],
+        utc(2026, 9, 21),
+    );
+    let (class, message) =
+        error_of(client.get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq"));
+    assert_eq!(class, "ValueError");
+    assert_eq!(message, "Tencent hfq history unavailable or invalid");
+}
+
+#[test]
+fn tencent_hfq_non_object_payloads_are_attribute_errors() {
+    for name in ["tencent_null.json", "tencent_list.json", "tencent_str.json"] {
+        let (client, _) = client_with(vec![ScriptedResponse::ok(fixture(name))], utc(2026, 9, 21));
+        let (class, message) =
+            error_of(client.get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq"));
+        assert_eq!(class, "ValueError", "{name}");
+        assert_eq!(
+            message, "Tencent hfq history failed (AttributeError)",
+            "{name}"
+        );
+    }
+    // Direct `parse_history` exposes the Python-style AttributeError with the type name.
+    let payload = qagent_data::value::json_to_py(&serde_json::json!([]));
+    let error = qagent_data::parse_history(
+        &payload,
+        "510300",
+        "2024-01-01",
+        "2024-01-03",
+        "2026-09-21T00:00:00+00:00",
+    )
+    .expect_err("list payload");
+    assert_eq!(error.class_name(), "AttributeError");
+    assert_eq!(error.message(), "'list' object has no attribute 'get'");
+}
+
+#[test]
+fn etf_history_secid_uses_akshare_market_id_rules() {
+    let (client, transport) = client_with(
+        vec![
+            ScriptedResponse::ok(fixture("etf_history.json")),
+            ScriptedResponse::ok(fixture("etf_history.json")),
+            ScriptedResponse::ok(fixture("etf_history.json")),
+            ScriptedResponse::ok(fixture("etf_history.json")),
+        ],
+        utc(2026, 9, 17),
+    );
+    for symbol in ["430047", "159915", "588000", "830001"] {
+        client
+            .get_history(symbol, "2024-01-01", "2024-01-05", "hfq")
+            .unwrap_or_else(|error| panic!("{symbol}: {error}"));
+    }
+    let urls: Vec<String> = transport.requests().into_iter().map(|r| r.url).collect();
+    // AKShare `get_market_id`: 5/6 -> 1; 0/1/2/3 -> 0; other leading digits (4/7/8/9) -> 1.
+    assert!(urls[0].ends_with("&secid=1.430047"), "{}", urls[0]);
+    assert!(urls[1].ends_with("&secid=0.159915"), "{}", urls[1]);
+    assert!(urls[2].ends_with("&secid=1.588000"), "{}", urls[2]);
+    assert!(urls[3].ends_with("&secid=1.830001"), "{}", urls[3]);
+}
+
+#[test]
+fn invalid_gbk_bytes_are_rejected_like_cpython() {
+    for (name, hex) in [
+        ("quotes_gbk_80.gbk", "80"),
+        ("quotes_gbk_a140.gbk", "a140"),
+        ("quotes_gbk_fefe.gbk", "fefe"),
+    ] {
+        let raw = fixture(name);
+        let error = qagent_data::parse_tencent_quotes(&raw).expect_err("invalid GBK pair");
+        assert_eq!(error.class_name(), "UnicodeDecodeError", "{hex}");
+        let (client, _) = client_with(vec![ScriptedResponse::ok(raw)], utc(2026, 9, 18));
+        let (class, message) = error_of(client.get_quotes(&["510300".to_string()]));
+        assert_eq!(class, "ValueError");
+        assert_eq!(
+            message, "Tencent realtime quotes failed (UnicodeDecodeError)",
+            "{hex}"
+        );
+    }
+    // Full-width digits match Python's Unicode-aware `\d{6}` regex.
+    let (client, _) = client_with(
+        vec![ScriptedResponse::ok(fixture("quotes_fullwidth.gbk"))],
+        utc(2026, 9, 18),
+    );
+    let result = client.get_quotes(&["510300".to_string()]).unwrap();
+    assert_eq!(result.status, "partial_success");
+    assert_eq!(result.data[0].symbol, "５１０３００");
+    assert_eq!(result.missing, vec!["510300".to_string()]);
+}
+
+#[test]
+fn stock_news_multibyte_tail_is_a_json_error_not_a_panic() {
+    let (client, _) = client_with(
+        vec![ScriptedResponse::ok(fixture(
+            "stock_news_multibyte_tail.txt",
+        ))],
+        utc(2026, 9, 17),
+    );
+    let (class, message) = error_of(client.get_news("510300", 7, 20));
+    assert_eq!(class, "ValueError");
+    assert_eq!(
+        message,
+        "AKShare stock_news_em failed (JSONDecodeError); no data available"
+    );
+}
+
+#[test]
+fn research_raw_rounds_nonfinite_to_null_and_uses_pandas_precision() {
+    let (client, _) = client_with(
+        vec![
+            ScriptedResponse::ok(fixture("research_inf_initial.json")),
+            ScriptedResponse::ok(fixture("research_inf_page1.json")),
+        ],
+        utc(2026, 9, 17),
+    );
+    let result = client.get_research_reports("600519", 20).unwrap();
+    // Rows are sorted by date descending; both rows share 2026-09-05 → stable original order.
+    let first = &result.items[0].raw;
+    let get = |key: &str| qagent_data::value::get_raw(first, key).cloned();
+    assert_eq!(get("近一月个股研报数"), Some(PyJson::Int(1))); // [true, 12] -> int64 [1, 12]
+    assert_eq!(get("2026-盈利预测-收益"), Some(PyJson::Null)); // 1e999 -> inf -> null
+    assert_eq!(get("2026-盈利预测-市盈率"), Some(PyJson::Null)); // "Inf" -> inf -> null
+    assert_eq!(get("2027-盈利预测-收益"), Some(PyJson::Null)); // "1e999" -> NaN -> null
+    assert_eq!(get("2027-盈利预测-市盈率"), Some(PyJson::Null)); // "-Infinity" -> -inf -> null
+    assert_eq!(get("2028-盈利预测-收益"), Some(PyJson::Float(30.5)));
+    assert_eq!(
+        get("2028-盈利预测-市盈率"),
+        Some(PyJson::Float(0.123456789))
+    );
+    assert_eq!(get("股票代码"), Some(PyJson::Int(600519)));
+    let text = result.to_json();
+    assert!(!text.contains("Infinity") && !text.contains("NaN"));
 }

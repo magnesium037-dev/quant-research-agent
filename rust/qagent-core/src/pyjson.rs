@@ -121,20 +121,37 @@ pub fn format_python_float(value: f64) -> String {
             "0.0".to_string()
         };
     }
-    let scientific = format!("{value:e}");
-    let (negative, body) = match scientific.strip_prefix('-') {
+    // `serde_json`'s float formatter (zmij) produces the same shortest round-trip digits
+    // as CPython's `repr(float)`, including the round-half-even tie between two equally
+    // short decimal candidates (Rust's `{:e}` breaks some ties the other way, e.g.
+    // `971153242725972.25` -> "971153242725972.3" instead of CPython's ".2"). Only the
+    // notation layout differs and is re-rendered below with CPython's rules.
+    let shortest = serde_json::to_string(&value).unwrap_or_else(|_| format!("{value:e}"));
+    let (negative, body) = match shortest.strip_prefix('-') {
         Some(rest) => (true, rest),
-        None => (false, scientific.as_str()),
+        None => (false, shortest.as_str()),
     };
-    // INFALLIBLE: `{:e}` always writes `<mantissa>e<exponent>`.
-    let Some((mantissa, exponent)) = body.split_once('e') else {
-        return scientific;
+    let (mantissa, exponent_text) = match body.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (body, None),
     };
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let digits = digits.trim_start_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
-    let decpt = exponent + 1;
+    let (int_part, frac_part) = match mantissa.split_once('.') {
+        Some((int_part, frac_part)) => (int_part, frac_part),
+        None => (mantissa, ""),
+    };
+    let raw_digits: String = format!("{int_part}{frac_part}");
+    let leading_zeros = raw_digits.bytes().take_while(|byte| *byte == b'0').count();
+    let stripped = &raw_digits[leading_zeros..];
+    let digits: String = if stripped.is_empty() {
+        "0".to_string()
+    } else {
+        stripped.to_string()
+    };
+    let exponent: i32 = exponent_text
+        .and_then(|text| text.parse::<i32>().ok())
+        .unwrap_or(0);
+    // Value = 0.<digits> * 10^decpt (the layout convention below).
+    let decpt = int_part.len() as i32 - leading_zeros as i32 + exponent;
     let mut out = String::new();
     if negative {
         out.push('-');
@@ -146,6 +163,7 @@ pub fn format_python_float(value: f64) -> String {
             out.push('.');
             out.push_str(rest);
         }
+        let exponent = decpt - 1;
         let sign = if exponent >= 0 { '+' } else { '-' };
         let _ = write!(out, "e{sign}{:02}", exponent.unsigned_abs());
     } else if decpt <= 0 {
@@ -153,11 +171,11 @@ pub fn format_python_float(value: f64) -> String {
         for _ in 0..(-decpt) {
             out.push('0');
         }
-        out.push_str(digits);
+        out.push_str(&digits);
     } else {
         let point = decpt as usize;
         if point >= digits.len() {
-            out.push_str(digits);
+            out.push_str(&digits);
             for _ in 0..(point - digits.len()) {
                 out.push('0');
             }
@@ -207,6 +225,10 @@ mod tests {
             (0.99 / 9.223372036854776e18, "1.0733601507606494e-19"),
             (0.99 / 1.8446744073709552e19, "5.366800753803247e-20"),
             (0.14142857142857143, "0.14142857142857143"),
+            // CPython round-half-even tie between two equally short candidates: Rust's
+            // `{:e}` picks ".3" for this f64, CPython's repr picks the even ".2".
+            (971153242725972.25, "971153242725972.2"),
+            (971153242725972.3, "971153242725972.2"),
             (f64::NAN, "NaN"),
             (f64::INFINITY, "Infinity"),
             (f64::NEG_INFINITY, "-Infinity"),

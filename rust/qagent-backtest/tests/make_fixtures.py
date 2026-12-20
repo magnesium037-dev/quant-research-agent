@@ -257,7 +257,7 @@ def build_cases():
     cases.append(run_case("run_fewer_than_4_sessions", symbols=["510300", "510500"],
                           start="2024-01-29", end="2024-01-31", lookback=20, rebalance="daily",
                           calendar_spec={"kind": "datetime", "values": cal}, histories={}))
-    cal_short = calendar("2024-01-01", "2024-01-31")
+    cal_short = calendar("2024-01-01", "2024-03-01")
     cases.append(run_case("run_insufficient_warmup_store_failed", symbols=["510300", "510500"],
                           start="2024-01-01", end="2024-01-31", lookback=20, rebalance="daily",
                           store=True, calendar_spec={"kind": "datetime", "values": cal_short},
@@ -400,6 +400,223 @@ def build_cases():
                           start="2024-01-01", end="2024-01-31", lookback=20, rebalance="daily",
                           store=True, calendar_spec={"kind": "datetime", "values": cal},
                           histories=over_hist))
+
+    # ------------------------------------------------------------------ review F1: min_size=1e-8 (shares)
+    cases.append({
+        "name": "sim_min_size_buy_9_9e_9", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[1e10, 10], [10, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_min_size_sell_5e_9", "kind": "simulate",
+        "close": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                            [[9.9e9, 10], [10, 10], [10, 10]]),
+        "opening": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[10, 10], [10, 10], [10, 10]]),
+        "targets": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[NAN, NAN], [.99, 0], [5e-10, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_tiny_cash_1e_9", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 1e-9, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_min_size_boundary_9_9e9", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[9.9e9, 10], [10, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_min_size_just_below_9_900001e9", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[9.900001e9, 10], [10, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    # run: first evaluation day target is 5e-9 shares (previous close 1e13); rejected, and
+    # later momentum is 0 so no other order fills.
+    min_size_expected = expected_dates(cal, "2024-01-01", "2024-01-31", 20)
+    min_size_close = [10.0] * len(min_size_expected)
+    min_size_close[20] = 1e13
+    min_size_hist = {
+        s: history_spec("2024-01-01", "2024-01-31", 20, cal=cal, base=10.0, step=0.0,
+                        close_override=min_size_close, open_override=min_size_close)
+        for s in ("510300", "510500")
+    }
+    for store_flag, label in ((False, "run_min_size_prev_close_1e13_nostore"),
+                              (True, "run_min_size_prev_close_1e13_store")):
+        cases.append(run_case(label, symbols=["510300", "510500"], start="2024-01-01",
+                              end="2024-01-31", lookback=20, rebalance="daily", store=store_flag,
+                              calendar_spec={"kind": "datetime", "values": cal},
+                              histories=min_size_hist))
+
+    # ------------------------------------------------------------------ review F2: fillna_close / skipna
+    cases.append({
+        "name": "sim_nan_close_held_2rows", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[10, 10], [NAN, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_nan_close_mid_other_cols", "kind": "simulate",
+        "close": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                            [[10, 10], [NAN, 10], [10, 10]]),
+        "opening": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[10, 10], [10, 10], [10, 10]]),
+        "targets": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[NAN, NAN], [.99, 0], [0, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_nan_close_final_held", "kind": "simulate",
+        "close": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                            [[10, 10], [10.5, 10], [NAN, 10]]),
+        "opening": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[10, 10], [10, 10], [10, 10]]),
+        "targets": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[NAN, NAN], [.99, 0], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_nan_opening_2rows", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [NAN, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+
+    # ------------------------------------------------------------------ review F3: >=8 columns grouped reductions
+    eight = [f"s{i}" for i in range(8)]
+    cases.append({
+        "name": "sim_8col_hold_2rows", "kind": "simulate",
+        "close": frame_spec(d2, eight, [[10] * 8, [10.1] * 8]),
+        "opening": frame_spec(d2, eight, [[10] * 8, [10] * 8]),
+        "targets": frame_spec(d2, eight, [[NAN] * 8, [0.125] * 8]),
+        "initial_cash": 1000, "fee": .0005,
+    })
+    cols21 = [f"s{i}" for i in range(21)]
+    cases.append({
+        "name": "sim_21col_equal_weight", "kind": "simulate",
+        "close": frame_spec(d2, cols21, [[10] * 21, [10.1] * 21]),
+        "opening": frame_spec(d2, cols21, [[10] * 21, [10] * 21]),
+        "targets": frame_spec(d2, cols21, [[NAN] * 21, [1 / 21] * 21]),
+        "initial_cash": 1000, "fee": .0005,
+    })
+    for count in (8, 9, 10, 16, 20):
+        symbols = [f"{510000 + i}" for i in range(count)]
+        hist = {}
+        for i, s in enumerate(symbols):
+            hist[s] = history_spec("2024-01-01", "2024-01-31", 20, cal=cal,
+                                   base=10.0 + 0.7 * i, step=0.01 * (i + 1))
+        for store_flag, suffix in ((False, "nostore"), (True, "store")) if count == 8 else ((False, ""),):
+            label = f"run_symbols_{count}" + (f"_{suffix}" if suffix else "")
+            cases.append(run_case(label, symbols=symbols, start="2024-01-01", end="2024-01-31",
+                                  lookback=20, rebalance="daily", store=store_flag,
+                                  calendar_spec={"kind": "datetime", "values": cal}, histories=hist))
+
+    # ------------------------------------------------------------------ review F4: int 0/1 InitCashMode + infinite cash
+    cases.append(run_case("run_cash_int1_store_failed", symbols=["510300", "510500"],
+                          start="2024-01-01", end="2024-01-31", lookback=20, rebalance="daily",
+                          initial_cash=1, store=True,
+                          calendar_spec={"kind": "datetime", "values": cal},
+                          histories=public_hist))
+    cases.append(run_case("run_cash_int1_nostore", symbols=["510300", "510500"],
+                          start="2024-01-01", end="2024-01-31", lookback=20, rebalance="daily",
+                          initial_cash=1, store=False,
+                          calendar_spec={"kind": "datetime", "values": cal},
+                          histories=public_hist))
+    for label, cash, targets in (
+        ("sim_cash_int1_target", 1, [[NAN, NAN], [.99, 0]]),
+        ("sim_cash_int1_nan", 1, [[NAN, NAN], [NAN, NAN]]),
+        ("sim_cash_int0_target", 0, [[NAN, NAN], [.99, 0]]),
+        ("sim_cash_int0_no_orders", 0, [[NAN, NAN], [NAN, NAN]]),
+        ("sim_cash_int0_negative_target", 0, [[NAN, NAN], [-.5, 0]]),
+        ("sim_cash_float0_nan_target", 0.0, [[NAN, NAN], [NAN, NAN]]),
+        ("sim_cash_float0_target", 0.0, [[NAN, NAN], [.99, 0]]),
+        ("sim_cash_float1_target", 1.0, [[NAN, NAN], [.99, 0]]),
+        ("sim_cash_inf_target", "Infinity", [[NAN, NAN], [.99, 0]]),
+        ("sim_cash_inf_nan", "Infinity", [[NAN, NAN], [NAN, NAN]]),
+        ("sim_cash_int0_reverse_weights", 0, [[NAN, NAN], [.5, .5]]),
+        ("sim_cash_inf_negative_target", "Infinity", [[NAN, NAN], [-.5, 0]]),
+    ):
+        cases.append({
+            "name": label, "kind": "simulate",
+            "close": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+            "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+            "targets": frame_spec(d2, ["a0", "a1"], targets),
+            "initial_cash": cash, "fee": .0005,
+        })
+
+    # ------------------------------------------------------------------ review F5: float repr tie
+    for label, cash in (("sim_float_tie_cash_16digits", 971153242725972.2),
+                        ("sim_float_tie_cash_17digits", 971153242725972.25)):
+        cases.append({
+            "name": label, "kind": "simulate",
+            "close": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+            "opening": frame_spec(d2, ["a0", "a1"], [[10, 10], [10, 10]]),
+            "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [NAN, NAN]]),
+            "initial_cash": cash, "fee": 0.0,
+        })
+    tie_hist = {s: json.loads(json.dumps(spec)) for s, spec in public_hist.items()}
+    tie_hist["510300"]["attrs"] = {"x": 971153242725972.2, "y": 971153242725972.25}
+    for store_flag, suffix in ((False, "nostore"), (True, "store")):
+        cases.append(run_case(f"run_attrs_float_tie_{suffix}", symbols=["510300", "510500"],
+                              start="2024-01-01", end="2024-01-31", lookback=20, rebalance="daily",
+                              store=store_flag, calendar_spec={"kind": "datetime", "values": cal},
+                              histories=tie_hist))
+
+    # ------------------------------------------------------------------ review F6/F7: NaN max_drawdown, zero-mean turnover text
+    cases.append({
+        "name": "sim_overflow_maxdd", "kind": "simulate",
+        "close": frame_spec(d2, ["a0", "a1"], [[1e-11, 10], [1e308, 10]]),
+        "opening": frame_spec(d2, ["a0", "a1"], [[1e-11, 10], [1e-11, 10]]),
+        "targets": frame_spec(d2, ["a0", "a1"], [[NAN, NAN], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+    cases.append({
+        "name": "sim_overflow_mid_then_recover", "kind": "simulate",
+        "close": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                            [[10, 10], [1e308, 10], [10, 10]]),
+        "opening": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[10, 10], [10, 10], [10, 10]]),
+        "targets": frame_spec(["2024-01-01", "2024-01-02", "2024-01-03"], ["a0", "a1"],
+                              [[NAN, NAN], [.99, 0], [.99, 0]]),
+        "initial_cash": 100, "fee": .0005,
+    })
+
+    # ------------------------------------------------------------------ review F8: date parsing (week forms)
+    week_hist = both_histories(cal, ["510300", "510500"], "2024-01-01", "2024-01-31", 20)
+    for start, label in (("2024-W01", "run_weekonly_2024-W01"),
+                         ("2024W01", "run_weekonly_2024W01")):
+        cases.append(run_case(label, symbols=["510300", "510500"], start=start,
+                              end="2024-01-31", lookback=20, rebalance="daily",
+                              calendar_spec={"kind": "datetime", "values": cal},
+                              histories=week_hist))
+    cases.append(run_case("run_weekonly_2020-W53_coverage", symbols=["510300", "510500"],
+                          start="2020-W53", end="2024-01-31", lookback=20, rebalance="daily",
+                          calendar_spec={"kind": "datetime", "values": cal}, histories={}))
+    for start, label in (
+        ("2024-W01-8", "run_weekday8_2024-W01-8"),
+        ("2024-W01-9", "run_weekday9_2024-W01-9"),
+        ("2024-W01-0", "run_weekday0_2024-W01-0"),
+        ("9999-W52-5", "run_week9999_W52_5_start_gt_end"),
+        ("9999-W52-6", "run_week9999_W52_6_year10000"),
+        ("9999-W52-7", "run_week9999_W52_7_year10000"),
+        ("9999-W53-1", "run_week9999_W53_1_invalid"),
+        ("0000-W01-1", "run_week0000_W01_1_invalid"),
+    ):
+        end = "2024-01-31"
+        cases.append(run_case(label, symbols=["510300", "510500"], start=start, end=end,
+                              lookback=20, rebalance="daily",
+                              calendar_spec={"kind": "datetime", "values": cal}, histories={}))
 
     return {"cases": cases}
 
