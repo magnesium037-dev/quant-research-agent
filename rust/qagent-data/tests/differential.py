@@ -1,0 +1,701 @@
+"""Offline Python <-> Rust differential for rust/qagent-data.
+
+Default: generates the Python side from the ORIGINAL `qagent.data` / `qagent.paper_data`
+(and real AKShare 1.18.96 parsing with HTTP/network mocked offline), compares every
+output line byte-for-byte with `data-driver.exe`, and writes/refreshes the golden file.
+
+  .venv\\Scripts\\python.exe rust\\qagent-data\\tests\\differential.py
+  .venv\\Scripts\\python.exe rust\\qagent-data\\tests\\differential.py --write-golden
+  .venv\\Scripts\\python.exe rust\\qagent-data\\tests\\differential.py --rust-bin PATH
+
+No network is used. The only Python-side patches are the provider boundary (`data._call`
+or the AKShare module's `requests.get` / `data.urlopen` / `paper_data.urlopen`), `_now`,
+and the market functions for the deterministic allocation scenarios. Everything else is
+the original implementation.
+"""
+
+import argparse
+import contextlib
+import datetime
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+CRATE = HERE.parent
+REPO = CRATE.parent.parent
+FIXTURES = HERE / "fixtures"
+GOLDEN = HERE / "golden" / "expected.jsonl"
+sys.path.insert(0, str(REPO / "src"))
+
+import pandas as pd  # noqa: E402
+
+import akshare as ak  # noqa: E402
+from qagent import data, paper_data  # noqa: E402
+from qagent.store import Store  # noqa: E402
+
+MARKET_TZ = datetime.timezone(datetime.timedelta(hours=8))
+UTC = datetime.timezone.utc
+
+CASES = [
+    "news_global",
+    "news_stock",
+    "disclosures_company",
+    "disclosures_fund",
+    "research",
+    "history",
+    "history_invalid",
+    "calendar",
+    "calendar_timeout",
+    "calendar_provider_error",
+    "quotes_success",
+    "quotes_partial",
+    "quotes_error",
+    "tencent_hfq",
+    "tencent_day_only",
+    "tencent_daily_fallback",
+    "parse_history",
+    "alloc_rebalance",
+    "alloc_wait",
+    "alloc_short_week",
+    "alloc_snapshot",
+    "alloc_snapshot_changed",
+    "alloc_blocked",
+    "alloc_bad_calendar",
+    "screen_ok",
+    "screen_failure",
+    "screen_quote_failure",
+    "screen_no_selection",
+]
+
+
+def fixture_bytes(name):
+    return (FIXTURES / name).read_bytes()
+
+
+def fixture_text(name):
+    return fixture_bytes(name).decode("utf-8")
+
+
+def fixture_json(name):
+    return json.loads(fixture_text(name))
+
+
+class FakeResponse:
+    def __init__(self, payload=None, text=None):
+        self._payload = payload
+        self._text = text
+
+    def json(self):
+        return self._payload
+
+    @property
+    def text(self):
+        return self._text
+
+
+def fake_get(responses):
+    """Patch a module's `requests.get` with a sequence of ('json'|'text', payload)."""
+    seq = list(responses)
+
+    def get(url=None, params=None, headers=None, timeout=None, **kwargs):
+        kind, payload = seq.pop(0)
+        if kind == "json":
+            return FakeResponse(payload=payload)
+        return FakeResponse(text=payload)
+
+    return get
+
+
+def ak_call(name, **kwargs):
+    return getattr(ak, name)(**kwargs)
+
+
+def error_of(exc):
+    if isinstance(exc, ValueError):  # includes JSONDecodeError / DateParseError subclasses
+        return {"error": {"class": type(exc).__name__, "message": str(exc)}}
+    if isinstance(exc, TimeoutError):
+        return {"error": {"class": "TimeoutError", "message": str(exc)}}
+    return {"error": {"class": type(exc).__name__, "message": str(exc)}}
+
+
+def capture(fn):
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001 - report the original exception type/message
+        return error_of(exc)
+
+
+def frame_payload(frame):
+    return {
+        "index": [day.strftime("%Y-%m-%d") for day in frame.index],
+        "columns": list(frame.columns),
+        "values": frame.to_numpy().tolist(),
+        "attrs": dict(frame.attrs),
+    }
+
+
+class Response:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, n=None):
+        return self.payload if n is None else self.payload[:n]
+
+
+def urlopen_with(payload):
+    return lambda request, timeout=None: Response(payload)
+
+
+def patched_now(now):
+    return patch.object(data, "_now", lambda: now)
+
+
+def original_call():
+    return patch.object(data, "_call", side_effect=ak_call)
+
+
+def with_ak_module(module, responses):
+    """Patch `module.requests.get` and `data._call`, restore both afterwards."""
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch.object(module.requests, "get", fake_get(responses)))
+    stack.enter_context(original_call())
+    return stack
+
+
+# ---------------------------------------------------------------------------
+# Case implementations (Python original)
+# ---------------------------------------------------------------------------
+
+
+def case_news_global():
+    with with_ak_module(
+        ak.stock_feature.stock_info,
+        [("json", fixture_json("fast_news.json"))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_news(days=7, limit=20))
+
+
+def case_news_stock():
+    with with_ak_module(
+        ak.news.news_stock,
+        [("text", fixture_text("stock_news.txt"))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_news(keyword="510300", days=7, limit=20))
+
+
+def case_disclosures_company():
+    with with_ak_module(
+        ak.stock_fundamental.stock_notice,
+        [
+            ("json", fixture_json("notice_initial.json")),
+            ("json", fixture_json("notice_page1.json")),
+            ("json", fixture_json("notice_page2.json")),
+        ],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: data.get_disclosures(
+                "600519", kind="company", start="2026-09-01", end="2026-09-30", limit=20
+            )
+        )
+
+
+def case_disclosures_fund():
+    with with_ak_module(
+        ak.fund.fund_announcement_em,
+        [("json", fixture_json("fund_jjgg.json"))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_disclosures("510300", kind="fund", limit=20))
+
+
+def case_research():
+    with with_ak_module(
+        ak.stock_feature.stock_research_report_em,
+        [
+            ("json", fixture_json("research_initial.json")),
+            ("json", fixture_json("research_page1.json")),
+            ("json", fixture_json("research_page2.json")),
+        ],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(lambda: data.get_research_reports("600519", limit=20))
+
+
+def case_history():
+    with with_ak_module(
+        ak.fund.fund_etf_em,
+        [("json", fixture_json("etf_history.json"))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: frame_payload(
+                data.get_history("510300", "2024-01-01", "2024-01-05", adjust="hfq")
+            )
+        )
+
+
+def case_history_invalid():
+    frame = pd.DataFrame(
+        {
+            "日期": ["2024-01-02", "2024-01-04"],
+            "开盘": [1.0, 2.0],
+            "最高": [2.0, 3.0],
+            "最低": [1.0, 1.0],
+            "收盘": [2.0, 2.0],
+            "成交量": [100.0, 200.0],
+        }
+    )
+    outputs = []
+    for column, invalid in [("成交量", 0.0), ("最高", 0.1), ("收盘", float("nan"))]:
+        broken = frame.copy()
+        broken.loc[0, column] = invalid
+        with patch.object(data, "_call", return_value=broken), patched_now(
+            datetime.datetime(2026, 9, 17, tzinfo=UTC)
+        ):
+            outputs.append(
+                capture(
+                    lambda broken=broken: frame_payload(
+                        data.get_history("510300", "2024-01-01", "2024-01-05", adjust="hfq")
+                    )
+                )
+            )
+    return outputs
+
+
+def case_calendar():
+    with with_ak_module(
+        ak.tool.trade_date_hist,
+        [("text", fixture_text("calendar.txt"))],
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: [day.strftime("%Y-%m-%d") for day in data.get_calendar()]
+        )
+
+
+def case_calendar_timeout():
+    slow = threading.Event()
+    fake = SimpleNamespace(tool_trade_date_hist_sina=lambda **kwargs: slow.wait(5))
+    try:
+        with patch.object(data, "CALL_TIMEOUT", 0.05), patch.dict(
+            "sys.modules", {"akshare": fake}
+        ):
+            return capture(lambda: data.get_calendar())
+    finally:
+        slow.set()
+
+
+def case_calendar_provider_error():
+    def boom(**kwargs):
+        raise ConnectionError("ProxyError")
+
+    fake = SimpleNamespace(tool_trade_date_hist_sina=boom)
+    with patch.dict("sys.modules", {"akshare": fake}):
+        return capture(lambda: data.get_calendar())
+
+
+def case_quotes_success():
+    raw = fixture_bytes("quotes.gbk")
+    with patch.object(data, "urlopen", urlopen_with(raw)), patched_now(
+        datetime.datetime(2026, 9, 18, tzinfo=UTC)
+    ):
+        return capture(lambda: data.get_quotes(["510300", "510500"]))
+
+
+def case_quotes_partial():
+    raw = bytes.fromhex(fixture_json("quotes_two.gbk.json")["hex"])
+    with patch.object(data, "urlopen", urlopen_with(raw)), patched_now(
+        datetime.datetime(2026, 9, 21, tzinfo=UTC)
+    ):
+        return capture(lambda: data.get_quotes(["510300", "510500"]))
+
+
+def case_quotes_error():
+    def boom(request, timeout=None):
+        raise TimeoutError("timed out")
+
+    with patch.object(data, "urlopen", boom), patched_now(
+        datetime.datetime(2026, 9, 18, tzinfo=UTC)
+    ):
+        return capture(lambda: data.get_quotes(["510300"]))
+
+
+def tencent_hfq_env():
+    return (
+        patch.object(paper_data, "urlopen", urlopen_with(fixture_bytes("tencent_hfq.json"))),
+        patch.object(paper_data, "_now", lambda: datetime.datetime(2026, 9, 21, tzinfo=UTC)),
+    )
+
+
+def case_tencent_hfq():
+    p1, p2 = tencent_hfq_env()
+    with p1, p2:
+        return capture(
+            lambda: frame_payload(
+                paper_data.get_tencent_history("510300", "2024-01-01", "2024-01-03")
+            )
+        )
+
+
+def case_tencent_day_only():
+    with patch.object(
+        paper_data, "urlopen", urlopen_with(fixture_bytes("tencent_day_only.json"))
+    ), patch.object(paper_data, "_now", lambda: datetime.datetime(2026, 9, 21, tzinfo=UTC)):
+        return capture(
+            lambda: frame_payload(
+                paper_data.get_tencent_history("510300", "2024-01-01", "2024-01-03")
+            )
+        )
+
+
+def case_tencent_daily_fallback():
+    with patch.object(
+        data, "urlopen", urlopen_with(fixture_bytes("tencent_day_only.json"))
+    ), patched_now(datetime.datetime(2026, 9, 21, tzinfo=UTC)):
+        return capture(lambda: data._fetch_tencent_daily("510300"))
+
+
+def case_parse_history():
+    with patch.object(
+        paper_data, "_now", lambda: datetime.datetime(2026, 9, 21, tzinfo=UTC)
+    ):
+        valid = {
+            "data": {
+                "sh510300": {
+                    "hfqday": [["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]
+                }
+            }
+        }
+        outputs = [
+            capture(
+                lambda: frame_payload(
+                    paper_data._parse_history(valid, "510300", "2024-01-01", "2024-01-03")
+                )
+            )
+        ]
+        bads = [
+            {"data": {"sh510300": {"day": [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]}}},
+            {"data": {"sh510300": {"qfqday": [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]}}},
+            {"data": {"sh510300": {"hfqday": [["2024-01-02", 10.0, 11.0, 9.0, 8.0, 100.0]]}}},
+            {"data": {"sh510300": {"hfqday": [["2024-01-02", 10.0, "NaN", 12.0, 9.0, 100.0]]}}},
+            {"data": {"sh510300": {"hfqday": [["2024-01-04", 10.0, 11.0, 12.0, 9.0, 100.0]]}}},
+        ]
+        for payload in bads:
+            outputs.append(
+                capture(
+                    lambda payload=payload: frame_payload(
+                        paper_data._parse_history(payload, "510300", "2024-01-01", "2024-01-03")
+                    )
+                )
+            )
+        return outputs
+
+
+# --- Allocation / screen synthetic market -----------------------------------
+
+
+class PyMarket:
+    def __init__(self, now, excluded=(), no_selection=False):
+        self.now = now
+        calendar = pd.bdate_range("2026-05-01", "2026-10-02")
+        if excluded:
+            calendar = calendar.difference(pd.DatetimeIndex(excluded))
+        self.calendar = calendar
+        slopes = {symbol: -0.1 for symbol in data.ETF_UNIVERSE}
+        if not no_selection:
+            slopes.update({"513100": 1.0, "512480": 0.8, "510500": 0.6})
+        self.frames = {}
+        for symbol in data.ETF_UNIVERSE:
+            values = pd.Series(
+                [100 + slopes[symbol] * index for index in range(len(calendar))],
+                index=calendar,
+            )
+            self.frames[symbol] = pd.DataFrame(
+                {
+                    "Open": values,
+                    "High": values + 1,
+                    "Low": values - 1,
+                    "Close": values,
+                    "Volume": 1000.0,
+                }
+            )
+        self.corruption = None
+        self.fail_symbol = None
+        self.quote_failure = None
+        self.history_calls = 0
+        self.quote_calls = 0
+        self.calendar_override = None
+
+    def get_calendar(self):
+        return self.calendar if self.calendar_override is None else self.calendar_override
+
+    def get_history(self, symbol, start, end, adjust):
+        self.history_calls += 1
+        if self.fail_symbol == symbol:
+            raise TimeoutError("synthetic timeout")
+        frame = self.frames[symbol].loc[start:end].copy()
+        if symbol == "510300" and self.corruption == "missing":
+            frame = frame.iloc[1:]
+        elif symbol == "510300" and self.corruption == "future":
+            frame = pd.concat(
+                [frame, self.frames[symbol].loc[[pd.Timestamp("2026-09-23")]]]
+            )
+        elif symbol == "510300" and self.corruption == "basis":
+            frame.attrs["adjust"] = "qfq"
+        elif symbol == "510300" and self.corruption == "zero_volume":
+            frame.iloc[-1, frame.columns.get_loc("Volume")] = 0
+        elif symbol == "510300" and self.corruption == "stale":
+            frame = frame.iloc[:-1]
+        return frame
+
+    def get_quotes(self, symbols):
+        self.quote_calls += 1
+        if self.quote_failure:
+            raise ValueError("Tencent realtime quotes failed (TimeoutError)")
+        return {
+            "data": [
+                {
+                    "symbol": symbol,
+                    "name": data.ETF_UNIVERSE[symbol],
+                    "latest_price": 1.0,
+                    "change_pct": 0.1,
+                    "quote_time": "2026-09-21T14:00:00+08:00",
+                }
+                for symbol in symbols
+            ],
+            "missing": [],
+            "warnings": [],
+            "source": "Tencent Finance/qt.gtimg.cn",
+        }
+
+
+def market_env(market):
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch.object(data, "_now", lambda: market.now))
+    stack.enter_context(patch.object(data, "get_calendar", side_effect=market.get_calendar))
+    stack.enter_context(patch.object(data, "get_history", side_effect=market.get_history))
+    stack.enter_context(patch.object(data, "get_quotes", side_effect=market.get_quotes))
+    return stack
+
+
+def run_allocation(now, configure):
+    market = PyMarket(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC))
+    configure(market)
+    with market_env(market):
+        return capture(lambda: data.get_etf_allocation(now=now))
+
+
+def run_screen(now, configure):
+    market = PyMarket(now)
+    configure(market)
+    with market_env(market):
+        return capture(lambda: data.screen_etfs(limit=3))
+
+
+STORE_CHECKS = []
+
+
+def case_alloc_rebalance():
+    return run_allocation(datetime.datetime(2026, 9, 21, 18, tzinfo=MARKET_TZ), lambda m: None)
+
+
+def case_alloc_wait():
+    return run_allocation(datetime.datetime(2026, 9, 23, 18, tzinfo=MARKET_TZ), lambda m: None)
+
+
+def case_alloc_short_week():
+    class ShortPyMarket(PyMarket):
+        def __init__(self, now):
+            super().__init__(now, excluded=["2026-09-18", "2026-09-21"])
+
+    monday = ShortPyMarket(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC))
+    with market_env(monday):
+        monday_result = data.get_etf_allocation(
+            now=datetime.datetime(2026, 9, 22, 0, tzinfo=MARKET_TZ)
+        )
+        for frame in monday.frames.values():
+            frame.loc["2026-09-22":, ["Open", "High", "Low", "Close"]] *= 10
+        changed_result = data.get_etf_allocation(
+            now=datetime.datetime(2026, 9, 22, 19, tzinfo=MARKET_TZ)
+        )
+    return {"monday": monday_result, "changed": changed_result}
+
+
+def case_alloc_snapshot():
+    result = run_allocation(
+        datetime.datetime(2026, 9, 23, 0, tzinfo=MARKET_TZ), lambda m: None
+    )
+    if isinstance(result, dict) and "snapshot_id" in result:
+        STORE_CHECKS.append(result)
+    return result
+
+
+def case_alloc_snapshot_changed():
+    def configure(market):
+        for column in ["Open", "High", "Low", "Close"]:
+            market.frames["510300"].loc["2026-09-21":"2026-09-22", column] *= 10
+
+    return run_allocation(
+        datetime.datetime(2026, 9, 23, 0, tzinfo=MARKET_TZ), configure
+    )
+
+
+def case_alloc_blocked():
+    now = datetime.datetime(2026, 9, 23, 0, tzinfo=MARKET_TZ)
+    outputs = []
+    for corruption in ["missing", "future", "basis", "zero_volume", "stale"]:
+
+        def configure(market, corruption=corruption):
+            market.corruption = corruption
+
+        outputs.append(run_allocation(now, configure))
+    return outputs
+
+
+def case_alloc_bad_calendar():
+    now = datetime.datetime(2026, 9, 23, 0, tzinfo=MARKET_TZ)
+    outputs = []
+    base = pd.bdate_range("2026-05-01", "2026-10-02")
+    for mode in ["short", "through_today", "reversed"]:
+
+        def configure(market, mode=mode):
+            if mode == "short":
+                market.calendar_override = base[:30]
+            elif mode == "through_today":
+                market.calendar_override = base[base <= "2026-09-23"]
+            else:
+                market.calendar_override = base[::-1]
+
+        outputs.append(run_allocation(now, configure))
+    return outputs
+
+
+def case_screen_ok():
+    return run_screen(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC), lambda m: None)
+
+
+def case_screen_failure():
+    def configure(market):
+        market.fail_symbol = "510300"
+
+    return run_screen(datetime.datetime(2026, 9, 21, 0, tzinfo=UTC), configure)
+
+
+def case_screen_quote_failure():
+    def configure(market):
+        market.quote_failure = True
+
+    return run_screen(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC), configure)
+
+
+def case_screen_no_selection():
+    class NoSelectionMarket(PyMarket):
+        def __init__(self, now):
+            super().__init__(now, no_selection=True)
+
+    market = NoSelectionMarket(datetime.datetime(2026, 9, 21, 6, tzinfo=UTC))
+    with market_env(market):
+        return capture(lambda: data.screen_etfs(limit=3))
+
+
+DISPATCH = {name: globals()["case_" + name] for name in CASES}
+
+
+def python_outputs():
+    outputs = {}
+    for name in CASES:
+        outputs[name] = DISPATCH[name]()
+        if name in ("screen_ok", "screen_quote_failure"):
+            result = outputs[name]
+            if isinstance(result, dict) and "snapshot_id" in result and result.get("_snapshot"):
+                STORE_CHECKS.append(result)
+    return outputs
+
+
+def check_store_hash(results):
+    checked = 0
+    for result in results:
+        snapshot = result.get("_snapshot")
+        if not snapshot or not result.get("snapshot_id"):
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            try:
+                assert store.save_snapshot(snapshot) == result["snapshot_id"]
+            finally:
+                store.close()
+        checked += 1
+    return checked
+
+
+def dumps_line(case, output):
+    line = {"id": case, "output": output}
+    try:
+        return json.dumps(line, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except TypeError:
+        return json.dumps(line, ensure_ascii=False, separators=(",", ":"), allow_nan=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rust-bin", default=str(CRATE / "target" / "debug" / "data-driver.exe"))
+    parser.add_argument("--write-golden", action="store_true")
+    parser.add_argument("--no-store-check", action="store_true")
+    args = parser.parse_args()
+
+    outputs = python_outputs()
+    store_checked = 0 if args.no_store_check else check_store_hash(STORE_CHECKS)
+    golden_lines = [dumps_line(name, outputs[name]) for name in CASES]
+
+    rust = subprocess.run(
+        [args.rust_bin, "all"], capture_output=True, text=True, encoding="utf-8", check=False
+    )
+    if rust.returncode != 0:
+        print("rust driver failed:", rust.returncode, rust.stderr)
+        return 2
+    rust_lines = [line for line in rust.stdout.splitlines() if line.strip()]
+    rust_by_id = {}
+    for line in rust_lines:
+        parsed = json.loads(line)
+        rust_by_id[parsed["id"]] = line
+
+    mismatches = []
+    for name, expected in zip(CASES, golden_lines):
+        actual = rust_by_id.get(name)
+        if actual is None:
+            mismatches.append((name, "missing from rust output"))
+        elif actual != expected:
+            mismatches.append((name, "diff"))
+    extra = set(rust_by_id) - set(CASES)
+    if extra:
+        mismatches.append(("extra", sorted(extra)))
+
+    if args.write_golden:
+        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
+        GOLDEN.write_text("\n".join(golden_lines) + "\n", encoding="utf-8")
+
+    ok = sum(1 for name in CASES if name not in [m[0] for m in mismatches])
+    errors = sum(1 for name in CASES if "error" in outputs[name])
+    print(f"cases: {len(CASES)}; ok: {ok}; mismatches: {len(mismatches)}; errors: {errors}")
+    print(f"store_hash_checked: {store_checked}; golden_lines: {len(golden_lines)}")
+    for name, reason in mismatches:
+        print(f"MISMATCH {name}: {reason}")
+        if reason == "diff":
+            expected = golden_lines[CASES.index(name)]
+            actual = rust_by_id.get(name, "")
+            print("  py:", expected[:600])
+            print("  rs:", actual[:600])
+    return 0 if not mismatches else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

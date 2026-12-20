@@ -22,10 +22,10 @@
 | `src/qagent/planning.py` | 无 | direct Rust port complete in `qagent-planning`: 43 tests, 137/137 differential; not wired; bridge crate not accepted |
 | `src/qagent/expert.py` | 无 | blocked: diff 267/267, gate fails size 4.1x and runtime asset/data check (port-expert, 2026-12-19) |
 | `src/qagent/store.py` | 无 | direct Rust port complete: 25 Rust tests, 246/246 differential steps, 8/8 cross-db; wired into `rust/app` for runs/memory commands |
-| `src/qagent/materials.py` | 无（HTTP/PDF/HTML 依赖） | open |
-| `src/qagent/memory.py` | 无 | open |
-| `src/qagent/data.py` | 无（HTTP 行情/目录） | open |
-| `src/qagent/paper_data.py` | `data.py` | open |
+| `src/qagent/materials.py` | 无（HTTP/PDF/HTML 依赖） | direct Rust port complete in `qagent-materials`: 17 Rust tests, 140/140 differential; not wired |
+| `src/qagent/memory.py` | 无 | direct Rust port complete in `qagent-memory`: 44 Rust tests, 162/162 differential; not wired |
+| `src/qagent/data.py` | 无（HTTP 行情/目录） | direct Rust port complete in `qagent-data`: 39 Rust tests, 28/28 differential; not wired; no live network probe |
+| `src/qagent/paper_data.py` | `data.py` | direct Rust port complete in `qagent-data`: paper_data cases included in the 28/28; not wired |
 | `src/qagent/backtest.py` | `data.py`、`strategy.py` | open |
 | `src/qagent/paper.py` | `strategy.py`、`data.py` | open |
 | `src/qagent/episode_runtime.py` | 无 | open |
@@ -58,6 +58,15 @@
 - `planning.py`: 直接端口 `rust/qagent-planning` 完成：43 项测试、137/137 差分、golden exact；未接 app；桥接 crate 的 size/literal 问题不采用。
 - etflab-core（另一个仓库）：913/913 diff、额外差分曾 0 差异；独立复审发现 F1/F2/F3 高严重度问题（日期切片 panic、手写 Decimal 舍入、data_bytes 浮点表示）；gate 仅 size 8.7x 属实；未完成，未 wire。
 - InfoHub/rss 起步：`rss/rust/info-core` 直接移植 `content.py` 五函数；180/180 差分、11 单测+2 集成测试通过；rss 有独立 `rust/MAP.md`，后端/桌面未动。
+
+## 更新（2026-12-20 15:40）
+
+- `trajectory.py`: 复审 P0/P1 修复完毕；309/309 diff、gate passed、覆盖率 365/365（100%）；仍需再次独立复审后 wire。
+- `qagent-materials`: 直接端口 17 测试、140/140 差分；本地 HTTP/TLS、HTML/PDF、SSRF/授权规则覆盖；无公网访问。
+- `qagent-memory`: 直接端口 44 测试、162/162 差分（golden 631,933 字节）；store 经 trait 适配真实 SQLite。
+- `qagent-data`（含 `paper_data`）: 直接端口 39 测试、28/28 字节一致（golden 234,659 字节）；覆盖 7 个 AKShare 兼容接口、腾讯 GBK 快照/后复权日线、新浪日历解码、allocation/screen；未联网，未接 app。
+- InfoHub: `info-core` 新增 `intelligence`/`curation` 规则，170/170 差分、18 单测+4 集成通过；`info-api` axum 骨架已实现 `/api/health` 与只读 `GET /api/items`（含鉴权、Host/Origin、游标、查询），5 单测+4 集成通过；其余路由/任务/桌面未动。
+- etflab-core: 复审 F1–F11 修复，1012/1012 diff、行为/held-out 通过；gate 仍仅 fail `size`（2878/238=12.1x）；未写 [[size]]，未完成。
 
 ## InfoHub/rss 与 etflab
 

@@ -154,8 +154,15 @@ def _method(name, positions, names, json_result):
     call.__name__ = name
     return call
 
-validate_decision = _native.validate_decision
-assess_episode = _native.assess_episode
-render_episode = _native.render_episode
+def validate_decision(decision, *, symbols, evidence_ids, metric_refs, portfolio=None):
+    return _native.validate_decision(decision, symbols=symbols, evidence_ids=evidence_ids, metric_refs=metric_refs, portfolio=portfolio)
+
+
+def assess_episode(trajectory, review=None):
+    return _native.assess_episode(trajectory, review)
+
+
+def render_episode(trajectory, review=None):
+    return _native.render_episode(trajectory, review)
 
 __all__ = ['validate_decision', 'assess_episode', 'render_episode']

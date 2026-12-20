@@ -1,0 +1,42 @@
+[package]
+name = "qagent-memory"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust port of `src/qagent/memory.py` (direct port; differential-tested against the original Python)"
+
+[lib]
+name = "qagent_memory"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memory-driver"
+path = "src/bin/memory-driver.rs"
+required-features = ["store-adapter"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
+store = { path = "../store", optional = true }
+
+[features]
+default = ["store-adapter"]
+store-adapter = ["dep:store"]
+
+[profile.release]
+lto = true
+
+[[test]]
+name = "memory_test"
+path = "tests/memory_test.rs"
+required-features = ["store-adapter"]
+
+[[test]]
+name = "golden"
+path = "tests/golden.rs"
+required-features = ["store-adapter"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

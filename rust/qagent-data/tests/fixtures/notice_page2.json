@@ -1,0 +1,31 @@
+{
+ "data": {
+  "total_hits": 120,
+  "list": [
+   {
+    "art_code": "AN003",
+    "display_time": "2026-08-20 00:00:00",
+    "eiTime": "",
+    "notice_date": "2026-08-20 00:00:00",
+    "title": "关于半年报的公告",
+    "column_code": "col1",
+    "ann_type": "A",
+    "inner_code": "inner",
+    "market_code": "1",
+    "codes": [
+     {
+      "stock_code": "600519",
+      "short_name": "贵州茅台",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "财务报告"
+     }
+    ]
+   }
+  ]
+ }
+}

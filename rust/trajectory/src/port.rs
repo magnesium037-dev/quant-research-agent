@@ -1,13 +1,18 @@
 //! The Rust port of `src/qagent/trajectory.py`.
+//!
+//! The three exports take arbitrary Python values. The bindings encode Python values that JSON
+//! cannot hold as the recorder's markers (`$dict`, `$tuple`, `$set`, `$frozenset`, `$bytes`,
+//! `$utf16`, `$codepoints`, `$decimal`, `$fraction`, `$range`, `$date`, `$datetime`, `$num`,
+//! `$int`, `$intsub`, `$floatsub`, `$npint`, `$npfloat`), and this port keeps Python's own type
+//! distinctions (int vs float vs subclasses, exact containers, hashability, surrogate strings).
 #![forbid(unsafe_code)]
+#![expect(
+    clippy::possible_missing_else,
+    reason = "compacted blocks mirror the source"
+)]
 #![expect(
     clippy::collapsible_if,
     reason = "control flow mirrors the Python source"
-)]
-#![expect(clippy::type_complexity, reason = "the table mirrors the source tuple")]
-#![expect(
-    clippy::possible_missing_else,
-    reason = "compacted single-line blocks mirror the source"
 )]
 use serde_json::{Map, Number, Value};
 #[rustfmt::skip]
@@ -17,402 +22,598 @@ const THESIS_STATES: [&str; 5] = ["new", "supported", "weakened", "invalidated",
 #[rustfmt::skip]
 const ORIGINS: [&str; 3] = ["model_run", "historical_reconstruction", "synthetic_test"];
 #[rustfmt::skip]
-const DECISION_KEYS: [&str; 11] = [ "action", "symbol", "target_weight", "reasoning_summary", "hypothesis", "evidence_ids", "metric_refs", "alternatives",
-"risk_plan", "management", "uncertainties", ];
+const DECISION_KEYS: [&str; 11] = [ "action", "symbol", "target_weight", "reasoning_summary", "hypothesis", "evidence_ids", "metric_refs", "alternatives", "risk_plan",
+"management", "uncertainties", ];
 #[rustfmt::skip]
-const MARKERS: [&str; 25] = [ "$bytes", "$codepoints", "$complex", "$cycle", "$date", "$datetime", "$decimal", "$dict", "$float", "$fraction", "$int", "$num",
-"$numpy", "$object", "$path", "$range", "$repr", "$set", "$time", "$timedelta", "$tuple", "$undefined", "$utf16", "$uuid", "$value", ];
+const MARKERS: [&str; 30] = [ "$bytes", "$codepoints", "$complex", "$cycle", "$date", "$datetime", "$decimal", "$dict", "$float", "$fraction", "$int", "$intsub",
+"$floatsub", "$frozenset", "$npint", "$npfloat", "$num", "$numpy", "$object", "$path", "$range", "$repr", "$set", "$time", "$timedelta", "$tuple", "$undefined", "$utf16",
+"$uuid", "$value", ];
+type PStr = Vec<u32>;
+#[rustfmt::skip]
+fn ps(s: &str) -> PStr { s.chars().map(|c| c as u32).collect() }
 #[derive(Clone, Debug)]
 #[rustfmt::skip]
-enum PyVal { Null, Bool(bool), Int(i64), Big(String), Float(f64), Str(String), List(Vec<PyVal>), Tuple(Vec<PyVal>), Set(Vec<PyVal>), Dict(Vec<(String, PyVal)>),
-Other(&'static str), }
+enum P { Null, Bool(bool), Int(i64), Big(String), IntSub(i64), BigSub(String), Float(f64), FloatSub(f64), Dec(String), Frac(String, String), NpInt(i64, String),
+NpFloat(f64, String), Date(String), DateTime(String), Range(i64, i64, i64), Str(PStr), Bytes(Vec<u8>), List(Vec<P>), Tuple(Vec<P>), Set(Vec<P>), Frozen(Vec<P>),
+Dict(Vec<(P, P)>), Path(String), Other(String), }
 #[derive(Clone, Debug)]
 #[rustfmt::skip]
 struct PyErr { kind: &'static str, msg: String, }
 #[rustfmt::skip]
-impl PyErr { fn value(msg: impl Into<String>) -> Self { Self { kind: "ValueError", msg: msg.into(), } } fn type_(msg: impl Into<String>) -> Self { Self {
-kind: "TypeError", msg: msg.into(), } } fn overflow(msg: impl Into<String>) -> Self { Self { kind: "OverflowError", msg: msg.into(), } }
-fn into_string(self) -> String { format!("{}: {}", self.kind, self.msg) } fn caught(&self) -> bool { self.kind == "TypeError" || self.kind == "ValueError" } }
+impl PyErr { fn value(m: impl Into<String>) -> Self { Self { kind: "ValueError", msg: m.into(), } } fn type_(m: impl Into<String>) -> Self { Self { kind: "TypeError",
+msg: m.into(), } } fn overflow(m: impl Into<String>) -> Self { Self { kind: "OverflowError", msg: m.into(), } } fn into_string(self) -> String {
+format!("{}: {}", self.kind, self.msg) } fn caught(&self) -> bool { self.kind == "TypeError" || self.kind == "ValueError" } }
 #[rustfmt::skip]
-fn empty_dict() -> PyVal { PyVal::Dict(Vec::new()) }
+fn empty_dict() -> P { P::Dict(Vec::new()) }
 #[rustfmt::skip]
-fn empty_list() -> PyVal { PyVal::List(Vec::new()) }
+fn empty_list() -> P { P::List(Vec::new()) }
 #[rustfmt::skip]
-fn num_marker(name: &str) -> Value { let mut m = Map::new(); m.insert("$num".to_string(), Value::String(name.to_string())); Value::Object(m) }
+fn pstr_list(items: Vec<PStr>) -> P { P::List(items.into_iter().map(P::Str).collect()) }
 #[rustfmt::skip]
-fn from_value(v: &Value) -> PyVal { match v { Value::Null => PyVal::Null, Value::Bool(b) => PyVal::Bool(*b), Value::Number(n) => { if n.is_f64() {
-PyVal::Float(n.as_f64().unwrap_or(f64::NAN)) } else if let Some(i) = n.as_i64() { PyVal::Int(i) } else { PyVal::Big(n.to_string()) } }
-Value::String(s) => PyVal::Str(s.clone()), Value::Array(items) => PyVal::List(items.iter().map(from_value).collect()), Value::Object(m) => { if m.len() == 1 {
-let Some((k, inner)) = m.iter().next() else { return PyVal::Dict(dict_pairs(m)); }; match k.as_str() { "$num" => { if let Value::String(s) = inner {
-match s.as_str() { "NaN" => return PyVal::Float(f64::NAN), "Infinity" => return PyVal::Float(f64::INFINITY),
-"-Infinity" => return PyVal::Float(f64::NEG_INFINITY), "-0" => return PyVal::Float(-0.0), _ => {} } } } "$int" => { if let Value::String(s) = inner {
-if let Ok(i) = s.parse::<i64>() { return PyVal::Int(i); } return PyVal::Big(s.clone()); } } "$float" => { if let Value::String(s) = inner {
-if let Ok(f) = s.parse::<f64>() { return PyVal::Float(f); } } } "$object" => { if let Value::Object(inner_map) = inner {
-return PyVal::Dict(dict_pairs(inner_map)); } } "$tuple" => { if let Value::Array(items) = inner { return PyVal::Tuple(items.iter().map(from_value).collect()); }
-} "$set" => { if let Value::Array(items) = inner { return PyVal::Set(items.iter().map(from_value).collect()); } } "$utf16" => {
-if let Value::Array(items) = inner { let units: Vec<u16> = items .iter() .filter_map(|x| x.as_u64().map(|u| u as u16)) .collect();
-if let Ok(text) = String::from_utf16(&units) { return PyVal::Str(text); } return PyVal::Other("str"); } } "$path" => return PyVal::Other("Path"),
-"$bytes" => return PyVal::Other("bytes"), _ => {} } } PyVal::Dict(dict_pairs(m)) } } }
+fn sole<'a>(m: &'a Map<String, Value>, key: &str) -> Option<&'a Value> { (m.len() == 1).then(|| m.get(key)).flatten() }
 #[rustfmt::skip]
-fn dict_pairs(m: &Map<String, Value>) -> Vec<(String, PyVal)> { m.iter().map(|(k, v)| (k.clone(), from_value(v))).collect() }
+fn obj_marker(m: &Map<String, Value>, key: &str) -> Option<Value> { sole(m, key).cloned() }
 #[rustfmt::skip]
-fn marker_shaped(pairs: &[(String, PyVal)]) -> bool { match pairs.len() { 1 => MARKERS.contains(&pairs[0].0.as_str()), 2 => { let a = &pairs[0].0;
-let b = &pairs[1].0; (a == "$object" && b == "attrs") || (a == "$repr" && b == "text") || (b == "$object" && a == "attrs") || (b == "$repr" && a == "text") }
-_ => false, } }
+fn from_value(v: &Value) -> P { match v { Value::Null => P::Null, Value::Bool(b) => P::Bool(*b), Value::Number(n) => { if n.is_f64() {
+P::Float(n.as_f64().unwrap_or(f64::NAN)) } else if let Some(i) = n.as_i64() { P::Int(i) } else { P::Big(n.to_string()) } } Value::String(s) => P::Str(ps(s)),
+Value::Array(items) => P::List(items.iter().map(from_value).collect()), Value::Object(m) => { if let Some(Value::String(s)) = sole(m, "$num") { match s.as_str() {
+"NaN" => return P::Float(f64::NAN), "Infinity" => return P::Float(f64::INFINITY), "-Infinity" => return P::Float(f64::NEG_INFINITY), "-0" => return P::Float(-0.0),
+_ => {} } } if let Some(Value::String(s)) = obj_marker(m, "$int") { return match s.parse::<i64>() { Ok(i) => P::Int(i), Err(_) => P::Big(s), }; }
+if let Some(inner) = obj_marker(m, "$intsub") { if let Value::String(s) = inner { return match s.parse::<i64>() { Ok(i) => P::IntSub(i), Err(_) => P::BigSub(s), }; }
+if let Some(i) = inner.as_i64() { return P::IntSub(i); } } if let Some(inner) = obj_marker(m, "$floatsub") { if let Value::String(s) = inner {
+return P::FloatSub(match s.as_str() { "NaN" | "nan" => f64::NAN, "Infinity" | "inf" => f64::INFINITY, "-Infinity" | "-inf" => f64::NEG_INFINITY, "-0" | "-0.0" => -0.0,
+_ => s.parse::<f64>().unwrap_or(f64::NAN), }); } if let Value::Number(n) = inner { return P::FloatSub(n.as_f64().unwrap_or(f64::NAN)); } }
+if let Some(Value::String(s)) = sole(m, "$float") { return P::Float(s.parse::<f64>().unwrap_or(f64::NAN)); } if let Some(Value::String(s)) = sole(m, "$decimal") {
+return P::Dec(s.clone()); } if let Some(Value::Array(a)) = sole(m, "$fraction") { if a.len() == 2 { let txt = |x: &Value| match x { Value::String(s) => s.clone(),
+other => other.to_string(), }; return P::Frac(txt(&a[0]), txt(&a[1])); } } if let Some(Value::String(s)) = sole(m, "$date") { return P::Date(s.clone()); }
+if let Some(Value::String(s)) = sole(m, "$datetime") { return P::DateTime(s.clone()); } if let Some(Value::Array(a)) = sole(m, "$range") { if a.len() == 3 {
+let num = |x: &Value| -> i64 { match x { Value::Number(n) => n.as_i64().unwrap_or(0), Value::String(s) => s.parse().unwrap_or(0), _ => 0, } };
+return P::Range(num(&a[0]), num(&a[1]), num(&a[2])); } } if let Some(Value::Array(a)) = sole(m, "$npint") { let text = a .first() .map(|x| match x {
+Value::String(s) => s.clone(), other => other.to_string(), }) .unwrap_or_else(|| "0".to_string()); let name = a .get(1) .and_then(Value::as_str) .unwrap_or("int64")
+.to_string(); return P::NpInt(text.parse::<i64>().unwrap_or(0), name); } if let Some(Value::Array(a)) = sole(m, "$npfloat") { let text = a .first() .map(|x| match x {
+Value::String(s) => s.clone(), other => other.to_string(), }) .unwrap_or_else(|| "0".to_string()); let name = a .get(1) .and_then(Value::as_str) .unwrap_or("float64")
+.to_string(); return P::NpFloat(text.parse::<f64>().unwrap_or(f64::NAN), name); } if let Some(Value::Array(a)) = sole(m, "$frozenset") {
+return P::Frozen(a.iter().map(from_value).collect()); } if let Some(Value::Array(a)) = sole(m, "$set") { return P::Set(a.iter().map(from_value).collect()); }
+if let Some(Value::Array(a)) = sole(m, "$tuple") { return P::Tuple(a.iter().map(from_value).collect()); } if let Some(Value::Array(pairs)) = sole(m, "$dict") {
+let mut out = Vec::new(); for pair in pairs { if let Value::Array(kv) = pair { if kv.len() == 2 { out.push((from_value(&kv[0]), from_value(&kv[1]))); } } }
+return P::Dict(out); } if let Some(Value::Array(units)) = sole(m, "$utf16") { let raw: Vec<u16> = units .iter() .filter_map(|x| x.as_u64().map(|u| u as u16)) .collect();
+return P::Str(utf16_to_units(&raw)); } if let Some(Value::Array(points)) = sole(m, "$codepoints") { let raw: Vec<u32> = points .iter()
+.filter_map(|x| x.as_u64().map(|u| u as u32)) .collect(); return P::Str(raw); } if let Some(Value::Array(items)) = sole(m, "$bytes") { let raw: Vec<u8> = items .iter()
+.filter_map(|x| x.as_u64().map(|u| u as u8)) .collect(); return P::Bytes(raw); } if let Some(inner) = sole(m, "$path") { return P::Path(match inner {
+Value::String(s) => s.clone(), Value::Object(o) => o .get("$bytes") .and_then(Value::as_array) .map(|a| { a.iter() .filter_map(|x| x.as_u64().map(|u| u as u8))
+.collect::<Vec<u8>>() }) .map(|b| String::from_utf8_lossy(&b).into_owned()) .unwrap_or_default(), _ => String::new(), }); }
+if m.len() == 2 && m.contains_key("$object") && m.contains_key("attrs") { let name = match m.get("$object") { Some(Value::String(s)) => s.clone(),
+Some(Value::Object(o)) => o .get("name") .and_then(Value::as_str) .unwrap_or("object") .to_string(), _ => "object".to_string(), }; return P::Other(name); }
+if let Some(Value::Object(inner)) = sole(m, "$object") { return P::Dict(dict_pairs(inner)); } if let Some(Value::String(s)) = sole(m, "$time") {
+return P::Other(format!("time:{s}")); } if let Some(Value::Array(a)) = sole(m, "$complex") { if a.len() == 2 { return P::Other("complex".to_string()); } }
+if sole(m, "$cycle").is_some() || sole(m, "$numpy").is_some() || sole(m, "$repr").is_some() { return P::Other("object".to_string()); } P::Dict(dict_pairs(m)) } } }
 #[rustfmt::skip]
-fn to_object(pairs: &[(String, PyVal)]) -> Value { let mut m = Map::new(); for (k, v) in pairs { m.insert(k.clone(), to_value(v)); } Value::Object(m) }
+fn dict_pairs(m: &Map<String, Value>) -> Vec<(P, P)> { m.iter() .map(|(k, v)| (P::Str(ps(k)), from_value(v))) .collect() }
 #[rustfmt::skip]
-fn to_value(v: &PyVal) -> Value { match v { PyVal::Null => Value::Null, PyVal::Bool(b) => Value::Bool(*b), PyVal::Int(i) => Value::Number(Number::from(*i)),
-PyVal::Big(s) => { let mut m = Map::new(); m.insert("$int".to_string(), Value::String(s.clone())); Value::Object(m) } PyVal::Float(f) => { if f.is_nan() {
-num_marker("NaN") } else if f.is_infinite() { num_marker(if *f > 0.0 { "Infinity" } else { "-Infinity" }) } else { Number::from_f64(*f) .map(Value::Number)
-.unwrap_or(Value::Null) } } PyVal::Str(s) => Value::String(s.clone()), PyVal::List(items) => Value::Array(items.iter().map(to_value).collect()),
-PyVal::Tuple(items) => { let mut m = Map::new(); m.insert( "$tuple".to_string(), Value::Array(items.iter().map(to_value).collect()), ); Value::Object(m) }
-PyVal::Set(items) => { let mut m = Map::new(); m.insert( "$set".to_string(), Value::Array(items.iter().map(to_value).collect()), ); Value::Object(m) }
-PyVal::Dict(pairs) => { if marker_shaped(pairs) { let mut outer = Map::new(); outer.insert("$object".to_string(), to_object(pairs)); Value::Object(outer)
-} else { to_object(pairs) } } PyVal::Other(name) => Value::String(format!("<{name}>")), } }
+fn utf16_to_units(units: &[u16]) -> PStr { let mut out = Vec::with_capacity(units.len()); let mut i = 0; while i < units.len() { let u = units[i];
+if (u >> 10) == 54 && i + 1 < units.len() && (units[i + 1] >> 10) == 55 { let hi = u32::from(u & 0x3ff);
+let lo = u32::from(units[i + 1] & 0x3ff); out.push(0x10000 + (hi << 10) + lo); i += 2; } else { out.push(u32::from(u)); i += 1; } } out }
 #[rustfmt::skip]
-fn type_name(v: &PyVal) -> &'static str { match v { PyVal::Null => "NoneType", PyVal::Bool(_) => "bool", PyVal::Int(_) | PyVal::Big(_) => "int",
-PyVal::Float(_) => "float", PyVal::Str(_) => "str", PyVal::List(_) => "list", PyVal::Tuple(_) => "tuple", PyVal::Set(_) => "set", PyVal::Dict(_) => "dict",
-PyVal::Other(n) => n, } }
+fn units_to_omega(s: &PStr) -> Option<(bool, bool)> {
+    // (has_surrogate, adjacent_pair)
+let mut has = false; let mut adjacent = false; for w in s.windows(2) { if (w[0] >> 10) == 54 && (w[1] >> 10) == 55 { adjacent = true; } }
+for &u in s { if (u >> 10) == 54 || (u >> 10) == 55 { has = true; } } Some((has, adjacent)) }
 #[rustfmt::skip]
-fn truthy(v: &PyVal) -> bool { match v { PyVal::Null => false, PyVal::Bool(b) => *b, PyVal::Int(i) => *i != 0,
-PyVal::Big(s) => s.bytes().any(|b| b != b'0' && b != b'-'), PyVal::Float(f) => *f != 0.0, PyVal::Str(s) => !s.is_empty(),
-PyVal::List(x) | PyVal::Tuple(x) | PyVal::Set(x) => !x.is_empty(), PyVal::Dict(m) => !m.is_empty(), PyVal::Other(_) => true, } }
+fn units_to_utf16_units(s: &PStr) -> Vec<u16> { let mut out = Vec::new(); for &u in s { match char::from_u32(u) {
+Some(c) => out.extend(c.encode_utf16(&mut [0; 2]).iter()), None => out.push(u as u16), } } out }
 #[rustfmt::skip]
-fn as_int_like(v: &PyVal) -> Option<i64> { match v { PyVal::Bool(b) => Some(i64::from(*b)), PyVal::Int(i) => Some(*i), _ => None, } }
+fn marker_shaped(pairs: &[(P, P)]) -> bool { if pairs.len() == 1 { if let P::Str(k) = &pairs[0].0 { if let Some(ks) = pstr_to_string(k) {
+return MARKERS.contains(&ks.as_str()); } } return false; } if pairs.len() == 2 { let ks: Vec<Option<String>> = pairs.iter().map(|(k, _)| pstr_to_string_k(k)).collect();
+let a = ks[0].as_deref(); let b = ks[1].as_deref(); return (a == Some("$object") && b == Some("attrs")) || (a == Some("$repr") && b == Some("text"))
+|| (b == Some("$object") && a == Some("attrs")) || (b == Some("$repr") && a == Some("text")); } false }
 #[rustfmt::skip]
-fn py_eq(a: &PyVal, b: &PyVal) -> bool { match (a, b) { (PyVal::Null, PyVal::Null) => true, (PyVal::Str(x), PyVal::Str(y)) => x == y,
-(PyVal::List(x), PyVal::List(y)) | (PyVal::Tuple(x), PyVal::Tuple(y)) => { x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| py_eq(p, q)) }
-(PyVal::Set(x), PyVal::Set(y)) => { x.len() == y.len() && x.iter().all(|p| y.iter().any(|q| py_eq(p, q))) } (PyVal::Dict(x), PyVal::Dict(y)) => {
-x.len() == y.len() && x.iter().all(|(k, v)| { y.iter() .find(|(kk, _)| kk == k) .is_some_and(|(_, w)| py_eq(v, w)) }) } _ => {
-if let (Some(x), Some(y)) = (as_int_like(a), as_int_like(b)) { return x == y; } match (a, b) { (PyVal::Float(x), PyVal::Float(y)) => x == y,
-(PyVal::Big(s), PyVal::Big(t)) => s == t, (PyVal::Big(s), PyVal::Int(i)) | (PyVal::Int(i), PyVal::Big(s)) => s .parse::<i128>() .map(|x| x == i128::from(*i))
-.unwrap_or(false), (PyVal::Big(s), PyVal::Float(f)) | (PyVal::Float(f), PyVal::Big(s)) => { s.parse::<f64>().map(|x| x == *f).unwrap_or(false) }
-(PyVal::Float(f), other) | (other, PyVal::Float(f)) => { let Some(i) = as_int_like(other) else { return false; }; py_float_eq_int(*f, i) } _ => false, } } } }
+fn pstr_to_string_k(k: &P) -> Option<String> { if let P::Str(s) = k { pstr_to_string(s) } else { None } }
 #[rustfmt::skip]
-fn py_float_eq_int(f: f64, i: i64) -> bool { if !f.is_finite() || f.fract() != 0.0 { return false; }
-if f < -9_223_372_036_854_775_808.0 || f >= 9_223_372_036_854_775_808.0 { return false; } (f as i64) == i }
+fn to_value(v: &P) -> Value { match v { P::Null => Value::Null, P::Bool(b) => Value::Bool(*b), P::Int(i) => Value::Number(Number::from(*i)),
+P::Big(s) => marker("$int", Value::String(s.clone())), P::IntSub(i) => marker("$intsub", Value::Number(Number::from(*i))),
+P::BigSub(s) => marker("$intsub", Value::String(s.clone())), P::Float(f) => float_value(*f), P::FloatSub(f) => { let mut m = Map::new();
+m.insert("$floatsub".to_string(), Value::String(float_str(*f))); Value::Object(m) } P::Dec(s) => marker("$decimal", Value::String(s.clone())), P::Frac(n, d) => marker(
+"$fraction", Value::Array(vec![Value::String(n.clone()), Value::String(d.clone())]), ), P::NpInt(i, name) => marker( "$npint", Value::Array(vec![
+Value::String(i.to_string()), Value::String(name.clone()), ]), ), P::NpFloat(f, name) => marker( "$npfloat", Value::Array(vec![ Value::String(python_float_repr(*f)),
+Value::String(name.clone()), ]), ), P::Date(s) => marker("$date", Value::String(s.clone())), P::DateTime(s) => marker("$datetime", Value::String(s.clone())),
+P::Range(a, b, c) => marker( "$range", Value::Array(vec![ Value::Number(Number::from(*a)), Value::Number(Number::from(*b)), Value::Number(Number::from(*c)), ]), ),
+P::Str(s) => { let (has, adjacent) = units_to_omega(s).unwrap_or((false, false)); if !has { Value::String(pstr_to_string(s).unwrap_or_default()) } else if adjacent {
+marker( "$codepoints", Value::Array(s.iter().map(|u| Value::Number(Number::from(*u))).collect()), ) } else { marker( "$utf16", Value::Array( units_to_utf16_units(s)
+.into_iter() .map(|u| Value::Number(Number::from(u))) .collect(), ), ) } } P::Bytes(b) => marker( "$bytes",
+Value::Array(b.iter().map(|x| Value::Number(Number::from(*x))).collect()), ), P::List(items) => Value::Array(items.iter().map(to_value).collect()),
+P::Tuple(items) => marker("$tuple", Value::Array(items.iter().map(to_value).collect())),
+P::Set(items) => marker("$set", Value::Array(items.iter().map(to_value).collect())), P::Frozen(items) => marker( "$frozenset",
+Value::Array(items.iter().map(to_value).collect()), ), P::Dict(pairs) => { let all_strings = pairs .iter() .all(|(k, _)| matches!(k, P::Str(s) if !has_surrogate(s)));
+if all_strings { let mut m = Map::new(); for (k, val) in pairs { if let P::Str(s) = k { m.insert(pstr_to_string(s).unwrap_or_default(), to_value(val)); } }
+if marker_shaped(pairs) { marker("$object", Value::Object(m)) } else { Value::Object(m) } } else { marker( "$dict", Value::Array( pairs .iter()
+.map(|(k, val)| Value::Array(vec![to_value(k), to_value(val)])) .collect(), ), ) } } P::Path(s) => marker("$path", Value::String(s.clone())),
+P::Other(name) => Value::String(format!("<{name}>")), } }
 #[rustfmt::skip]
-fn unhashable(v: &PyVal) -> Option<PyErr> { match v { PyVal::List(_) => Some(PyErr::type_("unhashable type: 'list'")),
-PyVal::Dict(_) => Some(PyErr::type_("unhashable type: 'dict'")), PyVal::Set(_) => Some(PyErr::type_("unhashable type: 'set'")), _ => None, } }
+fn marker(key: &str, inner: Value) -> Value { let mut m = Map::new(); m.insert(key.to_string(), inner); Value::Object(m) }
 #[rustfmt::skip]
-fn set_add(set: &mut Vec<PyVal>, item: &PyVal) -> Result<(), PyErr> { if let Some(e) = unhashable(item) { return Err(e); }
-if !set.iter().any(|x| py_eq(x, item)) { set.push(item.clone()); } Ok(()) }
+fn has_surrogate(s: &PStr) -> bool { s.iter().any(|u| (u >> 10) == 54 || (u >> 10) == 55) }
 #[rustfmt::skip]
-fn set_contains(set: &[PyVal], item: &PyVal) -> bool { set.iter().any(|x| py_eq(x, item)) }
+fn float_value(f: f64) -> Value { if f.is_nan() { marker("$num", Value::String("NaN".to_string())) } else if f.is_infinite() { marker( "$num",
+Value::String(if f > 0.0 { "Infinity" } else { "-Infinity" }.to_string()), ) } else { Number::from_f64(f) .map(Value::Number) .unwrap_or(Value::Null) } }
 #[rustfmt::skip]
-fn set_of_iter(v: &PyVal) -> Result<Vec<PyVal>, PyErr> { let mut out = Vec::new(); match v { PyVal::List(items) | PyVal::Tuple(items) | PyVal::Set(items) => {
-for item in items { set_add(&mut out, item)?; } } PyVal::Str(s) => { for c in s.chars() { set_add(&mut out, &PyVal::Str(c.to_string()))?; } }
-PyVal::Dict(m) => { for (k, _) in m { set_add(&mut out, &PyVal::Str(k.clone()))?; } } _ => { return Err(PyErr::type_(format!( "'{}' object is not iterable",
-type_name(v) ))); } } Ok(out) }
+fn pstr_to_string(s: &PStr) -> Option<String> { s.iter().map(|&u| char::from_u32(u)).collect() }
 #[rustfmt::skip]
-fn py_contains(container: &PyVal, item: &PyVal) -> Result<bool, PyErr> { match container { PyVal::List(items) | PyVal::Tuple(items) | PyVal::Set(items) => {
-Ok(items.iter().any(|x| py_eq(x, item))) } PyVal::Dict(m) => { if let Some(e) = unhashable(item) { return Err(e); } if let PyVal::Str(s) = item {
-Ok(m.iter().any(|(k, _)| k == s)) } else { Ok(false) } } PyVal::Str(hay) => match item { PyVal::Str(needle) => Ok(hay.contains(needle.as_str())),
-_ => Err(PyErr::type_(format!( "'in <string>' requires string as left operand, not {}", type_name(item) ))), }, _ => Err(PyErr::type_(format!(
-"argument of type '{}' is not iterable", type_name(container) ))), } }
+fn pstr_concat(parts: &[&PStr], sep: &str) -> PStr { let mut out = Vec::new(); for (i, part) in parts.iter().enumerate() { if i > 0 { out.extend(ps(sep)); }
+out.extend((*part).iter().copied()); } out }
 #[rustfmt::skip]
-fn tuple_has(strs: &[&str], v: &PyVal) -> bool { strs.iter().any(|s| py_eq(&PyVal::Str((*s).to_string()), v)) }
+fn short_type(v: &P) -> &str { match v { P::Null => "NoneType", P::Bool(_) => "bool", P::Int(_) | P::Big(_) => "int", P::IntSub(_) | P::BigSub(_) => "int",
+P::Float(_) | P::FloatSub(_) => "float", P::Dec(_) => "Decimal", P::Frac(_, _) => "Fraction", P::NpInt(_, n) | P::NpFloat(_, n) => n, P::Date(_) => "date",
+P::DateTime(_) => "datetime", P::Range(_, _, _) => "range", P::Str(_) => "str", P::Bytes(_) => "bytes", P::List(_) => "list", P::Tuple(_) => "tuple", P::Set(_) => "set",
+P::Frozen(_) => "frozenset", P::Dict(_) => "dict", P::Path(_) => "WindowsPath", P::Other(n) => n, } }
 #[rustfmt::skip]
-fn dict_get<'a>(m: &'a [(String, PyVal)], key: &str) -> Option<&'a PyVal> { m.iter().find(|(k, _)| k == key).map(|(_, v)| v) }
+fn tp_name(v: &P) -> String { match v { P::Date(_) => "datetime.date".to_string(), P::DateTime(_) => "datetime.datetime".to_string(),
+P::Dec(_) => "decimal.Decimal".to_string(), P::Frac(_, _) => "fractions.Fraction".to_string(), P::Path(_) => "pathlib.WindowsPath".to_string(),
+P::Other(n) if n.starts_with("time:") => "datetime.time".to_string(), other => short_type(other).to_string(), } }
 #[rustfmt::skip]
-fn py_get<'a>(v: &'a PyVal, key: &str) -> Option<&'a PyVal> { match v { PyVal::Dict(m) => dict_get(m, key), _ => None, } }
+fn truthy(v: &P) -> bool { match v { P::Null => false, P::Bool(b) => *b, P::Int(i) => *i != 0, P::Big(s) => s.bytes().any(|b| b != b'0' && b != b'-'),
+P::IntSub(i) => *i != 0, P::BigSub(s) => s.bytes().any(|b| b != b'0' && b != b'-'), P::Float(f) => *f != 0.0, P::FloatSub(f) => *f != 0.0,
+P::Dec(s) => decimal_parts(s).map(|(_, d, _)| d != "0").unwrap_or(true), P::Frac(n, _) => frac_num_nonzero(n), P::NpInt(i, _) => *i != 0, P::NpFloat(f, _) => *f != 0.0,
+P::Date(_) | P::DateTime(_) | P::Path(_) => true, P::Range(a, b, c) => range_len(*a, *b, *c) > 0, P::Str(s) => !s.is_empty(), P::Bytes(b) => !b.is_empty(),
+P::List(x) | P::Tuple(x) | P::Set(x) | P::Frozen(x) => !x.is_empty(), P::Dict(m) => !m.is_empty(), P::Other(_) => true, } }
 #[rustfmt::skip]
-fn get_owned(v: &PyVal, key: &str) -> Option<PyVal> { py_get(v, key).cloned() }
+fn frac_num_nonzero(n: &str) -> bool { n.bytes().any(|b| b != b'0' && b != b'-') }
 #[rustfmt::skip]
-fn get_or(v: &PyVal, key: &str, default: PyVal) -> PyVal { py_get(v, key).cloned().unwrap_or(default) }
+fn range_len(a: i64, b: i64, c: i64) -> i64 { if c == 0 { return 0; } if c > 0 { if a >= b { 0 } else { (b - a + c - 1) / c } } else if a <= b { 0 } else {
+(a - b + (-c) - 1) / (-c) } }
 #[rustfmt::skip]
-fn dict_set(m: &mut Vec<(String, PyVal)>, key: &str, val: PyVal) { if let Some(slot) = m.iter_mut().find(|(k, _)| k == key) { slot.1 = val; } else {
-m.push((key.to_string(), val)); } }
+fn range_contains(a: i64, b: i64, c: i64, v: &P) -> Option<bool> { let x = match v { P::Int(i) | P::IntSub(i) => *i,
+P::Big(_) | P::NpInt(_, _) | P::Float(_) | P::FloatSub(_) => return None, _ => return None, }; if c == 0 { return Some(false); } let ok_dir = if c > 0 { x >= a && x < b
+} else { x <= a && x > b }; Some(ok_dir && (x - a) % c == 0) }
 #[rustfmt::skip]
-fn dict_lookup_key(m: &[(String, PyVal)], key: &PyVal) -> Result<Option<PyVal>, PyErr> { if let Some(e) = unhashable(key) { return Err(e); }
-if let PyVal::Str(s) = key { return Ok(dict_get(m, s).cloned()); } Ok(None) }
+fn int_text(v: &P) -> Option<(bool, String)> { let raw = match v { P::Bool(b) => return Some((false, if *b { "1".to_string() } else { "0".to_string() })),
+P::Int(i) | P::IntSub(i) | P::NpInt(i, _) => i.to_string(), P::Big(s) | P::BigSub(s) => s.clone(), _ => return None, }; let (neg, digits) = match raw.strip_prefix('-') {
+Some(r) => (true, r.to_string()), None => (false, raw), }; let trimmed = digits.trim_start_matches('0'); let d = if trimmed.is_empty() { "0".to_string() } else {
+trimmed.to_string() }; Some((neg && d != "0", d)) }
 #[rustfmt::skip]
-fn py_is_space(c: char) -> bool { matches!( c, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{1f}' | ' ' | '\u{85}' | '\u{a0}'
-| '\u{1680}' | '\u{2000}' ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' ) }
+fn int_eq(a: &P, b: &P) -> bool { match (int_text(a), int_text(b)) { (Some(x), Some(y)) => x == y, _ => false, } }
 #[rustfmt::skip]
-fn py_strip(s: &str) -> String { s.trim_matches(py_is_space).to_string() }
+fn exact_decimal(f: f64) -> (bool, String, i32) { let bits = f.to_bits(); let neg = (bits >> 63) == 1; let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+let frac = bits & ((1u64 << 52) - 1); if exp_bits == 0 && frac == 0 { return (false, "0".to_string(), 0); } let (m, e): (u64, i32) = if exp_bits == 0 { (frac, -1074)
+} else { ((1u64 << 52) | frac, exp_bits - 1023 - 52) }; let mut num: Vec<u32> = vec![(m % 1_000_000_000) as u32, (m / 1_000_000_000) as u32];
+while num.last() == Some(&0) { num.pop(); } let mut exp10 = 0i32; if e >= 0 { for _ in 0..e { big_mul_small(&mut num, 2); } } else { for _ in 0..(-e) {
+big_mul_small(&mut num, 5); } exp10 = e; } let mut ds = big_digits(num); while ds.len() > 1 && ds.ends_with('0') { ds.pop(); exp10 += 1; } (neg, ds, exp10) }
 #[rustfmt::skip]
-fn py_rstrip(s: &str) -> &str { s.trim_end_matches(py_is_space) }
+fn big_mul_small(v: &mut Vec<u32>, m: u32) { let mut carry = 0u64; for x in v.iter_mut() { let t = u64::from(*x) * u64::from(m) + carry; *x = (t % 1_000_000_000) as u32;
+carry = t / 1_000_000_000; } while carry > 0 { v.push((carry % 1_000_000_000) as u32); carry /= 1_000_000_000; } }
 #[rustfmt::skip]
-fn py_float(v: &PyVal) -> Result<f64, PyErr> { match v { PyVal::Bool(b) => Ok(if *b { 1.0 } else { 0.0 }), PyVal::Int(i) => Ok(*i as f64),
-PyVal::Big(s) => match s.parse::<f64>() { Ok(f) if f.is_finite() => Ok(f), _ => Err(PyErr::overflow("int too large to convert to float")), },
-PyVal::Float(f) => Ok(*f), PyVal::Str(s) => parse_py_float(s), _ => Err(PyErr::type_(format!( "float() argument must be a string or a real number, not '{}'",
-type_name(v) ))), } }
+fn big_digits(mut v: Vec<u32>) -> String { while v.len() > 1 && *v.last().unwrap_or(&0) == 0 { v.pop(); } let mut s = String::new(); if let Some(x) = v.pop() {
+s.push_str(&x.to_string()); } for x in v.iter().rev() { s.push_str(&format!("{:09}", x)); } s }
 #[rustfmt::skip]
-fn parse_py_float(raw: &str) -> Result<f64, PyErr> { let s = py_strip(raw); if s.is_empty() { return Err(PyErr::value(format!(
-"could not convert string to float: {}", py_repr(&PyVal::Str(raw.to_string())) ))); } let lower = s.to_ascii_lowercase();
-let (sign, body) = if let Some(rest) = lower.strip_prefix('-') { (-1.0, rest) } else if let Some(rest) = lower.strip_prefix('+') { (1.0, rest) } else {
-(1.0, lower.as_str()) }; if body == "inf" || body == "infinity" { return Ok(sign * f64::INFINITY); } if body == "nan" { return Ok(f64::NAN); }
-    // Underscores are allowed only between digits (and not next to '.', 'e', sign).
-let bytes = body.as_bytes(); let mut cleaned = String::with_capacity(body.len()); for (i, c) in bytes.iter().enumerate() { if *c == b'_' {
+fn decimal_parts(text: &str) -> Option<(bool, String, i32)> { let t = text.trim(); let (neg, t) = match t.strip_prefix('-') { Some(r) => (true, r),
+None => (false, t.strip_prefix('+').unwrap_or(t)), }; let low = t.to_ascii_lowercase(); if low == "nan" || low == "inf" || low == "infinity" { return None; }
+let (mant, exp) = match low.split_once('e') { Some((m, e)) => (m, e.parse::<i32>().ok()?), None => (low.as_str(), 0), };
+let (intpart, fracpart) = match mant.split_once('.') { Some((a, b)) => (a, b), None => (mant, ""), };
+if (!intpart.is_empty() && !intpart.bytes().all(|b| b.is_ascii_digit())) || !fracpart.bytes().all(|b| b.is_ascii_digit()) { return None; }
+let mut digits: String = format!("{intpart}{fracpart}"); let mut exp10 = exp - fracpart.len() as i32; let trimmed_map = digits.trim_start_matches('0');
+digits = if trimmed_map.is_empty() { "0".to_string() } else { trimmed_map.to_string() }; if digits == "0" { return Some((false, "0".to_string(), 0)); }
+while digits.len() > 1 && digits.ends_with('0') { digits.pop(); exp10 += 1; } Some((neg, digits, exp10)) }
+#[rustfmt::skip]
+fn int_as_decimal(v: &P) -> Option<(bool, String, i32)> { let (neg, d) = int_text(v)?; if d == "0" { return Some((false, "0".to_string(), 0)); } Some((neg, d, 0)) }
+#[rustfmt::skip]
+fn frac_parts(v: &P) -> Option<(String, String)> { if let P::Frac(n, d) = v { let (neg_n, nn) = int_text(&P::Big(n.clone()))?;
+let (neg_d, dd) = int_text(&P::Big(d.clone()))?; let num = if neg_n != neg_d { format!("-{nn}") } else { nn }; return Some((num, dd)); }
+if let Some((neg, d, e)) = int_as_decimal(v) { if e >= 0 { let mut d = d; for _ in 0..e { d.push('0'); } let num = if neg { format!("-{d}") } else { d };
+return Some((num, "1".to_string())); } } None }
+#[rustfmt::skip]
+fn frac_cmp_rational(an: &str, ad: &str, bn: &str, bd: &str) -> Option<std::cmp::Ordering> {
+    // compare an/ad vs bn/bd by cross multiplication in i128
+let an: i128 = an.parse().ok()?; let ad: i128 = ad.parse().ok()?; let bn: i128 = bn.parse().ok()?; let bd: i128 = bd.parse().ok()?; let l = an.checked_mul(bd)?;
+let r = bn.checked_mul(ad)?; Some(l.cmp(&r)) }
+#[rustfmt::skip]
+fn frac_eq(a: &P, b: &P) -> bool { if let (P::Frac(an, ad), P::Frac(bn, bd)) = (a, b) { if let Some(o) = frac_cmp_rational(an, ad, bn, bd) {
+return o == std::cmp::Ordering::Equal; } return false; } if let (Some((an, ad)), Some((bn, bd))) = (frac_parts(a), frac_parts(b)) {
+if let Some(o) = frac_cmp_rational(&an, &ad, &bn, &bd) { return o == std::cmp::Ordering::Equal; } } false }
+#[rustfmt::skip]
+fn frac_eq_float(num: &str, den: &str, f: f64) -> bool { if f.is_nan() || f.is_infinite() { return false; } let bits = f.to_bits();
+let exp_bits = ((bits >> 52) & 0x7ff) as i32; let frac = bits & ((1u64 << 52) - 1); if exp_bits == 0 && frac == 0 { return !frac_num_nonzero(num); }
+let (m, e): (u64, i32) = if exp_bits == 0 { (frac, -1074) } else { ((1u64 << 52) | frac, exp_bits - 1023 - 52) };
+let (Ok(an), Ok(ad)) = (num.parse::<i128>(), den.parse::<i128>()) else { return false; }; if e >= 0 { let Some(rhs) = (m as i128).checked_shl(e as u32) else {
+return false; }; let Some(mul) = rhs.checked_mul(ad) else { return false; }; an == mul } else { let Some(lhs) = an.checked_shl((-e) as u32) else { return false; };
+let Some(mul) = (m as i128).checked_mul(ad) else { return false; }; lhs == mul } }
+#[rustfmt::skip]
+fn frac_eq_int(num: &str, den: &str, v: &P) -> bool { let Some((neg, d)) = int_text(v) else { return false; }; let Some(an) = num.parse::<i128>().ok() else {
+return false; }; let Some(ad) = den.parse::<i128>().ok() else { return false; }; let (Ok(xn), Ok(xd)) = (d.parse::<i128>(), Ok::<i128, ()>(1)) else { return false; };
+let _ = xd; let x = if neg { -xn } else { xn }; an == x * ad }
+#[rustfmt::skip]
+fn dec_eq_float(text: &str, f: f64) -> bool { let Some((dneg, dd, de)) = decimal_parts(text) else { return false; }; if f.is_nan() || f.is_infinite() { return false; }
+let (fneg, fd, fe) = exact_decimal(f); if dd == "0" || fd == "0" { return dd == "0" && fd == "0"; } (dneg, dd, de) == (fneg, fd, fe) }
+#[rustfmt::skip]
+fn float_eq(a: f64, b: f64) -> bool { a == b }
+#[rustfmt::skip]
+fn py_eq(a: &P, b: &P) -> bool { match (a, b) { (P::Null, P::Null) => true, (P::Str(x), P::Str(y)) => x == y, (P::Bytes(x), P::Bytes(y)) => x == y,
+(P::Dict(x), P::Dict(y)) => { x.len() == y.len() && x.iter().all(|(k, v)| { dict_lookup(y, k) .ok() .flatten() .is_some_and(|w| py_eq(v, &w)) }) }
+(P::Set(x) | P::Frozen(x), P::Set(y) | P::Frozen(y)) => { x.len() == y.len() && x.iter().all(|p| y.iter().any(|q| py_eq(p, q))) }
+(P::List(x), P::List(y)) | (P::Tuple(x), P::Tuple(y)) => { x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| py_eq(p, q)) }
+(P::Range(a1, b1, c1), P::Range(a2, b2, c2)) => { let l1 = range_len(*a1, *b1, *c1); let l2 = range_len(*a2, *b2, *c2); if l1 == 0 || l2 == 0 { l1 == l2
+} else if l1 != l2 || a1 != a2 { false } else if l1 == 1 { true } else { c1 == c2 } } (P::Date(x), P::Date(y)) => x == y, (P::DateTime(x), P::DateTime(y)) => x == y,
+_ => { if is_numish(a) && is_numish(b) { return num_eq(a, b); } match (a, b) { (P::Frac(_, _), _) | (_, P::Frac(_, _)) => frac_eq(a, b), _ => false, } } } }
+#[rustfmt::skip]
+fn is_numish(v: &P) -> bool { matches!( v, P::Bool(_) | P::Int(_) | P::Big(_) | P::IntSub(_) | P::BigSub(_) | P::Float(_) | P::FloatSub(_) | P::Dec(_) | P::Frac(_, _)
+| P::NpInt(_, _) | P::NpFloat(_, _) ) }
+#[rustfmt::skip]
+fn int_eq_float(neg: bool, d: &str, f: f64) -> bool { if f.is_nan() || f.is_infinite() { return false; } let (fn_, fd, fe) = exact_decimal(f); if fd == "0" {
+return d == "0"; } if fe < 0 { return false; } let mut fd = fd; for _ in 0..fe { fd.push('0'); } (fn_, fd) == (neg, d.to_string()) }
+#[rustfmt::skip]
+fn num_eq(a: &P, b: &P) -> bool { if let (P::Dec(x), P::Dec(y)) = (a, b) { return decimal_parts(x) == decimal_parts(y); }
+if let (P::Dec(x), other) | (other, P::Dec(x)) = (a, b) { if let Some((neg, d, e)) = int_as_decimal(other) { if e >= 0 { let mut d = d; for _ in 0..e { d.push('0'); }
+return decimal_parts(x) == Some((neg, d, 0)); } } if let P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) = other { return dec_eq_float(x, *f); }
+if let P::Bool(_) | P::Int(_) | P::NpInt(_, _) | P::Big(_) | P::IntSub(_) | P::BigSub(_) = other { return int_as_decimal(other).is_some_and(|(neg, d, e)| { let mut d = d;
+for _ in 0..e { d.push('0'); } decimal_parts(x) == Some((neg, d, 0)) }); } return false; } if let (P::Frac(_, _), _) | (_, P::Frac(_, _)) = (a, b) {
+if let (P::Frac(n, d), P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _)) = (a, b) { return frac_eq_float(n, d, *f); }
+if let (P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _), P::Frac(n, d)) = (a, b) { return frac_eq_float(n, d, *f); } if let P::Frac(n, d) = a { if let P::Bool(_)
+| P::Int(_) | P::IntSub(_) | P::Big(_) | P::BigSub(_) | P::NpInt(_, _) = b { return frac_eq_int(n, d, b); } } if let P::Frac(n, d) = b { if let P::Bool(_) | P::Int(_)
+| P::IntSub(_) | P::Big(_) | P::BigSub(_) | P::NpInt(_, _) = a { return frac_eq_int(n, d, a); } } return frac_eq(a, b); } let a_float = match a {
+P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) => Some(*f), _ => None, }; let b_float = match b { P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) => Some(*f), _ => None,
+}; match (a_float, b_float) { (Some(x), Some(y)) => float_eq(x, y), (Some(f), None) => int_text(b).is_some_and(|(neg, d)| int_eq_float(neg, &d, f)),
+(None, Some(f)) => int_text(a).is_some_and(|(neg, d)| int_eq_float(neg, &d, f)), (None, None) => int_eq(a, b), } }
+#[rustfmt::skip]
+fn unhashable(v: &P) -> Option<PyErr> { match v { P::List(_) => Some(PyErr::type_("unhashable type: 'list'")),
+P::Dict(_) => Some(PyErr::type_("unhashable type: 'dict'")), P::Set(_) => Some(PyErr::type_("unhashable type: 'set'")),
+P::Tuple(items) => items.iter().find_map(unhashable), _ => None, } }
+#[rustfmt::skip]
+fn set_add(set: &mut Vec<P>, item: &P) -> Result<(), PyErr> { if let Some(e) = unhashable(item) { return Err(e); } if !set.iter().any(|x| py_eq(x, item)) {
+set.push(item.clone()); } Ok(()) }
+#[rustfmt::skip]
+fn set_contains(set: &[P], item: &P) -> Result<bool, PyErr> { if let Some(e) = unhashable(item) { return Err(e); } Ok(set.iter().any(|x| py_eq(x, item))) }
+#[rustfmt::skip]
+fn range_items(a: i64, b: i64, c: i64) -> Vec<P> { let mut out = Vec::new(); let mut x = a; let n = range_len(a, b, c); for _ in 0..n { out.push(P::Int(x)); x += c; } out
+}
+#[rustfmt::skip]
+fn set_of_iter(v: &P) -> Result<Vec<P>, PyErr> { let mut out = Vec::new(); match v { P::List(items) | P::Tuple(items) | P::Set(items) | P::Frozen(items) => {
+for item in items { set_add(&mut out, item)?; } } P::Str(s) => { for &u in s { set_add(&mut out, &P::Str(vec![u]))?; } } P::Dict(m) => { for (k, _) in m {
+set_add(&mut out, k)?; } } P::Bytes(b) => { for &x in b { set_add(&mut out, &P::Int(i64::from(x)))?; } } P::Range(a, b, c) => { for item in range_items(*a, *b, *c) {
+set_add(&mut out, &item)?; } } _ => { return Err(PyErr::type_(format!( "'{}' object is not iterable", tp_name(v) ))); } } Ok(out) }
+#[rustfmt::skip]
+fn py_contains(container: &P, item: &P) -> Result<bool, PyErr> { match container { P::List(items) | P::Tuple(items) => Ok(items.iter().any(|x| py_eq(x, item))),
+P::Set(items) | P::Frozen(items) => set_contains(items, item), P::Dict(m) => Ok(dict_lookup(m, item)?.is_some()), P::Str(hay) => match item {
+P::Str(needle) => Ok(units_contains(hay, needle)), _ => Err(PyErr::type_(format!( "'in <string>' requires string as left operand, not {}", short_type(item) ))), },
+P::Bytes(hay) => match item { P::Bytes(needle) => Ok(bytes_contains(hay, needle)), other => { if let Some((_, d)) = int_text(other) {
+let Some(x) = d.parse::<i64>().ok() else { return Err(PyErr::value("byte must be in range(0, 256)")); }; if !(0..=255).contains(&x) {
+return Err(PyErr::value("byte must be in range(0, 256)")); } Ok(hay.contains(&(x as u8))) } else { Err(PyErr::type_(format!( "a bytes-like object is required, not '{}'",
+short_type(other) ))) } } }, P::Range(a, b, c) => Ok(range_contains(*a, *b, *c, item).unwrap_or(false)), _ => Err(PyErr::type_(format!(
+"argument of type '{}' is not iterable", tp_name(container) ))), } }
+#[rustfmt::skip]
+fn units_contains(hay: &PStr, needle: &PStr) -> bool { if needle.is_empty() { return true; } hay.windows(needle.len()).any(|w| w == needle.as_slice()) }
+#[rustfmt::skip]
+fn bytes_contains(hay: &[u8], needle: &[u8]) -> bool { needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle) }
+#[rustfmt::skip]
+fn tuple_has(strs: &[&str], v: &P) -> bool { match v { P::Str(s) => strs.iter().any(|x| s == &ps(x)), _ => false, } }
+#[rustfmt::skip]
+fn dict_get<'a>(m: &'a [(P, P)], key: &str) -> Option<&'a P> { let k = ps(key); m.iter() .find(|(x, _)| matches!(x, P::Str(s) if *s == k)) .map(|(_, v)| v) }
+#[rustfmt::skip]
+fn dict_lookup(m: &[(P, P)], key: &P) -> Result<Option<P>, PyErr> { if let Some(e) = unhashable(key) { return Err(e); } Ok(m.iter() .find(|(k, _)| py_eq(k, key))
+.map(|(_, v)| v.clone())) }
+#[rustfmt::skip]
+fn get_str(v: &P, key: &str) -> Option<P> { match v { P::Dict(m) => dict_get(m, key).cloned(), _ => None, } }
+#[rustfmt::skip]
+fn get_or(v: &P, key: &str, default: P) -> P { get_str(v, key).unwrap_or(default) }
+#[rustfmt::skip]
+fn dict_set(m: &mut Vec<(P, P)>, key: P, val: P) { if let Some(slot) = m.iter_mut().find(|(k, _)| py_eq(k, &key)) { slot.1 = val; } else { m.push((key, val)); } }
+#[rustfmt::skip]
+fn py_is_space(c: u32) -> bool { matches!( c, 0x09 | 0x0a | 0x0b | 0x0c | 0x0d | 0x1c | 0x1d | 0x1e | 0x1f | 0x20 | 0x85 | 0xa0 | 0x1680
+| 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 ) }
+#[rustfmt::skip]
+fn py_strip(s: &PStr) -> PStr { let mut a = 0usize; let mut b = s.len(); while a < b && py_is_space(s[a]) { a += 1; } while b > a && py_is_space(s[b - 1]) { b -= 1; }
+s[a..b].to_vec() }
+#[rustfmt::skip]
+fn py_rstrip(s: &PStr) -> PStr { let mut b = s.len(); while b > 0 && py_is_space(s[b - 1]) { b -= 1; } s[..b].to_vec() }
+static ND_STARTS: [u32; 64] = [
+    0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66,
+    0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90,
+    0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+    0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650,
+    0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x16a60, 0x16ac0, 0x16b50,
+    0x1d7ce, 0x1e140, 0x1e2f0, 0x1e950, 0x1fbf0, 0x11f50, 0x1ccf0,
+];
+#[rustfmt::skip]
+fn nd_value(c: u32) -> Option<u32> { for &start in &ND_STARTS { if c >= start && c < start + 10 { return Some(c - start); } } None }
+#[rustfmt::skip]
+fn parse_py_float(s: &PStr) -> Result<f64, PyErr> { let raw_err = || { PyErr::value(format!( "could not convert string to float: {}", py_repr_units(s) )) };
+let stripped = py_strip(s); if stripped.is_empty() { return Err(raw_err()); } let mut ascii = String::new(); for &u in &stripped { if u < 128 {
+ascii.push(u as u8 as char); } else if let Some(d) = nd_value(u) { ascii.push((b'0' + d as u8) as char); } else { return Err(raw_err()); } }
+let lower = ascii.to_ascii_lowercase(); let (sign, body) = if let Some(r) = lower.strip_prefix('-') { (-1.0, r) } else if let Some(r) = lower.strip_prefix('+') { (1.0, r)
+} else { (1.0, lower.as_str()) }; if body == "inf" || body == "infinity" { return Ok(sign * f64::INFINITY); } if body == "nan" { return Ok(f64::NAN); }
+let bytes = body.as_bytes(); let mut cleaned = String::with_capacity(body.len()); for (i, &c) in bytes.iter().enumerate() { if c == b'_' {
 let prev = i.checked_sub(1).and_then(|j| bytes.get(j)).copied(); let next = bytes.get(i + 1).copied(); let ok_prev = prev.is_some_and(|p| p.is_ascii_digit());
-let ok_next = next.is_some_and(|n| n.is_ascii_digit()); if !(ok_prev && ok_next) { return Err(PyErr::value(format!( "could not convert string to float: {}",
-py_repr(&PyVal::Str(raw.to_string())) ))); } } else { cleaned.push(*c as char); } }
-    // Reject Rust-only spellings such as "infinity" handled above; require digits.
-if !cleaned.bytes().any(|c| c.is_ascii_digit()) { return Err(PyErr::value(format!( "could not convert string to float: {}",
-py_repr(&PyVal::Str(raw.to_string())) ))); } match cleaned.parse::<f64>() { Ok(f) => Ok(sign * f), Err(_) => Err(PyErr::value(format!(
-"could not convert string to float: {}", py_repr(&PyVal::Str(raw.to_string())) ))), } }
+let ok_next = next.is_some_and(|n| n.is_ascii_digit()); if !(ok_prev && ok_next) { return Err(raw_err()); } } else { cleaned.push(c as char); } }
+if !cleaned.bytes().any(|c| c.is_ascii_digit()) { return Err(raw_err()); } match cleaned.parse::<f64>() { Ok(f) => Ok(sign * f), Err(_) => Err(raw_err()), } }
 #[rustfmt::skip]
-fn float_str(f: f64) -> String { if f.is_nan() { "nan".to_string() } else if f.is_infinite() { if f > 0.0 { "inf".to_string() } else { "-inf".to_string() }
-} else { python_float_repr(f) } }
+fn py_float(v: &P) -> Result<f64, PyErr> { match v { P::Bool(b) => Ok(if *b { 1.0 } else { 0.0 }), P::Int(i) | P::IntSub(i) | P::NpInt(i, _) => Ok(*i as f64),
+P::Big(s) | P::BigSub(s) => match s.parse::<f64>() { Ok(f) if f.is_finite() => Ok(f), _ => Err(PyErr::overflow("int too large to convert to float")), },
+P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) => Ok(*f), P::Dec(s) => match decimal_parts(s) { Some((neg, digits, exp10)) => {
+let text = format!("{}{}e{}", if neg { "-" } else { "" }, digits, exp10); text.parse::<f64>() .map_err(|_| PyErr::value(format!("cannot convert Decimal to float: {s}")))
+} None => Err(PyErr::value("cannot convert Decimal to float")), }, P::Frac(n, d) => { let nf = n.parse::<f64>().unwrap_or(f64::NAN);
+let df = d.parse::<f64>().unwrap_or(f64::NAN); Ok(nf / df) } P::Str(s) => parse_py_float(s), P::Bytes(b) => { let as_text: Option<PStr> = b .iter()
+.map(|&x| char::from_u32(u32::from(x))) .map(|c| c.map(|c| c as u32)) .collect(); match as_text { Some(t) => parse_py_float(&t), None => Err(PyErr::value(format!(
+"could not convert string to float: {}", bytes_repr(b) ))), } } _ => Err(PyErr::type_(format!( "float() argument must be a string or a real number, not '{}'", tp_name(v)
+))), } }
 #[rustfmt::skip]
-fn python_float_repr(f: f64) -> String { if f == 0.0 { return if f.is_sign_negative() { "-0.0".to_string() } else { "0.0".to_string() }; }
-let raw = format!("{:e}", f); let Some((mant, exp_s)) = raw.split_once('e') else { return raw; }; let Ok(exp) = exp_s.parse::<i32>() else { return raw; };
-let (neg, mant) = match mant.strip_prefix('-') { Some(rest) => (true, rest), None => (false, mant), };
-let digits: String = mant.chars().filter(|c| *c != '.').collect(); let point = exp + 1; let mut body; if point >= 17 || point <= -4 { let rest = &digits[1..];
-body = digits[..1].to_string(); if !rest.is_empty() { body.push('.'); body.push_str(rest); } let abs = exp.unsigned_abs(); body.push('e');
-body.push(if exp < 0 { '-' } else { '+' }); body.push_str(&format!("{:02}", abs)); } else if point <= 0 { body = String::from("0."); for _ in 0..(-point) {
-body.push('0'); } body.push_str(&digits); } else if point as usize >= digits.len() { body = digits.clone(); for _ in 0..(point as usize - digits.len()) {
-body.push('0'); } body.push_str(".0"); } else { body = digits[..point as usize].to_string(); body.push('.'); body.push_str(&digits[point as usize..]); }
-if neg { body.insert(0, '-'); } body }
+fn py_repr_units(s: &PStr) -> String { let has_single = s.contains(&0x27); let has_double = s.contains(&0x22); let quote = if has_single && !has_double { 0x22 } else {
+0x27 }; let mut out = String::new(); out.push(quote as u8 as char); for &u in s { match u { 0x5c => out.push_str("\\\\"), 0x09 => out.push_str("\\t"),
+0x0a => out.push_str("\\n"), 0x0d => out.push_str("\\r"), c if c == quote => { out.push('\\'); out.push(c as u8 as char); }
+c if is_nonprint(c) => out.push_str(&unicode_escape(c)), c => { if let Some(ch) = char::from_u32(c) { out.push(ch); } } } } out.push(quote as u8 as char); out }
 #[rustfmt::skip]
-fn py_repr(v: &PyVal) -> String { match v { PyVal::Str(s) => { let quote = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
-let mut out = String::new(); out.push(quote); for c in s.chars() { match c { '\\' => out.push_str("\\\\"), '\n' => out.push_str("\\n"),
-'\r' => out.push_str("\\r"), '\t' => out.push_str("\\t"), c if c == quote => { out.push('\\'); out.push(c); } c => out.push(c), } } out.push(quote); out }
-PyVal::List(items) => format!( "[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ") ), PyVal::Tuple(items) => {
-let inner = items.iter().map(py_repr).collect::<Vec<_>>().join(", "); if items.len() == 1 { format!("({inner},)") } else { format!("({inner})") } }
-PyVal::Set(items) => format!( "{{{}}}", items.iter().map(py_repr).collect::<Vec<_>>().join(", ") ), PyVal::Dict(m) => format!( "{{{}}}", m.iter()
-.map(|(k, v)| format!("{}: {}", py_repr(&PyVal::Str(k.clone())), py_repr(v))) .collect::<Vec<_>>() .join(", ") ), _ => py_str(v), } }
+fn is_nonprint(u: u32) -> bool { if u == 0x20 { return false; } if u < 0x7f { return u < 0x20 || u == 0x7f; } if u <= 0x9f { return true; } matches!( u,
+0xa0 | 0xad | 0x61c | 0x1680 | 0x180e | 0x2000..=0x200f | 0x2028..=0x202f | 0x205f..=0x206f
+| 0x3000 | 0xdead | 0xe000..=0xf8ff | 0xfeff | 0xfff9..=0xfffb | 0xe0001 | 0xe0020..=0xe007f | 0xf0000..=0xffffd | 0x100000..=0x10fffd ) }
 #[rustfmt::skip]
-fn py_str(v: &PyVal) -> String { match v { PyVal::Null => "None".to_string(), PyVal::Bool(b) => { if *b { "True".to_string() } else { "False".to_string() } }
-PyVal::Int(i) => i.to_string(), PyVal::Big(s) => s.clone(), PyVal::Float(f) => float_str(*f), PyVal::Str(s) => s.clone(),
-PyVal::List(_) | PyVal::Tuple(_) | PyVal::Set(_) | PyVal::Dict(_) => py_repr(v), PyVal::Other(name) => format!("<{name}>"), } }
+fn unicode_escape(u: u32) -> String { if u <= 0xff { format!("\\x{:02x}", u) } else if u <= 0xffff { format!("\\u{:04x}", u) } else { format!("\\U{:08x}", u) } }
 #[rustfmt::skip]
-fn check_object(v: &PyVal, required: &[&str], optional: &[&str], label: &str) -> Result<(), PyErr> { let PyVal::Dict(m) = v else {
-return Err(PyErr::value(format!("{label}: unknown or missing fields"))); }; for (k, _) in m {
-if !required.contains(&k.as_str()) && !optional.contains(&k.as_str()) { return Err(PyErr::value(format!("{label}: unknown or missing fields"))); } }
-for r in required { if dict_get(m, r).is_none() { return Err(PyErr::value(format!("{label}: unknown or missing fields"))); } } Ok(()) }
+fn bytes_repr(b: &[u8]) -> String { let has_single = b.contains(&b'\''); let has_double = b.contains(&b'"'); let quote = if has_single && !has_double { b'"' } else {
+b'\'' }; let mut out = String::from("b"); out.push(quote as char); for &x in b { match x { b'\\' => out.push_str("\\\\"), b'\t' => out.push_str("\\t"),
+b'\n' => out.push_str("\\n"), b'\r' => out.push_str("\\r"), c if c == quote => { out.push('\\'); out.push(c as char); } 0x20..=0x7e => out.push(x as char),
+_ => out.push_str(&format!("\\x{:02x}", x)), } } out.push(quote as char); out }
 #[rustfmt::skip]
-fn text(value: &PyVal, limit: usize, label: &str) -> Result<String, PyErr> { let PyVal::Str(s) = value else { return Err(PyErr::value(format!(
-"{label}: expected nonempty text up to {limit} characters" ))); }; if py_strip(s).is_empty() || s.chars().count() > limit { return Err(PyErr::value(format!(
-"{label}: expected nonempty text up to {limit} characters" ))); } Ok(py_strip(s)) }
+fn float_str(f: f64) -> String { if f.is_nan() { "nan".to_string() } else if f.is_infinite() { if f > 0.0 { "inf".to_string() } else { "-inf".to_string() } } else {
+python_float_repr(f) } }
 #[rustfmt::skip]
-fn texts( value: &PyVal, maximum: usize, label: &str, limit: usize, minimum: usize, ) -> Result<Vec<String>, PyErr> { let PyVal::List(items) = value else {
+fn format_py_float(neg: bool, digits: &str, e: i32) -> String { let mut s = String::new(); if neg { s.push('-'); } if e >= 16 || e <= -5 { s.push_str(&digits[..1]);
+if digits.len() > 1 { s.push('.'); s.push_str(&digits[1..]); } s.push('e'); s.push(if e < 0 { '-' } else { '+' }); let a = e.unsigned_abs(); if a < 10 { s.push('0'); }
+s.push_str(&a.to_string()); } else { let point = e + 1; if point <= 0 { s.push_str("0."); for _ in 0..(-point) { s.push('0'); } s.push_str(digits);
+} else if point as usize >= digits.len() { s.push_str(digits); for _ in 0..(point as usize - digits.len()) { s.push('0'); } s.push_str(".0"); } else {
+s.push_str(&digits[..point as usize]); s.push('.'); s.push_str(&digits[point as usize..]); } } s }
+#[rustfmt::skip]
+fn python_float_repr(f: f64) -> String { if f.is_nan() { return "nan".to_string(); } if f.is_infinite() { return if f > 0.0 { "inf".to_string() } else {
+"-inf".to_string() }; } if f == 0.0 { return if f.is_sign_negative() { "-0.0".to_string() } else { "0.0".to_string() }; } let neg = f.is_sign_negative();
+let (_, digits, exp10) = exact_decimal(f); let bits = f.to_bits(); let e = digits.len() as i32 - 1 + exp10; if digits.len() == 1 {
+return format_py_float(neg, &digits, e); } for n in 1..=17usize { if n >= digits.len() { return format_py_float(neg, &digits, e); } let head = &digits[..n];
+let rest = &digits[n..]; let rb = rest.as_bytes(); let cmp = if rb[0] > b'5' { 1 } else if rb[0] < b'5' { -1 } else if rb[1..].iter().any(|&b| b != b'0') { 1 } else { 0
+}; let up: String = { let mut v: Vec<u8> = head.bytes().map(|b| b - b'0').collect(); let mut i = v.len(); loop { if i == 0 { v.insert(0, 1); break; } i -= 1;
+if v[i] == 9 { v[i] = 0; } else { v[i] += 1; break; } } v.iter().map(|d| (b'0' + d) as char).collect() }; let scale = e - n as i32 + 1; let rt = |d: &str| -> bool {
+format!("{}{}e{}", if neg { "-" } else { "" }, d, scale) .parse::<f64>() .map(|x| x.to_bits() == bits) .unwrap_or(false) };
+let norm = |d: &str, sc: i32| -> (String, i32) { let mut d = d.to_string(); let mut sc = sc; while d.len() > 1 && d.ends_with('0') { d.pop(); sc += 1; } (d, sc) };
+let chosen: Option<(String, i32)> = match cmp { -1 => rt(head).then(|| (head.to_string(), scale)), 1 => rt(&up).then(|| norm(&up, scale)), _ => { let d_ok = rt(head);
+let u_ok = rt(&up); let (dn, ds) = norm(head, scale); let (un, us) = norm(&up, scale); let d_even = ((dn.as_bytes()[dn.len() - 1] - b'0') & 1) == 0;
+let u_even = ((un.as_bytes()[un.len() - 1] - b'0') & 1) == 0; match (d_ok, u_ok) { (true, true) => { if d_even || !u_even { Some((dn, ds)) } else { Some((un, us)) } }
+(true, false) => Some((dn, ds)), (false, true) => Some((un, us)), _ => None, } } }; if let Some((d, sc)) = chosen { let out_e = sc + d.len() as i32 - 1;
+return format_py_float(neg, &d, out_e); } } format_py_float(neg, &digits, e) }
+#[rustfmt::skip]
+fn py_repr(v: &P) -> String { match v { P::Str(s) => py_repr_units(s), P::Bytes(b) => bytes_repr(b), P::Bool(b) => { if *b { "True".to_string() } else {
+"False".to_string() } } P::Null => "None".to_string(), P::Int(i) | P::IntSub(i) | P::NpInt(i, _) => i.to_string(), P::Big(s) | P::BigSub(s) => s.clone(),
+P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) => float_str(*f), P::Dec(s) => format!("Decimal('{}')", s), P::Frac(n, d) => format!("Fraction({}, {})", n, d),
+P::Date(s) => format!("datetime.date({})", s.replace('-', ", ")), P::DateTime(s) => format!("datetime.datetime.fromisoformat('{}')", s),
+P::Range(a, b, c) => format!("range({}, {}, {})", a, b, c), P::List(items) => format!( "[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ") ),
+P::Tuple(items) => { let inner = items.iter().map(py_repr).collect::<Vec<_>>().join(", "); if items.len() == 1 { format!("({inner},)") } else { format!("({inner})") } }
+P::Set(items) | P::Frozen(items) => { format!( "{{{}}}", items.iter().map(py_repr).collect::<Vec<_>>().join(", ") ) } P::Dict(m) => format!( "{{{}}}", m.iter()
+.map(|(k, val)| format!("{}: {}", py_repr(k), py_repr(val))) .collect::<Vec<_>>() .join(", ") ), P::Path(s) => format!( "WindowsPath('{}')",
+s.replace('\\', "\\\\").replace('\'', "\\'") ), P::Other(n) => format!("<{n}>"), } }
+#[rustfmt::skip]
+fn py_str(v: &P) -> PStr { match v { P::Null => ps("None"), P::Bool(b) => ps(if *b { "True" } else { "False" }),
+P::Int(i) | P::IntSub(i) | P::NpInt(i, _) => ps(&i.to_string()), P::Big(s) | P::BigSub(s) => ps(s), P::Float(f) | P::FloatSub(f) | P::NpFloat(f, _) => ps(&float_str(*f)),
+P::Dec(s) => ps(s), P::Frac(n, d) => ps(&format!("{n}/{d}")), P::Date(s) => ps(s), P::DateTime(s) => ps(&s.replacen('T', " ", 1)),
+P::Range(a, b, c) => ps(&format!("range({}, {}, {})", a, b, c)), P::Str(s) => s.clone(), P::Path(s) => ps(s), _ => ps(&py_repr(v)), } }
+#[rustfmt::skip]
+fn check_object(v: &P, required: &[&str], optional: &[&str], label: &str) -> Result<(), PyErr> { let P::Dict(m) = v else {
+return Err(PyErr::value(format!("{label}: unknown or missing fields"))); }; let allowed = |k: &P| -> bool { if let P::Str(s) = k { if let Some(k) = pstr_to_string(s) {
+return required.contains(&k.as_str()) || optional.contains(&k.as_str()); } } false }; for (k, _) in m { if !allowed(k) {
+return Err(PyErr::value(format!("{label}: unknown or missing fields"))); } } for r in required { if !m.iter().any(|(k, _)| matches!(k, P::Str(s) if s == &ps(r))) {
+return Err(PyErr::value(format!("{label}: unknown or missing fields"))); } } Ok(()) }
+#[rustfmt::skip]
+fn text(value: &P, limit: usize, label: &str) -> Result<PStr, PyErr> { let P::Str(s) = value else { return Err(PyErr::value(format!(
+"{label}: expected nonempty text up to {limit} characters" ))); }; let stripped = py_strip(s); if stripped.is_empty() || s.len() > limit {
+return Err(PyErr::value(format!( "{label}: expected nonempty text up to {limit} characters" ))); } Ok(stripped) }
+#[rustfmt::skip]
+fn texts( value: &P, maximum: usize, label: &str, limit: usize, minimum: usize, ) -> Result<Vec<PStr>, PyErr> { let P::List(items) = value else {
 return Err(PyErr::value(format!("{label}: invalid list length"))); }; if items.len() < minimum || items.len() > maximum {
 return Err(PyErr::value(format!("{label}: invalid list length"))); } let mut out = Vec::with_capacity(items.len()); for item in items {
 out.push(text(item, limit, label)?); } Ok(out) }
 #[rustfmt::skip]
-fn refs(value: &PyVal, allowed: &PyVal, maximum: usize, label: &str) -> Result<Vec<String>, PyErr> { let got = texts(value, maximum, label, 160, 0)?;
-if got.len() != set_of_iter(&PyVal::List( got.iter().map(|s| PyVal::Str(s.clone())).collect(), ))? .len() { return Err(PyErr::value(format!(
-"{label}: duplicated or unobserved reference" ))); } let aset = set_of_iter(allowed)?; for r in &got { if !set_contains(&aset, &PyVal::Str(r.clone())) {
+fn refs(value: &P, allowed: &P, maximum: usize, label: &str) -> Result<Vec<PStr>, PyErr> { let got = texts(value, maximum, label, 160, 0)?;
+let as_set = set_of_iter(&P::List(got.iter().map(|s| P::Str(s.clone())).collect()))?; if got.len() != as_set.len() { return Err(PyErr::value(format!(
+"{label}: duplicated or unobserved reference" ))); } let allowed_set = set_of_iter(allowed)?; for r in &got { if !set_contains(&allowed_set, &P::Str(r.clone()))? {
 return Err(PyErr::value(format!( "{label}: duplicated or unobserved reference" ))); } } Ok(got) }
 #[rustfmt::skip]
-fn number(value: &PyVal, low: f64, high: f64, label: &str, range: &str) -> Result<f64, PyErr> { let n = match value { PyVal::Int(i) => *i as f64,
-PyVal::Float(f) => *f, PyVal::Big(s) => match s.parse::<f64>() { Ok(f) if f.is_finite() => f,
-_ => return Err(PyErr::overflow("int too large to convert to float")), }, _ => { return Err(PyErr::value(format!( "{label}: expected finite number in {range}"
-))); } }; if !n.is_finite() || !(low <= n && n <= high) { return Err(PyErr::value(format!( "{label}: expected finite number in {range}" ))); } Ok(n) }
+fn number(value: &P, low: f64, high: f64, label: &str, range: &str) -> Result<f64, PyErr> { let n = match value { P::Int(i) => *i as f64, P::Float(f) => *f,
+P::Big(s) => match s.parse::<f64>() { Ok(f) if f.is_finite() => f, _ => return Err(PyErr::overflow("int too large to convert to float")), }, _ => {
+return Err(PyErr::value(format!( "{label}: expected finite number in {range}" ))); } }; if !n.is_finite() || !(low <= n && n <= high) { return Err(PyErr::value(format!(
+"{label}: expected finite number in {range}" ))); } Ok(n) }
 #[rustfmt::skip]
-fn position(portfolio: &PyVal, symbol: &PyVal) -> Result<(Option<f64>, Option<f64>), PyErr> { let PyVal::Dict(pm) = portfolio else { return Ok((None, None)); };
-let positions = dict_get(pm, "positions") .cloned() .unwrap_or_else(empty_dict); let row: PyVal = if let PyVal::List(items) = &positions { items .iter()
-.find(|p| { matches!(p, PyVal::Dict(_)) && py_eq(py_get(p, "symbol").unwrap_or(&PyVal::Null), symbol) }) .cloned() .unwrap_or_else(empty_dict)
-} else if let PyVal::Dict(pm) = &positions { dict_lookup_key(pm, symbol)?.unwrap_or(PyVal::Int(0)) } else { PyVal::Int(0) }; let quantity_val = match &row {
-PyVal::Dict(m) => dict_get(m, "quantity").cloned().unwrap_or(PyVal::Int(0)), other => other.clone(), }; let quantity = match py_float(&quantity_val) {
-Ok(q) => { if !q.is_finite() || q < 0.0 { return Ok((None, None)); } Some(q) } Err(e) if e.caught() => return Ok((None, None)), Err(e) => return Err(e), };
-let weights = match dict_get(pm, "actual_weights") { Some(v) => v.clone(), None => dict_get(pm, "weights").cloned().unwrap_or_else(empty_dict), };
-let first_weight = if let PyVal::Dict(wm) = &weights { dict_lookup_key(wm, symbol)? } else { None }; let weight_val = match first_weight {
-Some(v) if !matches!(v, PyVal::Null) => v, _ => { if let PyVal::Dict(rm) = &row { match dict_get(rm, "weight") { Some(v) => v.clone(),
-None => dict_get(rm, "actual_weight") .cloned() .unwrap_or(PyVal::Null), } } else { PyVal::Null } } }; let weight = match &weight_val { PyVal::Null => None,
-other => match py_float(other) { Ok(w) => { if !w.is_finite() || w < 0.0 { None } else { Some(w) } } Err(e) if e.caught() => None, Err(e) => return Err(e), },
-}; Ok((quantity, weight)) }
+fn position(portfolio: &P, symbol: &P) -> Result<(Option<f64>, Option<f64>), PyErr> { let P::Dict(_) = portfolio else { return Ok((None, None)); };
+let positions = get_or(portfolio, "positions", empty_dict()); let row: P = if let P::List(items) = &positions { items .iter()
+.find(|p| matches!(p, P::Dict(_)) && py_eq(&get_or(p, "symbol", P::Null), symbol)) .cloned() .unwrap_or_else(empty_dict) } else if let P::Dict(_) = &positions {
+dict_lookup(positions_dict(&positions), symbol)?.unwrap_or(P::Int(0)) } else { P::Int(0) }; let quantity_val = match &row {
+P::Dict(_) => get_or(&row, "quantity", P::Int(0)), other => other.clone(), }; let quantity = match py_float(&quantity_val) { Ok(q) => { if !q.is_finite() || q < 0.0 {
+return Ok((None, None)); } Some(q) } Err(e) if e.caught() => return Ok((None, None)), Err(e) => return Err(e), };
+let weights = match get_str(portfolio, "actual_weights") { Some(v) => v, None => get_or(portfolio, "weights", empty_dict()), };
+let first_weight = if let P::Dict(wm) = &weights { dict_lookup(wm, symbol)? } else { None }; let weight_val = match first_weight { Some(v) if !matches!(v, P::Null) => v,
+_ => { if let P::Dict(_) = &row { match get_str(&row, "weight") { Some(v) => v, None => get_or(&row, "actual_weight", P::Null), } } else { P::Null } } };
+let weight = match &weight_val { P::Null => None, other => match py_float(other) { Ok(w) => { if !w.is_finite() || w < 0.0 { None } else { Some(w) } }
+Err(e) if e.caught() => None, Err(e) => return Err(e), }, }; Ok((quantity, weight)) }
 #[rustfmt::skip]
-fn validate_decision_py( decision: &PyVal, symbols: &PyVal, evidence_ids: &PyVal, metric_refs: &PyVal, portfolio: &PyVal, ) -> Result<PyVal, PyErr> {
-check_object(decision, &DECISION_KEYS, &[], "decision")?; let PyVal::Dict(mut result) = decision.clone() else {
-return Err(PyErr::value("decision: unknown or missing fields")) }; let action = dict_get(&result, "action").cloned().unwrap_or(PyVal::Null);
-let symbol = dict_get(&result, "symbol").cloned().unwrap_or(PyVal::Null); if !tuple_has(&ACTIONS, &action) || !py_contains(symbols, &symbol)? {
-return Err(PyErr::value("decision: unknown action or symbol")); } let raw_weight = dict_get(&result, "target_weight") .cloned() .unwrap_or(PyVal::Null);
-let weight: Option<f64> = if matches!(raw_weight, PyVal::Null) { if !tuple_has(&["hold", "wait"], &action) { return Err(PyErr::value(
-"target_weight: required for an exposure change", )); } None } else { Some(number(&raw_weight, 0.0, 0.6, "target_weight", "0..0.6")?) };
+fn positions_dict(v: &P) -> &[(P, P)] { if let P::Dict(m) = v { m } else { &[] } }
+#[rustfmt::skip]
+fn validate_decision_py( decision: &P, symbols: &P, evidence_ids: &P, metric_refs: &P, portfolio: &P, ) -> Result<P, PyErr> {
+check_object(decision, &DECISION_KEYS, &[], "decision")?; let P::Dict(mut result) = decision.clone() else {
+return Err(PyErr::value("decision: unknown or missing fields")); }; let action = get_or(decision, "action", P::Null); let symbol = get_or(decision, "symbol", P::Null);
+if !tuple_has(&ACTIONS, &action) || !py_contains(symbols, &symbol)? { return Err(PyErr::value("decision: unknown action or symbol")); }
+let raw_weight = get_or(decision, "target_weight", P::Null); let weight: Option<f64> = if matches!(raw_weight, P::Null) { if !tuple_has(&["hold", "wait"], &action) {
+return Err(PyErr::value( "target_weight: required for an exposure change", )); } None } else { Some(number(&raw_weight, 0.0, 0.6, "target_weight", "0..0.6")?) };
 if tuple_has(&["buy", "increase"], &action) && weight == Some(0.0) { return Err(PyErr::value( "target_weight: entry or increase must be positive", )); }
-if py_eq(&action, &PyVal::Str("sell".to_string())) && weight != Some(0.0) { return Err(PyErr::value( "target_weight: sell requires a complete exit at zero", ));
-} let (quantity, current_weight) = position(portfolio, &symbol)?; if let Some(q) = quantity {
-if tuple_has(&["increase", "reduce", "sell", "hold"], &action) && q == 0.0 { return Err(PyErr::value("action: no position to manage")); }
-if tuple_has(&["buy", "wait"], &action) && q > 0.0 { return Err(PyErr::value( "action: an existing position requires a management action", )); }
-if let Some(cw) = current_weight { if py_eq(&action, &PyVal::Str("increase".to_string())) && weight.is_some_and(|w| w <= cw) { return Err(PyErr::value(
-"target_weight: increase must exceed current weight", )); } if py_eq(&action, &PyVal::Str("reduce".to_string())) && weight.is_some_and(|w| w >= cw) {
-return Err(PyErr::value( "target_weight: reduce must be below current weight", )); } if tuple_has(&["hold", "wait"], &action)
-&& weight.is_some_and(|w| (w - cw).abs() > 1e-9) { return Err(PyErr::value( "target_weight: hold/wait cannot change exposure", )); } } } dict_set( &mut result,
-"target_weight", match weight { None => PyVal::Null, Some(w) => PyVal::Float(w), }, ); let rs = dict_get(&result, "reasoning_summary") .cloned()
-.unwrap_or(PyVal::Null); dict_set( &mut result, "reasoning_summary", PyVal::Str(text(&rs, 3000, "reasoning_summary")?), );
-let hyp = dict_get(&result, "hypothesis") .cloned() .unwrap_or(PyVal::Null); dict_set( &mut result, "hypothesis", PyVal::Str(text(&hyp, 1000, "hypothesis")?),
-); let ev = dict_get(&result, "evidence_ids") .cloned() .unwrap_or(PyVal::Null); let ev_refs = refs(&ev, evidence_ids, 10, "evidence_ids")?; dict_set(
-&mut result, "evidence_ids", PyVal::List(ev_refs.into_iter().map(PyVal::Str).collect()), ); let mr = dict_get(&result, "metric_refs") .cloned()
-.unwrap_or(PyVal::Null); let mr_refs = refs(&mr, metric_refs, 20, "metric_refs")?; dict_set( &mut result, "metric_refs",
-PyVal::List(mr_refs.into_iter().map(PyVal::Str).collect()), ); let alts_raw = dict_get(&result, "alternatives") .cloned() .unwrap_or(PyVal::Null);
-let PyVal::List(mut alts) = alts_raw else { return Err(PyErr::value( "alternatives: compare at least three distinct actions", )); };
-if !(3..=ACTIONS.len()).contains(&alts.len()) { return Err(PyErr::value( "alternatives: compare at least three distinct actions", )); }
-let mut seen: Vec<PyVal> = Vec::new(); for alt in alts.iter_mut() { check_object(alt, &["action", "reason"], &[], "alternative")?;
-let alt_action = py_get(alt, "action").cloned().unwrap_or(PyVal::Null); if !tuple_has(&ACTIONS, &alt_action) || set_contains(&seen, &alt_action) {
-return Err(PyErr::value("alternatives: invalid or duplicate action")); } seen.push(alt_action);
-let alt_reason = py_get(alt, "reason").cloned().unwrap_or(PyVal::Null); let fixed = text(&alt_reason, 1000, "alternative.reason")?;
-if let PyVal::Dict(m) = alt { dict_set(m, "reason", PyVal::Str(fixed)); } } dict_set(&mut result, "alternatives", PyVal::List(alts));
-let risk_raw = dict_get(&result, "risk_plan") .cloned() .unwrap_or(PyVal::Null); check_object( &risk_raw,
-&["invalidation", "exit_conditions", "review_triggers"], &["max_loss_pct"], "risk_plan", )?; let PyVal::Dict(mut risk) = risk_raw else {
-return Err(PyErr::value("decision: unknown or missing fields")) }; let inv = dict_get(&risk, "invalidation") .cloned() .unwrap_or(PyVal::Null); dict_set(
-&mut risk, "invalidation", PyVal::Str(text(&inv, 1000, "risk_plan.invalidation")?), ); for key in ["exit_conditions", "review_triggers"] {
-let val = dict_get(&risk, key).cloned().unwrap_or(PyVal::Null); let list_val = if matches!(val, PyVal::Str(_)) { PyVal::List(vec![val]) } else { val };
-let label = format!("risk_plan.{key}"); let got = texts(&list_val, 10, &label, 1000, 1)?; dict_set( &mut risk, key,
-PyVal::List(got.into_iter().map(PyVal::Str).collect()), ); } if dict_get(&risk, "max_loss_pct").is_some() { let v = dict_get(&risk, "max_loss_pct") .cloned()
-.unwrap_or(PyVal::Null); let n = number(&v, 0.0, 100.0, "risk_plan.max_loss_pct", "0..100")?; dict_set(&mut risk, "max_loss_pct", PyVal::Float(n)); }
-dict_set(&mut result, "risk_plan", PyVal::Dict(risk)); let mgmt_raw = dict_get(&result, "management") .cloned() .unwrap_or(PyVal::Null); check_object(
-&mgmt_raw, &["what_changed", "prior_thesis_status", "why_action_now"], &[], "management", )?; let PyVal::Dict(mut mgmt) = mgmt_raw else {
-return Err(PyErr::value("decision: unknown or missing fields")) }; let pts = dict_get(&mgmt, "prior_thesis_status") .cloned() .unwrap_or(PyVal::Null);
-if !tuple_has(&THESIS_STATES, &pts) { return Err(PyErr::value( "management.prior_thesis_status: invalid status", )); }
-for key in ["what_changed", "why_action_now"] { let v = dict_get(&mgmt, key).cloned().unwrap_or(PyVal::Null); let label = format!("management.{key}");
-dict_set(&mut mgmt, key, PyVal::Str(text(&v, 1500, &label)?)); } dict_set(&mut result, "management", PyVal::Dict(mgmt));
-let unc = dict_get(&result, "uncertainties") .cloned() .unwrap_or(PyVal::Null); let got = texts(&unc, 10, "uncertainties", 1000, 0)?; dict_set( &mut result,
-"uncertainties", PyVal::List(got.into_iter().map(PyVal::Str).collect()), ); Ok(PyVal::Dict(result)) }
+if tuple_has(&["sell"], &action) && weight != Some(0.0) { return Err(PyErr::value( "target_weight: sell requires a complete exit at zero", )); }
+let (quantity, current_weight) = position(portfolio, &symbol)?; if let Some(q) = quantity { if tuple_has(&["increase", "reduce", "sell", "hold"], &action) && q == 0.0 {
+return Err(PyErr::value("action: no position to manage")); } if tuple_has(&["buy", "wait"], &action) && q > 0.0 { return Err(PyErr::value(
+"action: an existing position requires a management action", )); } if let Some(cw) = current_weight {
+if tuple_has(&["increase"], &action) && weight.is_some_and(|w| w <= cw) { return Err(PyErr::value( "target_weight: increase must exceed current weight", )); }
+if tuple_has(&["reduce"], &action) && weight.is_some_and(|w| w >= cw) { return Err(PyErr::value( "target_weight: reduce must be below current weight", )); }
+if tuple_has(&["hold", "wait"], &action) && weight.is_some_and(|w| (w - cw).abs() > 1e-9) { return Err(PyErr::value( "target_weight: hold/wait cannot change exposure",
+)); } } } dict_set( &mut result, P::Str(ps("target_weight")), match weight { None => P::Null, Some(w) => P::Float(w), }, );
+let rs = get_or(decision, "reasoning_summary", P::Null); dict_set( &mut result, P::Str(ps("reasoning_summary")), P::Str(text(&rs, 3000, "reasoning_summary")?), );
+let hyp = get_or(decision, "hypothesis", P::Null); dict_set( &mut result, P::Str(ps("hypothesis")), P::Str(text(&hyp, 1000, "hypothesis")?), );
+let ev = get_or(decision, "evidence_ids", P::Null); let ev_refs = refs(&ev, evidence_ids, 10, "evidence_ids")?;
+dict_set(&mut result, P::Str(ps("evidence_ids")), pstr_list(ev_refs)); let mr = get_or(decision, "metric_refs", P::Null);
+let mr_refs = refs(&mr, metric_refs, 20, "metric_refs")?; dict_set(&mut result, P::Str(ps("metric_refs")), pstr_list(mr_refs));
+let alts_raw = get_or(decision, "alternatives", P::Null); let P::List(mut alts) = alts_raw else { return Err(PyErr::value(
+"alternatives: compare at least three distinct actions", )); }; if !(3..=ACTIONS.len()).contains(&alts.len()) { return Err(PyErr::value(
+"alternatives: compare at least three distinct actions", )); } let mut seen: Vec<P> = Vec::new(); for alt in alts.iter_mut() {
+check_object(alt, &["action", "reason"], &[], "alternative")?; let alt_action = get_or(alt, "action", P::Null);
+if !tuple_has(&ACTIONS, &alt_action) || set_contains(&seen, &alt_action)? { return Err(PyErr::value("alternatives: invalid or duplicate action")); }
+set_add(&mut seen, &alt_action)?; let alt_reason = get_or(alt, "reason", P::Null); let fixed = text(&alt_reason, 1000, "alternative.reason")?; if let P::Dict(m) = alt {
+dict_set(m, P::Str(ps("reason")), P::Str(fixed)); } } dict_set(&mut result, P::Str(ps("alternatives")), P::List(alts));
+let risk_raw = get_or(decision, "risk_plan", P::Null); check_object( &risk_raw, &["invalidation", "exit_conditions", "review_triggers"], &["max_loss_pct"], "risk_plan",
+)?; let P::Dict(mut risk) = risk_raw else { return Err(PyErr::value("decision: unknown or missing fields")); };
+let inv = get_or(&P::Dict(risk.clone()), "invalidation", P::Null); dict_set( &mut risk, P::Str(ps("invalidation")), P::Str(text(&inv, 1000, "risk_plan.invalidation")?),
+); for key in ["exit_conditions", "review_triggers"] { let val = dict_get(&risk, key).cloned().unwrap_or(P::Null); let list_val = if matches!(val, P::Str(_)) {
+P::List(vec![val]) } else { val }; let label = format!("risk_plan.{key}"); let got = texts(&list_val, 10, &label, 1000, 1)?;
+dict_set(&mut risk, P::Str(ps(key)), pstr_list(got)); } if dict_get(&risk, "max_loss_pct").is_some() {
+let v = dict_get(&risk, "max_loss_pct").cloned().unwrap_or(P::Null); let n = number(&v, 0.0, 100.0, "risk_plan.max_loss_pct", "0..100")?;
+dict_set(&mut risk, P::Str(ps("max_loss_pct")), P::Float(n)); } dict_set(&mut result, P::Str(ps("risk_plan")), P::Dict(risk));
+let mgmt_raw = get_or(decision, "management", P::Null); check_object( &mgmt_raw, &["what_changed", "prior_thesis_status", "why_action_now"], &[], "management", )?;
+let P::Dict(mut mgmt) = mgmt_raw else { return Err(PyErr::value("decision: unknown or missing fields")); };
+let pts = get_or(&P::Dict(mgmt.clone()), "prior_thesis_status", P::Null); if !tuple_has(&THESIS_STATES, &pts) { return Err(PyErr::value(
+"management.prior_thesis_status: invalid status", )); } for key in ["what_changed", "why_action_now"] { let v = dict_get(&mgmt, key).cloned().unwrap_or(P::Null);
+let label = format!("management.{key}"); dict_set(&mut mgmt, P::Str(ps(key)), P::Str(text(&v, 1500, &label)?)); }
+dict_set(&mut result, P::Str(ps("management")), P::Dict(mgmt)); let unc = get_or(decision, "uncertainties", P::Null);
+let got = texts(&unc, 10, "uncertainties", 1000, 0)?; dict_set(&mut result, P::Str(ps("uncertainties")), pstr_list(got)); Ok(P::Dict(result)) }
 #[rustfmt::skip]
-fn opportunity_present(value: Option<&PyVal>) -> bool { let Some(PyVal::Dict(m)) = value else { return false; };
-let event = ["event", "trigger", "observation"].iter().any(|k| { dict_get(m, k).is_some_and(|v| matches!(v, PyVal::Str(s) if !py_strip(s).is_empty())) });
-let thesis = ["hypothesis", "thesis"].iter().any(|k| { dict_get(m, k).is_some_and(|v| matches!(v, PyVal::Str(s) if !py_strip(s).is_empty())) }); event && thesis
-}
+fn msg(start: &str, val: Option<&P>, end: &str) -> PStr { let mut out = ps(start); if let Some(v) = val { out.extend(py_str(v)); } out.extend(ps(end)); out }
 #[rustfmt::skip]
-fn entries(value: Option<&PyVal>) -> Vec<PyVal> { match value { Some(PyVal::Dict(m)) => m .iter() .map(|(k, item)| { if let PyVal::Dict(im) = item {
-let mut out: Vec<(String, PyVal)> = vec![("id".to_string(), PyVal::Str(k.clone()))]; for (ik, iv) in im {
-if let Some(slot) = out.iter_mut().find(|(kk, _)| kk == ik) { slot.1 = iv.clone(); } else { out.push((ik.clone(), iv.clone())); } } PyVal::Dict(out) } else {
-PyVal::Dict(vec![ ("id".to_string(), PyVal::Str(k.clone())), ("value".to_string(), item.clone()), ]) } }) .collect(), Some(PyVal::List(items)) => items .iter()
-.filter(|x| matches!(x, PyVal::Dict(_))) .cloned() .collect(), _ => Vec::new(), } }
+fn opportunity_present(value: Option<&P>) -> bool { let Some(P::Dict(m)) = value else { return false; }; let has = |keys: &[&str]| -> bool { keys.iter()
+.any(|k| matches!(dict_get(m, k), Some(P::Str(s)) if !py_strip(s).is_empty())) }; has(&["event", "trigger", "observation"]) && has(&["hypothesis", "thesis"]) }
 #[rustfmt::skip]
-fn identifier(row: &PyVal, names: &[&str]) -> Option<String> { let PyVal::Dict(m) = row else { return None; }; for name in names {
-if let Some(PyVal::Str(s)) = dict_get(m, name) { return Some(s.clone()); } } None }
+fn entries(value: Option<&P>) -> Vec<P> { match value { Some(P::Dict(m)) => m .iter() .map(|(k, item)| { let mut out: Vec<(P, P)> = Vec::new();
+dict_set(&mut out, P::Str(ps("id")), k.clone()); if let P::Dict(im) = item { for (ik, iv) in im { dict_set(&mut out, ik.clone(), iv.clone()); } } else {
+dict_set(&mut out, P::Str(ps("value")), item.clone()); } P::Dict(out) }) .collect(), Some(P::List(items)) => items .iter() .filter(|x| matches!(x, P::Dict(_))) .cloned()
+.collect(), _ => Vec::new(), } }
 #[rustfmt::skip]
-fn contains(value: &PyVal, reference: &str, depth: usize) -> bool { if depth > 15 { return false; } match value { PyVal::Dict(m) => {
-if m.iter().any(|(k, _)| k == reference) { return true; } m.iter().any(|(_, v)| contains(v, reference, depth + 1)) }
-PyVal::List(items) | PyVal::Tuple(items) => { items.iter().any(|v| contains(v, reference, depth + 1)) } PyVal::Str(s) => s == reference, _ => false, } }
+fn identifier(row: &P, names: &[&str]) -> Option<PStr> { let P::Dict(_) = row else { return None; }; for name in names { if let Some(P::Str(s)) = get_str(row, name) {
+return Some(s); } } None }
 #[rustfmt::skip]
-fn metric_values(value: &PyVal, reference: &str, depth: usize) -> Vec<PyVal> { if depth > 15 { return Vec::new(); } let mut found = Vec::new();
-if let PyVal::Dict(m) = value { if let Some(v) = dict_get(m, reference) { match v { PyVal::Dict(inner) => {
-found.push(dict_get(inner, "value").cloned().unwrap_or(PyVal::Null)) } other => found.push(other.clone()), } }
-if identifier(value, &["metric_ref", "ref", "id"]).as_deref() == Some(reference) && dict_get(m, "value").is_some() {
-found.push(dict_get(m, "value").cloned().unwrap_or(PyVal::Null)); } if let Some(PyVal::List(mr)) = dict_get(m, "metric_refs") { if mr .iter()
-.any(|r| matches!(r, PyVal::Str(s) if s == reference)) { if let Some(PyVal::Dict(metrics)) = dict_get(m, "metrics") { let suffix = reference .rsplit_once(':')
-.map(|(_, b)| b) .unwrap_or(reference); let metric = match dict_get(metrics, reference) { Some(v) => Some(v), None => dict_get(metrics, suffix), };
-if let Some(metric) = metric { if !matches!(metric, PyVal::Null) { match metric { PyVal::Dict(inner) => found
-.push(dict_get(inner, "value").cloned().unwrap_or(PyVal::Null)), other => found.push(other.clone()), } } } } } } for (_, v) in m {
-found.extend(metric_values(v, reference, depth + 1)); } } else if let PyVal::List(items) = value { for item in items {
+fn contains(value: &P, reference: &PStr, depth: usize) -> bool { if depth > 15 { return false; } match value { P::Dict(m) => { let key = P::Str(reference.clone());
+if m.iter().any(|(k, _)| py_eq(k, &key)) { return true; } m.iter().any(|(_, v)| contains(v, reference, depth + 1)) }
+P::List(items) => items.iter().any(|v| contains(v, reference, depth + 1)), _ => py_eq(value, &P::Str(reference.clone())), } }
+#[rustfmt::skip]
+fn metric_values(value: &P, reference: &PStr, depth: usize) -> Vec<P> { if depth > 15 { return Vec::new(); } let mut found = Vec::new();
+let key = P::Str(reference.clone()); if let P::Dict(m) = value { if let Ok(Some(v)) = dict_lookup(m, &key) { match &v {
+P::Dict(_) => found.push(get_or(&v, "value", P::Null)), other => found.push(other.clone()), } }
+if identifier(value, &["metric_ref", "ref", "id"]).is_some_and(|id| id == *reference) && dict_get(m, "value").is_some() { found.push(get_or(value, "value", P::Null)); }
+if let Some(P::List(mr)) = dict_get(m, "metric_refs") { if mr.iter().any(|r| matches!(r, P::Str(s) if s == reference)) {
+if let Some(P::Dict(metrics)) = dict_get(m, "metrics") { let mut suffix = reference.clone(); if let Some(pos) = reference.iter().rposition(|&u| u == 0x3a) {
+suffix = reference[pos + 1..].to_vec(); } let metric = match dict_lookup(metrics, &key) { Ok(Some(v)) => Some(v),
+_ => dict_lookup(metrics, &P::Str(suffix)).ok().flatten(), }; if let Some(metric) = metric { if !matches!(metric, P::Null) { match &metric {
+P::Dict(_) => found.push(get_or(&metric, "value", P::Null)), other => found.push(other.clone()), } } } } } } for (_, v) in m {
+found.extend(metric_values(v, reference, depth + 1)); } } else if let P::List(items) = value { for item in items {
 found.extend(metric_values(item, reference, depth + 1)); } } found }
 #[rustfmt::skip]
-fn successful(tool: &PyVal) -> bool { let PyVal::Dict(m) = tool else { return false; }; let status = dict_get(m, "status").unwrap_or(&PyVal::Null);
-let name_ok = matches!(dict_get(m, "name"), Some(PyVal::Str(_))); let call_ok = dict_get(m, "call_id").is_some_and(truthy);
-tuple_has(&["success", "ok", "completed"], status) && name_ok && call_ok && dict_get(m, "result").is_some() }
+fn successful(tool: &P) -> bool { let P::Dict(_) = tool else { return false; }; let status = get_or(tool, "status", P::Null);
+tuple_has(&["success", "ok", "completed"], &status) && matches!(get_str(tool, "name"), Some(P::Str(_))) && get_str(tool, "call_id").is_some_and(|v| truthy(&v))
+&& get_str(tool, "result").is_some() }
 #[rustfmt::skip]
-fn review_present(review: &PyVal) -> (bool, bool) { let PyVal::Dict(m) = review else { return (false, false); }; if m.is_empty() { return (false, false); }
-let counterfactuals = ["counterfactuals", "counterfactual", "benchmarks"] .iter() .find_map(|k| dict_get(m, k)) .map(truthy) .unwrap_or(false);
-let explanation = [ "summary", "thesis_outcome", "decision_errors", "analysis", "lessons", "outcome", ] .iter() .any(|k| dict_get(m, k).is_some_and(truthy));
-(explanation, counterfactuals) }
+fn review_present(review: &P) -> (bool, bool) { let P::Dict(m) = review else { return (false, false); }; if m.is_empty() { return (false, false); }
+let counterfactuals = if let Some(v) = dict_get(m, "counterfactuals") { v.clone() } else if let Some(v) = dict_get(m, "counterfactual") { v.clone() } else {
+dict_get(m, "benchmarks").cloned().unwrap_or(P::Null) }; let explanation = [ "summary", "thesis_outcome", "decision_errors", "analysis", "lessons", "outcome", ] .iter()
+.any(|k| dict_get(m, k).is_some_and(truthy)); (explanation, truthy(&counterfactuals)) }
 #[rustfmt::skip]
-fn effective_review(trajectory: &PyVal, review: Option<&PyVal>) -> PyVal { match review { Some(v) if !matches!(v, PyVal::Null) => v.clone(),
-_ => py_get(trajectory, "review").cloned().unwrap_or(PyVal::Null), } }
+fn effective_review(trajectory: &P, review: Option<&P>) -> P { match review { Some(v) if !matches!(v, P::Null) => v.clone(), _ => get_or(trajectory, "review", P::Null), }
+}
 #[rustfmt::skip]
-fn push_gap(gaps: &mut Vec<String>, text: String) { if !gaps.iter().any(|g| g == &text) { gaps.push(text); } }
+fn push_gap(gaps: &mut Vec<PStr>, text: PStr) { if !gaps.contains(&text) { gaps.push(text); } }
 #[rustfmt::skip]
-fn int_val(v: i64) -> PyVal { PyVal::Int(v) }
+fn valid_fill(q_raw: &P, p_raw: &P) -> Result<bool, PyErr> { let q = match py_float(q_raw) { Ok(v) => v, Err(e) if e.caught() => return Ok(false),
+Err(e) => return Err(e), }; if !q.is_finite() || q <= 0.0 { return Ok(false); } let p = match py_float(p_raw) { Ok(v) => v, Err(e) if e.caught() => return Ok(false),
+Err(e) => return Err(e), }; Ok(p > 0.0 && p.is_finite()) }
 #[rustfmt::skip]
-fn check(val: bool) -> PyVal { PyVal::Bool(val) }
+fn check_bool(b: bool) -> P { P::Bool(b) }
 #[rustfmt::skip]
-fn assess_episode_py(trajectory: &PyVal, review: Option<&PyVal>) -> Result<PyVal, PyErr> { let PyVal::Dict(tm) = trajectory else {
+fn assess_episode_py(trajectory: &P, review: Option<&P>) -> Result<P, PyErr> { let P::Dict(tm) = trajectory else {
 return Err(PyErr::value("trajectory: expected object")); }; let steps_val = match dict_get(tm, "steps") { Some(v) => v.clone(),
-None => dict_get(tm, "items").cloned().unwrap_or_else(empty_list), }; let PyVal::List(steps) = steps_val else { return Err(PyErr::value(
+None => dict_get(tm, "items").cloned().unwrap_or_else(empty_list), }; let P::List(steps) = steps_val else { return Err(PyErr::value(
 "trajectory.steps: expected at most 2000 steps", )); }; if steps.len() > 2000 { return Err(PyErr::value( "trajectory.steps: expected at most 2000 steps", )); }
-let origin = dict_get(tm, "sample_origin") .cloned() .unwrap_or_else(|| PyVal::Str("unknown".to_string()));
-let final_review = effective_review(trajectory, review); let program_result = dict_get(tm, "program_result") .cloned() .unwrap_or_else(empty_dict);
-let opportunity_recorded = opportunity_present(dict_get(tm, "opportunity")); let not_empty_steps = !steps.is_empty(); let mut decisions_valid = not_empty_steps;
-let mut tool_traceable = not_empty_steps; let mut source_traceable = not_empty_steps; let mut metrics_traceable = not_empty_steps;
-let mut time_isolated = not_empty_steps; let mut generation_recorded = not_empty_steps; let mut entry_filled = false; let mut position_managed = false;
-let mut final_position_flat = false; let outcome_recorded = dict_get(tm, "result").is_some_and(truthy); let mut counterfactual_recorded;
-let mut gaps: Vec<String> = Vec::new(); let mut prior_as_of: Option<i64> = None; let mut entry_time: Option<i64> = None; let mut exited = false;
-let mut all_declined = not_empty_steps; let mut final_portfolio: Option<PyVal> = None; let mut symbols: Vec<PyVal> =
-set_of_iter(dict_get(tm, "symbols").unwrap_or(&PyVal::List(Vec::new())))?; for row in &steps { if let PyVal::Dict(rm) = row {
-if let Some(PyVal::Dict(dm)) = dict_get(rm, "decision") { set_add(&mut symbols, dict_get(dm, "symbol").unwrap_or(&PyVal::Null))?; } } }
-symbols.retain(|s| !matches!(s, PyVal::Null)); for (idx, row) in steps.iter().enumerate() { let number = idx + 1; let PyVal::Dict(rm) = row else {
-decisions_valid = false; push_gap(&mut gaps, format!("步骤 {number} 不是结构化记录。")); continue; }; let label_val = dict_get(rm, "step_id") .cloned()
-.unwrap_or_else(|| int_val(number as i64)); let label = py_str(&label_val); let raw_decision = dict_get(rm, "decision").cloned().unwrap_or_else(empty_dict);
-let as_of = when(dict_get(rm, "as_of")); if as_of.is_none() || prior_as_of.is_some_and(|p| as_of.is_some_and(|a| a <= p)) { time_isolated = false; push_gap(
-&mut gaps, format!("步骤 {label} 的决策时钟缺失或未严格递增。"), ); } if as_of.is_some() { prior_as_of = as_of; } let evidence = entries(dict_get(rm, "evidence"));
-let metrics = entries(dict_get(rm, "metrics")); let mut eids: Vec<PyVal> = Vec::new(); for item in &evidence {
-if let Some(s) = identifier(item, &["evidence_id", "source_id", "id"]) { set_add(&mut eids, &PyVal::Str(s))?; } } let mut mids: Vec<PyVal> = Vec::new();
-for item in &metrics { if let Some(s) = identifier(item, &["metric_ref", "ref", "id"]) { set_add(&mut mids, &PyVal::Str(s))?; } }
-let portfolio_before = dict_get(rm, "portfolio_before") .cloned() .unwrap_or(PyVal::Null); let decision = match validate_decision_py( &raw_decision,
-&PyVal::Set(symbols.clone()), &PyVal::Set(eids), &PyVal::Set(mids), &portfolio_before, ) { Ok(d) => d, Err(e) if e.caught() => { decisions_valid = false;
-push_gap( &mut gaps, format!("步骤 {label} 的公开决策契约不完整：{}", e.msg), ); empty_dict() } Err(e) => return Err(e), };
-let action = py_get(&decision, "action").cloned().unwrap_or(PyVal::Null); all_declined = all_declined && py_eq(&action, &PyVal::Str("wait".to_string()));
-let tools_val = dict_get(rm, "tools").cloned().unwrap_or_else(empty_list); let successful_tools: Vec<PyVal> = match &tools_val {
-PyVal::List(items) => items.iter().filter(|t| successful(t)).cloned().collect(), _ => Vec::new(), }; if successful_tools.is_empty() { tool_traceable = false;
-push_gap( &mut gaps, format!("步骤 {label} 缺少实际成功工具调用账本。"), ); } for tool in &successful_tools { let tool_time = when(py_get(tool, "as_of"));
+let origin = get_or(trajectory, "sample_origin", P::Str(ps("unknown"))); let final_review = effective_review(trajectory, review);
+let program_result = get_or(trajectory, "program_result", empty_dict()); let opportunity_recorded = opportunity_present(dict_get(tm, "opportunity"));
+let not_empty_steps = !steps.is_empty(); let mut decisions_valid = not_empty_steps; let mut tool_traceable = not_empty_steps; let mut source_traceable = not_empty_steps;
+let mut metrics_traceable = not_empty_steps; let mut time_isolated = not_empty_steps; let mut generation_recorded = not_empty_steps; let mut entry_filled = false;
+let mut position_managed = false; let mut final_position_flat = false; let outcome_recorded = dict_get(tm, "result").is_some_and(truthy);
+let mut gaps: Vec<PStr> = Vec::new(); let mut prior_as_of: Option<i64> = None; let mut entry_time: Option<i64> = None; let mut exited = false;
+let mut all_declined = not_empty_steps; let mut final_portfolio: Option<P> = None; let symbols_val = dict_get(tm, "symbols").cloned().unwrap_or_else(empty_list);
+let mut symbols: Vec<P> = set_of_iter(&symbols_val)?; for row in &steps { if let P::Dict(_) = row { let dec = get_or(row, "decision", P::Null);
+if matches!(dec, P::Dict(_)) { set_add(&mut symbols, &get_or(&dec, "symbol", P::Null))?; } } } symbols.retain(|s| !matches!(s, P::Null));
+for (idx, row) in steps.iter().enumerate() { let number = idx + 1; let P::Dict(_) = row else { decisions_valid = false; push_gap( &mut gaps,
+msg("步骤 ", Some(&P::Int(number as i64)), " 不是结构化记录。"), ); continue; }; let label_val = if let Some(v) = get_str(row, "step_id") { v } else { P::Int(number as i64) };
+let raw_decision = get_or(row, "decision", empty_dict()); let as_of = when(Some(&get_or(row, "as_of", P::Null)));
+if as_of.is_none() || prior_as_of.is_some_and(|p| as_of.is_some_and(|a| a <= p)) { time_isolated = false; push_gap( &mut gaps,
+msg("步骤 ", Some(&label_val), " 的决策时钟缺失或未严格递增。"), ); } if as_of.is_some() { prior_as_of = as_of; } let evidence = entries(get_str(row, "evidence").as_ref());
+let metrics = entries(get_str(row, "metrics").as_ref()); let mut eids: Vec<P> = Vec::new(); for item in &evidence {
+if let Some(s) = identifier(item, &["evidence_id", "source_id", "id"]) { set_add(&mut eids, &P::Str(s))?; } } let mut mids: Vec<P> = Vec::new(); for item in &metrics {
+if let Some(s) = identifier(item, &["metric_ref", "ref", "id"]) { set_add(&mut mids, &P::Str(s))?; } } let portfolio_before = get_or(row, "portfolio_before", P::Null);
+let decision = match validate_decision_py( &raw_decision, &P::Set(symbols.clone()), &P::Set(eids), &P::Set(mids), &portfolio_before, ) { Ok(d) => d,
+Err(e) if e.caught() => { decisions_valid = false; let mut text = msg("步骤 ", Some(&label_val), " 的公开决策契约不完整："); text.extend(ps(&e.msg)); push_gap(&mut gaps, text);
+empty_dict() } Err(e) => return Err(e), }; let action = get_or(&decision, "action", P::Null); all_declined = all_declined && tuple_has(&["wait"], &action);
+let tools_val = get_or(row, "tools", empty_list()); let successful_tools: Vec<P> = match &tools_val {
+P::List(items) => items.iter().filter(|t| successful(t)).cloned().collect(), _ => Vec::new(), }; if successful_tools.is_empty() { tool_traceable = false; push_gap(
+&mut gaps, msg("步骤 ", Some(&label_val), " 缺少实际成功工具调用账本。"), ); } for tool in &successful_tools { let tool_time = when(get_str(tool, "as_of").as_ref());
 if tool_time.is_none() || as_of.is_none() || tool_time.is_some_and(|t| as_of.is_some_and(|a| t > a)) { time_isolated = false;
-let name = py_get(tool, "name").map(py_str).unwrap_or_default(); push_gap( &mut gaps, format!("步骤 {label} 的工具 {name} 缺少模拟时钟或含决策时点之后的信息。"), ); } }
-let ref_sets: [(&str, &[PyVal], &[&str], bool, &str); 2] = [ ( "evidence_ids", &evidence, &["evidence_id", "source_id", "id"], true, "source_traceable", ), (
-"metric_refs", &metrics, &["metric_ref", "ref", "id"], false, "metrics_traceable", ), ]; for (key, entries, names, is_evidence, _flag) in ref_sets {
-let refs_val = py_get(&decision, key).cloned().unwrap_or_else(empty_list); if !truthy(&refs_val) { if is_evidence { source_traceable = false; } else {
-metrics_traceable = false; } let what = if key == "evidence_ids" { "调查证据" } else { "行情指标" }; push_gap(&mut gaps, format!("步骤 {label} 未引用{what}。")); }
-if let PyVal::List(ref_items) = &refs_val { for reference in ref_items { let ref_str = py_str(reference); let item = entries.iter().find(|e| {
-identifier(e, names).is_some_and(|s| py_eq(&PyVal::Str(s), reference)) }); let item = match item { Some(e) => e, None => { if is_evidence {
-source_traceable = false; } else { metrics_traceable = false; } push_gap( &mut gaps, format!("步骤 {label} 的 {ref_str} 无法对应本轮实际工具结果。"), ); continue; } };
-let found_any = successful_tools.iter().any(|tool| { py_get(tool, "result").is_some_and(|r| contains(r, &ref_str, 0)) }); if !found_any { if is_evidence {
-source_traceable = false; } else { metrics_traceable = false; } push_gap( &mut gaps, format!("步骤 {label} 的 {ref_str} 无法对应本轮实际工具结果。"), ); continue; }
-if !is_evidence { let value = py_get(item, "value"); let bound = value.is_some_and(|v| { successful_tools.iter().any(|tool| {
-py_get(tool, "result").is_some_and(|r| { metric_values(r, &ref_str, 0).iter().any(|mv| py_eq(v, mv)) }) }) }); if !bound { metrics_traceable = false; push_gap(
-&mut gaps, format!( "步骤 {label} 的 {ref_str} 数值与工具原返回未绑定或不一致。" ), ); } } let stamp_val = if let Some(v) = py_get(item, "available_at") { Some(v.clone())
-} else if let Some(v) = py_get(item, "as_of") { Some(v.clone()) } else { py_get(item, "published_at").cloned() }; let stamp = when(stamp_val.as_ref());
-if stamp.is_none() || as_of.is_none() || stamp.is_some_and(|s| as_of.is_some_and(|a| s > a)) { time_isolated = false; push_gap( &mut gaps,
-format!("步骤 {label} 的 {ref_str} 缺少可得时间或在决策之后才可得。"), ); } } } } let generation = match dict_get(rm, "generation") { Some(v) => v.clone(),
-None => dict_get(tm, "generation") .cloned() .unwrap_or_else(empty_dict), }; let gen_ok = match &generation { PyVal::Dict(gm) => {
-dict_get(gm, "run_id").is_some_and(truthy) && dict_get(gm, "model").is_some_and(truthy) } _ => false, }; if !gen_ok { generation_recorded = false; }
-let symbol = py_get(&decision, "symbol").cloned().unwrap_or(PyVal::Null); let before = dict_get(rm, "portfolio_before") .cloned() .unwrap_or(PyVal::Null);
-let before_quantity = position(&before, &symbol)?.0; if let (Some(et), Some(ao)) = (entry_time, as_of) { if ao >= et
-&& before_quantity.is_some_and(|q| q != 0.0) && tuple_has(&["hold", "increase", "reduce"], &action) { position_managed = true; } }
-let fills_val = dict_get(rm, "fills").cloned().unwrap_or_else(empty_list); let fills: &[PyVal] = match &fills_val { PyVal::List(items) => items, _ => &[], };
-for fill in fills { let PyVal::Dict(fm) = fill else { continue; }; if !py_eq(dict_get(fm, "symbol").unwrap_or(&PyVal::Null), &symbol) { continue; }
-let q_raw = dict_get(fm, "quantity").cloned().unwrap_or(PyVal::Int(0)); let p_raw = dict_get(fm, "price").cloned().unwrap_or(PyVal::Int(0));
-let valid = match (py_float(&q_raw), py_float(&p_raw)) { (Ok(q), Ok(pr)) => q > 0.0 && q.is_finite() && pr > 0.0 && pr.is_finite(), _ => false, }; if !valid {
-continue; } let execution_val = match dict_get(fm, "execution_date") { Some(v) => v.clone(), None => dict_get(rm, "execution_date") .cloned()
-.unwrap_or(PyVal::Null), }; let execution = when(Some(&execution_val)); if execution.is_none() || as_of.is_none()
-|| execution.is_some_and(|e| as_of.is_some_and(|a| e <= a)) { time_isolated = false; push_gap( &mut gaps, format!("步骤 {label} 的成交缺少晚于决策的执行时间。"), ); }
-let side = dict_get(fm, "side").unwrap_or(&PyVal::Null); if py_eq(side, &PyVal::Str("buy".to_string())) { entry_filled = true; if entry_time.is_none() {
-entry_time = execution; } } if py_eq(side, &PyVal::Str("sell".to_string())) && entry_filled { exited = true; } }
-if let Some(v) = dict_get(rm, "portfolio_after") { final_portfolio = Some(v.clone()); } } if let Some(fp) = &final_portfolio {
-if matches!(fp, PyVal::Dict(_)) && !symbols.is_empty() { let positions = py_get(fp, "positions").cloned().unwrap_or_else(empty_dict);
-let mut portfolio_symbols: Vec<PyVal> = Vec::new(); match &positions { PyVal::Dict(pm) => { for (k, _) in pm {
-set_add(&mut portfolio_symbols, &PyVal::Str(k.clone()))?; } } PyVal::List(items) => { for row in items { if let PyVal::Dict(rm) = row { set_add(
-&mut portfolio_symbols, dict_get(rm, "symbol").unwrap_or(&PyVal::Null), )?; } } } _ => {} } let mut union = symbols.clone(); for s in &portfolio_symbols {
-set_add(&mut union, s)?; } let mut flat = true; for symbol in &union { let q = position(fp, symbol)?.0; if !matches!(q, Some(v) if v == 0.0) { flat = false;
-break; } } final_position_flat = flat; } } let exit_filled = exited && final_position_flat; let (rr, cr) = review_present(&final_review);
-let review_recorded = rr; counterfactual_recorded = cr; if let PyVal::Dict(prm) = &program_result { if dict_get(prm, "counterfactuals").is_some_and(truthy) {
-counterfactual_recorded = true; } } let lifecycle = entry_filled && position_managed && exit_filled && final_position_flat; let kind = if lifecycle {
-"closed_trade_episode" } else if all_declined && !entry_filled { "declined_opportunity" } else if entry_filled { "open_trade_episode" } else {
-"incomplete_episode" }; let origin_in_origins = tuple_has(&ORIGINS, &origin); let origin_model_run = py_eq(&origin, &PyVal::Str("model_run".to_string()));
-let base = opportunity_recorded && decisions_valid && tool_traceable && source_traceable && metrics_traceable && time_isolated && outcome_recorded
-&& review_recorded && counterfactual_recorded; let complete = origin_in_origins && base && (lifecycle || kind == "declined_opportunity");
-let labels: [(&str, bool, &str); 7] = [ ( "opportunity_recorded", opportunity_recorded, "缺少机会发现记录。", ), ("entry_filled", entry_filled, "没有实际模拟买入成交。"), (
-"position_managed", position_managed, "没有入场后下一时点的持仓观察或增减仓管理。", ), ("exit_filled", exit_filled, "没有完成清仓退出。"),
-("outcome_recorded", outcome_recorded, "缺少程序记录的结果。"), ( "review_recorded", review_recorded, "缺少对决策与假设的事后复盘。", ), ( "counterfactual_recorded",
-counterfactual_recorded, "缺少显式反事实比较。", ), ]; for (key, value, label) in labels { let excused = kind == "declined_opportunity"
-&& matches!(key, "entry_filled" | "position_managed" | "exit_filled"); if !value && !excused { push_gap(&mut gaps, label.to_string()); } }
-if !origin_in_origins { push_gap( &mut gaps, "样本来源类型未登记，不能归为真实模型运行或历史重建。".to_string(), ); } if origin_model_run && !generation_recorded {
-push_gap(&mut gaps, "缺少实际模型运行 ID 或模型标识。".to_string()); } let checks = PyVal::Dict(vec![ ( "opportunity_recorded".to_string(), check(opportunity_recorded), ),
-("decisions_valid".to_string(), check(decisions_valid)), ("tool_traceable".to_string(), check(tool_traceable)),
-("source_traceable".to_string(), check(source_traceable)), ("metrics_traceable".to_string(), check(metrics_traceable)),
-("time_isolated".to_string(), check(time_isolated)), ( "generation_recorded".to_string(), check(generation_recorded), ),
-("entry_filled".to_string(), check(entry_filled)), ("position_managed".to_string(), check(position_managed)), ("exit_filled".to_string(), check(exit_filled)), (
-"final_position_flat".to_string(), check(final_position_flat), ), ("outcome_recorded".to_string(), check(outcome_recorded)),
-("review_recorded".to_string(), check(review_recorded)), ( "counterfactual_recorded".to_string(), check(counterfactual_recorded), ), ]);
-let countable = complete && lifecycle && origin_model_run && generation_recorded; Ok(PyVal::Dict(vec![
-("episode_id".to_string(), dict_get(tm, "episode_id").cloned().unwrap_or(PyVal::Null)), ("sample_origin".to_string(), origin),
-("sample_kind".to_string(), PyVal::Str(kind.to_string())), ("research_chain_complete".to_string(), check(complete)),
-("structurally_complete".to_string(), check(complete)), ("lifecycle_complete".to_string(), check(lifecycle)),
-("countable_model_episode".to_string(), check(countable)), ("checks".to_string(), checks),
-("gaps".to_string(), PyVal::List(gaps.into_iter().map(PyVal::Str).collect())), ( "domain_quality_review".to_string(), PyVal::Dict(vec![
-("status".to_string(), PyVal::Str("pending_human".to_string())), ( "scope".to_string(), PyVal::Str( "证据解释、假设合理性、交易取舍与反事实质量须人工审阅；收益不作为正确性或能力证明。" .to_string(), ),
-), ]), ), ])) }
+let mut text = msg("步骤 ", Some(&label_val), " 的工具 "); text.extend(py_str(&get_or(tool, "name", P::Null))); text.extend(ps(" 缺少模拟时钟或含决策时点之后的信息。"));
+push_gap(&mut gaps, text); } } let ref_sets: [(&str, &Vec<P>, &[&str], bool); 2] = [ ( "evidence_ids", &evidence, &["evidence_id", "source_id", "id"], true, ),
+("metric_refs", &metrics, &["metric_ref", "ref", "id"], false), ]; for (key, entries, names, is_evidence) in ref_sets {
+let refs_val = get_or(&decision, key, empty_list()); if !truthy(&refs_val) { if is_evidence { source_traceable = false; } else { metrics_traceable = false; } push_gap(
+&mut gaps, msg( "步骤 ", Some(&label_val), if is_evidence { " 未引用调查证据。" } else { " 未引用行情指标。" }, ), ); } if let P::List(ref_items) = &refs_val { for reference in ref_items {
+let ref_units = py_str(reference); let item = entries.iter().find(|e| { identifier(e, names).is_some_and(|id| py_eq(&P::Str(id), reference)) });
+let found_any = item.is_some() && successful_tools.iter().any(|tool| { get_str(tool, "result").is_some_and(|r| contains(&r, &ref_units, 0)) });
+let Some(item) = item else { if is_evidence { source_traceable = false; } else { metrics_traceable = false; } let mut t = msg("步骤 ", Some(&label_val), " 的 ");
+t.extend(ref_units); t.extend(ps(" 无法对应本轮实际工具结果。")); push_gap(&mut gaps, t); continue; }; if !found_any { if is_evidence { source_traceable = false; } else {
+metrics_traceable = false; } let mut t = msg("步骤 ", Some(&label_val), " 的 "); t.extend(ref_units); t.extend(ps(" 无法对应本轮实际工具结果。")); push_gap(&mut gaps, t); continue; }
+if !is_evidence { let value = get_str(item, "value"); let bound = value.as_ref().is_some_and(|v| { successful_tools.iter().any(|tool| {
+get_str(tool, "result").is_some_and(|r| { metric_values(&r, &ref_units, 0) .iter() .any(|mv| py_eq(v, mv)) }) }) }); if !bound { metrics_traceable = false;
+let mut t = msg("步骤 ", Some(&label_val), " 的 "); t.extend(ref_units.clone()); t.extend(ps(" 数值与工具原返回未绑定或不一致。")); push_gap(&mut gaps, t); } }
+let stamp_val = if let Some(v) = get_str(item, "available_at") { v } else if let Some(v) = get_str(item, "as_of") { v } else { get_or(item, "published_at", P::Null) };
+let stamp = when(Some(&stamp_val)); if stamp.is_none() || as_of.is_none() || stamp.is_some_and(|s| as_of.is_some_and(|a| s > a)) { time_isolated = false;
+let mut t = msg("步骤 ", Some(&label_val), " 的 "); t.extend(ref_units); t.extend(ps(" 缺少可得时间或在决策之后才可得。")); push_gap(&mut gaps, t); } } } }
+let generation = match get_str(row, "generation") { Some(v) => v, None => get_or(trajectory, "generation", empty_dict()), }; let gen_ok = match &generation {
+P::Dict(_) => { get_str(&generation, "run_id").is_some_and(|v| truthy(&v)) && get_str(&generation, "model").is_some_and(|v| truthy(&v)) } _ => false, }; if !gen_ok {
+generation_recorded = false; } let symbol = get_or(&decision, "symbol", P::Null); let before = get_or(row, "portfolio_before", P::Null);
+let before_quantity = position(&before, &symbol)?.0; if let (Some(et), Some(ao)) = (entry_time, as_of) { if ao >= et && before_quantity.is_some_and(|q| q != 0.0)
+&& tuple_has(&["hold", "increase", "reduce"], &action) { position_managed = true; } } let fills_val = get_or(row, "fills", empty_list());
+let fills: &[P] = match &fills_val { P::List(items) => items, _ => &[], }; for fill in fills { let P::Dict(_) = fill else { continue; };
+if !py_eq(&get_or(fill, "symbol", P::Null), &symbol) { continue; } let q_raw = get_or(fill, "quantity", P::Int(0)); let p_raw = get_or(fill, "price", P::Int(0));
+if !valid_fill(&q_raw, &p_raw)? { continue; } let execution_val = match get_str(fill, "execution_date") { Some(v) => v, None => get_or(row, "execution_date", P::Null), };
+let execution = when(Some(&execution_val)); if execution.is_none() || as_of.is_none() || execution.is_some_and(|e| as_of.is_some_and(|a| e <= a)) { time_isolated = false;
+push_gap( &mut gaps, msg("步骤 ", Some(&label_val), " 的成交缺少晚于决策的执行时间。"), ); } let side = get_or(fill, "side", P::Null); if tuple_has(&["buy"], &side) { entry_filled = true;
+if entry_time.is_none() { entry_time = execution; } } if tuple_has(&["sell"], &side) && entry_filled { exited = true; } }
+if let Some(v) = get_str(row, "portfolio_after") { final_portfolio = Some(v); } } if let Some(fp) = &final_portfolio {
+if matches!(fp, P::Dict(_)) && !symbols.is_empty() { let positions = get_or(fp, "positions", empty_dict()); let mut portfolio_symbols: Vec<P> = Vec::new();
+match &positions { P::Dict(pm) => { for (k, _) in pm { set_add(&mut portfolio_symbols, k)?; } } P::List(items) => { for row in items { if let P::Dict(_) = row {
+set_add(&mut portfolio_symbols, &get_or(row, "symbol", P::Null))?; } } } _ => {} } let mut union = symbols.clone(); for s in &portfolio_symbols { set_add(&mut union, s)?;
+} let mut flat = true; for symbol in &union { let q = position(fp, symbol)?.0; if !matches!(q, Some(v) if v == 0.0) { flat = false; break; } } final_position_flat = flat;
+} } let exit_filled = exited && final_position_flat; let (review_recorded, mut counterfactual_recorded) = review_present(&final_review);
+if let P::Dict(_) = &program_result { if get_str(&program_result, "counterfactuals").is_some_and(|v| truthy(&v)) { counterfactual_recorded = true; } }
+let lifecycle = entry_filled && position_managed && exit_filled && final_position_flat; let kind = if lifecycle { "closed_trade_episode"
+} else if all_declined && !entry_filled { "declined_opportunity" } else if entry_filled { "open_trade_episode" } else { "incomplete_episode" };
+let origin_in_origins = tuple_has(&ORIGINS, &origin); let origin_model_run = tuple_has(&["model_run"], &origin); let base = opportunity_recorded && decisions_valid
+&& tool_traceable && source_traceable && metrics_traceable && time_isolated && outcome_recorded && review_recorded && counterfactual_recorded;
+let complete = origin_in_origins && base && (lifecycle || kind == "declined_opportunity"); let labels: [(&str, bool, &str); 7] = [ ( "opportunity_recorded",
+opportunity_recorded, "缺少机会发现记录。", ), ("entry_filled", entry_filled, "没有实际模拟买入成交。"), ( "position_managed", position_managed, "没有入场后下一时点的持仓观察或增减仓管理。", ),
+("exit_filled", exit_filled, "没有完成清仓退出。"), ("outcome_recorded", outcome_recorded, "缺少程序记录的结果。"), ( "review_recorded", review_recorded, "缺少对决策与假设的事后复盘。", ), (
+"counterfactual_recorded", counterfactual_recorded, "缺少显式反事实比较。", ), ]; for (key, value, label) in labels { let excused = kind == "declined_opportunity"
+&& matches!(key, "entry_filled" | "position_managed" | "exit_filled"); if !value && !excused { push_gap(&mut gaps, ps(label)); } } if !origin_in_origins { push_gap(
+&mut gaps, ps("样本来源类型未登记，不能归为真实模型运行或历史重建。"), ); } if origin_model_run && !generation_recorded { push_gap(&mut gaps, ps("缺少实际模型运行 ID 或模型标识。")); }
+let checks = P::Dict(vec![ ( P::Str(ps("opportunity_recorded")), check_bool(opportunity_recorded), ), (P::Str(ps("decisions_valid")), check_bool(decisions_valid)),
+(P::Str(ps("tool_traceable")), check_bool(tool_traceable)), (P::Str(ps("source_traceable")), check_bool(source_traceable)), ( P::Str(ps("metrics_traceable")),
+check_bool(metrics_traceable), ), (P::Str(ps("time_isolated")), check_bool(time_isolated)), ( P::Str(ps("generation_recorded")), check_bool(generation_recorded), ),
+(P::Str(ps("entry_filled")), check_bool(entry_filled)), (P::Str(ps("position_managed")), check_bool(position_managed)),
+(P::Str(ps("exit_filled")), check_bool(exit_filled)), ( P::Str(ps("final_position_flat")), check_bool(final_position_flat), ),
+(P::Str(ps("outcome_recorded")), check_bool(outcome_recorded)), (P::Str(ps("review_recorded")), check_bool(review_recorded)), ( P::Str(ps("counterfactual_recorded")),
+check_bool(counterfactual_recorded), ), ]); let countable = complete && lifecycle && origin_model_run && generation_recorded; Ok(P::Dict(vec![ ( P::Str(ps("episode_id")),
+get_or(trajectory, "episode_id", P::Null), ), (P::Str(ps("sample_origin")), origin), (P::Str(ps("sample_kind")), P::Str(ps(kind))),
+(P::Str(ps("research_chain_complete")), check_bool(complete)), (P::Str(ps("structurally_complete")), check_bool(complete)),
+(P::Str(ps("lifecycle_complete")), check_bool(lifecycle)), (P::Str(ps("countable_model_episode")), check_bool(countable)), (P::Str(ps("checks")), checks), (
+P::Str(ps("gaps")), P::List(gaps.into_iter().map(P::Str).collect()), ), ( P::Str(ps("domain_quality_review")), P::Dict(vec![
+(P::Str(ps("status")), P::Str(ps("pending_human"))), ( P::Str(ps("scope")), P::Str(ps( "证据解释、假设合理性、交易取舍与反事实质量须人工审阅；收益不作为正确性或能力证明。", )), ), ]), ), ])) }
 // ---- ISO 8601 parsing for `_when` (Python 3.12 `datetime.fromisoformat`) ----
 #[derive(Clone, Copy)]
 #[rustfmt::skip]
 struct Iso { year: i64, month: i64, day: i64, local_us: i64, offset_us: Option<i64>, }
 #[rustfmt::skip]
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 { let y = if m <= 2 { y - 1 } else { y }; let era = if y >= 0 { y } else { y - 399 } / 400;
-let yoe = y - era * 400; let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1; let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-era * 146097 + doe - 719468 }
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 { let y = if m <= 2 { y - 1 } else { y }; let era = if y >= 0 { y } else { y - 399 } / 400; let yoe = y - era * 400;
+let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1; let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; era * 146097 + doe - 719468 }
+#[rustfmt::skip]
+fn civil_from_days(z: i64) -> (i64, i64, i64) { let z = z + 719468; let era = if z >= 0 { z } else { z - 146096 } / 146097; let doe = z - era * 146097;
+let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let y = yoe + era * 400; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
+let d = doy - (153 * mp + 2) / 5 + 1; let m = mp + if mp < 10 { 3 } else { -9 }; (y + i64::from(m <= 2), m, d) }
 #[rustfmt::skip]
 fn iso_weekday(days: i64) -> i64 { (days + 3).rem_euclid(7) + 1 }
 #[rustfmt::skip]
@@ -422,155 +623,160 @@ fn days_in_month(y: i64, m: i64) -> i64 { match m { 1 | 3 | 5 | 7 | 8 | 10 | 12 
 #[rustfmt::skip]
 fn monday_of_week1(year: i64) -> i64 { let jan4 = days_from_civil(year, 1, 4); jan4 - (iso_weekday(jan4) - 1) }
 #[rustfmt::skip]
-fn take2(b: &[u8], i: &mut usize) -> Option<i64> { if *i + 2 > b.len() || !b[*i].is_ascii_digit() || !b[*i + 1].is_ascii_digit() { return None; }
-let v = i64::from(b[*i] - b'0') * 10 + i64::from(b[*i + 1] - b'0'); *i += 2; Some(v) }
-/// First six fractional digits, as Python's fromisoformat truncates them (microseconds).
+fn is_dig(u: u32) -> bool { (0x30..=0x39).contains(&u) }
 #[rustfmt::skip]
-fn take_fraction(b: &[u8], i: &mut usize) -> i64 { if *i >= b.len() || (b[*i] != b'.' && b[*i] != b',') { return 0; } *i += 1; let mut digits = [0u8; 6];
-let mut n = 0; while *i < b.len() && b[*i].is_ascii_digit() { if n < 6 { digits[n] = b[*i] - b'0'; } n += 1; *i += 1; }
-digits.iter().fold(0i64, |acc, d| acc * 10 + i64::from(*d)) }
+fn dig(u: &[u32], i: &mut usize, n: usize) -> Option<i64> { if *i + n > u.len() { return None; } let mut v = 0i64; for k in 0..n { let c = u[*i + k]; if !is_dig(c) {
+return None; } v = v * 10 + i64::from(c - 0x30); } *i += n; Some(v) }
 #[rustfmt::skip]
-fn parse_offset(b: &[u8], i: &mut usize) -> Option<i64> { let sign = if b[*i] == b'-' { -1i64 } else { 1i64 }; *i += 1;
-let mut total = take2(b, &mut *i)? * 3600; let mut frac = 0i64; if *i < b.len() && b[*i] == b':' { *i += 1; total += take2(b, &mut *i)? * 60;
-if *i < b.len() && b[*i] == b':' { *i += 1; total += take2(b, &mut *i)?; if *i < b.len() && (b[*i] == b'.' || b[*i] == b',') { frac = take_fraction(b, &mut *i);
-} } else if *i < b.len() && (b[*i] == b'.' || b[*i] == b',') { frac = take_fraction(b, &mut *i); }
-} else if *i + 2 <= b.len() && b[*i].is_ascii_digit() && b[*i + 1].is_ascii_digit() { total += take2(b, &mut *i)? * 60;
-if *i + 2 <= b.len() && b[*i].is_ascii_digit() && b[*i + 1].is_ascii_digit() { total += take2(b, &mut *i)?;
-if *i < b.len() && (b[*i] == b'.' || b[*i] == b',') { frac = take_fraction(b, &mut *i); } } else if *i < b.len() && (b[*i] == b'.' || b[*i] == b',') {
-frac = take_fraction(b, &mut *i); } } else if *i < b.len() && (b[*i] == b'.' || b[*i] == b',') { frac = take_fraction(b, &mut *i); }
-let off = sign * (total * 1_000_000 + frac); if off <= -86_400_000_000 || off >= 86_400_000_000 { return None; } Some(off) }
+fn take2(u: &[u32], i: &mut usize) -> Option<i64> { dig(u, i, 2) }
 #[rustfmt::skip]
-fn parse_iso(s: &str) -> Option<Iso> { if !s.is_ascii() { return None; } let b = s.as_bytes(); if b.len() < 4 { return None; } let mut year = 0i64;
-for &d in &b[..4] { if !d.is_ascii_digit() { return None; } year = year * 10 + i64::from(d - b'0'); } if year == 0 { return None; } let mut i = 4usize;
-let extended = i < b.len() && b[i] == b'-'; if extended { i += 1; } let (month, day); if i < b.len() && b[i] == b'W' { i += 1; let week = take2(b, &mut i)?;
-let mut weekday = 1i64; if extended { if i < b.len() && b[i] == b'-' { i += 1; if i >= b.len() || !b[i].is_ascii_digit() { return None; }
-weekday = i64::from(b[i] - b'0'); i += 1; } } else if i < b.len() && b[i].is_ascii_digit() { weekday = i64::from(b[i] - b'0'); i += 1; }
-let monday1 = monday_of_week1(year); let dec28 = days_from_civil(year, 12, 28); let weeks = (dec28 - monday1) / 7 + 1;
-if !(1..=7).contains(&weekday) || week < 1 || week > weeks { return None; } let target = monday1 + (week - 1) * 7 + (weekday - 1);
-if target < monday1 || target >= monday1 + 7 * weeks || iso_weekday(target) != weekday { return None; } let mut rem = target - days_from_civil(year, 1, 1);
-let mut m = 1i64; let mut d = 0i64; while m <= 12 { let dm = days_in_month(year, m); if rem < dm { d = rem + 1; break; } rem -= dm; m += 1; } if m > 12 {
-return None; } month = m; day = d; } else { let m = take2(b, &mut i)?; if extended { if i >= b.len() || b[i] != b'-' { return None; } i += 1; }
-let d = take2(b, &mut i)?; if !(1..=12).contains(&m) || d < 1 || d > days_in_month(year, m) { return None; } month = m; day = d; }
-let days = days_from_civil(year, month, day); if i == b.len() { return Some(Iso { year, month, day, local_us: days * 86_400_000_000, offset_us: None, }); }
-let sep = s[i..].chars().next()?; i += sep.len_utf8(); let hour = take2(b, &mut i)?; let mut minute = 0i64; let mut second = 0i64; let mut usec = 0i64;
-if i < b.len() && b[i] == b':' { i += 1; minute = take2(b, &mut i)?; if i < b.len() && b[i] == b':' { i += 1; second = take2(b, &mut i)?;
-if i < b.len() && (b[i] == b'.' || b[i] == b',') { usec = take_fraction(b, &mut i); } } else if i < b.len() && (b[i] == b'.' || b[i] == b',') {
-usec = take_fraction(b, &mut i); } } else if i + 2 <= b.len() && b[i].is_ascii_digit() && b[i + 1].is_ascii_digit() { minute = take2(b, &mut i)?;
-if i + 2 <= b.len() && b[i].is_ascii_digit() && b[i + 1].is_ascii_digit() { second = take2(b, &mut i)?; if i < b.len() && (b[i] == b'.' || b[i] == b',') {
-usec = take_fraction(b, &mut i); } } else if i < b.len() && (b[i] == b'.' || b[i] == b',') { usec = take_fraction(b, &mut i); }
-} else if i < b.len() && (b[i] == b'.' || b[i] == b',') { usec = take_fraction(b, &mut i); } if hour > 23 || minute > 59 || second > 59 { return None; }
-let mut offset_us = None; if i < b.len() { if b[i] == b'Z' { i += 1; offset_us = Some(0); } else if b[i] == b'+' || b[i] == b'-' {
-offset_us = Some(parse_offset(b, &mut i)?); } else { return None; } if i != b.len() { return None; } }
+fn frac_digits(u: &[u32], i: &mut usize) -> (i64, usize) { let mut n = 0usize; let mut digits = [0i64; 6]; while *i < u.len() && is_dig(u[*i]) { if n < 6 {
+digits[n] = i64::from(u[*i] - 0x30); } n += 1; *i += 1; } let mut us = 0i64; for (k, d) in digits.iter().enumerate() { us = us * 10 + if k < n { *d } else { 0 }; }
+(us, n) }
+#[rustfmt::skip]
+fn parse_offset(u: &[u32], mut i: usize) -> Option<(i64, usize)> { let sign = if u[i] == b'-' as u32 { -1i64 } else { 1i64 }; i += 1;
+let mut total = take2(u, &mut i)? * 3600; let mut frac = 0i64; let mut seen_sec = false; if i < u.len() && u[i] == b':' as u32 { i += 1; total += take2(u, &mut i)? * 60;
+if i < u.len() && u[i] == b':' as u32 { i += 1; total += take2(u, &mut i)?; seen_sec = true; } } else if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) {
+total += take2(u, &mut i)? * 60; if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) { total += take2(u, &mut i)?; seen_sec = true; } }
+if i < u.len() && matches!(u[i], 0x2e | 0x2c | 0x3a) && (seen_sec || u[i] != 0x3a) { i += 1; let (us, n) = frac_digits(u, &mut i); if n == 0 { return None; } frac = us; }
+let off = sign * (total * 1_000_000 + frac); if off <= -86_400_000_000 || off >= 86_400_000_000 { return None; } Some((off, i)) }
+#[rustfmt::skip]
+fn parse_iso(u: &PStr) -> Option<Iso> { let mut i = 0usize; let mut year = dig(u, &mut i, 4)?; if year == 0 { return None; }
+let extended = i < u.len() && u[i] == b'-' as u32; if extended { i += 1; } let (month, day); if i < u.len() && u[i] == b'W' as u32 { i += 1; let week = take2(u, &mut i)?;
+let mut wd = 1i64; if extended { if i < u.len() && u[i] == b'-' as u32 { i += 1; if i >= u.len() || !(0x31..=0x37).contains(&u[i]) { return None; }
+wd = i64::from(u[i] - 0x30); i += 1; } } else if i < u.len() && is_dig(u[i]) { if !(0x31..=0x37).contains(&u[i]) { return None; } wd = i64::from(u[i] - 0x30); i += 1; }
+let monday1 = monday_of_week1(year); let dec28 = days_from_civil(year, 12, 28); let weeks = (dec28 - monday1) / 7 + 1; if week < 1 || week > weeks { return None; }
+let target = monday1 + (week - 1) * 7 + (wd - 1); if target < monday1 || target >= monday1 + 7 * weeks || iso_weekday(target) != wd { return None; }
+if target < days_from_civil(1, 1, 1) || target > days_from_civil(9999, 12, 31) { return None; } let (y, m, d) = civil_from_days(target); year = y; month = m; day = d;
+} else { let m = take2(u, &mut i)?; if extended { if i >= u.len() || u[i] != b'-' as u32 { return None; } i += 1; } let d = take2(u, &mut i)?;
+if !(1..=12).contains(&m) || d < 1 || d > days_in_month(year, m) { return None; } month = m; day = d; } let days = days_from_civil(year, month, day); if i == u.len() {
+return Some(Iso { year, month, day, local_us: days * 86_400_000_000, offset_us: None, }); }
+    i += 1; // the date/time separator is any single character
+if i >= u.len() { return None; } let hour = take2(u, &mut i)?; let mut minute = 0i64; let mut second = 0i64; let mut usec = 0i64; if i < u.len() && u[i] == b':' as u32 {
+i += 1; minute = take2(u, &mut i)?; if i < u.len() && u[i] == b':' as u32 { i += 1; second = take2(u, &mut i)?; if i < u.len() && matches!(u[i], 0x2e | 0x2c | 0x3a) {
+i += 1; let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
+let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else { if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) {
+minute = take2(u, &mut i)?; if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) { second = take2(u, &mut i)?; if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
+let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
+let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
+let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } if hour > 23 || minute > 59 || second > 59 { return None; }
+let mut offset_us = None; if i < u.len() { if u[i] == b'Z' as u32 { i += 1; offset_us = Some(0); } else if u[i] == b'+' as u32 || u[i] == b'-' as u32 {
+let (off, ni) = parse_offset(u, i)?; i = ni; offset_us = Some(off); } else { return None; } if i != u.len() { return None; } }
 let local_us = days * 86_400_000_000 + (hour * 3600 + minute * 60 + second) * 1_000_000 + usec; Some(Iso { year, month, day, local_us, offset_us, }) }
 #[rustfmt::skip]
-fn when(value: Option<&PyVal>) -> Option<i64> { let PyVal::Str(s) = value? else { return None; }; if s.chars().count() == 10 { let p = parse_iso(s)?;
+fn when(value: Option<&P>) -> Option<i64> { let Some(P::Str(s)) = value else { return None; }; if s.len() == 10 { let p = parse_iso(s)?;
 let days = days_from_civil(p.year, p.month, p.day); let end = days * 86_400_000_000 + (23 * 3600 + 59 * 60 + 59) * 1_000_000 + 999_999;
-return Some(end - 8 * 3600 * 1_000_000); } let p = parse_iso(&s.replace('Z', "+00:00"))?; Some(p.local_us - p.offset_us?) }
+return Some(end - 8 * 3600 * 1_000_000); } let mut replaced: PStr = Vec::with_capacity(s.len() + 4); for &u in s { if u == b'Z' as u32 { replaced.extend(ps("+00:00"));
+} else { replaced.push(u); } } let p = parse_iso(&replaced)?; Some(p.local_us - p.offset_us?) }
 // ---- Python json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) ----
 #[rustfmt::skip]
-fn json_escape(s: &str, out: &mut String) { out.push('"'); for c in s.chars() { match c { '"' => out.push_str("\\\""), '\\' => out.push_str("\\\\"),
-'\u{08}' => out.push_str("\\b"), '\u{0c}' => out.push_str("\\f"), '\n' => out.push_str("\\n"), '\r' => out.push_str("\\r"), '\t' => out.push_str("\\t"),
-c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)), c => out.push(c), } } out.push('"'); }
+fn push_ascii(out: &mut PStr, s: &str) { out.extend(ps(s)); }
 #[rustfmt::skip]
-fn json_write(v: &PyVal, level: usize, out: &mut String) -> Result<(), PyErr> { match v { PyVal::Null => out.push_str("null"),
-PyVal::Bool(b) => out.push_str(if *b { "true" } else { "false" }), PyVal::Int(i) => out.push_str(&i.to_string()), PyVal::Big(s) => out.push_str(s),
-PyVal::Float(f) => { if !f.is_finite() { return Err(PyErr::value( "Out of range float values are not JSON compliant", )); }
-out.push_str(&python_float_repr(*f)); } PyVal::Str(s) => json_escape(s, out), PyVal::List(items) | PyVal::Tuple(items) => { if items.is_empty() {
-out.push_str("[]"); } else { out.push_str("[\n"); for (idx, item) in items.iter().enumerate() { for _ in 0..=level { out.push_str("  "); }
-json_write(item, level + 1, out)?; if idx + 1 < items.len() { out.push(','); } out.push('\n'); } for _ in 0..level { out.push_str("  "); } out.push(']'); } }
-PyVal::Dict(m) => { if m.is_empty() { out.push_str("{}"); } else { out.push_str("{\n"); for (idx, (k, val)) in m.iter().enumerate() { for _ in 0..=level {
-out.push_str("  "); } json_escape(k, out); out.push_str(": "); json_write(val, level + 1, out)?; if idx + 1 < m.len() { out.push(','); } out.push('\n'); }
-for _ in 0..level { out.push_str("  "); } out.push('}'); } } PyVal::Set(_) => { return Err(PyErr::type_("Object of type set is not JSON serializable")); }
-PyVal::Other(name) => { return Err(PyErr::type_(format!( "Object of type {name} is not JSON serializable" ))); } } Ok(()) }
+fn json_escape_units(s: &PStr, out: &mut PStr) { out.push(0x22); for &u in s { match u { 0x22 => { out.push(0x5c); out.push(0x22); } 0x5c => { out.push(0x5c);
+out.push(0x5c); } 0x08 => push_ascii(out, "\\b"), 0x0c => push_ascii(out, "\\f"), 0x0a => push_ascii(out, "\\n"), 0x0d => push_ascii(out, "\\r"),
+0x09 => push_ascii(out, "\\t"), c if c < 0x20 => push_ascii(out, &format!("\\u{:04x}", c)), c => out.push(c), } } out.push(0x22); }
 #[rustfmt::skip]
-fn json_dumps(v: &PyVal) -> Result<String, PyErr> { let mut out = String::new(); json_write(v, 0, &mut out)?; Ok(out) }
+fn json_key(k: &P) -> Result<PStr, PyErr> { match k { P::Str(s) => Ok(s.clone()), P::Bool(b) => Ok(ps(if *b { "true" } else { "false" })), P::Null => Ok(ps("null")),
+P::Int(i) | P::IntSub(i) => Ok(ps(&i.to_string())), P::Big(s) | P::BigSub(s) => Ok(ps(s)), P::Float(f) | P::FloatSub(f) => { if !f.is_finite() {
+return Err(PyErr::value(format!( "Out of range float values are not JSON compliant: {}", float_str(*f) ))); } Ok(ps(&python_float_repr(*f))) }
+other => Err(PyErr::type_(format!( "keys must be str, int, float, bool or None, not {}", short_type(other) ))), } }
 #[rustfmt::skip]
-fn py_join(items: &PyVal, sep: &str) -> Result<String, PyErr> { match items { PyVal::List(list) | PyVal::Tuple(list) => {
-let mut parts = Vec::with_capacity(list.len()); for (idx, item) in list.iter().enumerate() { match item { PyVal::Str(s) => parts.push(s.clone()), other => {
-return Err(PyErr::type_(format!( "sequence item {idx}: expected str instance, {} found", type_name(other) ))); } } } Ok(parts.join(sep)) } PyVal::Dict(m) => {
-let mut parts = Vec::with_capacity(m.len()); for (k, _) in m { parts.push(k.clone()); } Ok(parts.join(sep)) } PyVal::Str(s) => Ok(s .chars()
-.map(|c| c.to_string()) .collect::<Vec<_>>() .join(sep)), PyVal::Set(items) => { let mut parts = Vec::with_capacity(items.len()); for item in items {
-match item { PyVal::Str(s) => parts.push(s.clone()), other => { return Err(PyErr::type_(format!( "sequence item 0: expected str instance, {} found",
-type_name(other) ))); } } } Ok(parts.join(sep)) } _ => Err(PyErr::type_(format!( "'{}' object is not iterable", type_name(items) ))), } }
+fn json_write(v: &P, level: usize, out: &mut PStr) -> Result<(), PyErr> { match v { P::Null => push_ascii(out, "null"),
+P::Bool(b) => push_ascii(out, if *b { "true" } else { "false" }), P::Int(i) | P::IntSub(i) => push_ascii(out, &i.to_string()),
+P::Big(s) | P::BigSub(s) => push_ascii(out, s), P::Float(f) | P::FloatSub(f) => { if !f.is_finite() { return Err(PyErr::value(format!(
+"Out of range float values are not JSON compliant: {}", float_str(*f) ))); } push_ascii(out, &python_float_repr(*f)); } P::Str(s) => json_escape_units(s, out),
+P::List(items) | P::Tuple(items) => { if items.is_empty() { push_ascii(out, "[]"); } else { push_ascii(out, "[\n"); for (idx, item) in items.iter().enumerate() {
+for _ in 0..=level { push_ascii(out, "  "); } json_write(item, level + 1, out)?; if idx + 1 < items.len() { out.push(0x2c); } out.push(0x0a); } for _ in 0..level {
+push_ascii(out, "  "); } out.push(0x5d); } } P::Dict(m) => { if m.is_empty() { push_ascii(out, "{}"); } else { push_ascii(out, "{\n");
+for (idx, (k, val)) in m.iter().enumerate() { let key = json_key(k)?; for _ in 0..=level { push_ascii(out, "  "); } json_escape_units(&key, out); push_ascii(out, ": ");
+json_write(val, level + 1, out)?; if idx + 1 < m.len() { out.push(0x2c); } out.push(0x0a); } for _ in 0..level { push_ascii(out, "  "); } out.push(0x7d); } } other => {
+return Err(PyErr::type_(format!( "Object of type {} is not JSON serializable", short_type(other) ))); } } Ok(()) }
 #[rustfmt::skip]
-fn render_episode_py(trajectory: &PyVal, review: Option<&PyVal>) -> Result<PyVal, PyErr> { let assessment = assess_episode_py(trajectory, review)?;
-let PyVal::Dict(tm) = trajectory else { return Err(PyErr::value("trajectory: expected object")) }; let sample_origin = py_get(&assessment, "sample_origin")
-.cloned() .unwrap_or(PyVal::Null); let origin_label = match &sample_origin { PyVal::Str(s) => match s.as_str() { "model_run" => "实际模型运行记录",
-"historical_reconstruction" => "事后历史重建", "synthetic_test" => "合成测试记录", _ => "未登记", }, PyVal::List(_) => return Err(PyErr::type_("unhashable type: 'list'")),
-PyVal::Dict(_) => return Err(PyErr::type_("unhashable type: 'dict'")), PyVal::Set(_) => return Err(PyErr::type_("unhashable type: 'set'")), _ => "未登记", };
-let sample_kind = py_str(py_get(&assessment, "sample_kind").unwrap_or(&PyVal::Null)); let episode_id = dict_get(tm, "episode_id") .cloned()
-.unwrap_or_else(|| PyVal::Str("未登记".to_string())); let mut lines: Vec<String> = vec![ "# 完整交易研究轨迹".to_string(), String::new(),
-format!("Episode：{}", py_str(&episode_id)), format!("样本来源：{origin_label}；类型：{sample_kind}"), String::new(), "公开判断记录包括假设、证据联系、备选方案和修订；不记录模型私有思维链。".to_string(),
-String::new(), "## 机会发现".to_string(), String::new(), json_dumps(dict_get(tm, "opportunity").unwrap_or(&PyVal::Dict(vec![])))?, String::new(),
-"## 决策当时的调查与执行".to_string(), String::new(), ]; let steps_val = match dict_get(tm, "steps") { Some(v) => v.clone(),
-None => dict_get(tm, "items").cloned().unwrap_or_else(empty_list), }; if let PyVal::List(steps) = &steps_val { for (idx, row) in steps.iter().enumerate() {
-let number = idx + 1; let PyVal::Dict(rm) = row else { continue; }; let decision = match dict_get(rm, "decision") { Some(v @ PyVal::Dict(_)) => v.clone(),
-_ => empty_dict(), }; let as_of = match dict_get(rm, "as_of") { Some(v) => py_str(v), None => "时点未登记".to_string(), };
-let action = match py_get(&decision, "action") { Some(v) => py_str(v), None => "动作未登记".to_string(), }; let hypothesis = match py_get(&decision, "hypothesis") {
-Some(v) => py_str(v), None => "未记录".to_string(), }; let reasoning = match py_get(&decision, "reasoning_summary") { Some(v) => py_str(v),
-None => "未记录".to_string(), }; let evidence_ids = match py_get(&decision, "evidence_ids") { Some(v) => v.clone(), None => empty_list(), };
-let evidence_join = py_join(&evidence_ids, ", ")?; let evidence_text = if evidence_join.is_empty() { "未记录".to_string() } else { evidence_join };
-let metric_refs = match py_get(&decision, "metric_refs") { Some(v) => v.clone(), None => empty_list(), }; let metric_join = py_join(&metric_refs, ", ")?;
-let metric_text = if metric_join.is_empty() { "未记录".to_string() } else { metric_join }; lines.push(format!("### {number}. {as_of} · {action}"));
-lines.push(String::new()); lines.push(format!("假设：{hypothesis}")); lines.push(String::new()); lines.push(format!("公开判断依据：{reasoning}"));
-lines.push(String::new()); lines.push(format!("证据引用：{evidence_text}")); lines.push(String::new()); lines.push(format!("指标引用：{metric_text}"));
-lines.push(String::new()); lines.push("**备选行动及取舍**".to_string()); lines.push(String::new()); let alternatives = py_get(&decision, "alternatives") .cloned()
-.unwrap_or_else(empty_list); let alts: Vec<PyVal> = match &alternatives { PyVal::List(items) | PyVal::Tuple(items) => items.clone(),
-PyVal::Str(s) => s.chars().map(|c| PyVal::Str(c.to_string())).collect(), PyVal::Dict(m) => m.iter().map(|(k, _)| PyVal::Str(k.clone())).collect(),
-PyVal::Set(items) => items.clone(), other => { return Err(PyErr::type_(format!( "'{}' object is not iterable", type_name(other) ))); } }; for alt in &alts {
-if let PyVal::Dict(am) = alt { let alt_action = dict_get(am, "action").cloned().unwrap_or(PyVal::Null); let alt_reason = dict_get(am, "reason") .cloned()
-.unwrap_or_else(|| PyVal::Str(String::new())); lines.push(format!( "- {}：{}", py_str(&alt_action), py_str(&alt_reason) )); } }
-let management = py_get(&decision, "management") .cloned() .unwrap_or_else(empty_dict); let risk = py_get(&decision, "risk_plan") .cloned()
-.unwrap_or_else(empty_dict); let uncertainties = py_get(&decision, "uncertainties") .cloned() .unwrap_or_else(empty_list); lines.push(String::new());
-lines.push("**持仓管理与假设修订**".to_string()); lines.push(String::new()); lines.push("```json".to_string()); lines.push(json_dumps(&management)?);
-lines.push("```".to_string()); lines.push(String::new()); lines.push("**风险、退出条件与再检查触发器**".to_string()); lines.push(String::new());
-lines.push("```json".to_string()); lines.push(json_dumps(&risk)?); lines.push("```".to_string()); lines.push(String::new()); lines.push("**未知项**".to_string());
-lines.push(String::new()); lines.push(json_dumps(&uncertainties)?); lines.push(String::new()); lines.push("**当时可见的来源与精确指标**".to_string());
-lines.push(String::new()); lines.push("```json".to_string()); let sources = PyVal::Dict(vec![ ( "evidence".to_string(),
-dict_get(rm, "evidence").cloned().unwrap_or_else(empty_list), ), ( "metrics".to_string(), dict_get(rm, "metrics").cloned().unwrap_or_else(empty_dict), ), ]);
-lines.push(json_dumps(&sources)?); lines.push("```".to_string()); lines.push(String::new()); lines.push("**程序账本：决策目标、前后持仓及实际模拟成交**".to_string());
-lines.push(String::new()); lines.push("```json".to_string()); let ledger = PyVal::Dict(vec![ ( "symbol".to_string(),
-py_get(&decision, "symbol").cloned().unwrap_or(PyVal::Null), ), ( "target_weight".to_string(), py_get(&decision, "target_weight") .cloned()
-.unwrap_or(PyVal::Null), ), ( "execution_date".to_string(), dict_get(rm, "execution_date") .cloned() .unwrap_or(PyVal::Null), ), (
-"portfolio_before".to_string(), dict_get(rm, "portfolio_before") .cloned() .unwrap_or(PyVal::Null), ), ( "portfolio_after".to_string(),
-dict_get(rm, "portfolio_after") .cloned() .unwrap_or(PyVal::Null), ), ( "fills".to_string(), dict_get(rm, "fills").cloned().unwrap_or_else(empty_list), ), ]);
-lines.push(json_dumps(&ledger)?); lines.push("```".to_string()); lines.push(String::new()); lines.push("**实际工具调用与返回**".to_string()); lines.push(String::new());
-lines.push("```json".to_string()); lines.push(json_dumps( dict_get(rm, "tools").unwrap_or(&PyVal::List(vec![])), )?); lines.push("```".to_string());
-lines.push(String::new()); lines.push("**运行标识**".to_string()); lines.push(String::new()); lines.push("```json".to_string()); lines.push(json_dumps(
-dict_get(rm, "generation").unwrap_or(&PyVal::Dict(vec![])), )?); lines.push("```".to_string()); lines.push(String::new()); } }
-let final_review = effective_review(trajectory, review); let structurally = matches!( py_get(&assessment, "structurally_complete"), Some(PyVal::Bool(true)) );
-let lifecycle = matches!( py_get(&assessment, "lifecycle_complete"), Some(PyVal::Bool(true)) ); lines.push("## 事后结果".to_string()); lines.push(String::new());
-lines.push("以下结果和反事实不属于前述决策当时的信息。".to_string()); lines.push(String::new()); lines.push("```json".to_string()); lines.push(json_dumps(
-dict_get(tm, "result").unwrap_or(&PyVal::Dict(vec![])), )?); lines.push("```".to_string()); lines.push(String::new()); lines.push("## 程序计算的反事实比较".to_string());
-lines.push(String::new()); lines.push("```json".to_string()); lines.push(json_dumps( dict_get(tm, "program_result").unwrap_or(&PyVal::Dict(vec![])), )?);
-lines.push("```".to_string()); lines.push(String::new()); lines.push("## 公开复盘与反事实解释".to_string()); lines.push(String::new()); lines.push("```json".to_string());
-lines.push(json_dumps(&final_review)?); lines.push("```".to_string()); lines.push(String::new()); lines.push("## 完整性验收".to_string()); lines.push(String::new());
-lines.push(format!( "结构闭环：{}；完整买入、管理、退出生命周期：{}。", if structurally { "通过" } else { "未通过" }, if lifecycle { "是" } else { "否" } )); lines.push(String::new());
-lines.push("领域质量：待人工审阅。结构检查不会自动判定投资判断正确或批准学习。".to_string()); lines.push(String::new()); let gaps = py_get(&assessment, "gaps") .cloned()
-.unwrap_or_else(empty_list); if let PyVal::List(items) = &gaps { for gap in items { lines.push(format!("- {}", py_str(gap))); } } let joined = lines.join("\n");
-let trimmed = py_rstrip(&joined).to_string() + "\n"; Ok(PyVal::Str(trimmed)) }
+fn json_dumps(v: &P) -> Result<PStr, PyErr> { let mut out = Vec::new(); json_write(v, 0, &mut out)?; Ok(out) }
+#[rustfmt::skip]
+fn py_join(items: &P, sep: &PStr) -> Result<PStr, PyErr> { let parts: Vec<PStr> = match items { P::List(items) | P::Tuple(items) | P::Set(items) | P::Frozen(items) => {
+let mut out = Vec::with_capacity(items.len()); for (idx, item) in items.iter().enumerate() { match item { P::Str(s) => out.push(s.clone()), other => {
+return Err(PyErr::type_(format!( "sequence item {idx}: expected str instance, {} found", short_type(other) ))); } } } out } P::Bytes(_) | P::Range(_, _, _) => {
+let empty = matches!(items, P::Bytes(b) if b.is_empty()) || matches!(items, P::Range(a, b, c) if range_len(*a, *b, *c) == 0); if empty { Vec::new() } else {
+return Err(PyErr::type_( "sequence item 0: expected str instance, int found", )); } } P::Dict(m) => { let mut out = Vec::with_capacity(m.len());
+for (idx, (k, _)) in m.iter().enumerate() { match k { P::Str(s) => out.push(s.clone()), other => { return Err(PyErr::type_(format!(
+"sequence item {idx}: expected str instance, {} found", short_type(other) ))); } } } out } P::Str(s) => s.iter().map(|&u| vec![u]).collect(),
+_ => return Err(PyErr::type_("can only join an iterable")), }; let mut out = Vec::new(); for (idx, p) in parts.iter().enumerate() { if idx > 0 {
+out.extend(sep.iter().copied()); } out.extend(p.iter().copied()); } Ok(out) }
+#[rustfmt::skip]
+fn iter_values(v: &P) -> Result<Vec<P>, PyErr> { match v { P::List(x) | P::Tuple(x) | P::Set(x) | P::Frozen(x) => Ok(x.clone()),
+P::Str(s) => Ok(s.iter().map(|&u| P::Str(vec![u])).collect()), P::Bytes(b) => Ok(b.iter().map(|&x| P::Int(i64::from(x))).collect()),
+P::Range(a, b, c) => Ok(range_items(*a, *b, *c)), P::Dict(m) => Ok(m.iter().map(|(k, _)| k.clone()).collect()), other => Err(PyErr::type_(format!(
+"'{}' object is not iterable", tp_name(other) ))), } }
+#[rustfmt::skip]
+fn unhashable_type(v: &P) -> Option<&'static str> { match unhashable(v) { Some(e) => Some(if e.msg.contains("list") { "list" } else if e.msg.contains("dict") { "dict"
+} else { "set" }), None => None, } }
+#[rustfmt::skip]
+fn render_episode_py(trajectory: &P, review: Option<&P>) -> Result<P, PyErr> { let assessment = assess_episode_py(trajectory, review)?;
+let P::Dict(tm) = trajectory else { return Err(PyErr::value("trajectory: expected object")); }; let sample_origin = get_or(&assessment, "sample_origin", P::Null);
+let origin_label: &str = match &sample_origin { P::Str(s) => match pstr_to_string(s).as_deref() { Some("model_run") => "实际模型运行记录",
+Some("historical_reconstruction") => "事后历史重建", Some("synthetic_test") => "合成测试记录", _ => "未登记", }, other => { if let Some(t) = unhashable_type(other) {
+return Err(PyErr::type_(format!("unhashable type: '{t}'"))); } "未登记" } }; let sample_kind = py_str(&get_or(&assessment, "sample_kind", P::Null));
+let episode_id = get_or(trajectory, "episode_id", P::Str(ps("未登记"))); let mut lines: Vec<PStr> = Vec::new(); lines.push(ps("# 完整交易研究轨迹")); lines.push(ps(""));
+let mut l = ps("Episode："); l.extend(py_str(&episode_id)); lines.push(l); let mut l = ps("样本来源："); l.extend(ps(origin_label)); l.extend(ps("；类型："));
+l.extend(sample_kind); lines.push(l); lines.push(ps("")); lines.push(ps( "公开判断记录包括假设、证据联系、备选方案和修订；不记录模型私有思维链。", )); lines.push(ps("")); lines.push(ps("## 机会发现"));
+lines.push(ps("")); lines.push(json_dumps(&get_or( trajectory, "opportunity", empty_dict(), ))?); lines.push(ps("")); lines.push(ps("## 决策当时的调查与执行")); lines.push(ps(""));
+let steps_val = match dict_get(tm, "steps") { Some(v) => v.clone(), None => dict_get(tm, "items").cloned().unwrap_or_else(empty_list), };
+if let P::List(steps) = &steps_val { for (idx, row) in steps.iter().enumerate() { let number = idx + 1; let P::Dict(_) = row else { continue; };
+let decision = match get_str(row, "decision") { Some(v) if matches!(v, P::Dict(_)) => v, _ => empty_dict(), }; let as_of = match get_str(row, "as_of") {
+Some(v) => py_str(&v), None => ps("时点未登记"), }; let action = match get_str(&decision, "action") { Some(v) => py_str(&v), None => ps("动作未登记"), };
+let hypothesis = match get_str(&decision, "hypothesis") { Some(v) => py_str(&v), None => ps("未记录"), }; let reasoning = match get_str(&decision, "reasoning_summary") {
+Some(v) => py_str(&v), None => ps("未记录"), }; let evidence_ids = get_or(&decision, "evidence_ids", empty_list()); let evidence_join = py_join(&evidence_ids, &ps(", "))?;
+let evidence_text = if evidence_join.is_empty() { ps("未记录") } else { evidence_join }; let metric_refs = get_or(&decision, "metric_refs", empty_list());
+let metric_join = py_join(&metric_refs, &ps(", "))?; let metric_text = if metric_join.is_empty() { ps("未记录") } else { metric_join }; let mut l = ps("### ");
+l.extend(ps(&number.to_string())); l.extend(ps(". ")); l.extend(as_of); l.extend(ps(" · ")); l.extend(action); lines.push(l); lines.push(ps("")); let mut l = ps("假设：");
+l.extend(hypothesis); lines.push(l); lines.push(ps("")); let mut l = ps("公开判断依据："); l.extend(reasoning); lines.push(l); lines.push(ps("")); let mut l = ps("证据引用：");
+l.extend(evidence_text); lines.push(l); lines.push(ps("")); let mut l = ps("指标引用："); l.extend(metric_text); lines.push(l); lines.push(ps(""));
+lines.push(ps("**备选行动及取舍**")); lines.push(ps("")); let alternatives = get_or(&decision, "alternatives", empty_list()); for alt in iter_values(&alternatives)? {
+if matches!(alt, P::Dict(_)) { let alt_action = get_or(&alt, "action", P::Null); let alt_reason = get_or(&alt, "reason", P::Str(ps(""))); let mut l = ps("- ");
+l.extend(py_str(&alt_action)); l.extend(ps("：")); l.extend(py_str(&alt_reason)); lines.push(l); } } let management = get_or(&decision, "management", empty_dict());
+let risk = get_or(&decision, "risk_plan", empty_dict()); let uncertainties = get_or(&decision, "uncertainties", empty_list()); lines.push(ps(""));
+lines.push(ps("**持仓管理与假设修订**")); lines.push(ps("")); lines.push(ps("```json")); lines.push(json_dumps(&management)?); lines.push(ps("```")); lines.push(ps(""));
+lines.push(ps("**风险、退出条件与再检查触发器**")); lines.push(ps("")); lines.push(ps("```json")); lines.push(json_dumps(&risk)?); lines.push(ps("```")); lines.push(ps(""));
+lines.push(ps("**未知项**")); lines.push(ps("")); lines.push(json_dumps(&uncertainties)?); lines.push(ps("")); lines.push(ps("**当时可见的来源与精确指标**")); lines.push(ps(""));
+lines.push(ps("```json")); let sources = P::Dict(vec![ ( P::Str(ps("evidence")), get_or(row, "evidence", empty_list()), ),
+(P::Str(ps("metrics")), get_or(row, "metrics", empty_dict())), ]); lines.push(json_dumps(&sources)?); lines.push(ps("```")); lines.push(ps(""));
+lines.push(ps("**程序账本：决策目标、前后持仓及实际模拟成交**")); lines.push(ps("")); lines.push(ps("```json")); let ledger = P::Dict(vec![
+(P::Str(ps("symbol")), get_or(&decision, "symbol", P::Null)), ( P::Str(ps("target_weight")), get_or(&decision, "target_weight", P::Null), ), (
+P::Str(ps("execution_date")), get_or(row, "execution_date", P::Null), ), ( P::Str(ps("portfolio_before")), get_or(row, "portfolio_before", P::Null), ), (
+P::Str(ps("portfolio_after")), get_or(row, "portfolio_after", P::Null), ), (P::Str(ps("fills")), get_or(row, "fills", empty_list())), ]);
+lines.push(json_dumps(&ledger)?); lines.push(ps("```")); lines.push(ps("")); lines.push(ps("**实际工具调用与返回**")); lines.push(ps("")); lines.push(ps("```json"));
+lines.push(json_dumps(&get_or(row, "tools", empty_list()))?); lines.push(ps("```")); lines.push(ps("")); lines.push(ps("**运行标识**")); lines.push(ps(""));
+lines.push(ps("```json")); lines.push(json_dumps(&get_or(row, "generation", empty_dict()))?); lines.push(ps("```")); lines.push(ps("")); } }
+let final_review = effective_review(trajectory, review); let structurally = matches!( get_str(&assessment, "structurally_complete"), Some(P::Bool(true)) );
+let lifecycle = matches!( get_str(&assessment, "lifecycle_complete"), Some(P::Bool(true)) ); lines.push(ps("## 事后结果")); lines.push(ps(""));
+lines.push(ps("以下结果和反事实不属于前述决策当时的信息。")); lines.push(ps("")); lines.push(ps("```json")); lines.push(json_dumps(&get_or(trajectory, "result", empty_dict()))?);
+lines.push(ps("```")); lines.push(ps("")); lines.push(ps("## 程序计算的反事实比较")); lines.push(ps("")); lines.push(ps("```json")); lines.push(json_dumps(&get_or( trajectory,
+"program_result", empty_dict(), ))?); lines.push(ps("```")); lines.push(ps("")); lines.push(ps("## 公开复盘与反事实解释")); lines.push(ps("")); lines.push(ps("```json"));
+lines.push(json_dumps(&final_review)?); lines.push(ps("```")); lines.push(ps("")); lines.push(ps("## 完整性验收")); lines.push(ps("")); lines.push(ps(&format!(
+"结构闭环：{}；完整买入、管理、退出生命周期：{}。", if structurally { "通过" } else { "未通过" }, if lifecycle { "是" } else { "否" } ))); lines.push(ps("")); lines.push(ps(
+"领域质量：待人工审阅。结构检查不会自动判定投资判断正确或批准学习。", )); lines.push(ps("")); if let P::List(items) = get_or(&assessment, "gaps", empty_list()) { for gap in items { let mut l = ps("- ");
+l.extend(py_str(&gap)); lines.push(l); } } let mut out: PStr = Vec::new(); for (idx, line) in lines.iter().enumerate() { if idx > 0 { out.push(0x0a); }
+out.extend(line.iter().copied()); } let mut trimmed = py_rstrip(&out); trimmed.push(0x0a); Ok(P::Str(trimmed)) }
 /// Port of `validate_decision` (`src/qagent/trajectory.py:80`).
 ///
 /// `portfolio` defaults to `None` in the source.
 #[rustfmt::skip]
 pub fn validate_decision( decision: Value, symbols: Value, evidence_ids: Value, metric_refs: Value, portfolio: Option<Value>, ) -> Result<Value, String> {
 let d = from_value(&decision); let s = from_value(&symbols); let e = from_value(&evidence_ids); let m = from_value(&metric_refs);
-let p = portfolio.map(|v| from_value(&v)).unwrap_or(PyVal::Null); let out = validate_decision_py(&d, &s, &e, &m, &p).map_err(PyErr::into_string)?;
-Ok(to_value(&out)) }
+let p = portfolio.map(|v| from_value(&v)).unwrap_or(P::Null); let out = validate_decision_py(&d, &s, &e, &m, &p).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
 /// Port of `assess_episode` (`src/qagent/trajectory.py:230`).
 ///
 /// `review` defaults to `None` in the source.
 #[rustfmt::skip]
-pub fn assess_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory);
-let r = review.map(|v| from_value(&v)); let r_ref = r.as_ref().filter(|v| !matches!(v, PyVal::Null));
-let out = assess_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
+pub fn assess_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v));
+let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); let out = assess_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
 /// Port of `render_episode` (`src/qagent/trajectory.py:389`).
 ///
 /// `review` defaults to `None` in the source.
 #[rustfmt::skip]
-pub fn render_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory);
-let r = review.map(|v| from_value(&v)); let r_ref = r.as_ref().filter(|v| !matches!(v, PyVal::Null));
-let out = render_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
+pub fn render_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v));
+let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); let out = render_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests {
@@ -578,11 +784,17 @@ mod tests {
     #[test]
 fn float_repr_matches_python_shapes() { assert_eq!(python_float_repr(0.0), "0.0"); assert_eq!(python_float_repr(-0.0), "-0.0");
 assert_eq!(python_float_repr(1e16), "1e+16"); assert_eq!(python_float_repr(0.0001), "0.0001"); assert_eq!(python_float_repr(0.00001), "1e-05");
-assert_eq!(python_float_repr(0.2), "0.2"); assert_eq!(python_float_repr(20.0), "20.0"); }
+assert_eq!(python_float_repr(0.2), "0.2"); assert_eq!(python_float_repr(20.0), "20.0"); assert_eq!(python_float_repr(2230330988537225.2), "2230330988537225.2");
+assert_eq!(python_float_repr(-843610122181899.2), "-843610122181899.2"); }
     #[test]
-fn when_parses_iso_forms() { let get = |s: &str| when(Some(&PyVal::Str(s.to_string()))); assert!(get("2024-09-23").is_some());
-assert!(get("2024-09-23T08:00:00Z").is_some()); assert!(get("2024-09-23T08:00:00+08:00").is_some()); assert!(get("2024-09-23T08:00:00").is_none());
-assert!(get("2024-W39-1").is_some()); assert!(get("not-a-date").is_none()); assert_eq!( get("2024-09-23T08:00:00+08:00"), get("2024-09-23T00:00:00Z") ); }
+fn when_parses_iso_forms() { let get = |s: &str| when(Some(&P::Str(ps(s)))); assert!(get("2024-09-23").is_some()); assert!(get("2024-09-23T08:00:00Z").is_some());
+assert!(get("2024-09-23T08:00:00+08:00").is_some()); assert!(get("2024-09-23T08:00:00").is_none()); assert!(get("2024-W39-1").is_some());
+assert!(get("2020-W53-5").is_some()); assert_eq!(get("2020-W53-5"), get("2021-01-01")); assert!(get("2024-09-23😀08:00:00Z").is_some());
+assert!(get("2024-09-23T08:00:00:30Z").is_some()); assert!(get("2024-09-23T08:00:00+08:00:30.").is_none()); assert!(get("not-a-date").is_none()); }
     #[test]
-fn validate_rejects_bad_shapes() { let decision = serde_json::json!({}); let err = validate_decision( decision, serde_json::json!(["510300"]),
-serde_json::json!(["PBOC"]), serde_json::json!(["metric:x"]), None, ) .unwrap_err(); assert_eq!(err, "ValueError: decision: unknown or missing fields"); } }
+fn unicode_digits_and_keys() { assert!(matches!(parse_py_float(&ps("٢٠")), Ok(v) if v == 20.0)); assert!(matches!(parse_py_float(&ps("١.٢")), Ok(v) if v == 1.2));
+let json = json_dumps(&P::Dict(vec![( P::Str(ps("a")), P::Dict(vec![ (P::Int(1), P::Str(ps("c"))), (P::Float(2.5), P::Str(ps("b"))), (P::Null, P::Str(ps("d"))), ]), )]))
+.unwrap(); assert_eq!( pstr_to_string(&json).unwrap(), "{\n  \"a\": {\n    \"1\": \"c\",\n    \"2.5\": \"b\",\n    \"null\": \"d\"\n  }\n}" ); }
+    #[test]
+fn validate_rejects_bad_shapes() { let err = validate_decision( serde_json::json!({}), serde_json::json!(["510300"]), serde_json::json!(["PBOC"]),
+serde_json::json!(["metric:x"]), None, ) .unwrap_err(); assert_eq!(err, "ValueError: decision: unknown or missing fields"); } }

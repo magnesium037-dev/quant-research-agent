@@ -1,0 +1,811 @@
+//! Offline differential driver: runs the same fixture scenarios as
+//! `tests/differential.py` and prints one Python-compatible JSON line per case.
+//!
+//! Usage: `data-driver.exe <cases>` where cases is a comma-separated list of ids (or
+//! `all`). No network is used; every HTTP response comes from `tests/fixtures/`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use jiff::civil::Date;
+use qagent_core::DailyFrame;
+use qagent_data::allocation::{get_etf_allocation, screen_etfs, MarketData};
+use qagent_data::client::{
+    format_quotes_for_llm, HistoryAttrs, HistoryFrame, QuoteItem, QuotesResult,
+};
+use qagent_data::time::{format_date, parse_py_date, Clock, FixedClock, PyDateTime, MARKET_OFFSET};
+use qagent_data::transport::{ScriptedResponse, ScriptedTransport};
+use qagent_data::value::{json_to_py, py_obj, PyJson};
+use qagent_data::{
+    parse_history, AkCall, AkSource, DataClient, DataError, HttpAkSource, ProviderError,
+    ScriptedAkSource,
+};
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{FIXTURES}/{name}")).unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+}
+
+fn utc(y: i16, mo: u8, d: u8, h: u8) -> FixedClock {
+    FixedClock(PyDateTime::new(y, mo, d, h, 0, 0, 0, 0))
+}
+
+fn market_clock(y: i16, mo: u8, d: u8, h: u8) -> FixedClock {
+    FixedClock(PyDateTime::new(y, mo, d, h, 0, 0, 0, MARKET_OFFSET))
+}
+
+fn raw_client(
+    responses: Vec<ScriptedResponse>,
+    clock: FixedClock,
+) -> (DataClient, Arc<ScriptedTransport>) {
+    let transport = Arc::new(ScriptedTransport::new(responses));
+    let source = Arc::new(HttpAkSource::new(transport.clone(), Arc::new(clock)));
+    let client = DataClient::new(source, transport.clone(), Arc::new(clock));
+    (client, transport)
+}
+
+fn rows_client(rows: Vec<PyJson>, clock: FixedClock) -> DataClient {
+    let source = Arc::new(ScriptedAkSource::new(vec![Ok(rows)]));
+    DataClient::new(
+        source,
+        Arc::new(ScriptedTransport::new(Vec::<ScriptedResponse>::new())),
+        Arc::new(clock),
+    )
+}
+
+fn frame_payload(frame: &HistoryFrame) -> PyJson {
+    frame.to_pyjson()
+}
+
+fn error_payload(error: &DataError) -> PyJson {
+    py_obj(vec![(
+        "error",
+        py_obj(vec![
+            ("class", PyJson::Str(error.class_name().to_string())),
+            ("message", PyJson::Str(error.message().to_string())),
+        ]),
+    )])
+}
+
+fn ok_or_error<T: FnOnce() -> Result<PyJson, DataError>>(f: T) -> PyJson {
+    match f() {
+        Ok(payload) => payload,
+        Err(error) => error_payload(&error),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Synthetic market for allocation / screen cases (mirrors tests/test_data.py's
+// allocation_inputs and event scripts).
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Corruption {
+    Missing,
+    Future,
+    Basis,
+    ZeroVolume,
+    Stale,
+}
+
+type Configure = Box<dyn FnOnce(&mut SynthMarket)>;
+
+struct SynthMarket {
+    clock: FixedClock,
+    calendar: Vec<Date>,
+    calendar_error: Option<DataError>,
+    corrupt: Option<Corruption>,
+    fail_symbol: Option<(String, DataError)>,
+    quote_failure: Option<DataError>,
+    quotes_mode: QuotesMode,
+    mutate: Option<(String, Date, f64)>,
+    history_calls: Mutex<usize>,
+    quote_calls: Mutex<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum QuotesMode {
+    Auto,
+    NoSelection,
+}
+
+impl SynthMarket {
+    fn new(clock: FixedClock, calendar: Vec<Date>) -> Self {
+        Self {
+            clock,
+            calendar,
+            calendar_error: None,
+            corrupt: None,
+            fail_symbol: None,
+            quote_failure: None,
+            quotes_mode: QuotesMode::Auto,
+            mutate: None,
+            history_calls: Mutex::new(0),
+            quote_calls: Mutex::new(0),
+        }
+    }
+
+    fn slope(symbol: &str, no_selection: bool) -> f64 {
+        if no_selection {
+            return -0.1;
+        }
+        match symbol {
+            "513100" => 1.0,
+            "512480" => 0.8,
+            "510500" => 0.6,
+            _ => -0.1,
+        }
+    }
+
+    fn rows(&self, symbol: &str) -> Vec<(Date, [f64; 5])> {
+        let slope = Self::slope(symbol, self.quotes_mode == QuotesMode::NoSelection);
+        self.calendar
+            .iter()
+            .enumerate()
+            .map(|(index, day)| {
+                let mut value = 100.0 + slope * index as f64;
+                let mut open = value;
+                let mut high = value + 1.0;
+                let mut low = value - 1.0;
+                let mut close = value;
+                if let Some((target, from, factor)) = &self.mutate {
+                    if target == symbol && *day >= *from {
+                        open *= factor;
+                        high *= factor;
+                        low *= factor;
+                        close *= factor;
+                        value = close;
+                    }
+                }
+                let _ = value;
+                (*day, [open, high, low, close, 1000.0])
+            })
+            .collect()
+    }
+}
+
+fn bdays(start: &str, end: &str, excluded: &[&str]) -> Vec<Date> {
+    let mut out = Vec::new();
+    let mut current = parse_py_date(start).unwrap();
+    let end = parse_py_date(end).unwrap();
+    while current <= end {
+        let weekday = current.weekday().to_monday_zero_offset();
+        if weekday < 5 && !excluded.contains(&format_date(current).as_str()) {
+            out.push(current);
+        }
+        current = current.tomorrow().unwrap();
+    }
+    out
+}
+
+fn make_auto_quotes(symbols: &[String], clock: FixedClock) -> QuotesResult {
+    let data: Vec<QuoteItem> = symbols
+        .iter()
+        .map(|symbol| QuoteItem {
+            symbol: symbol.clone(),
+            name: qagent_data::client::universe_name(symbol)
+                .unwrap_or("")
+                .to_string(),
+            latest_price: Some(1.0),
+            change_pct: Some(0.1),
+            volume: None,
+            provider_discount_rate: None,
+            market_date: Some("2026-09-21".to_string()),
+            quote_time: Some("2026-09-21T14:00:00+08:00".to_string()),
+            data_quality: vec![],
+            source_type: "market_quote".to_string(),
+            content_status: "summary".to_string(),
+        })
+        .collect();
+    format_quotes_for_llm(
+        data,
+        symbols.to_vec(),
+        Vec::new(),
+        "Tencent Finance/qt.gtimg.cn",
+        &clock.now_utc().isoformat(),
+        Vec::new(),
+    )
+}
+
+impl MarketData for SynthMarket {
+    fn now_utc(&self) -> PyDateTime {
+        self.clock.now_utc()
+    }
+
+    fn get_calendar(&self) -> Result<qagent_core::TradingCalendar, DataError> {
+        if let Some(error) = &self.calendar_error {
+            return Err(error.clone());
+        }
+        qagent_core::TradingCalendar::new(self.calendar.iter().copied()).map_err(DataError::from)
+    }
+
+    fn get_history(
+        &self,
+        symbol: &str,
+        start: &str,
+        end: &str,
+        adjust: &str,
+    ) -> Result<HistoryFrame, DataError> {
+        *self.history_calls.lock().unwrap() += 1;
+        if let Some((failed, error)) = &self.fail_symbol {
+            if failed == symbol {
+                return Err(error.clone());
+            }
+        }
+        let start_date = parse_py_date(start).unwrap();
+        let end_date = parse_py_date(end).unwrap();
+        let mut rows: Vec<(Date, [f64; 5])> = self
+            .rows(symbol)
+            .into_iter()
+            .filter(|(day, _)| *day >= start_date && *day <= end_date)
+            .collect();
+        let mut actual_adjust = adjust.to_string();
+        if symbol == "510300" {
+            match self.corrupt {
+                Some(Corruption::Missing) => {
+                    if !rows.is_empty() {
+                        rows.remove(0);
+                    }
+                }
+                Some(Corruption::Future) => {
+                    let (last, values) = *rows.last().unwrap();
+                    let next = last.tomorrow().unwrap();
+                    rows.push((
+                        next,
+                        [
+                            values[0] + 1.0,
+                            values[1] + 1.0,
+                            values[2] + 1.0,
+                            values[3] + 1.0,
+                            1000.0,
+                        ],
+                    ));
+                }
+                Some(Corruption::Basis) => actual_adjust = "qfq".to_string(),
+                Some(Corruption::ZeroVolume) => {
+                    if let Some((_, values)) = rows.last_mut() {
+                        values[4] = 0.0;
+                    }
+                }
+                Some(Corruption::Stale) => {
+                    rows.pop();
+                }
+                None => {}
+            }
+        }
+        let dates: Vec<Date> = rows.iter().map(|(day, _)| *day).collect();
+        let open: Vec<f64> = rows.iter().map(|(_, v)| v[0]).collect();
+        let high: Vec<f64> = rows.iter().map(|(_, v)| v[1]).collect();
+        let low: Vec<f64> = rows.iter().map(|(_, v)| v[2]).collect();
+        let close: Vec<f64> = rows.iter().map(|(_, v)| v[3]).collect();
+        let volume: Vec<f64> = rows.iter().map(|(_, v)| v[4]).collect();
+        let frame = DailyFrame::from_dates(dates, open, high, low, close, volume)
+            .map_err(DataError::from)?;
+        Ok(HistoryFrame {
+            frame,
+            attrs: HistoryAttrs {
+                source: "synthetic".to_string(),
+                fetched_at: self.clock.now_utc().isoformat(),
+                adjust: actual_adjust,
+                symbol: symbol.to_string(),
+                limitation: None,
+            },
+        })
+    }
+
+    fn get_quotes(&self, symbols: &[String]) -> Result<QuotesResult, DataError> {
+        *self.quote_calls.lock().unwrap() += 1;
+        if let Some(error) = &self.quote_failure {
+            return Err(error.clone());
+        }
+        Ok(make_auto_quotes(symbols, self.clock))
+    }
+}
+
+fn alloc_case(
+    now: PyDateTime,
+    configure: impl FnOnce(&mut SynthMarket),
+) -> qagent_data::AllocationResult {
+    // `fetched_at` uses the injected util clock (UTC); `now` is the explicit allocation
+    // argument, matching the Python harness's `patch.object(data, "_now", ...)`.
+    let mut market = SynthMarket::new(utc(2026, 9, 21, 6), bdays("2026-05-01", "2026-10-02", &[]));
+    configure(&mut market);
+    get_etf_allocation(&market, Some(now))
+}
+
+fn screen_case(
+    now: FixedClock,
+    calendar: Vec<Date>,
+    configure: impl FnOnce(&mut SynthMarket),
+) -> Result<PyJson, DataError> {
+    let mut market = SynthMarket::new(now, calendar);
+    configure(&mut market);
+    screen_etfs(&market, 3).map(|result| result.to_pyjson().clone())
+}
+
+fn run(id: &str) -> PyJson {
+    match id {
+        "news_global" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("fast_news.json"))],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| client.get_news("", 7, 20).map(|r| r.to_pyjson()))
+        }
+        "news_stock" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("stock_news.txt"))],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| client.get_news("510300", 7, 20).map(|r| r.to_pyjson()))
+        }
+        "disclosures_company" => {
+            let (client, _) = raw_client(
+                vec![
+                    ScriptedResponse::ok(fixture("notice_initial.json")),
+                    ScriptedResponse::ok(fixture("notice_page1.json")),
+                    ScriptedResponse::ok(fixture("notice_page2.json")),
+                ],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_disclosures("600519", "company", "2026-09-01", "2026-09-30", 20)
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "disclosures_fund" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("fund_jjgg.json"))],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_disclosures("510300", "fund", "", "", 20)
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "research" => {
+            let (client, _) = raw_client(
+                vec![
+                    ScriptedResponse::ok(fixture("research_initial.json")),
+                    ScriptedResponse::ok(fixture("research_page1.json")),
+                    ScriptedResponse::ok(fixture("research_page2.json")),
+                ],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_research_reports("600519", 20)
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "history" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("etf_history.json"))],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_history("510300", "2024-01-01", "2024-01-05", "hfq")
+                    .map(|f| frame_payload(&f))
+            })
+        }
+        "history_invalid" => {
+            let variants: [(&str, f64); 3] = [("成交量", 0.0), ("最高", 0.1), ("收盘", f64::NAN)];
+            let base = vec![
+                row(vec![
+                    ("日期", s("2024-01-02")),
+                    ("开盘", float(1.0)),
+                    ("最高", float(2.0)),
+                    ("最低", float(1.0)),
+                    ("收盘", float(2.0)),
+                    ("成交量", float(100.0)),
+                ]),
+                row(vec![
+                    ("日期", s("2024-01-04")),
+                    ("开盘", float(2.0)),
+                    ("最高", float(3.0)),
+                    ("最低", float(1.0)),
+                    ("收盘", float(2.0)),
+                    ("成交量", float(200.0)),
+                ]),
+            ];
+            let outputs: Vec<PyJson> = variants
+                .iter()
+                .map(|(column, invalid)| {
+                    let mut rows = base.clone();
+                    let key = match *column {
+                        "成交量" => "成交量",
+                        "最高" => "最高",
+                        _ => "收盘",
+                    };
+                    if let PyJson::Object(entries) = &mut rows[0] {
+                        if let Some((_, value)) = entries.iter_mut().find(|(name, _)| name == key) {
+                            *value = float(*invalid);
+                        }
+                    }
+                    let client = rows_client(rows, utc(2026, 9, 17, 0));
+                    ok_or_error(|| {
+                        client
+                            .get_history("510300", "2024-01-01", "2024-01-05", "hfq")
+                            .map(|f| frame_payload(&f))
+                    })
+                })
+                .collect();
+            PyJson::Array(outputs)
+        }
+        "calendar" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("calendar.txt"))],
+                utc(2026, 9, 17, 0),
+            );
+            ok_or_error(|| client.get_calendar().map(|c| c.to_pyjson()))
+        }
+        "calendar_timeout" => {
+            let client = DataClient::new(
+                Arc::new(SlowSource { delay_ms: 250 }),
+                Arc::new(ScriptedTransport::new(Vec::<ScriptedResponse>::new())),
+                Arc::new(utc(2026, 9, 17, 0)),
+            )
+            .with_timeouts(
+                std::time::Duration::from_millis(50),
+                std::time::Duration::from_secs(5),
+            );
+            ok_or_error(|| client.get_calendar().map(|c| c.to_pyjson()))
+        }
+        "calendar_provider_error" => {
+            let source = Arc::new(ScriptedAkSource::new(vec![ScriptedAkSource::error(
+                "ConnectionError",
+            )]));
+            let client = DataClient::new(
+                source,
+                Arc::new(ScriptedTransport::new(Vec::<ScriptedResponse>::new())),
+                Arc::new(utc(2026, 9, 17, 0)),
+            );
+            ok_or_error(|| client.get_calendar().map(|c| c.to_pyjson()))
+        }
+        "quotes_success" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("quotes.gbk"))],
+                utc(2026, 9, 18, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_quotes(&["510300".to_string(), "510500".to_string()])
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "quotes_partial" => {
+            let hex: serde_json::Value =
+                serde_json::from_slice(&fixture("quotes_two.gbk.json")).unwrap();
+            let raw = hex_decode(hex["hex"].as_str().unwrap());
+            let (client, _) = raw_client(vec![ScriptedResponse::ok(raw)], utc(2026, 9, 21, 0));
+            ok_or_error(|| {
+                client
+                    .get_quotes(&["510300".to_string(), "510500".to_string()])
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "quotes_error" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::error("TimeoutError")],
+                utc(2026, 9, 18, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_quotes(&["510300".to_string()])
+                    .map(|r| r.to_pyjson())
+            })
+        }
+        "tencent_hfq" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("tencent_hfq.json"))],
+                utc(2026, 9, 21, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq")
+                    .map(|f| frame_payload(&f))
+            })
+        }
+        "tencent_day_only" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("tencent_day_only.json"))],
+                utc(2026, 9, 21, 0),
+            );
+            ok_or_error(|| {
+                client
+                    .get_tencent_history("510300", "2024-01-01", "2024-01-03", "hfq")
+                    .map(|f| frame_payload(&f))
+            })
+        }
+        "tencent_daily_fallback" => {
+            let (client, _) = raw_client(
+                vec![ScriptedResponse::ok(fixture("tencent_day_only.json"))],
+                utc(2026, 9, 21, 0),
+            );
+            ok_or_error(|| {
+                client.fetch_tencent_daily("510300", 70).map(|rows| {
+                    PyJson::Array(
+                        rows.into_iter()
+                            .map(|(day, close)| {
+                                PyJson::Array(vec![PyJson::Str(day), PyJson::Float(close)])
+                            })
+                            .collect(),
+                    )
+                })
+            })
+        }
+        "parse_history" => {
+            let valid = json_to_py(&serde_json::json!({
+                "data": {"sh510300": {"hfqday": [["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]}}
+            }));
+            let frame = ok_or_error(|| {
+                parse_history(
+                    &valid,
+                    "510300",
+                    "2024-01-01",
+                    "2024-01-03",
+                    "2026-09-21T00:00:00+00:00",
+                )
+                .map(|f| frame_payload(&f))
+            });
+            let bad_payloads = [
+                serde_json::json!({"data": {"sh510300": {"day": [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]}}}),
+                serde_json::json!({"data": {"sh510300": {"qfqday": [["2024-01-02", 10.0, 11.0, 12.0, 9.0, 100.0]]}}}),
+                serde_json::json!({"data": {"sh510300": {"hfqday": [["2024-01-02", 10.0, 11.0, 9.0, 8.0, 100.0]]}}}),
+                serde_json::json!({"data": {"sh510300": {"hfqday": [["2024-01-02", 10.0, "NaN", 12.0, 9.0, 100.0]]}}}),
+                serde_json::json!({"data": {"sh510300": {"hfqday": [["2024-01-04", 10.0, 11.0, 12.0, 9.0, 100.0]]}}}),
+            ];
+            let mut outputs = vec![frame];
+            for payload in bad_payloads {
+                let converted = json_to_py(&payload);
+                outputs.push(ok_or_error(|| {
+                    parse_history(
+                        &converted,
+                        "510300",
+                        "2024-01-01",
+                        "2024-01-03",
+                        "2026-09-21T00:00:00+00:00",
+                    )
+                    .map(|f| frame_payload(&f))
+                }));
+            }
+            PyJson::Array(outputs)
+        }
+        "alloc_rebalance" => alloc_case(
+            PyDateTime::new(2026, 9, 21, 18, 0, 0, 0, MARKET_OFFSET),
+            |_| {},
+        )
+        .to_pyjson()
+        .clone(),
+        "alloc_wait" => alloc_case(
+            PyDateTime::new(2026, 9, 23, 18, 0, 0, 0, MARKET_OFFSET),
+            |_| {},
+        )
+        .to_pyjson()
+        .clone(),
+        "alloc_short_week" => {
+            let _ = market_clock;
+            let mut market = SynthMarket::new(
+                utc(2026, 9, 21, 6),
+                bdays("2026-05-01", "2026-10-02", &["2026-09-18", "2026-09-21"]),
+            );
+            market.mutate = None;
+            let monday = get_etf_allocation(
+                &market,
+                Some(PyDateTime::new(2026, 9, 22, 0, 0, 0, 0, MARKET_OFFSET)),
+            );
+            let monday_json = monday.to_pyjson().clone();
+            let mut changed_market = SynthMarket::new(
+                utc(2026, 9, 21, 6),
+                bdays("2026-05-01", "2026-10-02", &["2026-09-18", "2026-09-21"]),
+            );
+            changed_market.mutate = Some((
+                "510300".to_string(),
+                parse_py_date("2026-09-22").unwrap(),
+                10.0,
+            ));
+            let changed = get_etf_allocation(
+                &changed_market,
+                Some(PyDateTime::new(2026, 9, 22, 19, 0, 0, 0, MARKET_OFFSET)),
+            );
+            py_obj(vec![
+                ("monday", monday_json),
+                ("changed", changed.to_pyjson().clone()),
+            ])
+        }
+        "alloc_snapshot" => alloc_case(
+            PyDateTime::new(2026, 9, 23, 0, 0, 0, 0, MARKET_OFFSET),
+            |_| {},
+        )
+        .to_pyjson()
+        .clone(),
+        "alloc_snapshot_changed" => {
+            let mut market =
+                SynthMarket::new(utc(2026, 9, 21, 6), bdays("2026-05-01", "2026-10-02", &[]));
+            market.mutate = Some((
+                "510300".to_string(),
+                parse_py_date("2026-09-21").unwrap(),
+                10.0,
+            ));
+            get_etf_allocation(
+                &market,
+                Some(PyDateTime::new(2026, 9, 23, 0, 0, 0, 0, MARKET_OFFSET)),
+            )
+            .to_pyjson()
+            .clone()
+        }
+        "alloc_blocked" => {
+            let now = PyDateTime::new(2026, 9, 23, 0, 0, 0, 0, MARKET_OFFSET);
+            let mut outputs = Vec::new();
+            for corruption in [
+                Corruption::Missing,
+                Corruption::Future,
+                Corruption::Basis,
+                Corruption::ZeroVolume,
+                Corruption::Stale,
+            ] {
+                let result = alloc_case(now, |market| market.corrupt = Some(corruption));
+                outputs.push(result.to_pyjson().clone());
+            }
+            PyJson::Array(outputs)
+        }
+        "alloc_bad_calendar" => {
+            let now = PyDateTime::new(2026, 9, 23, 0, 0, 0, 0, MARKET_OFFSET);
+            let calendar = bdays("2026-05-01", "2026-10-02", &[]);
+            let cases: Vec<Configure> = vec![
+                {
+                    let short = calendar[..30].to_vec();
+                    Box::new(move |market: &mut SynthMarket| market.calendar = short)
+                },
+                {
+                    let through: Vec<Date> = calendar
+                        .iter()
+                        .copied()
+                        .filter(|d| *d <= parse_py_date("2026-09-23").unwrap())
+                        .collect();
+                    Box::new(move |market: &mut SynthMarket| market.calendar = through)
+                },
+                Box::new(|market: &mut SynthMarket| {
+                    market.calendar_error = Some(DataError::value("Invalid trading calendar"));
+                }),
+            ];
+            let mut outputs = Vec::new();
+            for configure in cases {
+                let result = alloc_case(now, configure);
+                outputs.push(result.to_pyjson().clone());
+            }
+            PyJson::Array(outputs)
+        }
+        "screen_ok" => {
+            let result = screen_case(
+                utc(2026, 9, 21, 6),
+                bdays("2026-05-01", "2026-10-02", &[]),
+                |_| {},
+            );
+            result.unwrap()
+        }
+        "screen_failure" => {
+            let result = screen_case(
+                utc(2026, 9, 21, 0),
+                bdays("2026-05-01", "2026-10-02", &[]),
+                |market| {
+                    market.fail_symbol = Some((
+                        "510300".to_string(),
+                        DataError::timeout("synthetic timeout"),
+                    ))
+                },
+            );
+            result.unwrap()
+        }
+        "screen_quote_failure" => {
+            let result = screen_case(
+                utc(2026, 9, 21, 6),
+                bdays("2026-05-01", "2026-10-02", &[]),
+                |market| {
+                    market.quote_failure = Some(DataError::value(
+                        "Tencent realtime quotes failed (TimeoutError)",
+                    ))
+                },
+            );
+            result.unwrap()
+        }
+        "screen_no_selection" => {
+            let result = screen_case(
+                utc(2026, 9, 21, 6),
+                bdays("2026-05-01", "2026-10-02", &[]),
+                |market| market.quotes_mode = QuotesMode::NoSelection,
+            );
+            result.unwrap()
+        }
+        other => panic!("unknown case {other}"),
+    }
+}
+
+fn s(text: &str) -> PyJson {
+    PyJson::Str(text.to_string())
+}
+
+fn float(value: f64) -> PyJson {
+    PyJson::Float(value)
+}
+
+fn row(entries: Vec<(&str, PyJson)>) -> PyJson {
+    py_obj(entries)
+}
+
+fn hex_decode(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    (0..bytes.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&text[index..index + 2], 16).unwrap())
+        .collect()
+}
+
+struct SlowSource {
+    delay_ms: u64,
+}
+
+impl AkSource for SlowSource {
+    fn fetch(&self, _call: &AkCall) -> Result<Vec<PyJson>, ProviderError> {
+        std::thread::sleep(std::time::Duration::from_millis(self.delay_ms));
+        Ok(Vec::new())
+    }
+}
+
+const CASES: [&str; 28] = [
+    "news_global",
+    "news_stock",
+    "disclosures_company",
+    "disclosures_fund",
+    "research",
+    "history",
+    "history_invalid",
+    "calendar",
+    "calendar_timeout",
+    "calendar_provider_error",
+    "quotes_success",
+    "quotes_partial",
+    "quotes_error",
+    "tencent_hfq",
+    "tencent_day_only",
+    "tencent_daily_fallback",
+    "parse_history",
+    "alloc_rebalance",
+    "alloc_wait",
+    "alloc_short_week",
+    "alloc_snapshot",
+    "alloc_snapshot_changed",
+    "alloc_blocked",
+    "alloc_bad_calendar",
+    "screen_ok",
+    "screen_failure",
+    "screen_quote_failure",
+    "screen_no_selection",
+];
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let requested: Vec<String> = match args.get(1).map(String::as_str) {
+        None | Some("all") => CASES.iter().map(|c| (*c).to_string()).collect(),
+        Some(list) => list.split(',').map(str::to_string).collect(),
+    };
+    let mut map: HashMap<&str, ()> = HashMap::new();
+    for case in &requested {
+        map.insert(case.as_str(), ());
+    }
+    for case in CASES {
+        if !map.contains_key(case) {
+            continue;
+        }
+        let output = run(case);
+        let line = py_obj(vec![
+            ("id", PyJson::Str(case.to_string())),
+            ("output", output),
+        ]);
+        println!("{}", line.dumps());
+    }
+}

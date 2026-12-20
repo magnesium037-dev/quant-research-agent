@@ -21,21 +21,21 @@
     "LC_MESSAGES": null,
     "LANG": null
   },
-  "cases": 192,
-  "cases_hash": "dbfa4e02f88b24dd",
+  "cases": 309,
+  "cases_hash": "61cc57ad617cbac6",
   "coverage": {
     "lines": 365,
-    "reached": 334,
+    "reached": 365,
     "files": [
       {
         "file": "src/qagent/trajectory.py",
         "lines": 365,
-        "reached": 334,
-        "missed": "34, 57, 64-66, 70, 74-76, 91, 95, 99, 113, 141, 150, 157-158, 168, 177, 193, 199, 260-262, 329-330, 332, 346-347, 399, 402"
+        "reached": 365,
+        "missed": ""
       }
     ]
   },
-  "generated": 192,
+  "generated": 309,
   "dropped": 0,
   "inapplicable": 0,
   "explored": [],
@@ -52,6 +52,8 @@
       "--count",
       "40",
       "--from-tests",
+      "--inputs",
+      "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\rust\\trajectory\\review-inputs.jsonl",
       "--",
       "E:\\Users\\Desktop\\qa\\量化agent-旧仓归档-20261208-005022\\.venv\\Scripts\\python.exe",
       "-m",

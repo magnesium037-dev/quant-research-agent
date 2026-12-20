@@ -73,7 +73,12 @@ const MARKERS: &[&str] = &[
     "$dict",
     "$float",
     "$fraction",
+    "$floatsub",
+    "$frozenset",
     "$int",
+    "$intsub",
+    "$npfloat",
+    "$npint",
     "$num",
     "$numpy",
     "$object",
@@ -273,16 +278,87 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
         ));
     }
     if obj.is_instance_of::<PyInt>() {
-        return Ok(match obj.extract::<i64>() {
-            Ok(i) => json!(i),
-            Err(_) => json!({"$int": obj.str().map_err(|e| e.to_string())?.to_string()}),
+        let text = obj.str().map_err(|e| e.to_string())?.to_string();
+        let fits = obj.extract::<i64>();
+        let exact = obj.is_exact_instance_of::<PyInt>();
+        return Ok(match (exact, fits) {
+            (true, Ok(i)) => json!(i),
+            (true, Err(_)) => json!({"$int": text}),
+            (false, Ok(i)) => json!({"$intsub": i}),
+            (false, Err(_)) => json!({"$intsub": text}),
         });
     }
     if obj.is_instance_of::<PyFloat>() {
-        return Ok(float(obj.extract::<f64>().map_err(|e| e.to_string())?));
+        let v = obj.extract::<f64>().map_err(|e| e.to_string())?;
+        if obj.is_exact_instance_of::<PyFloat>() {
+            return Ok(float(v));
+        }
+        let text = if v.is_nan() {
+            "nan".to_string()
+        } else if v.is_infinite() {
+            if v > 0.0 {
+                "inf".to_string()
+            } else {
+                "-inf".to_string()
+            }
+        } else if v == 0.0 && v.is_sign_negative() {
+            "-0.0".to_string()
+        } else {
+            format!("{v:?}")
+        };
+        return Ok(json!({"$floatsub": text}));
     }
     if obj.is_instance_of::<PyString>() {
         return py_string_value(obj);
+    }
+    {
+        let ty = obj.get_type();
+        let tname = ty.name().map(|n| n.to_string()).unwrap_or_default();
+        let tmod = ty.module().map(|m| m.to_string()).unwrap_or_default();
+        if tname == "Decimal" && tmod == "decimal" {
+            let text = obj.str().map_err(|e| e.to_string())?.to_string();
+            return Ok(json!({"$decimal": text}));
+        }
+        if tname == "Fraction" && tmod == "fractions" {
+            let n = obj
+                .getattr("numerator")
+                .and_then(|v| v.str())
+                .map_err(|e| e.to_string())?
+                .to_string();
+            let d = obj
+                .getattr("denominator")
+                .and_then(|v| v.str())
+                .map_err(|e| e.to_string())?
+                .to_string();
+            return Ok(json!({"$fraction": [n, d]}));
+        }
+        if tmod == "datetime" && (tname == "date" || tname == "datetime") {
+            let iso = obj
+                .call_method0("isoformat")
+                .and_then(|v| v.extract::<String>())
+                .map_err(|e| e.to_string())?;
+            return Ok(if tname == "date" {
+                json!({"$date": iso})
+            } else {
+                json!({"$datetime": iso})
+            });
+        }
+        if tname == "range" && tmod == "builtins" {
+            let get = |a: &str| -> Result<i64, String> {
+                obj.getattr(a)
+                    .and_then(|v| v.extract::<i64>())
+                    .map_err(|e| e.to_string())
+            };
+            return Ok(json!({"$range": [get("start")?, get("stop")?, get("step")?]}));
+        }
+        if tmod == "numpy" && (tname.starts_with("int") || tname.starts_with("uint")) {
+            let text = obj.str().map_err(|e| e.to_string())?.to_string();
+            return Ok(json!({"$npint": [text, tname]}));
+        }
+        if tmod == "numpy" && tname.starts_with("float") {
+            let text = obj.str().map_err(|e| e.to_string())?.to_string();
+            return Ok(json!({"$npfloat": [text, tname]}));
+        }
     }
     struct CycleGuard;
     impl Drop for CycleGuard {
@@ -344,7 +420,10 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
             marked("$dict", Value::Array(pairs))
         });
     }
-    if obj.is_instance_of::<PySet>() || obj.is_instance_of::<PyFrozenSet>() {
+    if obj.is_instance_of::<PyFrozenSet>() {
+        return Ok(marked("$frozenset", Value::Array(items(obj)?)));
+    }
+    if obj.is_instance_of::<PySet>() {
         return Ok(marked("$set", Value::Array(items(obj)?)));
     }
     if let Some(bytes) = extract_bytes(obj) {
@@ -773,6 +852,56 @@ fn entry(py: Python<'_>, key: &str, inner: &Value, hashable: bool) -> PyResult<P
             } else {
                 PySet::new(py, values?)?.into_any().unbind()
             }
+        }
+        "$frozenset" => {
+            let values: PyResult<Vec<Py<PyAny>>> =
+                items().iter().map(|x| to_py_with(py, x, true)).collect();
+            PyFrozenSet::new(py, values?)?.into_any().unbind()
+        }
+        "$intsub" => py
+            .import("builtins")?
+            .getattr("int")?
+            .call1((Item(inner, false),))?
+            .unbind(),
+        "$floatsub" => PyFloat::new(
+            py,
+            inner
+                .as_str()
+                .and_then(|s| match s {
+                    "nan" => Some(f64::NAN),
+                    "inf" => Some(f64::INFINITY),
+                    "-inf" => Some(f64::NEG_INFINITY),
+                    _ => s.parse().ok(),
+                })
+                .unwrap_or(f64::NAN),
+        )
+        .into_any()
+        .unbind(),
+        "$npint" => {
+            let a = items();
+            let name = a.get(1).and_then(Value::as_str).unwrap_or("int64");
+            let text = a
+                .first()
+                .map(|x| {
+                    x.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| x.to_string())
+                })
+                .unwrap_or_else(|| "0".to_string());
+            py.import("numpy")?.getattr(name)?.call1((text,))?.unbind()
+        }
+        "$npfloat" => {
+            let a = items();
+            let name = a.get(1).and_then(Value::as_str).unwrap_or("float64");
+            let text = a
+                .first()
+                .map(|x| {
+                    x.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| x.to_string())
+                })
+                .unwrap_or_else(|| "0".to_string());
+            py.import("numpy")?.getattr(name)?.call1((text,))?.unbind()
         }
         "$bytes" => {
             let bytes: Vec<u8> = items()
