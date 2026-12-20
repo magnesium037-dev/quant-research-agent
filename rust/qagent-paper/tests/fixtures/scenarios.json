@@ -1,0 +1,1499 @@
+{
+ "calendars": {
+  "base": [
+   "2023-08-01",
+   "2023-08-02",
+   "2023-08-03",
+   "2023-08-04",
+   "2023-08-07",
+   "2023-08-08",
+   "2023-08-09",
+   "2023-08-10",
+   "2023-08-11",
+   "2023-08-14",
+   "2023-08-15",
+   "2023-08-16",
+   "2023-08-17",
+   "2023-08-18",
+   "2023-08-21",
+   "2023-08-22",
+   "2023-08-23",
+   "2023-08-24",
+   "2023-08-25",
+   "2023-08-28",
+   "2023-08-29",
+   "2023-08-30",
+   "2023-08-31",
+   "2023-09-01",
+   "2023-09-04",
+   "2023-09-05",
+   "2023-09-06",
+   "2023-09-07",
+   "2023-09-08",
+   "2023-09-11",
+   "2023-09-12",
+   "2023-09-13",
+   "2023-09-14",
+   "2023-09-15",
+   "2023-09-18",
+   "2023-09-19",
+   "2023-09-20",
+   "2023-09-21",
+   "2023-09-22",
+   "2023-09-25",
+   "2023-09-26",
+   "2023-09-27",
+   "2023-09-28",
+   "2023-09-29",
+   "2023-10-02",
+   "2023-10-03",
+   "2023-10-04",
+   "2023-10-05",
+   "2023-10-06",
+   "2023-10-09",
+   "2023-10-10",
+   "2023-10-11",
+   "2023-10-12",
+   "2023-10-13",
+   "2023-10-16",
+   "2023-10-17",
+   "2023-10-18",
+   "2023-10-19",
+   "2023-10-20",
+   "2023-10-23",
+   "2023-10-24",
+   "2023-10-25",
+   "2023-10-26",
+   "2023-10-27",
+   "2023-10-30",
+   "2023-10-31",
+   "2023-11-01",
+   "2023-11-02",
+   "2023-11-03",
+   "2023-11-06",
+   "2023-11-07",
+   "2023-11-08",
+   "2023-11-09",
+   "2023-11-10",
+   "2023-11-13",
+   "2023-11-14",
+   "2023-11-15",
+   "2023-11-16",
+   "2023-11-17",
+   "2023-11-20",
+   "2023-11-21",
+   "2023-11-22",
+   "2023-11-23",
+   "2023-11-24",
+   "2023-11-27",
+   "2023-11-28",
+   "2023-11-29",
+   "2023-11-30",
+   "2023-12-01",
+   "2023-12-04",
+   "2023-12-05",
+   "2023-12-06",
+   "2023-12-07",
+   "2023-12-08",
+   "2023-12-11",
+   "2023-12-12",
+   "2023-12-13",
+   "2023-12-14",
+   "2023-12-15",
+   "2023-12-18",
+   "2023-12-19",
+   "2023-12-20",
+   "2023-12-21",
+   "2023-12-22",
+   "2023-12-25",
+   "2023-12-26",
+   "2023-12-27",
+   "2023-12-28",
+   "2023-12-29",
+   "2024-01-01",
+   "2024-01-02",
+   "2024-01-03",
+   "2024-01-04",
+   "2024-01-05",
+   "2024-01-08",
+   "2024-01-09",
+   "2024-01-10",
+   "2024-01-11",
+   "2024-01-12",
+   "2024-01-15",
+   "2024-01-16",
+   "2024-01-17",
+   "2024-01-18",
+   "2024-01-19",
+   "2024-01-22",
+   "2024-01-23",
+   "2024-01-24",
+   "2024-01-25",
+   "2024-01-26",
+   "2024-01-29",
+   "2024-01-30",
+   "2024-01-31",
+   "2024-02-01",
+   "2024-02-02",
+   "2024-02-05",
+   "2024-02-06",
+   "2024-02-07",
+   "2024-02-08",
+   "2024-02-09",
+   "2024-02-12",
+   "2024-02-13",
+   "2024-02-14",
+   "2024-02-15",
+   "2024-02-16",
+   "2024-02-19",
+   "2024-02-20",
+   "2024-02-21",
+   "2024-02-22",
+   "2024-02-23",
+   "2024-02-26",
+   "2024-02-27",
+   "2024-02-28",
+   "2024-02-29",
+   "2024-03-01"
+  ],
+  "short": [
+   "2023-08-01",
+   "2023-08-02",
+   "2023-08-03",
+   "2023-08-04",
+   "2023-08-07",
+   "2023-08-08",
+   "2023-08-09",
+   "2023-08-10",
+   "2023-08-11",
+   "2023-08-14",
+   "2023-08-15",
+   "2023-08-16",
+   "2023-08-17",
+   "2023-08-18",
+   "2023-08-21",
+   "2023-08-22",
+   "2023-08-23",
+   "2023-08-24",
+   "2023-08-25",
+   "2023-08-28",
+   "2023-08-29",
+   "2023-08-30",
+   "2023-08-31",
+   "2023-09-01",
+   "2023-09-04",
+   "2023-09-05",
+   "2023-09-06",
+   "2023-09-07",
+   "2023-09-08",
+   "2023-09-11",
+   "2023-09-12",
+   "2023-09-13",
+   "2023-09-14",
+   "2023-09-15",
+   "2023-09-18",
+   "2023-09-19",
+   "2023-09-20",
+   "2023-09-21",
+   "2023-09-22",
+   "2023-09-25",
+   "2023-09-26",
+   "2023-09-27",
+   "2023-09-28",
+   "2023-09-29",
+   "2023-10-02",
+   "2023-10-03",
+   "2023-10-04",
+   "2023-10-05",
+   "2023-10-06",
+   "2023-10-09",
+   "2023-10-10",
+   "2023-10-11",
+   "2023-10-12",
+   "2023-10-13",
+   "2023-10-16",
+   "2023-10-17",
+   "2023-10-18",
+   "2023-10-19",
+   "2023-10-20",
+   "2023-10-23",
+   "2023-10-24",
+   "2023-10-25",
+   "2023-10-26",
+   "2023-10-27",
+   "2023-10-30",
+   "2023-10-31",
+   "2023-11-01",
+   "2023-11-02",
+   "2023-11-03",
+   "2023-11-06",
+   "2023-11-07",
+   "2023-11-08",
+   "2023-11-09",
+   "2023-11-10",
+   "2023-11-13",
+   "2023-11-14",
+   "2023-11-15",
+   "2023-11-16",
+   "2023-11-17",
+   "2023-11-20",
+   "2023-11-21",
+   "2023-11-22",
+   "2023-11-23",
+   "2023-11-24",
+   "2023-11-27",
+   "2023-11-28",
+   "2023-11-29",
+   "2023-11-30",
+   "2023-12-01",
+   "2023-12-04",
+   "2023-12-05",
+   "2023-12-06",
+   "2023-12-07",
+   "2023-12-08",
+   "2023-12-11",
+   "2023-12-12",
+   "2023-12-13",
+   "2023-12-14",
+   "2023-12-15",
+   "2023-12-18",
+   "2023-12-19",
+   "2023-12-20",
+   "2023-12-21",
+   "2023-12-22",
+   "2023-12-25",
+   "2023-12-26",
+   "2023-12-27",
+   "2023-12-28",
+   "2024-01-01",
+   "2024-01-02",
+   "2024-01-03",
+   "2024-01-04",
+   "2024-01-05",
+   "2024-01-08",
+   "2024-01-09",
+   "2024-01-10",
+   "2024-01-11",
+   "2024-01-12",
+   "2024-01-15",
+   "2024-01-16",
+   "2024-01-17",
+   "2024-01-18",
+   "2024-01-19",
+   "2024-01-22",
+   "2024-01-23",
+   "2024-01-24",
+   "2024-01-25",
+   "2024-01-26",
+   "2024-01-29",
+   "2024-01-30",
+   "2024-01-31",
+   "2024-02-01",
+   "2024-02-02",
+   "2024-02-05",
+   "2024-02-06",
+   "2024-02-07",
+   "2024-02-08",
+   "2024-02-09",
+   "2024-02-12",
+   "2024-02-13",
+   "2024-02-14",
+   "2024-02-15",
+   "2024-02-16",
+   "2024-02-19",
+   "2024-02-20",
+   "2024-02-21",
+   "2024-02-22",
+   "2024-02-23",
+   "2024-02-26",
+   "2024-02-27",
+   "2024-02-28",
+   "2024-02-29",
+   "2024-03-01"
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "core_flow",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": 100000,
+     "session_id": "00000000000000000000000000000001"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000001"
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000001",
+     "action": "execute",
+     "summary": "按既定正动量目标执行",
+     "case_ids": [
+      "HIST-001"
+     ]
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000001",
+     "action": "execute"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000001",
+     "action": "hold",
+     "summary": "等待"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000001"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000001",
+     "limit": 20
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000001"
+    },
+    {
+     "op": "files"
+    }
+   ]
+  },
+  {
+   "name": "visibility",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000002"
+    },
+    {
+     "op": "create",
+     "fixture": "future",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000003"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000002"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000003"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000002",
+     "action": "execute"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000003",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000002"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000003"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000002"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000003"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000002"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000003"
+    }
+   ]
+  },
+  {
+   "name": "gap_partial_fill",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "gap",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000004"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000004",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000004"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000004"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000004"
+    }
+   ]
+  },
+  {
+   "name": "sell_before_buy",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "switch",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-08",
+     "session_id": "00000000000000000000000000000005"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "execute"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "hold"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "hold"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "hold"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "hold"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000005"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000005",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000005"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000005"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000005"
+    }
+   ]
+  },
+  {
+   "name": "short_week_negative",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "short",
+     "calendar": "short",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-01",
+     "session_id": "00000000000000000000000000000006"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000006"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000006",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000006"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000006"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000006"
+    }
+   ]
+  },
+  {
+   "name": "hold_reject_completion",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": 100000.0,
+     "session_id": "00000000000000000000000000000007"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000007",
+     "action": {
+      "weights": {
+       "510300": 1
+      }
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000007",
+     "action": "hold",
+     "summary": "等待"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000007",
+     "action": "hold",
+     "summary": "等待"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000007"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000007",
+     "action": "execute"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000007",
+     "limit": 150
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "files"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000007"
+    }
+   ]
+  },
+  {
+   "name": "validation",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000008"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "execute",
+     "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "execute",
+     "summary": "ok",
+     "case_ids": [
+      "../bad"
+     ]
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "execute",
+     "summary": "ok",
+     "case_ids": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a"
+     ]
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "execute",
+     "summary": null
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "execute",
+     "summary": 123
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "EXECUTE",
+     "summary": "ok"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000008",
+     "action": "hold",
+     "summary": "ok",
+     "case_ids": "a"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000008"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000008",
+     "limit": 20
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000008"
+    }
+   ]
+  },
+  {
+   "name": "failed_step",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000009"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000009",
+     "action": "execute",
+     "fail_execute": true
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000009"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000009"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000009"
+    }
+   ]
+  },
+  {
+   "name": "stale_observation",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-08",
+     "end": "2024-01-09",
+     "session_id": "0000000000000000000000000000000a"
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000a",
+     "action": "execute",
+     "summary": "Use the observed program target",
+     "expected_as_of": "2024-01-05"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000a"
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000a",
+     "action": "execute",
+     "summary": "A stale decision",
+     "expected_as_of": "2024-01-05"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000a"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "0000000000000000000000000000000a"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000000a"
+    }
+   ]
+  },
+  {
+   "name": "audit_context",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "session_id": "0000000000000000000000000000000b"
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "hold",
+     "summary": "hold",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1,
+      "extra": 2
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "bad\ncontrol",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 0
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": true
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1.5
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": {
+      "run_id": 5,
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "audit_context": []
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "execute",
+     "summary": "x",
+     "expected_as_of": "2024-1-01",
+     "audit_context": []
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000b",
+     "action": "hold",
+     "summary": "again",
+     "expected_as_of": "2024-01-01",
+     "audit_context": {
+      "run_id": "run-1",
+      "model": "m",
+      "protocol_id": "p",
+      "prompt_version": 1
+     }
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000b"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "0000000000000000000000000000000b"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000000b"
+    }
+   ]
+  },
+  {
+   "name": "invalid",
+   "steps": [
+    {
+     "op": "list"
+    },
+    {
+     "op": "files"
+    },
+    {
+     "op": "status",
+     "session_id": "../escape"
+    },
+    {
+     "op": "status",
+     "session_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "op": "status",
+     "session_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "op": "status",
+     "session_id": ""
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000001"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": -1,
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": 0,
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": {
+      "$inf": true
+     },
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": {
+      "$nan": true
+     },
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": true,
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": 1000000001,
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": "abc",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "initial_cash": null,
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "not-a-date",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "20240101",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-13-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-05",
+     "end": "2024-01-01",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2017-12-30",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2024-01-01",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "tamper",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "0000000000000000000000000000000c"
+    }
+   ]
+  },
+  {
+   "name": "create_errors",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "missing",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "adjust_qfq",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "extra",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2023-08-02",
+     "end": "2023-08-04",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2023-08-07",
+     "end": "2023-08-07",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-03-01",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "create",
+     "fixture": "short",
+     "calendar": "short",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000c"
+    },
+    {
+     "op": "list"
+    }
+   ]
+  },
+  {
+   "name": "provider_akshare",
+   "steps": [
+    {
+     "op": "create",
+     "provider": "akshare",
+     "fixture": "base",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "today": "2024-01-03",
+     "session_id": "0000000000000000000000000000000d"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000d"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000000d"
+    },
+    {
+     "op": "create",
+     "provider": "akshare",
+     "fixture": "base",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "today": "2024-01-03",
+     "session_id": "0000000000000000000000000000000c",
+     "history_error": "159915"
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "create",
+     "provider": "tencent",
+     "fixture": "base",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "today": "2024-01-03",
+     "session_id": "0000000000000000000000000000000e"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000e"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000000e"
+    },
+    {
+     "op": "create",
+     "provider": "tencent",
+     "fixture": "base",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "today": "2024-01-03",
+     "session_id": "0000000000000000000000000000000c",
+     "history_error": "510300"
+    }
+   ]
+  },
+  {
+   "name": "runner",
+   "steps": [
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 150,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      }
+     ],
+     "repeat_last": true,
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 150,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "partial"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 2,
+     "statuses": [
+      {
+       "status": "completed",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      }
+     ],
+     "repeat_last": true,
+     "replies": []
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       },
+       "last_step": {
+        "advanced": true,
+        "generation": {
+         "entrypoint": "agent",
+         "run_id": "other"
+        }
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "this",
+       "status": "partial"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 2,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       },
+       "last_step": {
+        "advanced": true,
+        "generation": {
+         "entrypoint": "agent",
+         "run_id": "r1"
+        }
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      },
+      {
+       "run_id": "r2",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 0,
+     "statuses": [],
+     "replies": []
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 151,
+     "statuses": [],
+     "replies": []
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": true,
+     "statuses": [],
+     "replies": []
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1.5,
+     "statuses": [],
+     "replies": []
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active"
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

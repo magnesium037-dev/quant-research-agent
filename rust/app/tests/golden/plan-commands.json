@@ -1,0 +1,2342 @@
+{
+  "schema": "qagent/app-plan-golden@1",
+  "generated_by": "rust/app/tests/make_plan_fixtures.py",
+  "fixture_dir": "fixtures/plan-commands",
+  "cases": [
+    {
+      "name": "alloc-rebalance",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-rebalance.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：按策略调仓\r\n\r\n本次为策略调仓日。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\r\n\r\n\r\n运行: run-alloc-rebalance | completed | {HOME}\\reports\\run-alloc-rebalance.md\r\n",
+      "stderr": "",
+      "report": "## 建议：按策略调仓\r\n\r\n本次为策略调仓日。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\r\n",
+      "run": {
+        "id": "run-alloc-rebalance",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "rebalance",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "964bf8facda71af19a598f891f22bae3ec6cdf3bc0df5a71ecb6e12bb7ff80a3",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "本次为策略调仓日。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "allocation_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。"
+              ]
+            }
+          ],
+          "report": "## 建议：按策略调仓\n\n本次为策略调仓日。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\n",
+          "run_id": "run-alloc-rebalance",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "alloc-wait",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-wait.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：等待下次调仓\r\n\r\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\r\n\r\n\r\n运行: run-alloc-wait | completed | {HOME}\\reports\\run-alloc-wait.md\r\n",
+      "stderr": "",
+      "report": "## 建议：等待下次调仓\r\n\r\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\r\n",
+      "run": {
+        "id": "run-alloc-wait",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "wait",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-23T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "7320dd3b4b7090c7c6561968038b78819ed3823eccb0641872bfac7fb0b80017",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "未到策略调仓日，等待下次执行；不按盘中变化临时换仓。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "allocation_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。"
+              ]
+            }
+          ],
+          "report": "## 建议：等待下次调仓\n\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。\n",
+          "run_id": "run-alloc-wait",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc",
+      "run_count": 1
+    },
+    {
+      "name": "alloc-expired",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-expired.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：等待下次调仓\r\n\r\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n\r\n\r\n运行: run-alloc-expired | partial | {HOME}\\reports\\run-alloc-expired.md\r\n",
+      "stderr": "",
+      "report": "## 建议：等待下次调仓\r\n\r\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n",
+      "run": {
+        "id": "run-alloc-expired",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "wait",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T15:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "9dd89d5b2e6d9a2c575e9227370cfa2a98779006c292af05c24182d3dd327b24",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "expired",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking."
+              ]
+            }
+          ],
+          "report": "## 建议：等待下次调仓\n\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n",
+          "run_id": "run-alloc-expired",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-missing",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-missing.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\r\n\r\n\r\n运行: run-alloc-blocked-missing | partial | {HOME}\\reports\\run-alloc-blocked-missing.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\r\n",
+      "run": {
+        "id": "run-alloc-blocked-missing",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "21b99f7021b8f8bf19fdfdd2c965ac0a0df4dc6d487636158f51c720d2f722d3",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "510300: 510300: missing or unexpected trading dates / insufficient warmup"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\n",
+          "run_id": "run-alloc-blocked-missing",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-zero-volume",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-zero-volume.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: Nonpositive, zero-volume, or nonfinite history\r\n\r\n\r\n运行: run-alloc-blocked-zero-volume | partial | {HOME}\\reports\\run-alloc-blocked-zero-volume.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: Nonpositive, zero-volume, or nonfinite history\r\n",
+      "run": {
+        "id": "run-alloc-blocked-zero-volume",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "a4ee36a8a633b568b146c81923c7ee4bb4b05340122e167b61cbcdb173150efc",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "510300: Nonpositive, zero-volume, or nonfinite history"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 510300: Nonpositive, zero-volume, or nonfinite history\n",
+          "run_id": "run-alloc-blocked-zero-volume",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-out-of-range",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-out-of-range.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: Provider returned dates outside requested range\r\n\r\n\r\n运行: run-alloc-blocked-out-of-range | partial | {HOME}\\reports\\run-alloc-blocked-out-of-range.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: Provider returned dates outside requested range\r\n",
+      "run": {
+        "id": "run-alloc-blocked-out-of-range",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "4893ddfe0ad0397f61e48ab2f0d2935b287a1b51d09c10484e2c83a994bad401",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "510300: Provider returned dates outside requested range"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 510300: Provider returned dates outside requested range\n",
+          "run_id": "run-alloc-blocked-out-of-range",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-provider",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-provider.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: AKShare fund_etf_hist_em failed (TimeoutError); no data available\r\n\r\n\r\n运行: run-alloc-blocked-provider | partial | {HOME}\\reports\\run-alloc-blocked-provider.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: AKShare fund_etf_hist_em failed (TimeoutError); no data available\r\n",
+      "run": {
+        "id": "run-alloc-blocked-provider",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "d29966afc8d2452a2a80c8f2e819b679ec0f625afca56c741a768c7ef1f3909c",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "510300: AKShare fund_etf_hist_em failed (TimeoutError); no data available"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 510300: AKShare fund_etf_hist_em failed (TimeoutError); no data available\n",
+          "run_id": "run-alloc-blocked-provider",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-calendar-short",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-calendar-short.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- Trading calendar must cover the previous and next weekly execution dates\r\n\r\n\r\n运行: run-alloc-blocked-calendar-short | partial | {HOME}\\reports\\run-alloc-blocked-calendar-short.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- Trading calendar must cover the previous and next weekly execution dates\r\n",
+      "run": {
+        "id": "run-alloc-blocked-calendar-short",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": null,
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": null,
+              "orders": [],
+              "plan_id": "6284500c96235c0f634d81a0f561378350bb2988732241e10d87b988eddaa08c",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": null,
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "Trading calendar must cover the previous and next weekly execution dates"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- Trading calendar must cover the previous and next weekly execution dates\n",
+          "run_id": "run-alloc-blocked-calendar-short",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "alloc-blocked-calendar-error",
+      "args": [
+        "allocation"
+      ],
+      "fixture": "alloc-blocked-calendar-error.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available\r\n\r\n\r\n运行: run-alloc-blocked-calendar-error | partial | {HOME}\\reports\\run-alloc-blocked-calendar-error.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available\r\n",
+      "run": {
+        "id": "run-alloc-blocked-calendar-error",
+        "question": "allocation",
+        "kind": "allocation",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": null,
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": null,
+              "orders": [],
+              "plan_id": "ae22cdd81205f1fe1bc23a9bde46f52a310b9bcb57f0c4142ca1b40f4b83e4ed",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": null,
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available\n",
+          "run_id": "run-alloc-blocked-calendar-error",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-rebalance",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000",
+        "--position",
+        "510300:200:200"
+      ],
+      "fixture": "plan-rebalance.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 510300 | 200 | 0 | 0 | -200 | 1.000 |\r\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\r\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\r\n\r\n- 卖出 510300：200 份，参考价 1.000，估算费用 5.00 元。\r\n- 卖出 513100：100 份，参考价 2.000，估算费用 5.00 元。\r\n- 买入 512480：6600 份，参考价 1.500，估算费用 5.00 元；以卖出完成后的资金为条件，更新后重算。\r\n\r\n条件全部成立时预计余款：485.00 元；合计估算费用：15.00 元。\r\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n\r\n\r\n运行: run-plan-rebalance | completed | {HOME}\\reports\\run-plan-rebalance.md\r\n",
+      "stderr": "",
+      "report": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 510300 | 200 | 0 | 0 | -200 | 1.000 |\r\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\r\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\r\n\r\n- 卖出 510300：200 份，参考价 1.000，估算费用 5.00 元。\r\n- 卖出 513100：100 份，参考价 2.000，估算费用 5.00 元。\r\n- 买入 512480：6600 份，参考价 1.500，估算费用 5.00 元；以卖出完成后的资金为条件，更新后重算。\r\n\r\n条件全部成立时预计余款：485.00 元；合计估算费用：15.00 元。\r\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n",
+      "run": {
+        "id": "run-plan-rebalance",
+        "question": "plan",
+        "kind": "plan",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "rebalance",
+              "cash_after_conditional_sales": 10390.0,
+              "cash_before": 10000.0,
+              "cash_weight": 0.010000000000000009,
+              "equity": 20200.0,
+              "estimated_cash_after": 485.0,
+              "estimated_fees": 15.0,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "fee_assumptions": {
+                "fee_bps": 5.0,
+                "label": "估算参数，需按券商实际费用核对",
+                "min_fee": 5.0
+              },
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [
+                {
+                  "depends_on_sales": [],
+                  "estimated_fee": 5.0,
+                  "quantity": 200,
+                  "reference_price": 1.0,
+                  "side": "sell",
+                  "symbol": "510300"
+                },
+                {
+                  "depends_on_sales": [],
+                  "estimated_fee": 5.0,
+                  "quantity": 100,
+                  "reference_price": 2.0,
+                  "side": "sell",
+                  "symbol": "513100"
+                },
+                {
+                  "depends_on_sales": [
+                    "510300",
+                    "513100"
+                  ],
+                  "estimated_fee": 5.0,
+                  "quantity": 6600,
+                  "reference_price": 1.5,
+                  "side": "buy",
+                  "symbol": "512480"
+                }
+              ],
+              "plan_id": "dc7ab829364f9e18986419d2cab6b209761d8bf202f83b73a37c556f27b50c4e",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": [
+                  {
+                    "available_quantity": 200,
+                    "quantity": 200,
+                    "symbol": "510300"
+                  },
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "quote_fetched_at": "2026-09-21T02:00:00+00:00",
+              "quote_source": "Tencent Finance/qt.gtimg.cn",
+              "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+              "reference_prices": {
+                "510300": {
+                  "price": 1.0,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                },
+                "512480": {
+                  "price": 1.5,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                },
+                "513100": {
+                  "price": 2.0,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                }
+              },
+              "rows": [
+                {
+                  "current_quantity": 200,
+                  "difference": -200,
+                  "planned_quantity": 0,
+                  "reference_price": 1.0,
+                  "symbol": "510300",
+                  "target_quantity": 0,
+                  "target_weight": 0.0
+                },
+                {
+                  "current_quantity": 0,
+                  "difference": 6600,
+                  "planned_quantity": 6600,
+                  "reference_price": 1.5,
+                  "symbol": "512480",
+                  "target_quantity": 6600,
+                  "target_weight": 0.495
+                },
+                {
+                  "current_quantity": 5000,
+                  "difference": -100,
+                  "planned_quantity": 4900,
+                  "reference_price": 2.0,
+                  "symbol": "513100",
+                  "target_quantity": 4900,
+                  "target_weight": 0.495
+                }
+              ],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "plan_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "valid_until": "2026-09-21T10:05:00+08:00",
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+              ]
+            }
+          ],
+          "report": "## 建议：按策略调仓\n\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| 510300 | 200 | 0 | 0 | -200 | 1.000 |\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\n\n- 卖出 510300：200 份，参考价 1.000，估算费用 5.00 元。\n- 卖出 513100：100 份，参考价 2.000，估算费用 5.00 元。\n- 买入 512480：6600 份，参考价 1.500，估算费用 5.00 元；以卖出完成后的资金为条件，更新后重算。\n\n条件全部成立时预计余款：485.00 元；合计估算费用：15.00 元。\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\n\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\n\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\n",
+          "run_id": "run-plan-rebalance",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-fee-options",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000",
+        "--fee-bps",
+        "2.5",
+        "--min-fee",
+        "1"
+      ],
+      "fixture": "plan-fee-options.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\r\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\r\n\r\n- 卖出 513100：100 份，参考价 2.000，估算费用 1.00 元。\r\n- 买入 512480：6600 份，参考价 1.500，估算费用 2.48 元；以卖出完成后的资金为条件，更新后重算。\r\n\r\n条件全部成立时预计余款：296.52 元；合计估算费用：3.48 元。\r\n费用假设：单边 2.5bp，每笔最低 1 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n\r\n\r\n运行: run-plan-fee-options | completed | {HOME}\\reports\\run-plan-fee-options.md\r\n",
+      "stderr": "",
+      "report": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\r\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\r\n\r\n- 卖出 513100：100 份，参考价 2.000，估算费用 1.00 元。\r\n- 买入 512480：6600 份，参考价 1.500，估算费用 2.48 元；以卖出完成后的资金为条件，更新后重算。\r\n\r\n条件全部成立时预计余款：296.52 元；合计估算费用：3.48 元。\r\n费用假设：单边 2.5bp，每笔最低 1 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n",
+      "run": {
+        "id": "run-plan-fee-options",
+        "question": "plan",
+        "kind": "plan",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "rebalance",
+              "cash_after_conditional_sales": 10199.0,
+              "cash_before": 10000.0,
+              "cash_weight": 0.010000000000000009,
+              "equity": 20000.0,
+              "estimated_cash_after": 296.52,
+              "estimated_fees": 3.48,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "fee_assumptions": {
+                "fee_bps": 2.5,
+                "label": "估算参数，需按券商实际费用核对",
+                "min_fee": 1.0
+              },
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [
+                {
+                  "depends_on_sales": [],
+                  "estimated_fee": 1.0,
+                  "quantity": 100,
+                  "reference_price": 2.0,
+                  "side": "sell",
+                  "symbol": "513100"
+                },
+                {
+                  "depends_on_sales": [
+                    "513100"
+                  ],
+                  "estimated_fee": 2.48,
+                  "quantity": 6600,
+                  "reference_price": 1.5,
+                  "side": "buy",
+                  "symbol": "512480"
+                }
+              ],
+              "plan_id": "de7e19755690882069fab7fbf889cc3a23e6acb2c808b5e7a7671591e529bfa5",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 2.5,
+                "min_fee": 1.0,
+                "positions": [
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "quote_fetched_at": "2026-09-21T02:00:00+00:00",
+              "quote_source": "Tencent Finance/qt.gtimg.cn",
+              "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+              "reference_prices": {
+                "512480": {
+                  "price": 1.5,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                },
+                "513100": {
+                  "price": 2.0,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                }
+              },
+              "rows": [
+                {
+                  "current_quantity": 0,
+                  "difference": 6600,
+                  "planned_quantity": 6600,
+                  "reference_price": 1.5,
+                  "symbol": "512480",
+                  "target_quantity": 6600,
+                  "target_weight": 0.495
+                },
+                {
+                  "current_quantity": 5000,
+                  "difference": -100,
+                  "planned_quantity": 4900,
+                  "reference_price": 2.0,
+                  "symbol": "513100",
+                  "target_quantity": 4900,
+                  "target_weight": 0.495
+                }
+              ],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "plan_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "valid_until": "2026-09-21T10:05:00+08:00",
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+              ]
+            }
+          ],
+          "report": "## 建议：按策略调仓\n\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |\n| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |\n\n- 卖出 513100：100 份，参考价 2.000，估算费用 1.00 元。\n- 买入 512480：6600 份，参考价 1.500，估算费用 2.48 元；以卖出完成后的资金为条件，更新后重算。\n\n条件全部成立时预计余款：296.52 元；合计估算费用：3.48 元。\n费用假设：单边 2.5bp，每笔最低 1 元；请按券商费用核对。\n\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\n\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\n",
+          "run_id": "run-plan-fee-options",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-rebalance-no-positions",
+      "args": [
+        "plan",
+        "--cash",
+        "10000"
+      ],
+      "fixture": "plan-rebalance-no-positions.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 512480 | 0 | 3300 | 3300 | +3300 | 1.500 |\r\n| 513100 | 0 | 2400 | 2400 | +2400 | 2.000 |\r\n\r\n- 买入 513100：2400 份，参考价 2.000，估算费用 5.00 元。\r\n- 买入 512480：3300 份，参考价 1.500，估算费用 5.00 元。\r\n\r\n条件全部成立时预计余款：240.00 元；合计估算费用：10.00 元。\r\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n\r\n\r\n运行: run-plan-rebalance-no-positions | completed | {HOME}\\reports\\run-plan-rebalance-no-positions.md\r\n",
+      "stderr": "",
+      "report": "## 建议：按策略调仓\r\n\r\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\r\n| --- | ---: | ---: | ---: | ---: | ---: |\r\n| 512480 | 0 | 3300 | 3300 | +3300 | 1.500 |\r\n| 513100 | 0 | 2400 | 2400 | +2400 | 2.000 |\r\n\r\n- 买入 513100：2400 份，参考价 2.000，估算费用 5.00 元。\r\n- 买入 512480：3300 份，参考价 1.500，估算费用 5.00 元。\r\n\r\n条件全部成立时预计余款：240.00 元；合计估算费用：10.00 元。\r\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\r\n\r\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\r\n\r\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\r\n",
+      "run": {
+        "id": "run-plan-rebalance-no-positions",
+        "question": "plan",
+        "kind": "plan",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "rebalance",
+              "cash_after_conditional_sales": 10000.0,
+              "cash_before": 10000.0,
+              "cash_weight": 0.010000000000000009,
+              "equity": 10000.0,
+              "estimated_cash_after": 240.0,
+              "estimated_fees": 10.0,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "fee_assumptions": {
+                "fee_bps": 5.0,
+                "label": "估算参数，需按券商实际费用核对",
+                "min_fee": 5.0
+              },
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [
+                {
+                  "depends_on_sales": [],
+                  "estimated_fee": 5.0,
+                  "quantity": 2400,
+                  "reference_price": 2.0,
+                  "side": "buy",
+                  "symbol": "513100"
+                },
+                {
+                  "depends_on_sales": [],
+                  "estimated_fee": 5.0,
+                  "quantity": 3300,
+                  "reference_price": 1.5,
+                  "side": "buy",
+                  "symbol": "512480"
+                }
+              ],
+              "plan_id": "cb7b4ba563b50d0e1580db812608113903a94cb78d7b11d5a4bf0a61aecb9626",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": []
+              },
+              "price_basis": "hfq",
+              "quote_fetched_at": "2026-09-21T02:00:00+00:00",
+              "quote_source": "Tencent Finance/qt.gtimg.cn",
+              "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+              "reference_prices": {
+                "512480": {
+                  "price": 1.5,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                },
+                "513100": {
+                  "price": 2.0,
+                  "quote_time": "2026-09-21T10:00:00+08:00"
+                }
+              },
+              "rows": [
+                {
+                  "current_quantity": 0,
+                  "difference": 3300,
+                  "planned_quantity": 3300,
+                  "reference_price": 1.5,
+                  "symbol": "512480",
+                  "target_quantity": 3300,
+                  "target_weight": 0.495
+                },
+                {
+                  "current_quantity": 0,
+                  "difference": 2400,
+                  "planned_quantity": 2400,
+                  "reference_price": 2.0,
+                  "symbol": "513100",
+                  "target_quantity": 2400,
+                  "target_weight": 0.495
+                }
+              ],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "plan_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "valid_until": "2026-09-21T10:05:00+08:00",
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+              ]
+            }
+          ],
+          "report": "## 建议：按策略调仓\n\n按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| 512480 | 0 | 3300 | 3300 | +3300 | 1.500 |\n| 513100 | 0 | 2400 | 2400 | +2400 | 2.000 |\n\n- 买入 513100：2400 份，参考价 2.000，估算费用 5.00 元。\n- 买入 512480：3300 份，参考价 1.500，估算费用 5.00 元。\n\n条件全部成立时预计余款：240.00 元；合计估算费用：10.00 元。\n费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。\n\n价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。\n\n实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。\n",
+          "run_id": "run-plan-rebalance-no-positions",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-wait",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000"
+      ],
+      "fixture": "plan-wait.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 建议：等待下次调仓\r\n\r\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n\r\n\r\n运行: run-plan-wait | completed | {HOME}\\reports\\run-plan-wait.md\r\n",
+      "stderr": "",
+      "report": "## 建议：等待下次调仓\r\n\r\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n",
+      "run": {
+        "id": "run-plan-wait",
+        "question": "plan",
+        "kind": "plan",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "wait",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-23T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "42fb7e8cefe9d9b642d6131e065500ea08231ffbcea1c028458fdfbedcbca789",
+              "portfolio": {
+                "as_of": "2026-09-23T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": [
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "reason": "未到策略调仓日，等待下次执行；不按盘中变化临时换仓。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "allocation_ready",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking."
+              ]
+            }
+          ],
+          "report": "## 建议：等待下次调仓\n\n未到策略调仓日，等待下次执行；不按盘中变化临时换仓。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n",
+          "run_id": "run-plan-wait",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": "5a7ea75128eb7ecba028a004fbc8ef32c28ad17319b515ae49c5d06d161994bc",
+      "run_count": 1
+    },
+    {
+      "name": "plan-expired",
+      "args": [
+        "plan",
+        "--cash",
+        "10000"
+      ],
+      "fixture": "plan-expired.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：等待下次调仓\r\n\r\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n\r\n\r\n运行: run-plan-expired | partial | {HOME}\\reports\\run-plan-expired.md\r\n",
+      "stderr": "",
+      "report": "## 建议：等待下次调仓\r\n\r\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n",
+      "run": {
+        "id": "run-plan-expired",
+        "question": "plan",
+        "kind": "plan",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "wait",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T15:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "9dd89d5b2e6d9a2c575e9227370cfa2a98779006c292af05c24182d3dd327b24",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "expired",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking."
+              ]
+            }
+          ],
+          "report": "## 建议：等待下次调仓\n\n本次执行交易日已收盘，原计划不再用于当日执行；等待下次调仓。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：expired · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n",
+          "run_id": "run-plan-expired",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-data-blocked",
+      "args": [
+        "plan",
+        "--cash",
+        "10000"
+      ],
+      "fixture": "plan-data-blocked.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\r\n\r\n\r\n运行: run-plan-data-blocked | partial | {HOME}\\reports\\run-plan-data-blocked.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n固定池信号数据不完整，暂不能形成策略方案。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\r\n",
+      "run": {
+        "id": "run-plan-data-blocked",
+        "question": "plan",
+        "kind": "plan",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": null,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "21b99f7021b8f8bf19fdfdd2c965ac0a0df4dc6d487636158f51c720d2f722d3",
+              "portfolio": null,
+              "price_basis": "hfq",
+              "reason": "固定池信号数据不完整，暂不能形成策略方案。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": null,
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "data_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {},
+              "universe_version": 1,
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "510300: 510300: missing or unexpected trading dates / insufficient warmup"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n固定池信号数据不完整，暂不能形成策略方案。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 510300: 510300: missing or unexpected trading dates / insufficient warmup\n",
+          "run_id": "run-plan-data-blocked",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-quotes-error",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000"
+      ],
+      "fixture": "plan-quotes-error.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n- 513100 缺少当日五分钟内的有效实价\r\n\r\n\r\n运行: run-plan-quotes-error | partial | {HOME}\\reports\\run-plan-quotes-error.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n- 513100 缺少当日五分钟内的有效实价\r\n",
+      "run": {
+        "id": "run-plan-quotes-error",
+        "question": "plan",
+        "kind": "plan",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "bf2012803827813808e13afb972929dec892c9cc8f61d3aad340131e06e30fff",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": [
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "reason": "目标权重已算出，份额清单缺少有效实价。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "quotes_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "512480 缺少当日五分钟内的有效实价",
+                "513100 缺少当日五分钟内的有效实价"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n目标权重已算出，份额清单缺少有效实价。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 512480 缺少当日五分钟内的有效实价\n- 513100 缺少当日五分钟内的有效实价\n",
+          "run_id": "run-plan-quotes-error",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-quotes-missing",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000"
+      ],
+      "fixture": "plan-quotes-missing.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n\r\n\r\n运行: run-plan-quotes-missing | partial | {HOME}\\reports\\run-plan-quotes-missing.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n",
+      "run": {
+        "id": "run-plan-quotes-missing",
+        "question": "plan",
+        "kind": "plan",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "744c8a8bcbf4cf99a387a872e914c75262ea07139c3571ef3170c5c35f8782d2",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": [
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "reason": "目标权重已算出，份额清单缺少有效实价。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "quotes_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "512480 缺少当日五分钟内的有效实价"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n目标权重已算出，份额清单缺少有效实价。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 512480 缺少当日五分钟内的有效实价\n",
+          "run_id": "run-plan-quotes-missing",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-quotes-stale",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "513100:5000:5000"
+      ],
+      "fixture": "plan-quotes-stale.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n- 513100 缺少当日五分钟内的有效实价\r\n\r\n\r\n运行: run-plan-quotes-stale | partial | {HOME}\\reports\\run-plan-quotes-stale.md\r\n",
+      "stderr": "",
+      "report": "## 建议：数据受阻\r\n\r\n目标权重已算出，份额清单缺少有效实价。\r\n\r\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\r\n\r\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\r\n\r\n| 标的 | 目标比例 |\r\n| --- | ---: |\r\n| 513100 | 49.5% |\r\n| 512480 | 49.5% |\r\n| 现金 | 1.0% |\r\n\r\n\r\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\r\n\r\n- Today's bars are excluded even after market close; prices use hfq research units.\r\n- Targets follow the last weekly signal, not a new intraday ranking.\r\n- 512480 缺少当日五分钟内的有效实价\r\n- 513100 缺少当日五分钟内的有效实价\r\n",
+      "run": {
+        "id": "run-plan-quotes-stale",
+        "question": "plan",
+        "kind": "plan",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:02.123456+00:00",
+        "result": {
+          "action_plans": [
+            {
+              "action": "data_blocked",
+              "cash_weight": 0.010000000000000009,
+              "execution_date": "2026-09-21",
+              "execution_status": "not_executed",
+              "generated_at": "2026-09-21T10:00:00+08:00",
+              "next_execution_date": "2026-09-28",
+              "orders": [],
+              "plan_id": "bf2012803827813808e13afb972929dec892c9cc8f61d3aad340131e06e30fff",
+              "portfolio": {
+                "as_of": "2026-09-21T10:00:00+08:00",
+                "cash": 10000.0,
+                "fee_bps": 5.0,
+                "min_fee": 5.0,
+                "positions": [
+                  {
+                    "available_quantity": 5000,
+                    "quantity": 5000,
+                    "symbol": "513100"
+                  }
+                ]
+              },
+              "price_basis": "hfq",
+              "reason": "目标权重已算出，份额清单缺少有效实价。",
+              "reference_prices": {},
+              "rows": [],
+              "signal_date": "2026-09-18",
+              "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+              "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+              "status": "quotes_blocked",
+              "strategy_id": "etf_momentum_60_2_weekly",
+              "strategy_version": 1,
+              "target_weights": {
+                "159915": 0.0,
+                "510300": 0.0,
+                "510500": 0.0,
+                "511260": 0.0,
+                "512480": 0.495,
+                "512880": 0.0,
+                "513100": 0.495,
+                "513500": 0.0,
+                "518880": 0.0,
+                "588000": 0.0
+              },
+              "universe_version": 1,
+              "unmanaged_positions": [],
+              "warnings": [
+                "Today's bars are excluded even after market close; prices use hfq research units.",
+                "Targets follow the last weekly signal, not a new intraday ranking.",
+                "512480 缺少当日五分钟内的有效实价",
+                "513100 缺少当日五分钟内的有效实价"
+              ]
+            }
+          ],
+          "report": "## 建议：数据受阻\n\n目标权重已算出，份额清单缺少有效实价。\n\n信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28\n\n状态：quotes_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\n\n| 标的 | 目标比例 |\n| --- | ---: |\n| 513100 | 49.5% |\n| 512480 | 49.5% |\n| 现金 | 1.0% |\n\n\n信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。\n\n- Today's bars are excluded even after market close; prices use hfq research units.\n- Targets follow the last weekly signal, not a new intraday ranking.\n- 512480 缺少当日五分钟内的有效实价\n- 513100 缺少当日五分钟内的有效实价\n",
+          "run_id": "run-plan-quotes-stale",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": "090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d",
+      "run_count": 1
+    },
+    {
+      "name": "plan-invalid-position",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "broken"
+      ],
+      "fixture": "plan-invalid-position.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: --position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-invalid-position",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-invalid-position-int",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "510300:x:y"
+      ],
+      "fixture": "plan-invalid-position-int.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: --position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-invalid-position-int",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-invalid-position-count",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "510300:1:1:1"
+      ],
+      "fixture": "plan-invalid-position-count.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: --position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-invalid-position-count",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-invalid-cash",
+      "args": [
+        "plan",
+        "--cash=-5",
+        "--position",
+        "510300:100:100"
+      ],
+      "fixture": "plan-invalid-cash.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: cash 必须是有限的非负数，且不超过 1e+10\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-invalid-cash",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-cash-too-large",
+      "args": [
+        "plan",
+        "--cash",
+        "10000000001",
+        "--position",
+        "510300:100:100"
+      ],
+      "fixture": "plan-cash-too-large.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: cash 必须是有限的非负数，且不超过 1e+10\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-cash-too-large",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-cash-nan",
+      "args": [
+        "plan",
+        "--cash",
+        "nan"
+      ],
+      "fixture": "plan-cash-nan.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: cash 必须是有限的非负数，且不超过 1e+10\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-cash-nan",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-invalid-fee",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--fee-bps",
+        "2000"
+      ],
+      "fixture": "plan-invalid-fee.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: fee_bps 必须是有限的非负数，且不超过 1000\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-invalid-fee",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-negative-fee",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--fee-bps",
+        "-5"
+      ],
+      "fixture": "plan-negative-fee.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: fee_bps 必须是有限的非负数，且不超过 1000\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-negative-fee",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-bad-position-bounds",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "510300:100:200"
+      ],
+      "fixture": "plan-bad-position-bounds.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 持仓与可卖份额须为整数，且 0 <= 可卖 <= 持仓\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-bad-position-bounds",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "plan-bad-symbol",
+      "args": [
+        "plan",
+        "--cash",
+        "10000",
+        "--position",
+        "abc:100:100"
+      ],
+      "fixture": "plan-bad-symbol.json",
+      "initial_db": null,
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 持仓代码须为不重复的六位代码\r\n",
+      "report": null,
+      "run": {
+        "id": "run-plan-bad-symbol",
+        "question": "plan",
+        "kind": "plan",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 1
+    },
+    {
+      "name": "review-success",
+      "args": [
+        "review",
+        "arch-rebalance"
+      ],
+      "fixture": "review-ok.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 0,
+      "stdout": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 512480 | 1.500 | 1.370 | -8.67% | 2026-09-22T10:00:00+08:00 |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n\r\n\r\n运行: run-review-success | completed | {HOME}\\reports\\run-review-success.md\r\n",
+      "stderr": "",
+      "report": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 512480 | 1.500 | 1.370 | -8.67% | 2026-09-22T10:00:00+08:00 |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n",
+      "run": {
+        "id": "run-review-success",
+        "question": "review arch-rebalance",
+        "kind": "review",
+        "status": "completed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "plan_reviews": [
+            {
+              "data": [
+                {
+                  "latest_price": 1.37,
+                  "price_change": -0.08666666666666667,
+                  "quote_time": "2026-09-22T10:00:00+08:00",
+                  "reference_price": 1.5,
+                  "symbol": "512480"
+                },
+                {
+                  "latest_price": 2.2,
+                  "price_change": 0.1,
+                  "quote_time": "2026-09-22T10:00:00+08:00",
+                  "reference_price": 2.0,
+                  "symbol": "513100"
+                }
+              ],
+              "fetched_at": "2026-09-22T02:00:00+00:00",
+              "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+              "original_action": "rebalance",
+              "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+              "run_id": "arch-rebalance",
+              "source": "Tencent Finance/qt.gtimg.cn",
+              "status": "success",
+              "warnings": []
+            }
+          ],
+          "report": "## 原方案价格核对\n\n原运行：arch-rebalance\n\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\n\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\n| --- | ---: | ---: | ---: | --- |\n| 512480 | 1.500 | 1.370 | -8.67% | 2026-09-22T10:00:00+08:00 |\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\n\n",
+          "review": {
+            "data": [
+              {
+                "latest_price": 1.37,
+                "price_change": -0.08666666666666667,
+                "quote_time": "2026-09-22T10:00:00+08:00",
+                "reference_price": 1.5,
+                "symbol": "512480"
+              },
+              {
+                "latest_price": 2.2,
+                "price_change": 0.1,
+                "quote_time": "2026-09-22T10:00:00+08:00",
+                "reference_price": 2.0,
+                "symbol": "513100"
+              }
+            ],
+            "fetched_at": "2026-09-22T02:00:00+00:00",
+            "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+            "original_action": "rebalance",
+            "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+            "run_id": "arch-rebalance",
+            "source": "Tencent Finance/qt.gtimg.cn",
+            "status": "success",
+            "warnings": []
+          },
+          "run_id": "run-review-success",
+          "status": "completed"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-partial-stale",
+      "args": [
+        "review",
+        "arch-rebalance"
+      ],
+      "fixture": "review-stale.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n- 512480 报价尚未晚于原方案\r\n\r\n运行: run-review-partial-stale | partial | {HOME}\\reports\\run-review-partial-stale.md\r\n",
+      "stderr": "",
+      "report": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n- 512480 报价尚未晚于原方案",
+      "run": {
+        "id": "run-review-partial-stale",
+        "question": "review arch-rebalance",
+        "kind": "review",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "plan_reviews": [
+            {
+              "data": [
+                {
+                  "latest_price": 2.2,
+                  "price_change": 0.1,
+                  "quote_time": "2026-09-22T10:00:00+08:00",
+                  "reference_price": 2.0,
+                  "symbol": "513100"
+                }
+              ],
+              "fetched_at": "2026-09-22T02:00:00+00:00",
+              "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+              "original_action": "rebalance",
+              "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+              "run_id": "arch-rebalance",
+              "source": "Tencent Finance/qt.gtimg.cn",
+              "status": "partial",
+              "warnings": [
+                "512480 报价尚未晚于原方案"
+              ]
+            }
+          ],
+          "report": "## 原方案价格核对\n\n原运行：arch-rebalance\n\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\n\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\n| --- | ---: | ---: | ---: | --- |\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\n\n- 512480 报价尚未晚于原方案",
+          "review": {
+            "data": [
+              {
+                "latest_price": 2.2,
+                "price_change": 0.1,
+                "quote_time": "2026-09-22T10:00:00+08:00",
+                "reference_price": 2.0,
+                "symbol": "513100"
+              }
+            ],
+            "fetched_at": "2026-09-22T02:00:00+00:00",
+            "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+            "original_action": "rebalance",
+            "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+            "run_id": "arch-rebalance",
+            "source": "Tencent Finance/qt.gtimg.cn",
+            "status": "partial",
+            "warnings": [
+              "512480 报价尚未晚于原方案"
+            ]
+          },
+          "run_id": "run-review-partial-stale",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-partial-missing",
+      "args": [
+        "review",
+        "arch-rebalance"
+      ],
+      "fixture": "review-missing.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n- 512480 缺少非未来且带来源时间的有效实价\r\n\r\n运行: run-review-partial-missing | partial | {HOME}\\reports\\run-review-partial-missing.md\r\n",
+      "stderr": "",
+      "report": "## 原方案价格核对\r\n\r\n原运行：arch-rebalance\r\n\r\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\r\n\r\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\r\n| --- | ---: | ---: | ---: | --- |\r\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\r\n\r\n- 512480 缺少非未来且带来源时间的有效实价",
+      "run": {
+        "id": "run-review-partial-missing",
+        "question": "review arch-rebalance",
+        "kind": "review",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "plan_reviews": [
+            {
+              "data": [
+                {
+                  "latest_price": 2.2,
+                  "price_change": 0.1,
+                  "quote_time": "2026-09-22T10:00:00+08:00",
+                  "reference_price": 2.0,
+                  "symbol": "513100"
+                }
+              ],
+              "fetched_at": "2026-09-22T02:00:00+00:00",
+              "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+              "original_action": "rebalance",
+              "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+              "run_id": "arch-rebalance",
+              "source": "Tencent Finance/qt.gtimg.cn",
+              "status": "partial",
+              "warnings": [
+                "512480 缺少非未来且带来源时间的有效实价"
+              ]
+            }
+          ],
+          "report": "## 原方案价格核对\n\n原运行：arch-rebalance\n\n仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。\n\n| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\n| --- | ---: | ---: | ---: | --- |\n| 513100 | 2.000 | 2.200 | 10.00% | 2026-09-22T10:00:00+08:00 |\n\n- 512480 缺少非未来且带来源时间的有效实价",
+          "review": {
+            "data": [
+              {
+                "latest_price": 2.2,
+                "price_change": 0.1,
+                "quote_time": "2026-09-22T10:00:00+08:00",
+                "reference_price": 2.0,
+                "symbol": "513100"
+              }
+            ],
+            "fetched_at": "2026-09-22T02:00:00+00:00",
+            "note": "仅比较原方案后的标的价格，未计费用、分红或交易；未确认的清单不代表真实持仓或收益。",
+            "original_action": "rebalance",
+            "plan_id": "e73c22991f354432e867d99447d2cc130b95480972509be0dcaaed323fbc82d5",
+            "run_id": "arch-rebalance",
+            "source": "Tencent Finance/qt.gtimg.cn",
+            "status": "partial",
+            "warnings": [
+              "512480 缺少非未来且带来源时间的有效实价"
+            ]
+          },
+          "run_id": "run-review-partial-missing",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-error",
+      "args": [
+        "review",
+        "arch-rebalance"
+      ],
+      "fixture": "review-error.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: Tencent realtime quotes failed (TimeoutError)\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-error",
+        "question": "review arch-rebalance",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-no-reference",
+      "args": [
+        "review",
+        "arch-wait"
+      ],
+      "fixture": "review-no-ref.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "## 原方案价格核对\r\n\r\n原运行：arch-wait\r\n\r\n原方案未生成实价份额清单，没有可比较的原始报价；不能事后补造。\r\n\r\n\r\n\r\n\r\n运行: run-review-no-reference | partial | {HOME}\\reports\\run-review-no-reference.md\r\n",
+      "stderr": "",
+      "report": "## 原方案价格核对\r\n\r\n原运行：arch-wait\r\n\r\n原方案未生成实价份额清单，没有可比较的原始报价；不能事后补造。\r\n\r\n\r\n",
+      "run": {
+        "id": "run-review-no-reference",
+        "question": "review arch-wait",
+        "kind": "review",
+        "status": "partial",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "plan_reviews": [
+            {
+              "data": [],
+              "note": "原方案未生成实价份额清单，没有可比较的原始报价；不能事后补造。",
+              "run_id": "arch-wait",
+              "status": "no_reference"
+            }
+          ],
+          "report": "## 原方案价格核对\n\n原运行：arch-wait\n\n原方案未生成实价份额清单，没有可比较的原始报价；不能事后补造。\n\n\n",
+          "review": {
+            "data": [],
+            "note": "原方案未生成实价份额清单，没有可比较的原始报价；不能事后补造。",
+            "run_id": "arch-wait",
+            "status": "no_reference"
+          },
+          "run_id": "run-review-no-reference",
+          "status": "partial"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-missing-run",
+      "args": [
+        "review",
+        "no-such-run"
+      ],
+      "fixture": "review-missing-run.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 运行不存在\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-missing-run",
+        "question": "review no-such-run",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-no-plans",
+      "args": [
+        "review",
+        "arch-no-plans"
+      ],
+      "fixture": "review-no-plans.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 该运行没有已留档的行动方案\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-no-plans",
+        "question": "review arch-no-plans",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-running",
+      "args": [
+        "review",
+        "arch-running"
+      ],
+      "fixture": "review-running.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: 该运行没有已留档的行动方案\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-running",
+        "question": "review arch-running",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "ValueError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-string-result",
+      "args": [
+        "review",
+        "arch-string-result"
+      ],
+      "fixture": "review-string-result.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: AttributeError\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-string-result",
+        "question": "review arch-string-result",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "AttributeError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    },
+    {
+      "name": "review-missing-action",
+      "args": [
+        "review",
+        "arch-bad-action"
+      ],
+      "fixture": "review-bad-action.json",
+      "initial_db": "review.db",
+      "env": {
+        "LLM_API_KEY": null,
+        "FEISHU_APP_SECRET": null
+      },
+      "code": 1,
+      "stdout": "",
+      "stderr": "错误: KeyError\r\n",
+      "report": null,
+      "run": {
+        "id": "run-review-bad-action",
+        "question": "review arch-bad-action",
+        "kind": "review",
+        "status": "failed",
+        "created_at": "2026-09-21T08:00:00.123456+00:00",
+        "updated_at": "2026-09-21T08:00:01.123456+00:00",
+        "result": {
+          "error": "KeyError"
+        }
+      },
+      "snapshot_id": null,
+      "run_count": 7
+    }
+  ]
+}

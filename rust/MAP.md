@@ -26,12 +26,12 @@
 | `src/qagent/memory.py` | 无 | direct Rust port complete in `qagent-memory`: 44 Rust tests, 162/162 differential; not wired |
 | `src/qagent/data.py` | 无（HTTP 行情/目录） | direct Rust port complete in `qagent-data`: 39 Rust tests, 28/28 differential; not wired; no live network probe |
 | `src/qagent/paper_data.py` | `data.py` | direct Rust port complete in `qagent-data`: paper_data cases included in the 28/28; not wired |
-| `src/qagent/backtest.py` | `data.py`、`strategy.py` | open |
-| `src/qagent/paper.py` | `strategy.py`、`data.py` | open |
+| `src/qagent/backtest.py` | `data.py`、`strategy.py` | direct Rust port complete in `qagent-backtest`: 25 tests, 71/71 differential; not wired |
+| `src/qagent/paper.py` | `strategy.py`、`data.py` | direct Rust port complete in `qagent-paper`: 33 tests, 147/147 differential; not wired |
 | `src/qagent/episode_runtime.py` | 无 | open |
 | `src/qagent/episode.py` | `paper.py`、`strategy.py`、`data.py` | open |
 | `src/qagent/episode_runner.py` | `episode.py`、`memory.py`、`trajectory.py` | open |
-| `src/qagent/paper_runner.py` | `paper.py` | open |
+| `src/qagent/paper_runner.py` | `paper.py` | direct Rust port complete in `qagent-paper`: runner scenarios included in 147/147; not wired |
 | `src/qagent/agent.py` | 以上研究/状态模块 | open |
 | `src/qagent/cli.py` | `agent.py` | open |
 | `src/qagent/__main__.py` | `cli.py` | open |
@@ -67,6 +67,16 @@
 - `qagent-data`（含 `paper_data`）: 直接端口 39 测试、28/28 字节一致（golden 234,659 字节）；覆盖 7 个 AKShare 兼容接口、腾讯 GBK 快照/后复权日线、新浪日历解码、allocation/screen；未联网，未接 app。
 - InfoHub: `info-core` 新增 `intelligence`/`curation` 规则，170/170 差分、18 单测+4 集成通过；`info-api` axum 骨架已实现 `/api/health` 与只读 `GET /api/items`（含鉴权、Host/Origin、游标、查询），5 单测+4 集成通过；其余路由/任务/桌面未动。
 - etflab-core: 复审 F1–F11 修复，1012/1012 diff、行为/held-out 通过；gate 仍仅 fail `size`（2878/238=12.1x）；未写 [[size]]，未完成。
+
+## 更新（2026-12-20 17:10）
+
+- `rust/app`: `allocation`/`plan`/`review` 三个命令接入 Rust 真实实现；cargo **29 passed**、golden **38/38**（allocation 9、plan 19、review 10），离线注入 transport；原 7 个 app replay 仍 7/7、fallback 42.9%（这些命令未被原 7 用例覆盖）。
+- `qagent-backtest`: 直接端口 25 tests、71/71 differential（真实 vectorbt 对照，含 store/无 store snapshot SHA 差异）；未接 app。
+- `qagent-paper`: 直接端口 33 tests、147/147 differential，覆盖 runner/CLI/锁/原子写/导出；未接 app。
+- `qagent-llm`: 直接端口 43 tests、114/114 differential（配置/URL/SSE 分片/工具调用/脱敏/loopback；不含 run_research 工具循环）；未接 app。
+- `trajectory`: 第二次独立复审 `rust/trajectory/REVIEW-2.md` 发现残余 ISO 形态、refresh 回退、非 JSON 类型与深嵌套等问题；不建议按现状 wire，保持 blocked，待修/决定 partial。
+- InfoHub: `info-api` 只读路由扩展到 items/{id}、subscriptions、topics、feedback、jobs 等；26/26 原 FastAPI golden 请求一致；写路由/任务/桌面未做。
+- etflab-core: 当前 1012/1012 diff；gate 仅 size 12.1x；未获具体大小上限。
 
 ## InfoHub/rss 与 etflab
 

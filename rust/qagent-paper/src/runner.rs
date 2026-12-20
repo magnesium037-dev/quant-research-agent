@@ -1,0 +1,218 @@
+//! `src/qagent/paper_runner.py`: bounded orchestration of one existing research agent over a
+//! paper account. The agent itself is injected (`RunnerBackend`); this module never
+//! substitutes a fake model in production and never invents a decision when the account did
+//! not advance.
+
+use std::path::Path;
+
+use crate::error::{PaperError, PaperResult};
+use crate::json::Json;
+use crate::state::status_session;
+
+/// The fixed user prompt sent for every paper decision (verbatim from `paper_runner.py`).
+pub const RESEARCH_PROMPT: &str =
+    "请完成当前虚拟盘的一次决策：先查看当时可见行情、账户和程序方案，\
+按需检索当时之前的历史案例，再选择 execute 或 hold。\
+给出简短公开决策理由、关键反证和失效条件。只推进一次，\
+完成后说明程序实际记录的结果；不要查询当前新闻或市场。";
+
+pub const MAX_STEPS: i64 = 150;
+
+/// One research invocation (`run_research(question, store, client=..., model=...,
+/// on_progress=..., paper_session_id=...)`). `client`/`model`/`on_progress` are backend
+/// configuration; the observable request fields are the prompt and the bound session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResearchCall {
+    pub question: String,
+    pub session_id: String,
+}
+
+/// `{run_id, status}` from the research run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResearchReply {
+    pub run_id: String,
+    pub status: String,
+}
+
+/// The research agent + paper status boundary. `home` is `store.home` in the original.
+pub trait RunnerBackend {
+    fn status_session(&mut self, home: &Path, session_id: &str) -> PaperResult<Json>;
+    fn run_research(&mut self, home: &Path, call: &ResearchCall) -> PaperResult<ResearchReply>;
+}
+
+/// Default status lookup (the real `paper.status_session`).
+pub fn default_status(home: &Path, session_id: &str) -> PaperResult<Json> {
+    status_session(home, session_id)
+}
+
+/// Validate the typed `steps` budget (`type(steps) is int and 1 <= steps <= 150`).
+pub fn validate_steps(steps: i64) -> PaperResult<i64> {
+    if !(1..=MAX_STEPS).contains(&steps) {
+        return Err(PaperError::value("steps must be an integer in 1..150"));
+    }
+    Ok(steps)
+}
+
+/// Validate an untyped JSON `steps` value (the driver/differential boundary: bools, floats,
+/// strings and huge ints are rejected with the same message before any I/O).
+pub fn validate_steps_json(steps: &Json) -> PaperResult<i64> {
+    match steps {
+        Json::Int(digits) => match digits.parse::<i64>() {
+            Ok(value) => validate_steps(value),
+            Err(_) => Err(PaperError::value("steps must be an integer in 1..150")),
+        },
+        _ => Err(PaperError::value("steps must be an integer in 1..150")),
+    }
+}
+
+/// `run_session(store, session_id, steps=1, *, client=None, model=None, on_progress=None)`.
+pub fn run_session(
+    backend: &mut dyn RunnerBackend,
+    home: &Path,
+    session_id: &str,
+    steps: i64,
+) -> PaperResult<Json> {
+    let steps = validate_steps(steps)?;
+    let mut runs: Vec<Json> = Vec::new();
+    let mut generated: i64 = 0;
+    let mut errors: Vec<String> = Vec::new();
+    for _ in 0..steps {
+        let before = backend.status_session(home, session_id)?;
+        if before.get_str("status") == Some("completed") {
+            break;
+        }
+        let reply = backend.run_research(
+            home,
+            &ResearchCall {
+                question: RESEARCH_PROMPT.to_string(),
+                session_id: session_id.to_string(),
+            },
+        )?;
+        runs.push(Json::Object(vec![
+            ("run_id".to_string(), Json::str(reply.run_id.clone())),
+            ("status".to_string(), Json::str(reply.status.clone())),
+        ]));
+        let after = backend.status_session(home, session_id)?;
+        let last_step = after
+            .get("last_step")
+            .filter(|value| value.truthy())
+            .cloned()
+            .unwrap_or_else(|| Json::Object(Vec::new()));
+        let generation = last_step
+            .get("generation")
+            .filter(|value| value.truthy())
+            .cloned()
+            .unwrap_or_else(|| Json::Object(Vec::new()));
+        let before_as_of = before.get("observation").and_then(|obs| obs.get("as_of"));
+        let after_as_of = after.get("observation").and_then(|obs| obs.get("as_of"));
+        let as_of_changed = match (before_as_of, after_as_of) {
+            (Some(left), Some(right)) => !left.py_eq(right),
+            (None, None) => false,
+            _ => true,
+        };
+        let advanced_flag = match last_step.get("advanced") {
+            Some(value) => value.truthy(),
+            None => true,
+        };
+        let generation_ok = if !generation.truthy() {
+            true
+        } else {
+            generation
+                .get("run_id")
+                .map(|run_id| run_id.py_eq(&Json::str(reply.run_id.clone())))
+                .unwrap_or(false)
+        };
+        let advanced = as_of_changed && advanced_flag && generation_ok;
+        if !advanced {
+            errors.push(
+                "Agent did not advance the paper account; stopped without inventing a decision."
+                    .to_string(),
+            );
+            break;
+        }
+        generated += 1;
+        if reply.status != "completed" {
+            errors.push(
+                "The paper step was saved but the research run was incomplete; stopped for review."
+                    .to_string(),
+            );
+            break;
+        }
+    }
+    let account = backend.status_session(home, session_id)?;
+    Ok(Json::Object(vec![
+        (
+            "status".to_string(),
+            Json::str(if errors.is_empty() {
+                "completed"
+            } else {
+                "partial"
+            }),
+        ),
+        ("session_id".to_string(), Json::str(session_id.to_string())),
+        ("requested_steps".to_string(), Json::int(steps)),
+        ("generated_steps".to_string(), Json::int(generated)),
+        ("runs".to_string(), Json::Array(runs)),
+        (
+            "errors".to_string(),
+            Json::Array(errors.into_iter().map(Json::str).collect()),
+        ),
+        ("account".to_string(), account),
+    ]))
+}
+
+/// Offline scripted backend for tests/the differential driver. `statuses` models
+/// `patch(status_session, side_effect=[...])` (or `return_value=state` with `repeat_last`);
+/// `replies` models the fake agent's `run_research` results; calls are recorded for
+/// comparison with the original's call arguments.
+pub struct ScriptedBackend {
+    pub statuses: Vec<PaperResult<Json>>,
+    pub repeat_last: bool,
+    pub replies: Vec<PaperResult<ResearchReply>>,
+    pub calls: Vec<ResearchCall>,
+    pub status_calls: usize,
+    reply_cursor: usize,
+}
+
+impl ScriptedBackend {
+    pub fn new(
+        statuses: Vec<PaperResult<Json>>,
+        repeat_last: bool,
+        replies: Vec<PaperResult<ResearchReply>>,
+    ) -> Self {
+        Self {
+            statuses,
+            repeat_last,
+            replies,
+            calls: Vec::new(),
+            status_calls: 0,
+            reply_cursor: 0,
+        }
+    }
+}
+
+impl RunnerBackend for ScriptedBackend {
+    fn status_session(&mut self, _home: &Path, _session_id: &str) -> PaperResult<Json> {
+        self.status_calls += 1;
+        if self.statuses.is_empty() {
+            return Err(PaperError::new("StopIteration", ""));
+        }
+        if self.status_calls <= self.statuses.len() {
+            return self.statuses[self.status_calls - 1].clone();
+        }
+        if self.repeat_last {
+            return self.statuses[self.statuses.len() - 1].clone();
+        }
+        Err(PaperError::new("StopIteration", ""))
+    }
+
+    fn run_research(&mut self, _home: &Path, call: &ResearchCall) -> PaperResult<ResearchReply> {
+        self.calls.push(call.clone());
+        if self.reply_cursor >= self.replies.len() {
+            return Err(PaperError::new("StopIteration", ""));
+        }
+        let reply = self.replies[self.reply_cursor].clone();
+        self.reply_cursor += 1;
+        reply
+    }
+}

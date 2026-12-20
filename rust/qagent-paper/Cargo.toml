@@ -1,0 +1,37 @@
+[package]
+name = "qagent-paper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust direct port of `src/qagent/paper.py` and `src/qagent/paper_runner.py` (ADR-007): deterministic historical paper sessions, matching and persisted audit trajectories"
+
+[lib]
+name = "qagent_paper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "paper-driver"
+path = "src/bin/paper-driver.rs"
+
+[dependencies]
+qagent-core = { path = "../qagent-core" }
+qagent-data = { path = "../qagent-data" }
+store = { path = "../store" }
+jiff = "0.2"
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.10"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[workspace]

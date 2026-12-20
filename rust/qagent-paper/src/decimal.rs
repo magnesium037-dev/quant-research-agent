@@ -1,0 +1,790 @@
+//! Python `decimal` arithmetic for the paper unit (default context: 28 significant digits;
+//! `step_session` raises the context to 40 digits around execution and marking).
+//!
+//! The original creates values with `Decimal(str(value))` and then uses:
+//!
+//! * exact construction from decimal text (trailing zeros and the exponent are kept, which
+//!   is observable in `str()` stored in the persisted account strings);
+//! * `+`/`-`, `*` and `/` rounded to the context precision (`ROUND_HALF_EVEN`), with Python's
+//!   exponent rules: addition aligns to the smaller exponent; multiplication adds exponents;
+//!   division keeps the preferred exponent `exp(a) - exp(b)` for exact quotients and uses
+//!   `first_digit_exp - (precision - 1)` for rounded quotients;
+//! * `quantize(Decimal("0.000000000001"), rounding=ROUND_DOWN)` for target/buy quantities;
+//! * comparisons, `max`/`min`, `float(Decimal)` (correctly rounded to `f64`) and `str(Decimal)`
+//!   (fixed notation when `exp <= 0` and adjusted exponent `>= -6`, else scientific).
+//!
+//! This is an in-crate implementation because `rust_decimal` is not in the offline crate
+//! cache and the planning crate's decimal is private and fixed at 28 digits with normalized
+//! trailing zeros (which would lose the exponent information the paper account strings need).
+
+use std::cmp::Ordering;
+
+use qagent_core::format_python_float;
+
+/// Python decimal default context precision.
+pub const PREC: usize = 28;
+/// `localcontext()` precision used by `step_session` around `_execute`/`_mark`.
+pub const STEP_PREC: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecError {
+    InvalidOperation,
+    DivisionByZero,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dec {
+    neg: bool,
+    /// Big-endian decimal digits, no leading zeros, trailing zeros kept; empty = zero.
+    digits: Vec<u8>,
+    /// `value = (-1)^neg * digits * 10^exp`.
+    exp: i32,
+}
+
+impl Dec {
+    pub fn zero() -> Dec {
+        Dec {
+            neg: false,
+            digits: Vec::new(),
+            exp: 0,
+        }
+    }
+
+    pub fn one() -> Dec {
+        Dec {
+            neg: false,
+            digits: vec![1],
+            exp: 0,
+        }
+    }
+
+    fn zero_with(neg: bool, exp: i32) -> Dec {
+        Dec {
+            neg,
+            digits: Vec::new(),
+            exp,
+        }
+    }
+
+    pub fn from_i128(value: i128) -> Dec {
+        if value == 0 {
+            return Dec::zero();
+        }
+        let neg = value < 0;
+        let mut mag = value.unsigned_abs();
+        let mut digits = Vec::new();
+        while mag > 0 {
+            digits.push((mag % 10) as u8);
+            mag /= 10;
+        }
+        digits.reverse();
+        Dec {
+            neg,
+            digits,
+            exp: 0,
+        }
+    }
+
+    /// `Decimal(str(value))` for a Python float (`str(float) == repr(float)`).
+    pub fn from_f64(value: f64) -> Option<Dec> {
+        if value.is_nan() || value.is_infinite() {
+            return None;
+        }
+        Dec::parse(&format_python_float(value)).ok().flatten()
+    }
+
+    /// `Decimal(text)`; `Ok(None)` for non-finite literals (`NaN`, `Infinity`, ...).
+    pub fn parse(text: &str) -> Result<Option<Dec>, DecError> {
+        let trimmed = text.trim();
+        let (neg, rest) = match trimmed.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+        };
+        let lower = rest.to_ascii_lowercase();
+        if lower == "nan" || lower == "snan" || lower == "inf" || lower == "infinity" {
+            return Ok(None);
+        }
+        let (mant, exp_part) = match rest.split_once(['e', 'E']) {
+            Some((mant, exp_text)) => {
+                if exp_text.is_empty() {
+                    return Err(DecError::InvalidOperation);
+                }
+                let parsed: i32 = exp_text.parse().map_err(|_| DecError::InvalidOperation)?;
+                (mant, parsed)
+            }
+            None => (rest, 0),
+        };
+        let (int_part, frac_part) = match mant.split_once('.') {
+            Some((int_part, frac_part)) => (int_part, frac_part),
+            None => (mant, ""),
+        };
+        if int_part.is_empty() && frac_part.is_empty() {
+            return Err(DecError::InvalidOperation);
+        }
+        if int_part.contains('.') || frac_part.contains('.') {
+            return Err(DecError::InvalidOperation);
+        }
+        let mut all: Vec<u8> = Vec::new();
+        let mut count = 0i64;
+        for part in [int_part, frac_part] {
+            for ch in part.chars() {
+                if ch == '_' {
+                    continue;
+                }
+                match ch.to_digit(10) {
+                    Some(digit) => {
+                        all.push(digit as u8);
+                        count += 1;
+                    }
+                    None => return Err(DecError::InvalidOperation),
+                }
+            }
+        }
+        if count == 0 {
+            return Err(DecError::InvalidOperation);
+        }
+        let total_exp = exp_part as i64 - frac_part.chars().filter(|c| *c != '_').count() as i64;
+        let total_exp = i32::try_from(total_exp).map_err(|_| DecError::InvalidOperation)?;
+        let first = all.iter().position(|d| *d != 0);
+        match first {
+            None => Ok(Some(Dec::zero_with(neg, total_exp))),
+            Some(index) => Ok(Some(Dec {
+                neg,
+                digits: all[index..].to_vec(),
+                exp: total_exp,
+            })),
+        }
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.digits.is_empty()
+    }
+
+    /// Numerically negative (`-0.0` is not negative for comparisons).
+    pub fn is_negative(&self) -> bool {
+        self.neg && !self.digits.is_empty()
+    }
+
+    /// Raw sign bit (also true for `-0.0`), used when copying a zero's sign.
+    pub fn sign_neg(&self) -> bool {
+        self.neg
+    }
+
+    pub fn negated(&self) -> Dec {
+        Dec {
+            neg: !self.neg,
+            digits: self.digits.clone(),
+            exp: self.exp,
+        }
+    }
+
+    /// `str(self)` — Python's `to-scientific-string`.
+    pub fn to_py_string(&self) -> String {
+        let mut out = String::new();
+        if self.neg {
+            out.push('-');
+        }
+        let exp = self.exp as i64;
+        let digit_text: String = if self.digits.is_empty() {
+            "0".to_string()
+        } else {
+            self.digits.iter().map(|d| (d + b'0') as char).collect()
+        };
+        let len = digit_text.len() as i64;
+        let adjusted = exp + len - 1;
+        if exp <= 0 && adjusted >= -6 {
+            if exp == 0 {
+                out.push_str(&digit_text);
+            } else if adjusted >= 0 {
+                let point = (adjusted + 1) as usize;
+                out.push_str(&digit_text[..point]);
+                out.push('.');
+                out.push_str(&digit_text[point..]);
+            } else {
+                out.push_str("0.");
+                for _ in 0..(-adjusted - 1) {
+                    out.push('0');
+                }
+                out.push_str(&digit_text);
+            }
+        } else {
+            out.push_str(&digit_text[..1]);
+            if digit_text.len() > 1 {
+                out.push('.');
+                out.push_str(&digit_text[1..]);
+            }
+            out.push('E');
+            if adjusted >= 0 {
+                out.push('+');
+            } else {
+                out.push('-');
+            }
+            out.push_str(&adjusted.abs().to_string());
+        }
+        out
+    }
+
+    /// `float(self)`: correctly rounded nearest `f64` (`-0.0` preserved).
+    pub fn to_f64(&self) -> f64 {
+        if self.digits.is_empty() {
+            return if self.neg { -0.0 } else { 0.0 };
+        }
+        let mut text = String::new();
+        if self.neg {
+            text.push('-');
+        }
+        for digit in &self.digits {
+            text.push((digit + b'0') as char);
+        }
+        text.push('e');
+        text.push_str(&self.exp.to_string());
+        match text.parse::<f64>() {
+            Ok(value) => value,
+            Err(_) => {
+                if self.neg {
+                    f64::NEG_INFINITY
+                } else {
+                    f64::INFINITY
+                }
+            }
+        }
+    }
+
+    pub fn cmp_value(&self, other: &Dec) -> Ordering {
+        let sa = if self.is_zero() {
+            0
+        } else if self.neg {
+            -1
+        } else {
+            1
+        };
+        let sb = if other.is_zero() {
+            0
+        } else if other.neg {
+            -1
+        } else {
+            1
+        };
+        if sa != sb {
+            return sa.cmp(&sb);
+        }
+        if sa == 0 {
+            return Ordering::Equal;
+        }
+        let mag = cmp_magnitude(self, other);
+        if sa > 0 {
+            mag
+        } else {
+            mag.reverse()
+        }
+    }
+
+    pub fn lt(&self, other: &Dec) -> bool {
+        self.cmp_value(other) == Ordering::Less
+    }
+
+    pub fn le(&self, other: &Dec) -> bool {
+        self.cmp_value(other) != Ordering::Greater
+    }
+
+    pub fn gt(&self, other: &Dec) -> bool {
+        self.cmp_value(other) == Ordering::Greater
+    }
+
+    pub fn ge(&self, other: &Dec) -> bool {
+        self.cmp_value(other) != Ordering::Less
+    }
+
+    pub fn eq_value(&self, other: &Dec) -> bool {
+        self.cmp_value(other) == Ordering::Equal
+    }
+
+    pub fn min_value<'a>(a: &'a Dec, b: &'a Dec) -> &'a Dec {
+        if b.lt(a) {
+            b
+        } else {
+            a
+        }
+    }
+
+    pub fn max_value<'a>(a: &'a Dec, b: &'a Dec) -> &'a Dec {
+        if b.gt(a) {
+            b
+        } else {
+            a
+        }
+    }
+
+    pub fn add(&self, other: &Dec, prec: usize) -> Dec {
+        let exp = self.exp.min(other.exp);
+        let a = aligned(self, exp);
+        let b = aligned(other, exp);
+        if a.is_empty() && b.is_empty() {
+            return Dec::zero_with(self.neg && other.neg, exp);
+        }
+        let (mag, neg) = if self.neg == other.neg {
+            let sum = add_digits(&a, &b);
+            let neg = self.neg;
+            if sum.iter().all(|d| *d == 0) {
+                // Same-sign zeros only; handled above. Opposite-sign cancellation:
+                return Dec::zero_with(self.neg && other.neg, exp);
+            }
+            (trim_start(sum), neg)
+        } else {
+            match cmp_digits(&a, &b) {
+                Ordering::Greater => (trim_start(sub_digits(&a, &b)), self.neg),
+                Ordering::Less => (trim_start(sub_digits(&b, &a)), other.neg),
+                Ordering::Equal => return Dec::zero_with(self.neg && other.neg, exp),
+            }
+        };
+        round_coeff(neg, mag, exp, prec)
+    }
+
+    pub fn sub(&self, other: &Dec, prec: usize) -> Dec {
+        self.add(&other.negated(), prec)
+    }
+
+    pub fn mul(&self, other: &Dec, prec: usize) -> Dec {
+        let neg = self.neg ^ other.neg;
+        let exp = self.exp.saturating_add(other.exp);
+        if self.is_zero() || other.is_zero() {
+            return Dec::zero_with(neg, exp);
+        }
+        let mut acc = vec![0u32; self.digits.len() + other.digits.len()];
+        for (i, x) in self.digits.iter().rev().enumerate() {
+            for (j, y) in other.digits.iter().rev().enumerate() {
+                acc[i + j] += *x as u32 * *y as u32;
+            }
+        }
+        let last = acc.len() - 1;
+        for i in 0..last {
+            let carry = acc[i] / 10;
+            acc[i] %= 10;
+            acc[i + 1] += carry;
+        }
+        let mut carry = acc[last] / 10;
+        acc[last] %= 10;
+        let mut le: Vec<u8> = acc.iter().map(|v| *v as u8).collect();
+        while carry > 0 {
+            le.push((carry % 10) as u8);
+            carry /= 10;
+        }
+        while le.last() == Some(&0) {
+            le.pop();
+        }
+        let digits: Vec<u8> = le.into_iter().rev().collect();
+        round_coeff(neg, digits, exp, prec)
+    }
+
+    /// Decimal division: preferred exponent for exact quotients, rounded to `prec` significant
+    /// digits (half-even) otherwise.
+    pub fn div(&self, other: &Dec, prec: usize) -> Result<Dec, DecError> {
+        if other.is_zero() {
+            return Err(DecError::DivisionByZero);
+        }
+        let neg = self.neg ^ other.neg;
+        let preferred = self.exp as i64 - other.exp as i64;
+        if self.is_zero() {
+            return Ok(Dec::zero_with(
+                neg,
+                i32::try_from(preferred).map_err(|_| DecError::InvalidOperation)?,
+            ));
+        }
+        let a = &self.digits;
+        let b = &other.digits;
+        let k = a.len() as i64 - b.len() as i64;
+        // e_a = floor(log10(A / B)).
+        let ge = if k >= 0 {
+            cmp_digits(a, &extend_zeros(b, k as usize)) != Ordering::Less
+        } else {
+            cmp_digits(&extend_zeros(a, (-k) as usize), b) != Ordering::Less
+        };
+        let e_a = if ge { k } else { k - 1 };
+        let e0 = e_a + preferred;
+        let (num, den) = if e_a >= 0 {
+            (a.clone(), extend_zeros(b, e_a as usize))
+        } else {
+            (extend_zeros(a, (-e_a) as usize), b.clone())
+        };
+        // First digit: num / den in 1..=9.
+        let (mut q, mut rem) = divmod_digit(&num, &den);
+        let mut digits = vec![q];
+        let mut exact = rem.is_empty();
+        while !exact && digits.len() < prec + 1 {
+            rem = mul10(&rem);
+            let (d, r) = divmod_digit(&rem, &den);
+            q = d;
+            rem = r;
+            digits.push(q);
+            if rem.is_empty() {
+                exact = true;
+            }
+        }
+        if exact && digits.len() <= prec {
+            let e_min = e0 - (digits.len() as i64 - 1);
+            let result_exp = e_min.min(preferred);
+            let mut coeff = digits;
+            coeff.resize(coeff.len() + (e_min - result_exp) as usize, 0);
+            let result_exp = i32::try_from(result_exp).map_err(|_| DecError::InvalidOperation)?;
+            if coeff.len() <= prec {
+                return Ok(Dec {
+                    neg,
+                    digits: coeff,
+                    exp: result_exp,
+                });
+            }
+            return Ok(round_coeff(neg, coeff, result_exp, prec));
+        }
+        // digits has prec + 1 entries; digits[prec] is the round digit.
+        let sticky = !exact;
+        let exp = e0 - (prec as i64 - 1);
+        let exp = i32::try_from(exp).map_err(|_| DecError::InvalidOperation)?;
+        let round = digits[prec];
+        let mut kept: Vec<u8> = digits[..prec].to_vec();
+        let last = kept[prec - 1];
+        let round_up = round > 5 || (round == 5 && (sticky || last % 2 == 1));
+        if round_up {
+            increment(&mut kept);
+        }
+        let mut exp = exp;
+        while kept.len() > prec {
+            kept.pop();
+            exp = exp.saturating_add(1);
+        }
+        Ok(Dec {
+            neg,
+            digits: kept,
+            exp,
+        })
+    }
+
+    /// `quantize(Dec(10^target_exp), rounding=ROUND_DOWN)`.
+    pub fn quantize_down(&self, target_exp: i32, prec: usize) -> Result<Dec, DecError> {
+        if self.is_zero() {
+            return Ok(Dec::zero_with(self.neg, target_exp));
+        }
+        let shift = self.exp as i64 - target_exp as i64;
+        let mut digits: Vec<u8>;
+        if shift >= 0 {
+            digits = self.digits.clone();
+            digits.resize(digits.len() + shift as usize, 0);
+        } else {
+            let drop = (-shift) as usize;
+            if drop >= self.digits.len() {
+                digits = Vec::new();
+            } else {
+                digits = self.digits[..self.digits.len() - drop].to_vec();
+            }
+        }
+        let first = digits.iter().position(|d| *d != 0);
+        let digits = match first {
+            Some(index) => digits[index..].to_vec(),
+            None => Vec::new(),
+        };
+        if digits.len() > prec {
+            return Err(DecError::InvalidOperation);
+        }
+        Ok(Dec {
+            neg: self.neg,
+            digits,
+            exp: target_exp,
+        })
+    }
+}
+
+fn aligned(value: &Dec, exp: i32) -> Vec<u8> {
+    if value.is_zero() {
+        return Vec::new();
+    }
+    let shift = (value.exp - exp) as usize;
+    extend_zeros(&value.digits, shift)
+}
+
+fn extend_zeros(digits: &[u8], count: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(digits.len() + count);
+    out.extend_from_slice(digits);
+    out.resize(digits.len() + count, 0);
+    out
+}
+
+fn trim_start(mut digits: Vec<u8>) -> Vec<u8> {
+    let first = digits.iter().position(|d| *d != 0);
+    match first {
+        Some(index) => {
+            digits.drain(..index);
+            digits
+        }
+        None => Vec::new(),
+    }
+}
+
+fn cmp_digits(a: &[u8], b: &[u8]) -> Ordering {
+    if a.len() != b.len() {
+        return a.len().cmp(&b.len());
+    }
+    a.cmp(b)
+}
+
+fn add_digits(a: &[u8], b: &[u8]) -> Vec<u8> {
+    let n = a.len().max(b.len());
+    let mut out = vec![0u8; n + 1];
+    let mut carry = 0u8;
+    for i in 0..n {
+        let x = if i < a.len() { a[a.len() - 1 - i] } else { 0 };
+        let y = if i < b.len() { b[b.len() - 1 - i] } else { 0 };
+        let sum = x + y + carry;
+        out[n - i] = sum % 10;
+        carry = sum / 10;
+    }
+    out[0] = carry;
+    out
+}
+
+fn sub_digits(a: &[u8], b: &[u8]) -> Vec<u8> {
+    // Requires a >= b (same-length digits; extend b with leading zeros).
+    let n = a.len();
+    let mut out = vec![0u8; n];
+    let mut borrow = 0i8;
+    for i in 0..n {
+        let x = a[n - 1 - i] as i8;
+        let y = if i < b.len() {
+            b[b.len() - 1 - i] as i8
+        } else {
+            0
+        };
+        let mut diff = x - y - borrow;
+        if diff < 0 {
+            diff += 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        out[n - 1 - i] = diff as u8;
+    }
+    out
+}
+
+fn increment(digits: &mut Vec<u8>) {
+    let mut i = digits.len();
+    loop {
+        if i == 0 {
+            digits.insert(0, 1);
+            break;
+        }
+        i -= 1;
+        if digits[i] == 9 {
+            digits[i] = 0;
+        } else {
+            digits[i] += 1;
+            break;
+        }
+    }
+}
+
+/// Round an exact coefficient (with trailing zeros kept) to `prec` significant digits using
+/// `ROUND_HALF_EVEN`; trailing zeros produced by a carry are removed until the coefficient
+/// fits the precision (the exponent grows accordingly).
+fn round_coeff(neg: bool, digits: Vec<u8>, exp: i32, prec: usize) -> Dec {
+    if digits.len() <= prec {
+        return Dec { neg, digits, exp };
+    }
+    let drop = digits.len() - prec;
+    let round = digits[prec];
+    let sticky = digits[prec + 1..].iter().any(|d| *d != 0);
+    let last = digits[prec - 1];
+    let round_up = round > 5 || (round == 5 && (sticky || last % 2 == 1));
+    let mut kept: Vec<u8> = digits[..prec].to_vec();
+    let mut new_exp = exp.saturating_add(drop as i32);
+    if round_up {
+        increment(&mut kept);
+        while kept.len() > prec {
+            kept.pop();
+            new_exp = new_exp.saturating_add(1);
+        }
+    }
+    Dec {
+        neg,
+        digits: kept,
+        exp: new_exp,
+    }
+}
+
+fn mul10(digits: &[u8]) -> Vec<u8> {
+    if digits.is_empty() {
+        return Vec::new();
+    }
+    let mut out = digits.to_vec();
+    out.push(0);
+    out
+}
+
+/// `(num / den, num % den)` where the quotient is a single digit `0..=9`.
+fn divmod_digit(num: &[u8], den: &[u8]) -> (u8, Vec<u8>) {
+    let mut rem = trim_start(num.to_vec());
+    let mut digit = 0u8;
+    while cmp_digits(&rem, den) != Ordering::Less {
+        rem = trim_start(sub_digits(&rem, den));
+        digit += 1;
+    }
+    (digit, rem)
+}
+
+fn cmp_magnitude(a: &Dec, b: &Dec) -> Ordering {
+    let top_a = a.exp as i64 + a.digits.len() as i64 - 1;
+    let top_b = b.exp as i64 + b.digits.len() as i64 - 1;
+    if top_a != top_b {
+        return top_a.cmp(&top_b);
+    }
+    let n = a.digits.len().max(b.digits.len());
+    for i in 0..n {
+        let da = a.digits.get(i).copied().unwrap_or(0);
+        let db = b.digits.get(i).copied().unwrap_or(0);
+        if da != db {
+            return da.cmp(&db);
+        }
+    }
+    Ordering::Equal
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(text: &str) -> Dec {
+        Dec::parse(text).unwrap().unwrap()
+    }
+
+    fn s(text: &str, _prec: usize) -> String {
+        d(text).to_py_string()
+    }
+
+    #[test]
+    fn parse_and_str_keep_exponents() {
+        assert_eq!(s("1", 28), "1");
+        assert_eq!(s("1.0", 28), "1.0");
+        assert_eq!(s("1.00", 28), "1.00");
+        assert_eq!(s("0.0005", 28), "0.0005");
+        assert_eq!(s("1e-7", 28), "1E-7");
+        assert_eq!(s("0.000001", 28), "0.000001");
+        assert_eq!(s("1e3", 28), "1E+3");
+        assert_eq!(s("1.0e3", 28), "1.0E+3");
+        assert_eq!(s("100.0", 28), "100.0");
+        assert_eq!(s("-0.0", 28), "-0.0");
+        assert_eq!(s("0.00", 28), "0.00");
+        assert_eq!(s("1.2300", 28), "1.2300");
+        assert_eq!(s("0e-12", 28), "0E-12");
+        assert_eq!(s("1_000", 28), "1000");
+        assert!(Dec::parse("NaN").unwrap().is_none());
+        assert!(Dec::parse("Infinity").unwrap().is_none());
+        assert!(Dec::parse("x").is_err());
+    }
+
+    #[test]
+    fn add_and_round_half_even() {
+        assert_eq!(d("0.495").add(&d("0.495"), 28).to_py_string(), "0.990");
+        assert_eq!(d("100000").sub(&d("12.18"), 40).to_py_string(), "99987.82");
+        assert_eq!(d("0.00").add(&d("1"), 28).to_py_string(), "1.00");
+        assert_eq!(d("-0.0").add(&d("0.0"), 28).to_py_string(), "0.0");
+        assert_eq!(d("-0.0").add(&d("-0.0"), 28).to_py_string(), "-0.0");
+        assert_eq!(d("1.00").sub(&d("1"), 28).to_py_string(), "0.00");
+        assert_eq!(d("999").add(&d("1"), 3).to_py_string(), "1.00E+3");
+        assert_eq!(d("1.2345").add(&d("0.00001"), 4).to_py_string(), "1.235");
+        assert_eq!(d("1.0000").add(&d("0.00001"), 4).to_py_string(), "1.000");
+        assert_eq!(d("99.95").add(&d("0.05"), 4).to_py_string(), "100.0");
+        assert_eq!(d("999.99").add(&d("0.01"), 4).to_py_string(), "1000");
+    }
+
+    #[test]
+    fn mul_rounding_and_exponents() {
+        assert_eq!(d("10.0").mul(&d("1.00"), 3).to_py_string(), "10.0");
+        assert_eq!(d("1.20").mul(&d("1.0"), 3).to_py_string(), "1.20");
+        assert_eq!(d("12.34").mul(&d("0.100"), 3).to_py_string(), "1.23");
+        assert_eq!(d("9.99").mul(&d("9.99"), 2).to_py_string(), "1.0E+2");
+        assert_eq!(d("9.99").mul(&d("1"), 2).to_py_string(), "10");
+        assert_eq!(d("9.9").mul(&d("9.9"), 2).to_py_string(), "98");
+        assert_eq!(d("1.5").mul(&d("1.5"), 2).to_py_string(), "2.2");
+        assert_eq!(d("0.0").mul(&d("5.5"), 3).to_py_string(), "0.00");
+        assert_eq!(d("0.00").mul(&d("5.5"), 3).to_py_string(), "0.000");
+        assert_eq!(d("-0.0").mul(&d("5.5"), 3).to_py_string(), "-0.00");
+        assert_eq!(d("0.001").mul(&d("1000"), 3).to_py_string(), "1.00");
+    }
+
+    #[test]
+    fn div_preferred_exponent_and_rounding() {
+        let cases = [
+            ("1", "2", 28, "0.5"),
+            ("1.00", "2", 28, "0.50"),
+            ("1.0", "2", 28, "0.5"),
+            ("1", "2.0", 28, "0.5"),
+            ("10", "2", 28, "5"),
+            ("10.0", "2", 28, "5.0"),
+            ("100", "4", 28, "25"),
+            ("1", "4", 28, "0.25"),
+            ("1", "8", 28, "0.125"),
+            ("1", "3", 28, "0.3333333333333333333333333333"),
+            ("2", "3", 28, "0.6666666666666666666666666667"),
+            ("100000.0", "100000", 28, "1.0"),
+            ("100000", "100000.0", 28, "1"),
+            ("0.99", "1.0", 28, "0.99"),
+            ("10", "0.5", 2, "2E+1"),
+            ("200", "2", 2, "1.0E+2"),
+            ("1", "8", 2, "0.12"),
+            ("1", "16", 2, "0.062"),
+            ("1", "16", 4, "0.0625"),
+            ("1", "12", 2, "0.083"),
+            ("1", "24", 4, "0.04167"),
+            ("1", "400", 4, "0.0025"),
+            ("1", "800", 2, "0.0012"),
+            ("1000", "3", 2, "3.3E+2"),
+            ("0", "3", 28, "0"),
+            ("0.0", "3", 28, "0.0"),
+            ("0.00", "0.5", 28, "0.0"),
+            ("-0.0", "3", 28, "-0.0"),
+            ("1", "3", 40, "0.3333333333333333333333333333333333333333"),
+        ];
+        for (a, b, prec, expected) in cases {
+            assert_eq!(
+                d(a).div(&d(b), prec).unwrap().to_py_string(),
+                expected,
+                "{a}/{b} p{prec}"
+            );
+        }
+        assert!(matches!(
+            d("1").div(&d("0"), 28),
+            Err(DecError::DivisionByZero)
+        ));
+    }
+
+    #[test]
+    fn quantize_and_float() {
+        let unit = -12;
+        for (input, expected) in [
+            ("0.0", "0E-12"),
+            ("0", "0E-12"),
+            ("123", "123.000000000000"),
+            ("123.4567890123456", "123.456789012345"),
+            ("-123.4567890123456", "-123.456789012345"),
+            ("1e-13", "0E-12"),
+            ("-1e-13", "-0E-12"),
+            ("0.5", "0.500000000000"),
+        ] {
+            assert_eq!(
+                d(input).quantize_down(unit, 40).unwrap().to_py_string(),
+                expected,
+                "{input}"
+            );
+        }
+        assert!(matches!(
+            d("123456789012345678901234567890.123456789012345").quantize_down(unit, 40),
+            Err(DecError::InvalidOperation)
+        ));
+        assert_eq!(d("0.495").to_f64(), 0.495);
+        assert_eq!(d("0.99").to_f64(), 0.99);
+        assert_eq!(d("1e10").to_f64(), 1e10);
+        assert_eq!(d("-0.0").to_f64().to_bits(), (-0.0f64).to_bits());
+        assert_eq!(
+            d("100000").div(&d("3"), 28).unwrap().to_f64(),
+            33333.333333333336
+        );
+    }
+}

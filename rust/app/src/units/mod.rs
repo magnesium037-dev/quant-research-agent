@@ -6,8 +6,11 @@
 //! that fallback, and every unclaimed command or argument shape does so.
 
 mod commands;
+mod fixture;
 mod home;
+mod market;
 mod output;
+mod plan;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -20,6 +23,14 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         .get_many::<OsString>("args")
         .map(|values| values.cloned().collect())
         .unwrap_or_default();
+    if let Some(request) = plan::parse(command, &args) {
+        let home = match commands::store_home() {
+            Ok(Some(home)) => home,
+            Ok(None) => return None,
+            Err(error) => return Some(fail(&error)),
+        };
+        return Some(plan::run(request, &home));
+    }
     let request = commands::parse(command, &args)?;
     let home = match commands::store_home() {
         Ok(Some(home)) => home,

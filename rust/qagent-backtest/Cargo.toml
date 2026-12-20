@@ -1,0 +1,26 @@
+[package]
+name = "qagent-backtest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust direct port of `src/qagent/backtest.py` (differential-tested against the Python original)"
+
+[lib]
+name = "qagent_backtest"
+path = "src/lib.rs"
+
+[[bin]]
+name = "backtest-driver"
+path = "src/bin/backtest-driver.rs"
+
+[dependencies]
+jiff = "0.2"
+qagent-core = { path = "../qagent-core" }
+qagent-data = { path = "../qagent-data" }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.10"
+
+[workspace]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

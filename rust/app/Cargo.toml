@@ -10,7 +10,10 @@ name = "qagent"
 path = "src/main.rs"
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = "4"
+qagent-data = { path = "../qagent-data" }
+qagent-planning = { path = "../qagent-planning" }
 serde_json = { version = "1", features = ["preserve_order"] }
 store = { path = "../store" }
 

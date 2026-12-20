@@ -1,0 +1,470 @@
+//! Test/parity fixture injection for the plan-backed commands (`allocation`, `plan`, `review`).
+//!
+//! Production runs the real `qagent-data` providers (`ReqwestTransport` + `HttpAkSource` +
+//! `SystemClock`) and the real `store`; tests and the Python↔Rust golden generator set
+//! `QAGENT_APP_FIXTURE` to a JSON document (see `rust/app/PORT-NOTES.md`) so every provider,
+//! clock and id source is deterministic and no socket is opened. The variable is never read
+//! unless it is set, so ordinary runs and the recorded app cases are unaffected.
+//!
+//! This mirrors `store::Store::with_hooks` ("not for production callers") and the data
+//! crate's `ScriptedAkSource`/`ScriptedTransport`/`FixedClock` seams.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, Duration, Utc};
+use qagent_data::ak::{AkCall, AkSource};
+use qagent_data::value::json_to_py;
+use qagent_data::{
+    Clock, DataClient, FixedClock, HttpRequest, HttpResponse, HttpTransport, ProviderError,
+    PyDateTime, PyJson, ReqwestTransport, SystemClock, TransportError,
+};
+use qagent_planning::time::MarketTime;
+use serde_json::Value;
+use store::{Store, StoreError};
+
+/// The environment variable naming the fixture document; unset for production.
+pub const FIXTURE_ENV: &str = "QAGENT_APP_FIXTURE";
+const SCHEMA: &str = "qagent/app-plan-fixture@1";
+
+/// One parsed fixture document (see the module docs / `PORT-NOTES.md` for the schema).
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    /// Fixed instant used for `planning._now` (RFC 3339, market offset) and the data clock.
+    pub now: String,
+    /// Store clock base (RFC 3339 UTC) and per-call step in seconds.
+    pub store_base: String,
+    pub store_step: i64,
+    /// Deterministic `uuid4().hex` replacements consumed by `Store::create_run`.
+    pub run_ids: Vec<String>,
+    /// `tool_trade_date_hist_sina` rows: `trade_date` strings.
+    pub calendar: Vec<String>,
+    /// Provider failure detail for the calendar call (Python `_call` error detail).
+    pub calendar_error: Option<String>,
+    /// `fund_etf_hist_em` rows keyed by symbol, in the post-AKShare Chinese column shape.
+    pub history: BTreeMap<String, Vec<Value>>,
+    /// Provider failure details for `fund_etf_hist_em`, keyed by symbol.
+    pub history_errors: BTreeMap<String, String>,
+    /// Raw GBK Tencent quote response bytes, hex encoded (fixture JSON is UTF-8 only).
+    pub quote_bytes: Option<Vec<u8>>,
+    /// Transport failure kind (`TimeoutError`, `URLError`, ...) instead of a quote body.
+    pub quote_error: Option<String>,
+}
+
+/// `load_from_env()`: `Ok(None)` when the variable is unset (production path).
+pub fn load_from_env() -> Result<Option<Fixture>, StoreError> {
+    let Some(path) = std::env::var_os(FIXTURE_ENV) else {
+        return Ok(None);
+    };
+    if path.is_empty() {
+        return Ok(None);
+    }
+    let path = PathBuf::from(path);
+    let value = load_merged(&path).map_err(|message| {
+        StoreError::new(
+            "ValueError",
+            format!("无效的 {} 夹具 {}: {message}", FIXTURE_ENV, path.display()),
+        )
+    })?;
+    Ok(Some(Fixture::from_value(&value).map_err(|message| {
+        StoreError::new(
+            "ValueError",
+            format!("无效的 {} 夹具 {}: {message}", FIXTURE_ENV, path.display()),
+        )
+    })?))
+}
+
+/// Load a fixture document, resolving an optional `"extends": "<sibling file>"` chain with a
+/// shallow object merge (child keys replace parent keys).
+fn load_merged(path: &Path) -> Result<Value, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let mut value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let extend = value
+        .as_object()
+        .and_then(|obj| obj.get("extends"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    if let Some(relative) = extend {
+        let parent_path = path
+            .parent()
+            .map(|dir| dir.join(&relative))
+            .unwrap_or_else(|| PathBuf::from(&relative));
+        let parent = load_merged(&parent_path)?;
+        if let (Value::Object(parent_map), Value::Object(child_map)) = (&parent, &mut value) {
+            let mut merged = parent_map.clone();
+            for (key, item) in child_map.iter() {
+                merged.insert(key.clone(), item.clone());
+            }
+            *child_map = merged;
+        }
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove("extends");
+        }
+    }
+    Ok(value)
+}
+
+fn hex_decode(text: &str) -> Result<Vec<u8>, String> {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("quotes.hex 须为偶数长度的十六进制文本".to_string());
+    }
+    let mut bytes = Vec::with_capacity(text.len() / 2);
+    let raw = text.as_bytes();
+    for index in (0..raw.len()).step_by(2) {
+        let pair = std::str::from_utf8(&raw[index..index + 2]).map_err(|e| e.to_string())?;
+        let byte = u8::from_str_radix(pair, 16).map_err(|e| e.to_string())?;
+        bytes.push(byte);
+    }
+    Ok(bytes)
+}
+
+impl Fixture {
+    pub fn from_value(value: &Value) -> Result<Self, String> {
+        let obj = value
+            .as_object()
+            .ok_or_else(|| "夹具顶层须为对象".to_string())?;
+        let schema = obj.get("schema").and_then(Value::as_str).unwrap_or("");
+        if schema != SCHEMA {
+            return Err(format!("schema 须为 {SCHEMA}，实际为 {schema:?}"));
+        }
+        let now = obj
+            .get("now")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "缺少 now".to_string())?
+            .to_string();
+        let store_obj = obj
+            .get("store")
+            .and_then(Value::as_object)
+            .ok_or_else(|| "缺少 store".to_string())?;
+        let store_base = store_obj
+            .get("clock_base")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "缺少 store.clock_base".to_string())?
+            .to_string();
+        let store_step = store_obj
+            .get("clock_step_seconds")
+            .and_then(Value::as_i64)
+            .unwrap_or(1);
+        let run_ids = match store_obj.get("run_ids") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "store.run_ids 须为字符串列表".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            None => Vec::new(),
+            Some(_) => return Err("store.run_ids 须为字符串列表".to_string()),
+        };
+        let calendar = match obj.get("calendar") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "calendar 须为日期字符串列表".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            None => Vec::new(),
+            Some(_) => return Err("calendar 须为日期字符串列表".to_string()),
+        };
+        let calendar_error = optional_string(obj.get("calendar_error"), "calendar_error")?;
+        let mut history = BTreeMap::new();
+        if let Some(Value::Object(map)) = obj.get("history") {
+            for (symbol, rows) in map {
+                let Value::Array(items) = rows else {
+                    return Err(format!("history.{symbol} 须为行对象列表"));
+                };
+                for row in items {
+                    if !row.is_object() {
+                        return Err(format!("history.{symbol} 须为行对象列表"));
+                    }
+                }
+                history.insert(symbol.clone(), items.clone());
+            }
+        } else if obj.get("history").is_some_and(|v| !v.is_null()) {
+            return Err("history 须为 代码→行列表 的对象".to_string());
+        }
+        let mut history_errors = BTreeMap::new();
+        match obj.get("history_errors") {
+            Some(Value::Object(map)) => {
+                for (symbol, detail) in map {
+                    let detail = detail
+                        .as_str()
+                        .ok_or_else(|| format!("history_errors.{symbol} 须为字符串"))?;
+                    history_errors.insert(symbol.clone(), detail.to_string());
+                }
+            }
+            None | Some(Value::Null) => {}
+            Some(_) => return Err("history_errors 须为 代码→字符串 的对象".to_string()),
+        }
+        let mut quote_bytes = None;
+        let mut quote_error = None;
+        match obj.get("quotes") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(quotes)) => {
+                if let Some(hex) = quotes.get("hex") {
+                    let hex = hex
+                        .as_str()
+                        .ok_or_else(|| "quotes.hex 须为字符串".to_string())?;
+                    quote_bytes = Some(hex_decode(hex)?);
+                }
+                quote_error =
+                    optional_string(quotes.get("transport_error"), "quotes.transport_error")?;
+                if quote_bytes.is_none() && quote_error.is_none() && !quotes.is_empty() {
+                    return Err("quotes 须含 hex 或 transport_error".to_string());
+                }
+            }
+            Some(_) => return Err("quotes 须为对象".to_string()),
+        }
+        Ok(Fixture {
+            now,
+            store_base,
+            store_step,
+            run_ids,
+            calendar,
+            calendar_error,
+            history,
+            history_errors,
+            quote_bytes,
+            quote_error,
+        })
+    }
+
+    /// Fixed market instant (`planning._now`).
+    pub fn market_time(&self) -> Result<MarketTime, StoreError> {
+        qagent_planning::parse_iso(&self.now).ok_or_else(|| {
+            StoreError::value(format!("夹具 now 不是带时区的 ISO 时间: {}", self.now))
+        })
+    }
+}
+
+fn optional_string(value: Option<&Value>, field: &str) -> Result<Option<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(format!("{field} 须为字符串")),
+    }
+}
+
+/// `Store` with the fixture's deterministic id and clock hooks (production: `Store::new`).
+pub fn open_store(home: &Path, fixture: Option<&Fixture>) -> Result<Store, StoreError> {
+    let Some(fixture) = fixture else {
+        return Store::new(home);
+    };
+    let base: DateTime<Utc> = DateTime::parse_from_rfc3339(&fixture.store_base)
+        .map_err(|error| {
+            StoreError::value(format!(
+                "夹具 store.clock_base 无效 ({}): {error}",
+                fixture.store_base
+            ))
+        })?
+        .with_timezone(&Utc);
+    let step = fixture.store_step;
+    let ids = fixture.run_ids.clone();
+    let next_id = Arc::new(AtomicUsize::new(0));
+    let ids_for_hook = ids.clone();
+    let id_fn = move || {
+        let index = next_id.fetch_add(1, Ordering::SeqCst);
+        ids_for_hook
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| format!("fixture-run-{index}"))
+    };
+    let tick = Arc::new(AtomicI64::new(0));
+    let now_fn = move || {
+        let index = tick.fetch_add(1, Ordering::SeqCst);
+        base + Duration::seconds(step.saturating_mul(index))
+    };
+    Store::with_hooks(home, id_fn, now_fn)
+}
+
+/// Offline `AkSource`: serves the fixture's calendar/history rows and provider errors, keyed by
+/// the `AkCall` (not by call order, so the 4-thread allocation pool stays deterministic).
+struct FixtureAkSource {
+    calendar: Vec<String>,
+    calendar_error: Option<String>,
+    history: BTreeMap<String, Vec<Value>>,
+    history_errors: BTreeMap<String, String>,
+    calls: Mutex<Vec<AkCall>>,
+}
+
+impl FixtureAkSource {
+    fn new(fixture: &Fixture) -> Self {
+        Self {
+            calendar: fixture.calendar.clone(),
+            calendar_error: fixture.calendar_error.clone(),
+            history: fixture.history.clone(),
+            history_errors: fixture.history_errors.clone(),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl AkSource for FixtureAkSource {
+    fn fetch(&self, call: &AkCall) -> Result<Vec<PyJson>, ProviderError> {
+        self.calls
+            .lock()
+            .expect("fixture ak calls lock")
+            .push(call.clone());
+        match call {
+            AkCall::ToolTradeDateHistSina => {
+                if let Some(detail) = &self.calendar_error {
+                    return Err(ProviderError::new(detail.clone()));
+                }
+                Ok(self
+                    .calendar
+                    .iter()
+                    .map(|date| {
+                        PyJson::Object(vec![("trade_date".to_string(), PyJson::Str(date.clone()))])
+                    })
+                    .collect())
+            }
+            AkCall::FundEtfHistEm { symbol, .. } => {
+                if let Some(detail) = self.history_errors.get(symbol) {
+                    return Err(ProviderError::new(detail.clone()));
+                }
+                Ok(self
+                    .history
+                    .get(symbol)
+                    .map(|rows| rows.iter().map(json_to_py).collect())
+                    .unwrap_or_default())
+            }
+            _ => Err(ProviderError::new("RuntimeError")),
+        }
+    }
+}
+
+/// Offline `HttpTransport`: returns the fixture's raw quote bytes or transport error.
+struct FixtureTransport {
+    quote_bytes: Option<Vec<u8>>,
+    quote_error: Option<String>,
+}
+
+impl HttpTransport for FixtureTransport {
+    fn get(&self, _request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if let Some(kind) = &self.quote_error {
+            return Err(TransportError::new(kind.clone()));
+        }
+        match &self.quote_bytes {
+            Some(bytes) => Ok(HttpResponse {
+                status: 200,
+                body: bytes.clone(),
+            }),
+            None => Err(TransportError::new("RuntimeError")),
+        }
+    }
+}
+
+/// Build the market client: real providers by default, fixture providers when a fixture is set.
+pub fn build_client(fixture: Option<&Fixture>) -> Result<DataClient, StoreError> {
+    match fixture {
+        Some(fixture) => {
+            let now = fixture.market_time()?;
+            let clock: Arc<dyn Clock> = Arc::new(FixedClock(PyDateTime::from_epoch_micros(
+                now.unix_micros(),
+                0,
+            )));
+            let transport: Arc<dyn HttpTransport> = Arc::new(FixtureTransport {
+                quote_bytes: fixture.quote_bytes.clone(),
+                quote_error: fixture.quote_error.clone(),
+            });
+            let source: Arc<dyn AkSource> = Arc::new(FixtureAkSource::new(fixture));
+            Ok(DataClient::new(source, transport, clock))
+        }
+        None => {
+            let transport = ReqwestTransport::new()
+                .map_err(|error| StoreError::new("RuntimeError", error.to_string()))?;
+            let transport: Arc<dyn HttpTransport> = Arc::new(transport);
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let source: Arc<dyn AkSource> = Arc::new(qagent_data::HttpAkSource::new(
+                transport.clone(),
+                clock.clone(),
+            ));
+            Ok(DataClient::new(source, transport, clock))
+        }
+    }
+}
+
+/// True when a fixture is active (used by tests to assert the offline path).
+#[allow(dead_code)]
+pub fn active() -> bool {
+    std::env::var_os(FIXTURE_ENV).is_some_and(|path| !path.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_decode_rejects_odd_or_non_hex_text() {
+        assert_eq!(hex_decode("0aFF").unwrap(), vec![0x0a, 0xff]);
+        assert!(hex_decode("0").is_err());
+        assert!(hex_decode("zz").is_err());
+    }
+
+    #[test]
+    fn extends_merges_shallowly_and_child_wins() {
+        let dir =
+            std::env::temp_dir().join(format!("qagent-app-fixture-ext-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let parent = dir.join("parent.json");
+        let child = dir.join("child.json");
+        std::fs::write(
+            &parent,
+            r#"{"schema":"qagent/app-plan-fixture@1","now":"2026-09-21T10:00:00+08:00","calendar":["2026-05-01"],"store":{"clock_base":"2026-09-21T08:00:00.123456+00:00","run_ids":["a"]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &child,
+            r#"{"extends":"parent.json","now":"2026-09-23T10:00:00+08:00"}"#,
+        )
+        .unwrap();
+        let merged = load_merged(&child).unwrap();
+        assert_eq!(merged["now"], "2026-09-23T10:00:00+08:00");
+        assert_eq!(merged["calendar"][0], "2026-05-01");
+        assert!(merged.get("extends").is_none());
+        let fixture = Fixture::from_value(&merged).unwrap();
+        assert_eq!(fixture.calendar, vec!["2026-05-01".to_string()]);
+        assert_eq!(fixture.store_step, 1);
+        assert!(fixture.quote_bytes.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_store_hooks_are_deterministic() {
+        let dir =
+            std::env::temp_dir().join(format!("qagent-app-fixture-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fixture = Fixture {
+            now: "2026-09-21T10:00:00+08:00".into(),
+            store_base: "2026-09-21T08:00:00.123456+00:00".into(),
+            store_step: 1,
+            run_ids: vec!["run-1".into(), "run-2".into()],
+            calendar: Vec::new(),
+            calendar_error: None,
+            history: BTreeMap::new(),
+            history_errors: BTreeMap::new(),
+            quote_bytes: None,
+            quote_error: None,
+        };
+        let mut store = open_store(&dir, Some(&fixture)).unwrap();
+        let first = store.create_run("q", "k").unwrap();
+        let second = store.create_run("q", "k").unwrap();
+        assert_eq!(first, "run-1");
+        assert_eq!(second, "run-2");
+        let run = store.get_run("run-1").unwrap();
+        assert_eq!(run["created_at"], "2026-09-21T08:00:00.123456+00:00");
+        assert_eq!(run["updated_at"], "2026-09-21T08:00:00.123456+00:00");
+        store
+            .finish_run("run-1", serde_json::json!({"ok": true}), "completed")
+            .unwrap();
+        let run = store.get_run("run-1").unwrap();
+        assert_eq!(run["updated_at"], "2026-09-21T08:00:02.123456+00:00");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -34,6 +34,17 @@ pub fn render_output(value: &Value, keys: &[String]) -> Result<String, StoreErro
     }
 }
 
+/// `agent.clean(value)`: `json.dumps(value, ensure_ascii=False, default=str, allow_nan=False)`,
+/// literal secret replacement in `LLM_API_KEY`/`FEISHU_APP_SECRET` order then `sk-` tokens,
+/// then `json.loads` back into a value. Used before the plan/review result is persisted.
+pub fn clean_value(value: &Value, keys: &[String]) -> Result<Value, StoreError> {
+    let mut serialized = String::new();
+    write_json(value, false, 0, &mut serialized)?;
+    let redacted = redact(&serialized, keys);
+    serde_json::from_str(&redacted)
+        .map_err(|error| StoreError::new("json.JSONDecodeError", error.to_string()))
+}
+
 /// `clean(detail)` for a string used in the `错误: ...` line.
 pub fn clean_text(text: &str, keys: &[String]) -> String {
     let mut quoted = String::new();
