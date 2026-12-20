@@ -1375,6 +1375,7 @@ dependencies = [
  "qagent-data",
  "qagent-episode",
  "qagent-llm",
+ "qagent-memory",
  "qagent-paper",
  "qagent-planning",
  "serde_json",

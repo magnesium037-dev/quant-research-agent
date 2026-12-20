@@ -16,6 +16,10 @@
     "memory-state-missing",
     "runs-show-missing",
     "paper-status-missing",
-    "episode-status-missing"
+    "episode-status-missing",
+    "memory-pending-empty",
+    "memory-approve-missing",
+    "memory-delete-missing",
+    "memory-export-invalid-id"
   ]
 }

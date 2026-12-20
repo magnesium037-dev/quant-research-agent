@@ -33,7 +33,7 @@ pub const MAX_ATTEMPTS: usize = 2500;
 pub const MAX_SUMMARY: usize = 600;
 pub const MAX_TRACE_LIMIT: i64 = 2000;
 pub const FEE_TEXT: &str = "0.0005";
-pub const UNIT_EXP: i32 = -12;
+pub const UNIT_EXP: i64 = -12;
 
 /// `SYMBOLS = tuple(sorted(ETF_UNIVERSE))`.
 pub const SYMBOLS: [&str; 10] = [
@@ -92,7 +92,7 @@ fn div(a: &Dec, b: &Dec, prec: usize) -> PaperResult<Dec> {
     })
 }
 
-fn quantize_down(value: &Dec, target_exp: i32, prec: usize) -> PaperResult<Dec> {
+fn quantize_down(value: &Dec, target_exp: i64, prec: usize) -> PaperResult<Dec> {
     value.quantize_down(target_exp, prec).map_err(|_| {
         PaperError::new(
             "decimal.InvalidOperation",
@@ -235,106 +235,158 @@ impl<'a> StepRequest<'a> {
 
 #[derive(Clone, Debug, Default)]
 struct Account {
-    cash: String,
-    fees: String,
-    notional: String,
-    peak_equity: String,
-    max_drawdown: String,
-    /// SYMBOLS order.
-    positions: Vec<String>,
+    /// Known fields (`cash, positions, fees, notional, peak_equity, max_drawdown`) plus any
+    /// unknown keys from a hand-edited/re-hashed state, preserved verbatim on rewrite.
+    fields: Vec<(String, Json)>,
 }
 
 impl Account {
     fn new(cash: &Dec) -> Self {
         Self {
-            cash: cash.to_py_string(),
-            fees: "0".to_string(),
-            notional: "0".to_string(),
-            peak_equity: cash.to_py_string(),
-            max_drawdown: "0".to_string(),
-            positions: SYMBOLS.iter().map(|_| "0".to_string()).collect(),
+            fields: vec![
+                ("cash".to_string(), Json::str(cash.to_py_string())),
+                (
+                    "positions".to_string(),
+                    Json::Object(
+                        SYMBOLS
+                            .iter()
+                            .map(|symbol| ((*symbol).to_string(), Json::str("0")))
+                            .collect(),
+                    ),
+                ),
+                ("fees".to_string(), Json::str("0")),
+                ("notional".to_string(), Json::str("0")),
+                ("peak_equity".to_string(), Json::str(cash.to_py_string())),
+                ("max_drawdown".to_string(), Json::str("0")),
+            ],
         }
     }
 
-    fn position(&self, index: usize) -> &str {
-        &self.positions[index]
+    fn get(&self, key: &str) -> Option<&Json> {
+        self.fields
+            .iter()
+            .find(|(existing, _)| existing == key)
+            .map(|(_, value)| value)
     }
 
-    fn to_json(&self) -> Json {
-        let positions = Json::Object(
-            SYMBOLS
-                .iter()
-                .enumerate()
-                .map(|(index, symbol)| {
-                    (
-                        (*symbol).to_string(),
-                        Json::str(self.positions[index].clone()),
-                    )
-                })
-                .collect(),
-        );
-        Json::Object(vec![
-            ("cash".to_string(), Json::str(self.cash.clone())),
-            ("positions".to_string(), positions),
-            ("fees".to_string(), Json::str(self.fees.clone())),
-            ("notional".to_string(), Json::str(self.notional.clone())),
-            (
-                "peak_equity".to_string(),
-                Json::str(self.peak_equity.clone()),
-            ),
-            (
-                "max_drawdown".to_string(),
-                Json::str(self.max_drawdown.clone()),
-            ),
-        ])
+    fn require(&self, key: &str) -> PaperResult<&Json> {
+        self.get(key).ok_or_else(|| key_error(key))
+    }
+
+    fn dec(&self, key: &str) -> PaperResult<Dec> {
+        dec_json(self.require(key)?)
+    }
+
+    fn set(&mut self, key: &str, value: Json) {
+        if let Some(entry) = self.fields.iter_mut().find(|(existing, _)| existing == key) {
+            entry.1 = value;
+        } else {
+            self.fields.push((key.to_string(), value));
+        }
+    }
+
+    fn position(&self, symbol: &str) -> PaperResult<&Json> {
+        let positions = self.require("positions")?;
+        let Json::Object(entries) = positions else {
+            return Err(PaperError::type_error(format!(
+                "'{}' object is not subscriptable",
+                py_type_name(positions)
+            )));
+        };
+        entries
+            .iter()
+            .find(|(key, _)| key == symbol)
+            .map(|(_, value)| value)
+            .ok_or_else(|| key_error(symbol))
     }
 
     fn from_json(value: &Json) -> Option<Self> {
-        let text = |key: &str| value.get_str(key).map(|s| s.to_string());
-        let positions = value.get("positions")?.as_object()?;
-        let mut ordered = Vec::with_capacity(SYMBOLS.len());
-        for symbol in SYMBOLS {
-            let entry = positions.iter().find(|(key, _)| key == symbol)?;
-            ordered.push(entry.1.as_str()?.to_string());
+        match value {
+            Json::Object(entries) => Some(Self {
+                fields: entries.clone(),
+            }),
+            _ => None,
         }
-        Some(Self {
-            cash: text("cash")?,
-            fees: text("fees")?,
-            notional: text("notional")?,
-            peak_equity: text("peak_equity")?,
-            max_drawdown: text("max_drawdown")?,
-            positions: ordered,
-        })
     }
+
+    fn to_json(&self) -> Json {
+        Json::Object(self.fields.clone())
+    }
+}
+
+fn py_type_name(value: &Json) -> &'static str {
+    match value {
+        Json::Null => "NoneType",
+        Json::Bool(_) => "bool",
+        Json::Int(_) => "int",
+        Json::Float(_) => "float",
+        Json::Str(_) => "str",
+        Json::Array(_) => "list",
+        Json::Object(_) => "dict",
+    }
+}
+
+/// `_decimal(value)` for a JSON-shaped stored value: str/int/float are accepted; bool and
+/// containers raise `ValueError("Expected a finite number")` (also non-finite floats).
+fn dec_json(value: &Json) -> PaperResult<Dec> {
+    match value {
+        Json::Str(text) => dec_str(text),
+        Json::Int(digits) => dec_str(digits),
+        Json::Float(number) => dec_f64(*number),
+        _ => Err(PaperError::value("Expected a finite number")),
+    }
+}
+
+fn key_error(key: &str) -> PaperError {
+    PaperError::new("KeyError", format!("'{key}'"))
 }
 
 #[derive(Clone, Debug)]
 struct Snapshot {
     raw: Json,
-    source: String,
+    /// `snapshot["source"]`; missing is tolerated by `_load` and raises `KeyError` in
+    /// `_public`, exactly like the original.
+    source: Option<Json>,
     dates: Vec<String>,
     calendar: Vec<String>,
-    /// SYMBOLS order; each row `[Open, High, Low, Close, Volume]`.
-    prices: Vec<Vec<[f64; 5]>>,
+    /// SYMBOLS order; each row is the raw JSON array from `snapshot.prices`. A 4-cell row
+    /// has no Volume (`_bars` builds a 4-key dict); 6-cell rows are truncated to five by
+    /// `zip(PRICE_COLUMNS, row)` while the full row stays in the persisted snapshot.
+    prices: Vec<Vec<Vec<Json>>>,
 }
 
 impl Snapshot {
-    fn price(&self, symbol_index: usize, date_index: usize, column: usize) -> f64 {
-        self.prices[symbol_index][date_index][column]
+    fn row(&self, symbol_index: usize, date_index: usize) -> PaperResult<&[Json]> {
+        self.prices[symbol_index]
+            .get(date_index)
+            .map(|row| row.as_slice())
+            .ok_or_else(|| PaperError::new("IndexError", "list index out of range"))
+    }
+
+    fn cell(&self, symbol_index: usize, date_index: usize, column: usize) -> PaperResult<&Json> {
+        self.row(symbol_index, date_index)?
+            .get(column)
+            .ok_or_else(|| PaperError::new("IndexError", "list index out of range"))
     }
 }
 
 #[derive(Clone, Debug)]
 struct State {
+    /// `state["version"]` token (`1`, `1.0` or `true` all pass the original's `!= 1` check and
+    /// are preserved on rewrite; `_public` still reports `STATE_VERSION`).
+    version: Json,
     session_id: String,
     snapshot: Snapshot,
     snapshot_id: String,
-    initial_cash: String,
+    /// `state["initial_cash"]`; accepted as the original `_decimal` does (str/int/float).
+    initial_cash: Option<Json>,
     evaluation_dates: Vec<String>,
     cursor: usize,
     account: Account,
     benchmark: Account,
     trajectory: Vec<Json>,
+    /// Unknown top-level keys from a hand-edited/re-hashed state, preserved on rewrite.
+    extra: Vec<(String, Json)>,
 }
 
 fn parse_date_text(text: &str) -> PaperResult<Date> {
@@ -345,7 +397,7 @@ fn parse_date_text(text: &str) -> PaperResult<Date> {
 }
 
 fn parse_snapshot(raw: &Json) -> Option<Snapshot> {
-    let source = raw.get_str("source")?.to_string();
+    let source = raw.get("source").cloned();
     let dates: Vec<String> = raw
         .get("dates")?
         .as_array()?
@@ -363,28 +415,10 @@ fn parse_snapshot(raw: &Json) -> Option<Snapshot> {
     for symbol in SYMBOLS {
         let entry = &prices_object.iter().find(|(key, _)| key == symbol)?.1;
         let rows = entry.as_array()?;
-        if rows.len() != dates.len() {
-            return None;
-        }
         let mut symbol_rows = Vec::with_capacity(rows.len());
         for row in rows {
             let cells = row.as_array()?;
-            if cells.len() != 5 {
-                return None;
-            }
-            let mut parsed = [0.0f64; 5];
-            for (index, cell) in cells.iter().enumerate() {
-                let value = match cell {
-                    Json::Int(digits) => digits.parse::<f64>().ok()?,
-                    Json::Float(value) => *value,
-                    _ => return None,
-                };
-                if !value.is_finite() {
-                    return None;
-                }
-                parsed[index] = value;
-            }
-            symbol_rows.push(parsed);
+            symbol_rows.push(cells.to_vec());
         }
         prices.push(symbol_rows);
     }
@@ -398,8 +432,8 @@ fn parse_snapshot(raw: &Json) -> Option<Snapshot> {
 }
 
 fn state_to_json(state: &State) -> Json {
-    Json::Object(vec![
-        ("version".to_string(), Json::int(STATE_VERSION)),
+    let mut entries: Vec<(String, Json)> = vec![
+        ("version".to_string(), state.version.clone()),
         (
             "session_id".to_string(),
             Json::str(state.session_id.clone()),
@@ -409,40 +443,63 @@ fn state_to_json(state: &State) -> Json {
             "snapshot_id".to_string(),
             Json::str(state.snapshot_id.clone()),
         ),
-        (
-            "initial_cash".to_string(),
-            Json::str(state.initial_cash.clone()),
-        ),
-        (
-            "evaluation_dates".to_string(),
-            string_array(&state.evaluation_dates),
-        ),
-        ("cursor".to_string(), Json::uint(state.cursor)),
-        ("account".to_string(), state.account.to_json()),
-        ("benchmark".to_string(), state.benchmark.to_json()),
-        (
-            "trajectory".to_string(),
-            Json::Array(state.trajectory.clone()),
-        ),
-    ])
+    ];
+    if let Some(initial_cash) = &state.initial_cash {
+        entries.push(("initial_cash".to_string(), initial_cash.clone()));
+    }
+    entries.push((
+        "evaluation_dates".to_string(),
+        string_array(&state.evaluation_dates),
+    ));
+    entries.push(("cursor".to_string(), Json::uint(state.cursor)));
+    entries.push(("account".to_string(), state.account.to_json()));
+    entries.push(("benchmark".to_string(), state.benchmark.to_json()));
+    entries.push((
+        "trajectory".to_string(),
+        Json::Array(state.trajectory.clone()),
+    ));
+    entries.extend(state.extra.clone());
+    Json::Object(entries)
 }
 
 fn encoded_state(state: &State) -> PaperResult<String> {
-    Ok(state_to_json(state).canonical())
+    let value = state_to_json(state);
+    // Python `_encoded(..., allow_nan=False)` fails before the temporary file is created.
+    if let Some(token) = value.nonfinite_token() {
+        return Err(PaperError::value(format!(
+            "Out of range float values are not JSON compliant: {token}"
+        )));
+    }
+    Ok(value.canonical())
 }
+
+const KNOWN_STATE_KEYS: [&str; 10] = [
+    "version",
+    "session_id",
+    "snapshot",
+    "snapshot_id",
+    "initial_cash",
+    "evaluation_dates",
+    "cursor",
+    "account",
+    "benchmark",
+    "trajectory",
+];
 
 fn load_state(path: &Path) -> PaperResult<State> {
     let stem = file_stem(path).ok_or_else(unavailable)?;
     let text = read_state(path)?;
     let parsed = Json::parse(&text).map_err(|_| unavailable())?;
-    if !matches!(parsed, Json::Object(_)) {
+    let Json::Object(parsed_entries) = &parsed else {
         return Err(unavailable());
-    }
-    // version: Python `state["version"] != 1`; numeric equality (1.0 also passes Python).
-    let version_ok = match parsed.get("version") {
-        Some(Json::Int(digits)) => digits == "1",
-        Some(Json::Float(value)) => *value == 1.0,
-        Some(Json::Bool(flag)) => *flag,
+    };
+    // version: Python `state["version"] != 1`; numeric equality (1.0 / True also pass) and
+    // the original token is preserved on rewrite.
+    let version = parsed.get("version").cloned().ok_or_else(unavailable)?;
+    let version_ok = match &version {
+        Json::Int(digits) => digits == "1",
+        Json::Float(value) => *value == 1.0,
+        Json::Bool(flag) => *flag,
         _ => false,
     };
     if !version_ok {
@@ -452,6 +509,11 @@ fn load_state(path: &Path) -> PaperResult<State> {
         return Err(unavailable());
     }
     let snapshot_raw = parsed.get("snapshot").ok_or_else(unavailable)?.clone();
+    // Python `_digest(snapshot)` dumps with `allow_nan=False`; non-finite values make the
+    // digest raise ValueError inside `_load` -> unavailable.
+    if snapshot_raw.nonfinite_token().is_some() {
+        return Err(unavailable());
+    }
     let digest = sha256_hex(&snapshot_raw.canonical());
     if parsed.get_str("snapshot_id") != Some(digest.as_str()) {
         return Err(unavailable());
@@ -479,23 +541,23 @@ fn load_state(path: &Path) -> PaperResult<State> {
     if trajectory.len() > MAX_ATTEMPTS {
         return Err(unavailable());
     }
-    if trajectory.iter().any(|row| !matches!(row, Json::Object(_))) {
-        return Err(unavailable());
-    }
     let snapshot = parse_snapshot(&snapshot_raw).ok_or_else(unavailable)?;
     let account = Account::from_json(parsed.get("account").ok_or_else(unavailable)?)
         .ok_or_else(unavailable)?;
     let benchmark = Account::from_json(parsed.get("benchmark").ok_or_else(unavailable)?)
         .ok_or_else(unavailable)?;
-    let initial_cash = parsed
-        .get_str("initial_cash")
-        .ok_or_else(unavailable)?
-        .to_string();
+    let initial_cash = parsed.get("initial_cash").cloned();
     let session_id = parsed
         .get_str("session_id")
         .ok_or_else(unavailable)?
         .to_string();
+    let extra: Vec<(String, Json)> = parsed_entries
+        .iter()
+        .filter(|(key, _)| !KNOWN_STATE_KEYS.contains(&key.as_str()))
+        .cloned()
+        .collect();
     Ok(State {
+        version,
         session_id,
         snapshot,
         snapshot_id: digest,
@@ -505,6 +567,7 @@ fn load_state(path: &Path) -> PaperResult<State> {
         account,
         benchmark,
         trajectory,
+        extra,
     })
 }
 
@@ -531,8 +594,10 @@ fn as_of(state: &State) -> PaperResult<String> {
     }
 }
 
-/// `_bars`: symbolic OHLCV values at `day`, converted via `_decimal`.
-fn bars(state: &State, day: &str) -> PaperResult<Vec<[Dec; 5]>> {
+/// `_bars`: OHLCV values at `day`, converted via `_decimal`; columns missing from a short
+/// row stay `None` (their key is absent from the original dict, e.g. a 4-cell row has no
+/// `Volume`; the extra cell of a 6-cell row is ignored here but kept in the snapshot).
+fn bars(state: &State, day: &str) -> PaperResult<Vec<Vec<Option<Dec>>>> {
     let index = state
         .snapshot
         .dates
@@ -541,19 +606,21 @@ fn bars(state: &State, day: &str) -> PaperResult<Vec<[Dec; 5]>> {
         .ok_or_else(|| PaperError::value(format!("'{day}' is not in list")))?;
     let mut out = Vec::with_capacity(SYMBOLS.len());
     for symbol_index in 0..SYMBOLS.len() {
-        let mut row: [Dec; 5] = [
-            Dec::zero(),
-            Dec::zero(),
-            Dec::zero(),
-            Dec::zero(),
-            Dec::zero(),
-        ];
-        for (column, slot) in row.iter_mut().enumerate() {
-            *slot = dec_f64(state.snapshot.price(symbol_index, index, column))?;
+        let row = state.snapshot.row(symbol_index, index)?;
+        let mut slots: Vec<Option<Dec>> = vec![None; PRICE_COLUMNS.len()];
+        for (column, cell) in row.iter().take(PRICE_COLUMNS.len()).enumerate() {
+            slots[column] = Some(dec_json(cell)?);
         }
-        out.push(row);
+        out.push(slots);
     }
     Ok(out)
+}
+
+/// A column of an `_bars` row (`bar["Close"]` etc.); absent columns raise `KeyError`.
+fn bar_required(bar: &[Option<Dec>], column: usize) -> PaperResult<&Dec> {
+    bar.get(column)
+        .and_then(|value| value.as_ref())
+        .ok_or_else(|| key_error(PRICE_COLUMNS[column]))
 }
 
 fn target_weights_from_json(target: &Json) -> PaperResult<Vec<f64>> {
@@ -621,8 +688,8 @@ fn target(state: &State, observed: &str, execution: Option<&str>) -> PaperResult
     };
     let mut pairs: Vec<(String, f64)> = Vec::with_capacity(SYMBOLS.len());
     for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
-        let current = dec_f64(state.snapshot.price(symbol_index, index, 3))?;
-        let base = dec_f64(state.snapshot.price(symbol_index, lookback_index, 3))?;
+        let current = dec_json(state.snapshot.cell(symbol_index, index, 3)?)?;
+        let base = dec_json(state.snapshot.cell(symbol_index, lookback_index, 3)?)?;
         let momentum = div(&current, &base, PREC)?.sub(&Dec::one(), PREC).to_f64();
         pairs.push(((*symbol).to_string(), momentum));
     }
@@ -689,11 +756,12 @@ fn observation(state: &State) -> PaperResult<Json> {
         let mut bars_object = Vec::with_capacity(SYMBOLS.len());
         for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
             let mut columns = Vec::with_capacity(PRICE_COLUMNS.len());
+            let raw_row = state.snapshot.row(symbol_index, date_index)?;
             for (column_index, column) in PRICE_COLUMNS.iter().enumerate() {
-                columns.push((
-                    (*column).to_string(),
-                    Json::float(state.snapshot.price(symbol_index, date_index, column_index)),
-                ));
+                let Some(cell) = raw_row.get(column_index) else {
+                    break;
+                };
+                columns.push(((*column).to_string(), cell.clone()));
             }
             bars_object.push(((*symbol).to_string(), Json::Object(columns)));
         }
@@ -717,12 +785,18 @@ fn observation(state: &State) -> PaperResult<Json> {
 
 fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> PaperResult<Json> {
     let day_bars = bars(state, day)?;
-    let cash = dec_str(&account.cash)?;
-    let initial = dec_str(&state.initial_cash)?;
+    let cash = account.dec("cash")?;
+    let initial = dec_json(
+        state
+            .initial_cash
+            .as_ref()
+            .ok_or_else(|| key_error("initial_cash"))?,
+    )?;
     let mut values: Vec<Dec> = Vec::with_capacity(SYMBOLS.len());
     for (symbol_index, _) in SYMBOLS.iter().enumerate() {
-        let position = dec_str(account.position(symbol_index))?;
-        values.push(position.mul(&day_bars[symbol_index][3], prec));
+        let position = dec_json(account.position(SYMBOLS[symbol_index])?)?;
+        let close = bar_required(&day_bars[symbol_index], 3)?;
+        values.push(position.mul(close, prec));
     }
     let mut total = Dec::zero();
     for value in &values {
@@ -730,10 +804,10 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
     }
     let equity = cash.add(&total, prec);
     let mut positions = Vec::with_capacity(SYMBOLS.len());
-    for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
+    for symbol in SYMBOLS {
         positions.push((
             (*symbol).to_string(),
-            Json::float(dec_str(account.position(symbol_index))?.to_f64()),
+            Json::float(dec_json(account.position(symbol)?)?.to_f64()),
         ));
     }
     let mut actual_weights = Vec::with_capacity(SYMBOLS.len());
@@ -747,7 +821,7 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
     }
     let net_value_ratio = div(&equity, &initial, prec)?;
     let total_return = net_value_ratio.sub(&Dec::one(), prec);
-    let turnover = div(&dec_str(&account.notional)?, &initial, prec)?;
+    let turnover = div(&account.dec("notional")?, &initial, prec)?;
     Ok(json_object(vec![
         ("as_of", Json::str(day)),
         ("cash", Json::float(cash.to_f64())),
@@ -755,10 +829,10 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
         ("equity", Json::float(equity.to_f64())),
         ("net_value", Json::float(net_value_ratio.to_f64())),
         ("total_return", Json::float(total_return.to_f64())),
-        ("fees", Json::float(dec_str(&account.fees)?.to_f64())),
+        ("fees", Json::float(account.dec("fees")?.to_f64())),
         (
             "max_drawdown",
-            Json::float(dec_str(&account.max_drawdown)?.to_f64()),
+            Json::float(account.dec("max_drawdown")?.to_f64()),
         ),
         ("turnover", Json::float(turnover.to_f64())),
         (
@@ -772,7 +846,17 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
 fn public(state: &State) -> PaperResult<Json> {
     let observed = as_of(state)?;
     let completed = state.cursor == state.evaluation_dates.len();
-    let initial = dec_str(&state.initial_cash)?;
+    let initial = dec_json(
+        state
+            .initial_cash
+            .as_ref()
+            .ok_or_else(|| key_error("initial_cash"))?,
+    )?;
+    let source = state
+        .snapshot
+        .source
+        .clone()
+        .ok_or_else(|| key_error("source"))?;
     let observation = observation(state)?;
     let account = account_view(state, &state.account, &observed, PREC)?;
     let benchmark = account_view(state, &state.benchmark, &observed, PREC)?;
@@ -785,7 +869,7 @@ fn public(state: &State) -> PaperResult<Json> {
             Json::str(if completed { "completed" } else { "active" }),
         ),
         ("snapshot_id", Json::str(state.snapshot_id.clone())),
-        ("source", Json::str(state.snapshot.source.clone())),
+        ("source", source),
         ("strategy_id", Json::str(STRATEGY_ID)),
         ("strategy_version", Json::int(STRATEGY_VERSION)),
         ("universe_version", Json::int(UNIVERSE_VERSION)),
@@ -950,7 +1034,7 @@ pub fn create_session(
     let expected_end = format_date(*expected.last().unwrap());
     let mut metadata: Vec<(String, Json)> = Vec::with_capacity(SYMBOLS.len());
     let mut price_rows: Vec<(String, Json)> = Vec::with_capacity(SYMBOLS.len());
-    let mut typed_prices: Vec<Vec<[f64; 5]>> = Vec::with_capacity(SYMBOLS.len());
+    let mut typed_prices: Vec<Vec<Vec<Json>>> = Vec::with_capacity(SYMBOLS.len());
     for symbol in SYMBOLS {
         let outcome: PaperResult<(Vec<[f64; 5]>, String)> = (|| {
             let frame: HistoryInput = match options.histories {
@@ -1046,7 +1130,11 @@ pub fn create_session(
                     .collect(),
             ),
         ));
-        typed_prices.push(rows);
+        typed_prices.push(
+            rows.iter()
+                .map(|row| row.iter().map(|value| Json::float(*value)).collect())
+                .collect(),
+        );
     }
     let expected_texts: Vec<String> = expected.iter().map(|date| format_date(*date)).collect();
     let calendar_start = warmup_pos;
@@ -1070,7 +1158,7 @@ pub fn create_session(
     let snapshot_id = sha256_hex(&snapshot_json.canonical());
     let snapshot = Snapshot {
         raw: snapshot_json,
-        source: snapshot_source.clone(),
+        source: Some(Json::str(snapshot_source.clone())),
         dates: expected_texts.clone(),
         calendar: calendar_texts,
         prices: typed_prices,
@@ -1082,15 +1170,17 @@ pub fn create_session(
     };
     let account = Account::new(&cash);
     let state = State {
+        version: Json::int(STATE_VERSION),
         session_id: session_id.clone(),
         snapshot,
         snapshot_id,
-        initial_cash: cash.to_py_string(),
+        initial_cash: Some(Json::str(cash.to_py_string())),
         evaluation_dates: evaluation.iter().map(|date| format_date(*date)).collect(),
         cursor: 0,
         account: account.clone(),
         benchmark: Account::new(&cash),
         trajectory: Vec::new(),
+        extra: Vec::new(),
     };
     let encoded = encoded_state(&state)?;
     paper_folder(home, true)?;
@@ -1172,25 +1262,27 @@ struct ExecuteOutcome {
 /// the 40-digit step precision.
 fn execute(
     account: &mut Account,
-    previous: &[[Dec; 5]],
-    opening: &[[Dec; 5]],
+    previous: &[Vec<Option<Dec>>],
+    opening: &[Vec<Option<Dec>>],
     weights: &[f64],
 ) -> PaperResult<ExecuteOutcome> {
     let prec = STEP_PREC;
-    let mut cash = dec_str(&account.cash)?;
+    let mut cash = account.dec("cash")?;
     let mut positions: Vec<Dec> = Vec::with_capacity(SYMBOLS.len());
-    for symbol_index in 0..SYMBOLS.len() {
-        positions.push(dec_str(account.position(symbol_index))?);
+    for symbol in SYMBOLS {
+        positions.push(dec_json(account.position(symbol)?)?);
     }
     let mut equity = cash.clone();
     for (symbol_index, position) in positions.iter().enumerate() {
-        equity = equity.add(&position.mul(&previous[symbol_index][3], prec), prec);
+        let close = bar_required(&previous[symbol_index], 3)?;
+        equity = equity.add(&position.mul(close, prec), prec);
     }
     let mut desired: Vec<Dec> = Vec::with_capacity(SYMBOLS.len());
     for (symbol_index, weight) in weights.iter().enumerate() {
         let weight_dec = dec_f64(*weight)?;
         let numerator = weight_dec.mul(&equity, prec);
-        let target = div(&numerator, &previous[symbol_index][3], prec)?;
+        let close = bar_required(&previous[symbol_index], 3)?;
+        let target = div(&numerator, close, prec)?;
         desired.push(quantize_down(&target, UNIT_EXP, prec)?);
     }
     let fee = dec_str(FEE_TEXT)?;
@@ -1205,7 +1297,7 @@ fn execute(
             if (side == "sell" && delta.ge(&zero)) || (side == "buy" && delta.le(&zero)) {
                 continue;
             }
-            let price = opening[symbol_index][0].clone();
+            let price = bar_required(&opening[symbol_index], 0)?.clone();
             let quantity = if side == "sell" {
                 delta.negated()
             } else {
@@ -1246,14 +1338,26 @@ fn execute(
     if cash.is_negative() || positions.iter().any(|quantity| quantity.is_negative()) {
         return Err(PaperError::arithmetic("Paper account constraint violated"));
     }
-    account.cash = cash.to_py_string();
-    for (symbol_index, quantity) in positions.iter().enumerate() {
-        account.positions[symbol_index] = quantity.to_py_string();
-    }
-    account.fees = dec_str(&account.fees)?.add(&fees, prec).to_py_string();
-    account.notional = dec_str(&account.notional)?
-        .add(&notional, prec)
-        .to_py_string();
+    account.set("cash", Json::str(cash.to_py_string()));
+    // Python rebuilds the whole positions dict from SYMBOLS (`account["positions"] = {s:
+    // str(q) for s, q in positions.items()}`), so unknown position keys are dropped here
+    // (kept by `_mark`/hold paths and by untouched raw fields).
+    account.set(
+        "positions",
+        Json::Object(
+            SYMBOLS
+                .iter()
+                .zip(positions.iter())
+                .map(|(symbol, quantity)| {
+                    ((*symbol).to_string(), Json::str(quantity.to_py_string()))
+                })
+                .collect(),
+        ),
+    );
+    let total_fees = account.dec("fees")?.add(&fees, prec).to_py_string();
+    account.set("fees", Json::str(total_fees));
+    let total_notional = account.dec("notional")?.add(&notional, prec).to_py_string();
+    account.set("notional", Json::str(total_notional));
     let partial_or_unfilled = positions
         .iter()
         .enumerate()
@@ -1268,21 +1372,22 @@ fn execute(
 
 /// `_mark`: mark the account at the execution close and update peak/drawdown (40-digit
 /// precision inside `step_session`).
-fn mark(account: &mut Account, day_bars: &[[Dec; 5]]) -> PaperResult<()> {
+fn mark(account: &mut Account, day_bars: &[Vec<Option<Dec>>]) -> PaperResult<()> {
     let prec = STEP_PREC;
-    let mut equity = dec_str(&account.cash)?;
-    for (symbol_index, _) in SYMBOLS.iter().enumerate() {
-        let position = dec_str(account.position(symbol_index))?;
-        equity = equity.add(&position.mul(&day_bars[symbol_index][3], prec), prec);
+    let mut equity = account.dec("cash")?;
+    for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
+        let position = dec_json(account.position(symbol)?)?;
+        let close = bar_required(&day_bars[symbol_index], 3)?;
+        equity = equity.add(&position.mul(close, prec), prec);
     }
-    let old_peak = dec_str(&account.peak_equity)?;
+    let old_peak = account.dec("peak_equity")?;
     let peak = Dec::max_value(&old_peak, &equity).clone();
-    account.peak_equity = peak.to_py_string();
-    let old_drawdown = dec_str(&account.max_drawdown)?;
+    account.set("peak_equity", Json::str(peak.to_py_string()));
+    let old_drawdown = account.dec("max_drawdown")?;
     let ratio = div(&equity, &peak, prec)?;
     let new_drawdown = Dec::one().sub(&ratio, prec);
     let drawdown = Dec::max_value(&old_drawdown, &new_drawdown).clone();
-    account.max_drawdown = drawdown.to_py_string();
+    account.set("max_drawdown", Json::str(drawdown.to_py_string()));
     Ok(())
 }
 
@@ -1514,10 +1619,9 @@ fn step_inner(home: &Path, session_id: &str, request: &StepRequest<'_>) -> Paper
                 for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
                     let mut columns = Vec::with_capacity(PRICE_COLUMNS.len());
                     for (column_index, column) in PRICE_COLUMNS.iter().enumerate() {
-                        columns.push((
-                            (*column).to_string(),
-                            Json::float(opening[symbol_index][column_index].to_f64()),
-                        ));
+                        if let Some(value) = &opening[symbol_index][column_index] {
+                            columns.push(((*column).to_string(), Json::float(value.to_f64())));
+                        }
                     }
                     revealed_bars.push(((*symbol).to_string(), Json::Object(columns)));
                 }

@@ -396,20 +396,45 @@ impl RunArchive for RunArchiveAdapter<'_> {
         if !truthy(&plans) {
             return Ok(Vec::new());
         }
-        let Some(items) = plans.as_array() else {
-            return Err(to_planning_error(AgentError::exception("KeyError", "'-1'")));
+        let last = match &plans {
+            Value::Array(items) => match items.last() {
+                Some(value) => value.clone(),
+                None => return Ok(Vec::new()),
+            },
+            Value::String(text) => match text.chars().last() {
+                Some(ch) => Value::String(ch.to_string()),
+                None => return Ok(Vec::new()),
+            },
+            Value::Object(_) => {
+                return Err(PlanningError::new(ErrorKind::KeyError, "-1"));
+            }
+            other => {
+                return Err(PlanningError::type_error(format!(
+                    "'{}' object is not subscriptable",
+                    crate::value::py_type_name(other)
+                )));
+            }
         };
-        let Some(last) = items.last() else {
-            return Ok(Vec::new());
-        };
-        let archived = ArchivedPlan::from_value(last)?;
+        let archived = ArchivedPlan::from_value(&last)?;
         Ok(vec![archived])
     }
 }
 
 fn take_snapshot(payload: &mut Value, store: &mut dyn AgentStore) -> Result<(), AgentError> {
+    let type_name = crate::value::py_type_name(payload);
     let Some(map) = payload.as_object_mut() else {
-        return Ok(());
+        // Python `payload.pop("_snapshot", None)` on a non-dict payload: a list's `pop`
+        // rejects the second argument (TypeError); other types have no `pop` (AttributeError).
+        if payload.is_array() {
+            return Err(AgentError::exception(
+                "TypeError",
+                "pop() takes at most 1 argument (2 given)",
+            ));
+        }
+        return Err(AgentError::exception(
+            "AttributeError",
+            format!("'{type_name}' object has no attribute 'pop'"),
+        ));
     };
     let Some(snapshot) = map.remove("_snapshot") else {
         return Ok(());
@@ -584,8 +609,8 @@ impl BuiltinDispatcher {
                 let before = String::new();
                 if let Some(paper) = ctx.paper_context.as_deref_mut() {
                     if !as_of.is_empty()
-                        && expert_time(&as_of, "案例查询时间")?.instant_micros()
-                            > expert_time(&paper.as_of, "案例截止时间")?.instant_micros()
+                        && expert_time(&as_of, "时间")?.instant_micros()
+                            > expert_time(&paper.as_of, "时间")?.instant_micros()
                     {
                         return Err(AgentError::value("案例查询不得越过本轮初始观察时间"));
                     }
@@ -644,7 +669,8 @@ impl BuiltinDispatcher {
                             .collect()
                     })
                     .unwrap_or_default();
-                let payload = self.data()?.get_quotes(&symbols)?;
+                let mut payload = self.data()?.get_quotes(&symbols)?;
+                take_snapshot(&mut payload, ctx.store)?;
                 Ok(payload)
             }
             "screen_etfs" => {
@@ -888,18 +914,15 @@ impl BuiltinDispatcher {
             "paper_step" => {
                 let action = str_arg(arguments, "action")?;
                 let decision_summary = str_arg(arguments, "decision_summary")?;
-                if decision_summary.trim().is_empty() {
+                if crate::value::py_is_blank(&decision_summary) {
                     return Err(AgentError::value("虚拟盘决策摘要不可为空"));
                 }
-                let home = ctx
-                    .store
-                    .home()
-                    .map(PathBuf::from)
-                    .ok_or_else(|| AgentError::value("虚拟盘存储缺少 home 目录"))?;
                 let paper = ctx
                     .paper_context
                     .as_deref_mut()
                     .ok_or_else(|| AgentError::value("缺少虚拟盘上下文"))?;
+                // Repeated calls in the same turn return the first recorded step before any
+                // session/home access (matches `if paper_context["steps"]: return ...`).
                 if !paper.steps.is_empty() {
                     return clean(&paper.steps[0], &Redactor::from_env());
                 }
@@ -921,6 +944,11 @@ impl BuiltinDispatcher {
                     }
                     Some(_) => None,
                 };
+                let home = ctx
+                    .store
+                    .home()
+                    .map(PathBuf::from)
+                    .ok_or_else(|| AgentError::value("虚拟盘存储缺少 home 目录"))?;
                 let audit = qagent_paper::AuditContext {
                     run_id: ctx.run_id.to_string(),
                     model: paper.model.clone(),
@@ -1196,5 +1224,82 @@ mod tests {
                 .unwrap(),
         );
         assert!(root.framework.is_file());
+    }
+
+    #[test]
+    fn paper_time_labels_and_blank_summary_match_original() {
+        let mut store = NoStore;
+        let valid_as_of = "2026-09-21T10:00:00+08:00";
+        let mut paper = PaperContext {
+            session_id: "session".into(),
+            initial: json!({}),
+            as_of: valid_as_of.into(),
+            training_before: "2026-09-18T00:00:00+08:00".into(),
+            steps: Vec::new(),
+            case_ids: Vec::new(),
+            model: "fake".into(),
+        };
+        let mut d = BuiltinDispatcher::paper_default();
+        {
+            let mut ctx = DispatchContext {
+                store: &mut store,
+                run_id: "run-1",
+                allowed_files: &[],
+                portfolio: None,
+                working_memory: None,
+                recall_ids: None,
+                paper_context: Some(&mut paper),
+            };
+            // `_time` default label is "时间" inside paper mode (not 案例查询时间).
+            let err = d
+                .dispatch("get_historical_cases", &json!({"as_of": "bad"}), &mut ctx)
+                .unwrap_err();
+            assert_eq!(err.message, "时间无效", "{}", err.text());
+            let err = d
+                .dispatch(
+                    "get_historical_cases",
+                    &json!({"as_of": "2026-10-01T00:00:00"}),
+                    &mut ctx,
+                )
+                .unwrap_err();
+            assert_eq!(err.message, "时间须含时区");
+            // A valid future as_of against a valid boundary is the barrier error; the
+            // boundary's own parse failure is exercised below with paper.as_of = "bad".
+            let err = d
+                .dispatch(
+                    "get_historical_cases",
+                    &json!({"as_of": "2026-10-01T00:00:00+00:00"}),
+                    &mut ctx,
+                )
+                .unwrap_err();
+            assert_eq!(err.message, "案例查询不得越过本轮初始观察时间");
+            // Decision summaries use Python strip(): C0 separator whitespace is empty.
+            let err = d
+                .dispatch(
+                    "paper_step",
+                    &json!({"action": "hold", "decision_summary": "\u{001c}"}),
+                    &mut ctx,
+                )
+                .unwrap_err();
+            assert_eq!(err.message, "虚拟盘决策摘要不可为空");
+        }
+        paper.as_of = "bad".into();
+        let mut ctx = DispatchContext {
+            store: &mut store,
+            run_id: "run-1",
+            allowed_files: &[],
+            portfolio: None,
+            working_memory: None,
+            recall_ids: None,
+            paper_context: Some(&mut paper),
+        };
+        let err = d
+            .dispatch(
+                "get_historical_cases",
+                &json!({"as_of": "2026-10-01T00:00:00+00:00"}),
+                &mut ctx,
+            )
+            .unwrap_err();
+        assert_eq!(err.message, "时间无效");
     }
 }

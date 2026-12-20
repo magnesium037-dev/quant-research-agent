@@ -99,6 +99,16 @@
 - InfoHub: `info-api` 增加 settings/media 只读路由；api golden **45/45** 请求；其余写路由/任务/桌面未做。
 - etflab-core: 未变，1012/1012 diff、gate 仅 size 12.1x，未获具体上限。
 
+## 更新（2026-12-20 21:45）
+
+- `rust/app`: 新增 `memory add/edit/delete/approve/reject/export`（store + qagent-memory），53 tests、memory golden **51/51（66 steps）**；新增 4 个离线 app cases；重建后 app replay **11/11、fallback 0/11**。原 Python 11/11 通过。
+- `qagent-paper`: REVIEW R1–R9 修复；41 tests、差分 **332/332**、241 断言；R7 畸形状态/真实数据 live 等边界仍在；`paper create/run` 保留 Python fallback。
+- `qagent-agent`: REVIEW F1–F11 修复；36 tests、差分 **76/76**；F12 资产路径/真实 paper/episode 适配器/`client.close()` 等未修；paper/episode 成功路径与真实回测差分仍未覆盖。
+- `qagent-episode` 独立复审 `rust/qagent-episode/REVIEW.md`: F1–F10（110k 上限按字节 vs 字符、时间戳解析、`QAGENT_EPISODE_SOURCES` 环境变量、export OSError 类、缺失字段/空白、run 选项/流式等）待修；`status/assess` 可保留、export/create/run 需修后再信。
+- `qagent-llm` 独立复审 `rust/qagent-llm/REVIEW.md`: P1 包括 SSL_CERT_FILE/私有 CA、重定向跟随、畸形 JSON 文本、UTF-16/BOM、非数组 tool_calls、SSE 坏 UTF-8、URL 端口/空白；待修后接入默认链路。
+- InfoHub: `info-api` 新增 state/feedback 写路由，api golden **85/85** 请求；其余写路由/任务/桌面未做。
+- etflab-core 未变，size 阻塞未决；trajectory 仍未 wire。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

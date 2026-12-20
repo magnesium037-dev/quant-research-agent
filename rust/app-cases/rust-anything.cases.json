@@ -8,8 +8,24 @@
       "digest": "90d81e68c93b35346f339b79d84cfa44044139fe75d2d9c8bcc140c5ab703a3a",
       "wild": []
     },
+    "memory-approve-missing": {
+      "digest": "5374d29db5f56f06cb0ac762392c753764330dd91fe4d4ff67529fc02c798424",
+      "wild": []
+    },
+    "memory-delete-missing": {
+      "digest": "8658b1aea1e72243b98d7c45d65edb27191cd6d236b9aef6a6d14cf2a8277594",
+      "wild": []
+    },
+    "memory-export-invalid-id": {
+      "digest": "ca2511b2f016e4322b0e077172e78115169beac2d0de74a8173e109e8e729353",
+      "wild": []
+    },
     "memory-list-empty": {
       "digest": "ed25208f2ca8a0657b26b5e67ef2413cb3630cf4256de2aedb6ec16a166183d7",
+      "wild": []
+    },
+    "memory-pending-empty": {
+      "digest": "f5295fcf8f5ee87fffb1c0bd07e6e7eda6d4edac5701b68bc5725551086d2468",
       "wild": []
     },
     "memory-state-missing": {

@@ -25,8 +25,8 @@ use crate::dispatch::{BuiltinDispatcher, DispatchContext, PaperContext, ToolDisp
 use crate::error::AgentError;
 use crate::expert::{framework_core_at, ExpertPaths};
 use crate::reports::{
-    add_sources, experiment_summary, model_tool_payload, render_action_report, render_paper_report,
-    render_report, route_intent_value, Sources,
+    add_sources, experiment_summary, model_tool_payload_value, render_action_report,
+    render_paper_report, render_report, route_intent_value, Sources,
 };
 use crate::schema::validate;
 use crate::store::{export_agent_memory, AgentStore, MemoryView};
@@ -34,8 +34,8 @@ use crate::tools::{
     paper_tools, tools, MAX_CONTEXT, MAX_EXPERIMENTS, MAX_MODEL_CALLS, MAX_TOOL_CALLS, SECTIONS,
 };
 use crate::value::{
-    char_len, clean, encoded, get, loads, path_value, py_eq, py_str, py_type_name, truncate_chars,
-    truthy,
+    char_len, clean, encoded, get, loads, parse_tool_arguments, path_value, py_eq, py_is_blank,
+    py_str, py_type_name, truncate_chars, truthy,
 };
 
 const MAX_TOOL_ARGUMENTS: usize = 16_000;
@@ -414,11 +414,23 @@ async fn compress_memory(
                 break 'compress Outcome::Failed(mapped.class, mapped.value_error);
             }
         };
-        // `getattr(choice, "finish_reason", "stop")`: a missing attribute (the fake clients
-        // in the original tests) defaults to "stop"; explicit non-stop values fail.
-        if !matches!(choice.finish_reason.as_deref(), None | Some("stop"))
-            || !choice.message.tool_calls.is_empty()
-        {
+        // `getattr(choice, "finish_reason", "stop")`: only a *missing* attribute (the fake
+        // clients in the original tests) defaults to "stop"; a present null or any other
+        // value fails. `qagent-llm`'s typed Option cannot tell missing from null, so inspect
+        // the raw JSON body for presence.
+        let finish_ok = response
+            .raw
+            .get("choices")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(Value::as_object)
+            .map(|choice_map| match choice_map.get("finish_reason") {
+                None => true,
+                Some(Value::String(text)) => text == "stop",
+                Some(_) => false,
+            })
+            .unwrap_or(false);
+        if !finish_ok || !choice.message.tool_calls.is_empty() {
             break 'compress Outcome::Failed("ValueError".to_string(), true);
         }
         let content = match choice.message.content.clone() {
@@ -444,7 +456,7 @@ async fn compress_memory(
             break 'compress Outcome::Failed(error.class, error.value_error);
         }
         let summary = match get(&payload, "summary").and_then(Value::as_str) {
-            Some(text) if !text.trim().is_empty() => text.to_string(),
+            Some(text) if !py_is_blank(text) => text.to_string(),
             _ => break 'compress Outcome::Failed("ValueError".to_string(), true),
         };
         let cleaned = match clean(&Value::String(summary), redactor) {
@@ -575,10 +587,10 @@ pub async fn run_research_async<'a>(
     options: RunOptions<'a>,
 ) -> Result<Value, AgentError> {
     let question_chars = char_len(question);
-    if !question.trim().is_empty() && question_chars > 12_000 {
+    if !py_is_blank(question) && question_chars > 12_000 {
         return Err(AgentError::value("问题须为 1–12000 字符"));
     }
-    if question.trim().is_empty() {
+    if py_is_blank(question) {
         return Err(AgentError::value("问题须为 1–12000 字符"));
     }
     if options.paper_session_id.is_some() && options.episode_session_id.is_some() {
@@ -602,7 +614,7 @@ pub async fn run_research_async<'a>(
     let mut plan_reviews: Vec<Value> = Vec::new();
     let mut working = empty_memory(&run_id, options.parent_run_id.as_deref(), &utc_now_iso());
     let mut overflow: Vec<Value> = Vec::new();
-    let mut answer = String::new();
+    let mut answer_state: Value = Value::String(String::new());
     let mut status = "partial".to_string();
     let mut context = Value::Object(Map::new());
     let mut tools_used: usize = 0;
@@ -952,6 +964,16 @@ pub async fn run_research_async<'a>(
         if let Some(paper) = paper_context.as_mut() {
             paper.model = model.clone();
         }
+        // The original sets these after client/model resolution (not inside make_context):
+        // `episode_context["model"] = model` and `model_run = owned_client or
+        // type(client).__module__.startswith("openai")`.
+        if let Some(context) = episode_context.as_mut().and_then(Value::as_object_mut) {
+            context.insert("model".to_string(), Value::String(model.clone()));
+            context.insert(
+                "model_run".to_string(),
+                Value::Bool(options.client.is_none() || options.client_is_openai),
+            );
+        }
         // Overflow compression (one bounded maintenance request before the loop).
         if !overflow.is_empty() {
             if options.cancel.is_cancelled() {
@@ -1265,6 +1287,8 @@ pub async fn run_research_async<'a>(
                 ]),
                 &final_redactor,
             );
+            let mut tool_names_from_raw: Option<Vec<Value>> = None;
+            let raw_content: Value;
             let message: qagent_llm::AssistantMessage = if options.stream {
                 let result = streamed_message(
                     client.as_ref(),
@@ -1277,7 +1301,10 @@ pub async fn run_research_async<'a>(
                 )
                 .await;
                 match result {
-                    Ok(message) => message,
+                    Ok(message) => {
+                        raw_content = Value::String(message.content.clone());
+                        message
+                    }
                     Err(error) => {
                         if error.is_cancelled() || options.cancel.is_cancelled() {
                             status = "cancelled".to_string();
@@ -1332,7 +1359,45 @@ pub async fn run_research_async<'a>(
                         break 'try_region;
                     }
                 };
+                // The typed `ResponseMessage.content` is `Option<String>`; keep the raw
+                // JSON value because Python's `message.content or ""` keeps non-string
+                // truthy content (e.g. an int), and tool-call names keep non-string values
+                // (`None`/int) for the AttributeError path in `model_tool_payload`.
+                let raw_message = response
+                    .raw
+                    .get("choices")
+                    .and_then(Value::as_array)
+                    .and_then(|items| items.first())
+                    .and_then(|choice| choice.get("message"))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                raw_content = raw_message.get("content").cloned().unwrap_or(Value::Null);
+                if let Some(calls) = raw_message.get("tool_calls").and_then(Value::as_array) {
+                    tool_names_from_raw = Some(
+                        calls
+                            .iter()
+                            .map(|call| {
+                                call.get("function")
+                                    .and_then(|function| function.get("name"))
+                                    .cloned()
+                                    .unwrap_or(Value::Null)
+                            })
+                            .collect(),
+                    );
+                }
                 choice.into_assistant_message(usage, response.model())
+            };
+            // `answer = message.content or ""` at the final-answer branch; keep the Value so
+            // a truthy non-string content reaches the renderer (where `.strip()` raises).
+            let answer_value: Value = match &raw_content {
+                Value::Null => Value::String(String::new()),
+                Value::String(text) if text.is_empty() => Value::String(String::new()),
+                other if truthy(other) => other.clone(),
+                _ => Value::String(String::new()),
+            };
+            let assistant_content: Value = match &raw_content {
+                Value::Null => Value::String(String::new()),
+                other => other.clone(),
             };
             let reasoning = message
                 .reasoning_content
@@ -1341,22 +1406,75 @@ pub async fn run_research_async<'a>(
                 .unwrap_or_else(|| "本轮接口未返回推理内容。".to_string());
             emitter.emit("reasoning", Value::String(reasoning), &final_redactor);
             if message.tool_calls.is_empty() {
-                answer = message.content.clone();
+                answer_state = answer_value.clone();
                 status = "completed".to_string();
                 break;
             }
             // Assistant message round-trip (reasoning_content kept when present).
-            if let Some(assistant) = message.assistant_context_message() {
-                messages.push(assistant);
+            {
+                let names: Vec<Value> = tool_names_from_raw.clone().unwrap_or_else(|| {
+                    message
+                        .tool_calls
+                        .iter()
+                        .map(|call| call.name.clone().map(Value::String).unwrap_or(Value::Null))
+                        .collect()
+                });
+                let mut tool_calls: Vec<Value> = Vec::new();
+                for (index, call) in message.tool_calls.iter().enumerate() {
+                    let name_value = names
+                        .get(index)
+                        .cloned()
+                        .or_else(|| call.name.clone().map(Value::String))
+                        .unwrap_or(Value::Null);
+                    let function = obj(vec![
+                        ("name", name_value),
+                        (
+                            "arguments",
+                            call.arguments
+                                .clone()
+                                .map(Value::String)
+                                .unwrap_or(Value::Null),
+                        ),
+                    ]);
+                    tool_calls.push(obj(vec![
+                        (
+                            "id",
+                            call.id.clone().map(Value::String).unwrap_or(Value::Null),
+                        ),
+                        ("type", Value::String("function".to_string())),
+                        ("function", function),
+                    ]));
+                }
+                let mut assistant = Map::new();
+                assistant.insert("role".to_string(), Value::String("assistant".to_string()));
+                assistant.insert("content".to_string(), assistant_content);
+                assistant.insert("tool_calls".to_string(), Value::Array(tool_calls));
+                if let Some(reasoning) = &message.reasoning_content {
+                    assistant.insert(
+                        "reasoning_content".to_string(),
+                        Value::String(reasoning.clone()),
+                    );
+                }
+                messages.push(Value::Object(assistant));
             }
-            for tool in message.tool_calls.clone() {
+            let fallback_names: Vec<Value> = message
+                .tool_calls
+                .iter()
+                .map(|call| call.name.clone().map(Value::String).unwrap_or(Value::Null))
+                .collect();
+            let tool_names = tool_names_from_raw.unwrap_or(fallback_names);
+            for (tool_index, tool) in message.tool_calls.clone().into_iter().enumerate() {
                 if options.cancel.is_cancelled() {
                     status = "cancelled".to_string();
                     failures.push("用户取消，保留已完成工作。".to_string());
                     break 'try_region;
                 }
-                let name = tool.name.clone().unwrap_or_default();
-                let name_value = tool.name.clone().map(Value::String).unwrap_or(Value::Null);
+                let name_value = tool_names
+                    .get(tool_index)
+                    .cloned()
+                    .or_else(|| tool.name.clone().map(Value::String))
+                    .unwrap_or(Value::Null);
+                let name = name_value.as_str().unwrap_or("");
                 let call_id_value = tool.id.clone().map(Value::String).unwrap_or(Value::Null);
                 let raw_arguments = match tool.arguments.clone() {
                     Some(raw) => raw,
@@ -1404,13 +1522,20 @@ pub async fn run_research_async<'a>(
                         if char_len(&raw_arguments) > MAX_TOOL_ARGUMENTS {
                             return Err(AgentError::value("工具参数过长"));
                         }
-                        let arguments = loads(&raw_arguments)?;
+                        let (arguments, non_finite) = parse_tool_arguments(&raw_arguments)?;
                         decoded_arguments = Some(arguments.clone());
-                        if !available_names.iter().any(|known| known == &name) {
+                        if !available_names.iter().any(|known| known.as_str() == name) {
                             return Err(AgentError::value("工具不在本轮白名单中"));
                         }
+                        // Python parses NaN/Infinity with json.loads, then
+                        // encoded(..., allow_nan=False) raises before the cache key exists.
+                        if let Some(token) = non_finite {
+                            return Err(AgentError::value(format!(
+                                "Out of range float values are not JSON compliant: {token}"
+                            )));
+                        }
                         let cache_value = obj(vec![
-                            ("name", Value::String(name.clone())),
+                            ("name", name_value.clone()),
                             ("arguments", arguments.clone()),
                         ]);
                         let key = encoded(&cache_value, &final_redactor)?;
@@ -1431,7 +1556,7 @@ pub async fn run_research_async<'a>(
                                     None => &mut default_dispatcher,
                                 };
                             let dispatched =
-                                dispatcher.dispatch(&name, &arguments, &mut dispatch_ctx)?;
+                                dispatcher.dispatch(name, &arguments, &mut dispatch_ctx)?;
                             return Ok(dispatched);
                         }
                         let mut payload_value;
@@ -1448,7 +1573,7 @@ pub async fn run_research_async<'a>(
                                     .find_map(|tool| {
                                         let function = tool.get("function")?;
                                         if function.get("name").and_then(Value::as_str)
-                                            == Some(name.as_str())
+                                            == Some(name)
                                         {
                                             function.get("parameters")
                                         } else {
@@ -1459,7 +1584,7 @@ pub async fn run_research_async<'a>(
                                     .unwrap_or(Value::Null);
                                 validate(&arguments, &schema, "arguments")?;
                                 let bridge = options.episode.expect("episode bridge");
-                                bridge.dispatch_episode(episode, &name, &arguments)?
+                                bridge.dispatch_episode(episode, name, &arguments)?
                             } else {
                                 let mut dispatch_ctx = DispatchContext {
                                     store: &mut *store,
@@ -1475,7 +1600,7 @@ pub async fn run_research_async<'a>(
                                         Some(dispatcher) => dispatcher,
                                         None => &mut default_dispatcher,
                                     };
-                                dispatcher.dispatch(&name, &arguments, &mut dispatch_ctx)?
+                                dispatcher.dispatch(name, &arguments, &mut dispatch_ctx)?
                             };
                             tool_cache.insert(key.clone(), payload_value.clone());
                         }
@@ -1483,7 +1608,7 @@ pub async fn run_research_async<'a>(
                             pending_memories.push(clean(&payload_value, &final_redactor)?);
                         }
                         if matches!(
-                            name.as_str(),
+                            name,
                             "get_news"
                                 | "get_quotes"
                                 | "screen_etfs"
@@ -1498,7 +1623,7 @@ pub async fn run_research_async<'a>(
                                 &payload_value,
                                 &mut sources,
                                 &final_redactor,
-                                &name,
+                                name,
                                 if arguments.is_object() {
                                     Some(&arguments)
                                 } else {
@@ -1574,7 +1699,7 @@ pub async fn run_research_async<'a>(
                                     &evidence_payload,
                                     &mut sources,
                                     &final_redactor,
-                                    &name,
+                                    name,
                                     None,
                                 )?;
                                 let citation = evidence
@@ -1599,7 +1724,7 @@ pub async fn run_research_async<'a>(
                                 &payload_value,
                                 &mut sources,
                                 &final_redactor,
-                                &name,
+                                name,
                                 if arguments.is_object() {
                                     Some(&arguments)
                                 } else {
@@ -1628,7 +1753,7 @@ pub async fn run_research_async<'a>(
                             if let Some(key) = &cache_key {
                                 failed_tool_calls.insert(key.clone(), payload.clone());
                             }
-                            failures.push(format!("{name}: {detail}"));
+                            failures.push(format!("{}: {detail}", py_str(&name_value)));
                         }
                     }
                 }
@@ -1644,7 +1769,7 @@ pub async fn run_research_async<'a>(
                     bridge.record_tool(
                         episode,
                         &call_id_value,
-                        &name,
+                        name,
                         &cleaned_arguments,
                         &cleaned_payload,
                         cache_hit,
@@ -1662,7 +1787,7 @@ pub async fn run_research_async<'a>(
                 ]);
                 let event_payload = caught!(clean(&event_payload, &final_redactor));
                 caught!(store.event(&run_id, "tool", &event_payload));
-                let summary_payload = caught!(model_tool_payload(&name, &payload));
+                let summary_payload = caught!(model_tool_payload_value(&name_value, &payload));
                 let summary = caught!(encoded(&summary_payload, &final_redactor));
                 messages.push(tool_call_message(&call_id_value, &summary));
                 let failed = payload
@@ -1690,7 +1815,7 @@ pub async fn run_research_async<'a>(
                 break;
             }
         }
-        if answer.is_empty() && status != "cancelled" {
+        if !truthy(&answer_state) && status != "cancelled" {
             failures.push("未完成最终模型回答；已完成工具结果保留在本次运行记录中。".to_string());
         }
     }
@@ -1725,13 +1850,42 @@ pub async fn run_research_async<'a>(
             intent_name,
             "rebalance_plan" | "momentum_selection" | "plan_review"
         );
-    let report_value: Value = if let Some(episode) = &episode_context {
+    // The three renderers call `answer.strip()` only when they consume prose; a truthy
+    // non-string `message.content` (e.g. an int) then raises AttributeError outside the
+    // try region, so the run is not persisted (matches the original).
+    let needs_strip = if paper_mode {
+        paper_context
+            .as_ref()
+            .map(|paper| !paper.steps.is_empty())
+            .unwrap_or(false)
+    } else if action_mode {
+        !action_plans.is_empty() || !plan_reviews.is_empty()
+    } else {
+        true
+    };
+    if needs_strip && !answer_state.is_string() {
+        return Err(AgentError::exception(
+            "AttributeError",
+            format!(
+                "'{}' object has no attribute 'strip'",
+                py_type_name(&answer_state)
+            ),
+        ));
+    }
+    let answer_str = answer_state.as_str().unwrap_or("");
+    let report_value: Value = if episode_mode {
         let bridge = options.episode.expect("episode bridge");
-        let text = bridge.render_run(episode, &answer, &failures)?;
+        // The original calls `render_run(episode_context, ...)` even when initialization
+        // failed (context is None -> `# 交易机会研究\n\n未完成初始化。`).
+        let text = bridge.render_run(
+            episode_context.as_ref().unwrap_or(&Value::Null),
+            answer_str,
+            &failures,
+        )?;
         Value::String(text)
     } else if paper_mode {
         render_paper_report(
-            &answer,
+            answer_str,
             paper_context
                 .as_ref()
                 .map(|paper| paper.steps.as_slice())
@@ -1742,7 +1896,7 @@ pub async fn run_research_async<'a>(
         )?
     } else if action_mode {
         render_action_report(
-            &answer,
+            answer_str,
             &action_plans,
             &plan_reviews,
             &sources,
@@ -1754,7 +1908,7 @@ pub async fn run_research_async<'a>(
     } else {
         render_report(
             &question,
-            &answer,
+            answer_str,
             &sources,
             &mut failures,
             &experiments,
@@ -1789,10 +1943,11 @@ pub async fn run_research_async<'a>(
         }
         None => Value::Array(Vec::new()),
     };
-    let episode_phase = episode_context
-        .as_ref()
-        .map(|context| path_value(context, &["phase"]))
-        .unwrap_or(Value::Null);
+    let episode_phase = match &episode_context {
+        // Python: `episode_context["phase"]` -> KeyError when the key is missing.
+        Some(context) => require(context, "phase")?.clone(),
+        None => Value::Null,
+    };
     let result = obj(vec![
         ("run_id", Value::String(run_id.clone())),
         ("report", report_value),
@@ -1888,6 +2043,7 @@ pub async fn run_research_async<'a>(
 mod tests {
     use super::*;
     use crate::dispatch::ScriptedOutcome;
+    use crate::store::AgentStore;
     use crate::testing::{MemoryStore, ScriptedModelClient, ScriptedResponse};
     use serde_json::json;
 
@@ -2125,5 +2281,173 @@ mod tests {
             .iter()
             .any(|tool| tool == "propose_memory"));
         assert_eq!(result["status"], "completed");
+    }
+
+    struct FakeEpisode {
+        fail_make: bool,
+        initialized: std::sync::Mutex<Option<Value>>,
+        render_inputs: std::sync::Mutex<Vec<Value>>,
+        finalized: std::sync::Mutex<bool>,
+    }
+
+    impl FakeEpisode {
+        fn new(fail_make: bool) -> Self {
+            Self {
+                fail_make,
+                initialized: std::sync::Mutex::new(None),
+                render_inputs: std::sync::Mutex::new(Vec::new()),
+                finalized: std::sync::Mutex::new(false),
+            }
+        }
+    }
+
+    impl EpisodeBridge for FakeEpisode {
+        fn episode_tools(&self) -> Vec<Value> {
+            vec![crate::tools::definition(
+                "episode_observe",
+                "观察",
+                json!({}),
+                &[],
+            )]
+        }
+        fn make_context(
+            &self,
+            _store: &mut dyn AgentStore,
+            _session_id: &str,
+            _run_id: &str,
+            _model: &str,
+            _model_run: bool,
+        ) -> Result<Value, AgentError> {
+            if self.fail_make {
+                return Err(AgentError::value("初始化失败"));
+            }
+            let context = json!({"as_of": "2026-10-01T00:00:00+08:00", "phase": "decision",
+                                 "steps": [], "recorded": [], "model": null});
+            *self.initialized.lock().unwrap() = Some(context.clone());
+            Ok(context)
+        }
+        fn review_mode(&self, _context: &Value) -> bool {
+            false
+        }
+        fn initial_messages(
+            &self,
+            _context: &Value,
+            question: &str,
+        ) -> Result<Vec<Value>, AgentError> {
+            Ok(vec![
+                qagent_llm::system_message("episode system"),
+                qagent_llm::user_message(format!("问题：{question}")),
+            ])
+        }
+        fn dispatch_episode(
+            &self,
+            _context: &mut Value,
+            _name: &str,
+            _arguments: &Value,
+        ) -> Result<Value, AgentError> {
+            Ok(json!({"observed": true}))
+        }
+        fn record_tool(
+            &self,
+            context: &mut Value,
+            call_id: &Value,
+            name: &str,
+            arguments: &Value,
+            result: &Value,
+            cached: bool,
+        ) {
+            if let Some(map) = context.as_object_mut() {
+                if let Some(Value::Array(steps)) = map.get_mut("steps") {
+                    steps.push(json!({"call_id": call_id, "name": name,
+                                      "arguments": arguments, "result": result,
+                                      "cached": cached}));
+                }
+            }
+        }
+        fn finalize_context(&self, _context: &mut Value) -> Result<(), AgentError> {
+            *self.finalized.lock().unwrap() = true;
+            Ok(())
+        }
+        fn render_run(
+            &self,
+            context: &Value,
+            answer: &str,
+            _failures: &[String],
+        ) -> Result<String, AgentError> {
+            self.render_inputs.lock().unwrap().push(context.clone());
+            if context.is_null() {
+                Ok("# 交易机会研究\n\n未完成初始化。".to_string())
+            } else {
+                Ok(format!("# 交易机会研究\n\n{answer}"))
+            }
+        }
+    }
+
+    #[test]
+    fn episode_make_context_failure_still_renders_initialization_report() {
+        let mut store = MemoryStore::new();
+        let bridge = FakeEpisode::new(true);
+        let client = Arc::new(ScriptedModelClient::new(vec![]));
+        let mut progress: Vec<(String, Value)> = Vec::new();
+        let mut binding = |kind: &str, value: Value| progress.push((kind.to_string(), value));
+        let options = RunOptions {
+            episode_session_id: Some("ep-1".into()),
+            episode: Some(&bridge),
+            ..RunOptions::default()
+        }
+        .with_client(client.clone(), "fake")
+        .with_progress(&mut binding);
+        let result = run_research("测试", &mut store, options).unwrap();
+        drop(binding);
+        assert_eq!(result["status"], "partial");
+        assert_eq!(result["report"], "# 交易机会研究\n\n未完成初始化。");
+        assert_eq!(result["episode_session_id"], "ep-1");
+        assert_eq!(result["episode_steps"], json!([]));
+        assert_eq!(result["episode_phase"], Value::Null);
+        assert!(!*bridge.finalized.lock().unwrap());
+        assert_eq!(bridge.render_inputs.lock().unwrap()[0], Value::Null);
+        // finish_run is still called (Python render_run(None, ...) then finish_run).
+        assert!(store.finished.is_some());
+    }
+
+    #[test]
+    fn episode_success_sets_model_fields_and_records_tool() {
+        let mut store = MemoryStore::new();
+        let bridge = FakeEpisode::new(false);
+        let client = Arc::new(ScriptedModelClient::new(vec![
+            tool_response("call-0", "episode_observe", json!({})),
+            ScriptedResponse::text("完成。"),
+        ]));
+        let mut progress: Vec<(String, Value)> = Vec::new();
+        let mut binding = |kind: &str, value: Value| progress.push((kind.to_string(), value));
+        let options = RunOptions {
+            episode_session_id: Some("ep-1".into()),
+            episode: Some(&bridge),
+            ..RunOptions::default()
+        }
+        .with_client(client.clone(), "fake")
+        .with_progress(&mut binding);
+        let result = run_research("测试", &mut store, options).unwrap();
+        drop(binding);
+        assert_eq!(result["status"], "completed", "{}", result["report"]);
+        assert_eq!(result["report"], "# 交易机会研究\n\n完成。");
+        assert_eq!(result["episode_phase"], "decision");
+        assert_eq!(result["episode_steps"][0]["name"], "episode_observe");
+        assert_eq!(result["episode_steps"][0]["call_id"], "call-0");
+        assert_eq!(result["episode_steps"][0]["cached"], false);
+        assert_eq!(result["context"]["model"], "fake");
+        assert_eq!(result["context"]["episode_phase"], "decision");
+        assert_eq!(result["context"]["episode_id"], "ep-1");
+        // model/model_run are written into the live context after client/model resolution
+        // like the original; render_run sees them.
+        let rendered = bridge.render_inputs.lock().unwrap().clone();
+        assert_eq!(rendered[0]["model"], "fake");
+        assert_eq!(rendered[0]["model_run"], false);
+        assert!(*bridge.finalized.lock().unwrap());
+        // The initial model request uses the bridge's episode messages.
+        let requests = client.requests();
+        let request = &requests[0];
+        assert_eq!(request.messages[0]["content"], "episode system");
+        assert_eq!(request.messages[1]["content"], "问题：测试");
     }
 }

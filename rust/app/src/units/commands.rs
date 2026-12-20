@@ -1,9 +1,11 @@
-//! Store-backed CLI commands: `runs list/show`, `memory list/pending/state`.
+//! Store-backed CLI commands: `runs list/show` and `memory list/pending/state/add/edit/
+//! delete/approve/reject/export`.
 //!
 //! Parsing is deliberately exact: only the argument shapes the original parser accepts
 //! and that this module mirrors are claimed, and every other argv returns `None` so
 //! `main.rs` falls back to the original. Behavior, JSON and error text follow
-//! `src/qagent/cli.py` and `src/qagent/store.py`; storage itself comes from `rust/store`.
+//! `src/qagent/cli.py`, `src/qagent/store.py` and `src/qagent/memory.py`; storage comes
+//! from `rust/store` and the memory export/snapshot logic from `rust/qagent-memory`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -18,16 +20,38 @@ use super::output::clean_text;
 /// The original's default for `memory state` when a run has no `working_memory`.
 pub const MEMORY_STATE_FALLBACK: &str = "这条旧记录没有会话状态；恢复会话并继续提问后会建立。";
 
+pub const MEMORY_CATEGORIES: [&str; 6] = [
+    "preference",
+    "project",
+    "decision",
+    "method",
+    "constraint",
+    "general",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     RunsList,
     RunsShow(String),
     MemoryList,
     MemoryPending,
+    MemoryAdd { text: String, category: String },
+    MemoryEdit { id: String, text: String },
+    MemoryDelete(String),
+    MemoryApprove(String),
+    MemoryReject(String),
+    MemoryExport(String),
     MemoryState(String),
 }
 
 /// Parses one recorded command shape; `None` means "not claimed, run the original".
+///
+/// The `memory` mutations mirror the original argparse parser only for the canonical
+/// shapes: exact option names (`--category VALUE` / `--category=VALUE`), positionals
+/// without a leading dash (a lone `-` is a positional to argparse), and nothing after `--`.
+/// Abbreviations, unknown options, invalid choices, missing/extra positionals, `--`,
+/// help flags and negative-number-like tokens stay with the original (so its exit-2
+/// usage text is preserved).
 pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
     let words = args
         .iter()
@@ -39,11 +63,74 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
         ("runs", ["show", id]) if positional(id) => Some(Request::RunsShow((*id).to_string())),
         ("memory", ["list"]) => Some(Request::MemoryList),
         ("memory", ["pending"]) => Some(Request::MemoryPending),
+        ("memory", ["add", rest @ ..]) if !rest.is_empty() => {
+            let (text, category) = parse_memory_add(rest)?;
+            Some(Request::MemoryAdd { text, category })
+        }
+        ("memory", ["edit", id, text]) if positional(id) && positional(text) => {
+            Some(Request::MemoryEdit {
+                id: (*id).to_string(),
+                text: (*text).to_string(),
+            })
+        }
+        ("memory", ["delete", id]) if positional(id) => {
+            Some(Request::MemoryDelete((*id).to_string()))
+        }
+        ("memory", ["approve", id]) if positional(id) => {
+            Some(Request::MemoryApprove((*id).to_string()))
+        }
+        ("memory", ["reject", id]) if positional(id) => {
+            Some(Request::MemoryReject((*id).to_string()))
+        }
+        ("memory", ["export", id]) if positional(id) => {
+            Some(Request::MemoryExport((*id).to_string()))
+        }
         ("memory", ["state", id]) if positional(id) => {
             Some(Request::MemoryState((*id).to_string()))
         }
         _ => None,
     }
+}
+
+fn valid_category(value: &str) -> bool {
+    MEMORY_CATEGORIES.contains(&value)
+}
+
+/// `memory add TEXT [--category CHOICE]`: options may appear before or after `TEXT`
+/// (argparse's interspersed options), and the last `--category` wins.
+fn parse_memory_add(words: &[&str]) -> Option<(String, String)> {
+    let mut text: Option<&str> = None;
+    let mut category = "general";
+    let mut index = 0;
+    while index < words.len() {
+        let word = words[index];
+        if word == "--" {
+            return None;
+        }
+        if let Some(value) = word.strip_prefix("--category=") {
+            if !valid_category(value) {
+                return None;
+            }
+            category = value;
+            index += 1;
+        } else if word == "--category" {
+            let value = *words.get(index + 1)?;
+            if !valid_category(value) {
+                return None;
+            }
+            category = value;
+            index += 2;
+        } else if positional(&word) {
+            if text.is_some() {
+                return None;
+            }
+            text = Some(word);
+            index += 1;
+        } else {
+            return None;
+        }
+    }
+    Some((text?.to_string(), category.to_string()))
 }
 
 /// Python's `argparse` treats a lone `-` as a positional value; any other leading dash is
@@ -62,13 +149,34 @@ pub fn store_home() -> Result<Option<PathBuf>, StoreError> {
 }
 
 /// Runs one claimed request against `home` and returns the value `output()` would print.
+///
+/// Production opens `Store::new`; when `QAGENT_APP_FIXTURE` is set (golden/offline tests
+/// only, never read otherwise) the store gets the fixture's deterministic id and clock
+/// hooks, the same seam the plan/backtest commands use.
 pub fn execute(request: Request, home: &Path) -> Result<Value, StoreError> {
-    let mut store = Store::new(home)?;
+    let fixture = super::fixture::load_from_env()?;
+    let mut store = super::fixture::open_store(home, fixture.as_ref())?;
     match request {
         Request::RunsList => store.list_runs(),
         Request::RunsShow(id) => store.get_run(id),
         Request::MemoryList => store.memory_list("approved"),
         Request::MemoryPending => store.memory_list("pending"),
+        Request::MemoryAdd { text, category } => {
+            let keys = redaction_keys();
+            let cleaned = clean_text(&text, &keys);
+            store.memory_add(cleaned, "user", false, category)
+        }
+        Request::MemoryEdit { id, text } => {
+            let keys = redaction_keys();
+            let cleaned = clean_text(&text, &keys);
+            store.memory_edit(id, cleaned)
+        }
+        Request::MemoryDelete(id) => store.memory_delete(id),
+        Request::MemoryApprove(id) => store.memory_approve(id),
+        Request::MemoryReject(id) => store.memory_reject(id),
+        Request::MemoryExport(id) => qagent_memory::export_memory(&mut store, &id)
+            .map(|paths| paths.to_value())
+            .map_err(|error| StoreError::new(error.class, error.message)),
         Request::MemoryState(id) => memory_state(&mut store, &id),
     }
 }
@@ -183,13 +291,124 @@ mod tests {
         );
         assert_eq!(parse("memory", &args(&["state", "--", "abc"])), None);
         assert_eq!(parse("memory", &args(&["state"])), None);
-        assert_eq!(parse("memory", &args(&["delete", "abc"])), None);
-        assert_eq!(parse("memory", &args(&["add", "text"])), None);
+        // Claimed memory mutations and their exact argparse shapes.
+        assert_eq!(
+            parse("memory", &args(&["add", "text"])),
+            Some(Request::MemoryAdd {
+                text: "text".to_string(),
+                category: "general".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(
+                "memory",
+                &args(&["add", "text", "--category", "preference"])
+            ),
+            Some(Request::MemoryAdd {
+                text: "text".to_string(),
+                category: "preference".to_string(),
+            })
+        );
+        assert_eq!(
+            parse("memory", &args(&["add", "--category=project", "text"])),
+            Some(Request::MemoryAdd {
+                text: "text".to_string(),
+                category: "project".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(
+                "memory",
+                &args(&["add", "text", "--category", "decision", "--category=method"])
+            ),
+            Some(Request::MemoryAdd {
+                text: "text".to_string(),
+                category: "method".to_string(),
+            })
+        );
+        assert_eq!(
+            parse("memory", &args(&["add", "-"])),
+            Some(Request::MemoryAdd {
+                text: "-".to_string(),
+                category: "general".to_string(),
+            })
+        );
+        for shape in [
+            vec!["add"],
+            vec!["add", "--category", "general"],
+            vec!["add", "text", "--category"],
+            vec!["add", "text", "--category", "bogus"],
+            vec!["add", "text", "--category="],
+            vec!["add", "text", "extra"],
+            vec!["add", "--", "text"],
+            vec!["add", "--cat", "general", "text"],
+            vec!["add", "-x"],
+            vec!["add", "text", "-"],
+            vec!["add", "-1"],
+        ] {
+            assert_eq!(parse("memory", &args(&shape)), None, "{shape:?}");
+        }
+        assert_eq!(
+            parse("memory", &args(&["edit", "abc", "文本"])),
+            Some(Request::MemoryEdit {
+                id: "abc".to_string(),
+                text: "文本".to_string(),
+            })
+        );
+        assert_eq!(
+            parse("memory", &args(&["edit", "-", "文本"])),
+            Some(Request::MemoryEdit {
+                id: "-".to_string(),
+                text: "文本".to_string(),
+            })
+        );
+        for shape in [
+            vec!["edit"],
+            vec!["edit", "abc"],
+            vec!["edit", "abc", "文本", "extra"],
+            vec!["edit", "-x", "文本"],
+            vec!["edit", "abc", "-x"],
+            vec!["edit", "--", "abc", "文本"],
+        ] {
+            assert_eq!(parse("memory", &args(&shape)), None, "{shape:?}");
+        }
+        for name in ["delete", "approve", "reject", "export"] {
+            assert_eq!(
+                parse("memory", &args(&[name, "abc"])),
+                Some(match name {
+                    "delete" => Request::MemoryDelete("abc".to_string()),
+                    "approve" => Request::MemoryApprove("abc".to_string()),
+                    "reject" => Request::MemoryReject("abc".to_string()),
+                    _ => Request::MemoryExport("abc".to_string()),
+                })
+            );
+            assert_eq!(parse("memory", &args(&[name])), None);
+            assert_eq!(parse("memory", &args(&[name, "a", "b"])), None);
+            assert_eq!(parse("memory", &args(&[name, "-x"])), None);
+            assert_eq!(parse("memory", &args(&[name, "--", "abc"])), None);
+        }
+        assert_eq!(parse("memory", &args(&["export"])), None);
         assert_eq!(parse("memory", &args(&["list", "--x"])), None);
+        assert_eq!(parse("memory", &args(&[])), None);
+        assert_eq!(parse("memory", &args(&["bogus", "abc"])), None);
         assert_eq!(parse("paper", &args(&["list"])), None);
         assert_eq!(parse("paper", &args(&["status", "abc"])), None);
         assert_eq!(parse("episode", &args(&["status", "abc"])), None);
         assert_eq!(parse("qagent", &[]), None);
+    }
+
+    #[test]
+    fn parse_rejects_non_utf8_arguments() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt;
+            let raw = OsString::from_wide(&[0xD800]);
+            assert_eq!(
+                parse("memory", &[OsString::from("list")]),
+                Some(Request::MemoryList)
+            );
+            assert_eq!(parse("memory", &[OsString::from("add"), raw]), None);
+        }
     }
 
     #[test]
@@ -346,5 +565,158 @@ mod tests {
 
         let state = execute(Request::MemoryState(run_id.clone()), &home.0).unwrap();
         assert_eq!(state, json!("wm"));
+    }
+
+    #[test]
+    fn execute_mutates_memories_and_exports_a_snapshot() {
+        let home = TempHome::new("mutate");
+
+        // add (approved by default) -> pending approve -> pending reject -> edit -> delete.
+        let added = execute(
+            Request::MemoryAdd {
+                text: "偏好：关注 510300".to_string(),
+                category: "preference".to_string(),
+            },
+            &home.0,
+        )
+        .unwrap();
+        assert_eq!(added["text"], json!("偏好：关注 510300"));
+        assert_eq!(added["source"], json!("user"));
+        assert_eq!(added["category"], json!("preference"));
+        assert_eq!(added["status"], json!("approved"));
+        let added_id = added["id"].as_str().unwrap().to_string();
+        assert_eq!(added_id.len(), 32);
+        assert_eq!(added["created_at"], added["updated_at"]);
+
+        // A pending row seeded through the store (the CLI cannot create one).
+        let pending_id;
+        let rejected_id;
+        {
+            let mut store = Store::new(&home.0).unwrap();
+            pending_id = store
+                .memory_add("待确认", "agent", true, "general")
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            rejected_id = store
+                .memory_add("旧拒绝", "agent", true, "general")
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            store.memory_reject(rejected_id.as_str()).unwrap();
+        }
+
+        // Approving an already-approved memory returns it unchanged (idempotent), like Python.
+        let same = execute(Request::MemoryApprove(added_id.clone()), &home.0).unwrap();
+        assert_eq!(same, added);
+        let approved = execute(Request::MemoryApprove(pending_id.clone()), &home.0).unwrap();
+        assert_eq!(approved["status"], json!("approved"));
+        assert_eq!(approved["id"], json!(pending_id));
+        let error = execute(Request::MemoryApprove(rejected_id.clone()), &home.0).unwrap_err();
+        assert_eq!(error.class, "ValueError");
+        assert_eq!(error.message, "仅待确认记忆可以批准或拒绝");
+        let rejected = execute(Request::MemoryReject(rejected_id.clone()), &home.0).unwrap();
+        assert_eq!(rejected["status"], json!("rejected"));
+        let error = execute(Request::MemoryReject(pending_id.clone()), &home.0).unwrap_err();
+        assert_eq!(error.message, "仅待确认记忆可以批准或拒绝");
+
+        let edited = execute(
+            Request::MemoryEdit {
+                id: added_id.clone(),
+                text: "改过的文本".to_string(),
+            },
+            &home.0,
+        )
+        .unwrap();
+        assert_eq!(edited["text"], json!("改过的文本"));
+        assert_ne!(edited["updated_at"], added["updated_at"]);
+        let missing_edit = execute(
+            Request::MemoryEdit {
+                id: "missing".to_string(),
+                text: "文本".to_string(),
+            },
+            &home.0,
+        )
+        .unwrap_err();
+        assert_eq!(missing_edit.message, "记忆不存在");
+        let empty_text = execute(
+            Request::MemoryEdit {
+                id: added_id.clone(),
+                text: "  ".to_string(),
+            },
+            &home.0,
+        )
+        .unwrap_err();
+        assert_eq!(empty_text.message, "文本须为 1–12000 字符");
+
+        let deleted = execute(Request::MemoryDelete(added_id.clone()), &home.0).unwrap();
+        assert_eq!(deleted, json!({"id": added_id, "deleted": true}));
+        let deleted_again = execute(Request::MemoryDelete(added_id.clone()), &home.0).unwrap();
+        assert_eq!(deleted_again, json!({"id": added_id, "deleted": false}));
+
+        // Export a valid session snapshot; the store adapter owns the SQLite read and the
+        // crate writes <home>/memory/<id>.json/.md.
+        let run_id;
+        {
+            let mut store = Store::new(&home.0).unwrap();
+            run_id = store.create_run("导出", "research").unwrap();
+            let working = qagent_memory::empty_memory(&run_id, None, "2026-12-19T08:00:00+00:00");
+            store
+                .finish_run(
+                    run_id.clone(),
+                    json!({"working_memory": working}),
+                    "completed",
+                )
+                .unwrap();
+        }
+        let exported = execute(Request::MemoryExport(run_id.clone()), &home.0).unwrap();
+        let json_path = exported["json"].as_str().unwrap();
+        let text_path = exported["text"].as_str().unwrap();
+        assert!(json_path.ends_with(&format!(
+            "memory{}{}.json",
+            std::path::MAIN_SEPARATOR,
+            run_id
+        )));
+        assert!(text_path.ends_with(&format!("memory{}{}.md", std::path::MAIN_SEPARATOR, run_id)));
+        let structured: Value =
+            serde_json::from_str(&fs::read_to_string(json_path).unwrap()).unwrap();
+        assert_eq!(structured["schema_version"], json!(1));
+        assert_eq!(structured["session_id"], json!(run_id));
+        assert!(
+            fs::read_to_string(text_path)
+                .unwrap()
+                .starts_with("# 会话记忆")
+        );
+
+        for (request, class, message) in [
+            (
+                Request::MemoryExport("bad/id".to_string()),
+                "ValueError",
+                "无效的运行 ID",
+            ),
+            (
+                Request::MemoryExport("missing".to_string()),
+                "ValueError",
+                "运行不存在",
+            ),
+            (
+                Request::MemoryState("missing".to_string()),
+                "ValueError",
+                "运行不存在",
+            ),
+            (
+                Request::MemoryApprove("missing".to_string()),
+                "ValueError",
+                "记忆不存在",
+            ),
+        ] {
+            let error = execute(request, &home.0).unwrap_err();
+            assert_eq!(
+                (error.class.as_str(), error.message.as_str()),
+                (class, message)
+            );
+        }
     }
 }

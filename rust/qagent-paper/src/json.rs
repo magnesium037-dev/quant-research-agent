@@ -76,9 +76,15 @@ impl Json {
     /// tokens vs float tokens distinguished. Non-standard tokens (`NaN`) are rejected here
     /// (the crate never writes them into state with `allow_nan=False`).
     pub fn parse(text: &str) -> Result<Json, String> {
-        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        // Python `json.loads` accepts the bare tokens `NaN`, `Infinity` and `-Infinity`.
+        // serde_json does not, so those tokens are swapped for sentinel strings outside
+        // string literals, parsed, and restored to `Float` values afterwards.
+        let prepared = prepare_python_tokens(text);
+        let value: serde_json::Value =
+            serde_json::from_str(&prepared).map_err(|e| e.to_string())?;
         let mut out = Json::Null;
         convert_value(&value, &mut out)?;
+        restore_python_tokens(&mut out);
         Ok(out)
     }
 
@@ -207,6 +213,24 @@ impl Json {
         matches!(self, Json::Null)
     }
 
+    /// First non-finite `Float` in this tree, rendered like CPython's `json.dumps` error
+    /// (`inf`, `-inf`, `nan`), or `None` when every float is finite.
+    pub fn nonfinite_token(&self) -> Option<&'static str> {
+        match self {
+            Json::Float(value) if value.is_nan() => Some("nan"),
+            Json::Float(value) if value.is_infinite() => Some(if value.is_sign_negative() {
+                "-inf"
+            } else {
+                "inf"
+            }),
+            Json::Array(items) => items.iter().find_map(Json::nonfinite_token),
+            Json::Object(entries) => entries
+                .iter()
+                .find_map(|(_, value)| value.nonfinite_token()),
+            _ => None,
+        }
+    }
+
     /// Convert from `serde_json::Value` (integer/float tokens are kept distinguishable).
     pub fn from_serde(value: &serde_json::Value) -> Result<Json, String> {
         let mut out = Json::Null;
@@ -266,9 +290,6 @@ fn convert_value(value: &serde_json::Value, out: &mut Json) -> Result<(), String
                 let parsed: f64 = token
                     .parse()
                     .map_err(|_| format!("invalid float token {token}"))?;
-                if !parsed.is_finite() {
-                    return Err(format!("non-finite float token {token}"));
-                }
                 *out = Json::Float(parsed);
             } else {
                 let negative = token.starts_with('-');
@@ -302,6 +323,85 @@ fn convert_value(value: &serde_json::Value, out: &mut Json) -> Result<(), String
         }
     }
     Ok(())
+}
+
+const NAN_SENTINEL: &str = "\u{1}__DSH_PY_NAN__\u{1}";
+const INF_SENTINEL: &str = "\u{1}__DSH_PY_INF__\u{1}";
+const NEG_INF_SENTINEL: &str = "\u{1}__DSH_PY_NEGINF__\u{1}";
+
+/// Replace bare `NaN`/`Infinity`/`-Infinity` tokens outside strings with sentinel strings so
+/// `serde_json` can parse Python's lax float tokens.
+fn prepare_python_tokens(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    let mut in_string = false;
+    while let Some((index, ch)) = chars.next() {
+        if in_string {
+            out.push(ch);
+            if ch == '\\' {
+                if let Some((_, escaped)) = chars.next() {
+                    out.push(escaped);
+                }
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+            out.push('"');
+            continue;
+        }
+        let rest = &text[index..];
+        if rest.starts_with("-Infinity") {
+            out.push_str(NEG_INF_SENTINEL);
+            for _ in 0..("-Infinity".len() - 1) {
+                chars.next();
+            }
+            continue;
+        }
+        if rest.starts_with("Infinity") {
+            out.push_str(INF_SENTINEL);
+            for _ in 0..("Infinity".len() - 1) {
+                chars.next();
+            }
+            continue;
+        }
+        if rest.starts_with("NaN") {
+            out.push_str(NAN_SENTINEL);
+            for _ in 0..("NaN".len() - 1) {
+                chars.next();
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn restore_python_tokens(value: &mut Json) {
+    match value {
+        Json::Str(text) => {
+            if text == NAN_SENTINEL {
+                *value = Json::Float(f64::NAN);
+            } else if text == INF_SENTINEL {
+                *value = Json::Float(f64::INFINITY);
+            } else if text == NEG_INF_SENTINEL {
+                *value = Json::Float(f64::NEG_INFINITY);
+            }
+        }
+        Json::Array(items) => {
+            for item in items {
+                restore_python_tokens(item);
+            }
+        }
+        Json::Object(entries) => {
+            for (_, item) in entries {
+                restore_python_tokens(item);
+            }
+        }
+        _ => {}
+    }
 }
 
 enum WriterMode {

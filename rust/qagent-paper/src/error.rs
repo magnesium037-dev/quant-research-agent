@@ -63,7 +63,11 @@ impl PaperError {
     /// What `cli.main`'s `except Exception` prints: `str(exc)` for `ValueError` /
     /// `FileNotFoundError`, otherwise `type(exc).__name__`.
     pub fn cli_detail(&self) -> String {
-        if self.class == "ValueError" || self.class == "FileNotFoundError" {
+        if self.class == "ValueError"
+            || self.class == "FileNotFoundError"
+            || self.class == "JSONDecodeError"
+            || self.class == "UnicodeDecodeError"
+        {
             self.message.clone()
         } else {
             self.class.clone()

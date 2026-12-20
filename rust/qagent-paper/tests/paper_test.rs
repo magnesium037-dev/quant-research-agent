@@ -897,3 +897,510 @@ fn stale_observation_and_audit_context_are_guarded() {
     .unwrap();
     assert_eq!(text(at(&not_list, &["last_step", "outcome"])), "rejected");
 }
+
+fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = String::new();
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// R7 test helper: read the state file, apply a hand edit (same edits as the differential),
+/// recompute `snapshot_id` from the canonical snapshot and write the canonical state back.
+fn rehash_state(home: &std::path::Path, id: &str, case: &str, backup: &str) {
+    let path = home.join("paper").join(format!("{id}.json"));
+    std::fs::write(&path, backup).unwrap();
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    match case {
+        "int_prices" => {
+            for symbol in SYMBOLS {
+                let rows = state["snapshot"]["prices"][symbol].as_array_mut().unwrap();
+                for row in rows {
+                    *row = serde_json::json!([12, 13, 11, 12, 1000]);
+                }
+            }
+        }
+        "row4" => {
+            for symbol in SYMBOLS {
+                for row in state["snapshot"]["prices"][symbol].as_array_mut().unwrap() {
+                    row.as_array_mut().unwrap().pop();
+                }
+            }
+        }
+        "hand_edit" => {
+            state["initial_cash"] = serde_json::json!(100000);
+            state["account"]["cash"] = serde_json::json!(100000);
+            state["account"]["positions"]["999999"] = serde_json::json!("5");
+            state["extra_note"] = serde_json::json!({"x": [1, 2, 3]});
+            state["version"] = serde_json::json!(true);
+        }
+        "version_float" => state["version"] = serde_json::json!(1.0),
+        "traj_nonobject" => state["trajectory"] = serde_json::json!([1]),
+        "missing_source" => {
+            state["snapshot"].as_object_mut().unwrap().remove("source");
+        }
+        "snapshot_extra" => state["snapshot"]["extra"] = serde_json::json!({"a": 1}),
+        other => panic!("unknown case {other}"),
+    }
+    let snapshot = Json::from_serde(&state["snapshot"]).unwrap();
+    state["snapshot_id"] = serde_json::Value::String(sha256_hex(&snapshot.canonical()));
+    let canonical = Json::from_serde(&state).unwrap().canonical();
+    std::fs::write(&path, canonical).unwrap();
+}
+
+fn read_state(home: &std::path::Path, id: &str) -> Json {
+    let path = home.join("paper").join(format!("{id}.json"));
+    Json::parse(&std::fs::read_to_string(&path).unwrap()).unwrap()
+}
+
+#[test]
+fn extreme_nonfinite_mark_blocks_save_without_rewriting_state() {
+    let home = common::temp_home("extreme");
+    let calendar = base_calendar();
+    let mut histories = base_histories("synthetic fixture");
+    let start = calendar
+        .iter()
+        .position(|date| common::date_is(*date, "2024-01-02"))
+        .unwrap();
+    for history in histories.values_mut() {
+        for row in history.rows.iter_mut().skip(start) {
+            *row = [1e308, 1e308, 1e308, 1e308, 1000.0];
+        }
+    }
+    create_injected(
+        &home,
+        &histories,
+        &calendar,
+        "2024-01-01",
+        "2024-01-05",
+        CashValue::Int(100000),
+        &session_id(0x41),
+    )
+    .unwrap();
+    let id = session_id(0x41);
+    let first = execute(&home, &id);
+    assert_eq!(at(&first, &["completed_steps"]).as_i64(), Some(1));
+    let before = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    let error = step_session(&home, &id, "hold", "", None, &StepOptions::default()).unwrap_err();
+    assert_eq!(error.class_name(), "ValueError");
+    assert_eq!(
+        error.message(),
+        "Out of range float values are not JSON compliant: inf"
+    );
+    // The failed save leaves the previous state byte-for-byte and no temp file behind.
+    let after = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    assert_eq!(before, after);
+    assert!(fs::read_dir(home.join("paper"))
+        .unwrap()
+        .flatten()
+        .all(|entry| !entry.file_name().to_string_lossy().ends_with(".tmp")));
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(at(&status, &["completed_steps"]).as_i64(), Some(1));
+    assert_eq!(
+        get_trajectory(&home, &id, 20)
+            .unwrap()
+            .get("items")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn cash_string_exponent_forms_and_subnormal_accounting() {
+    let home = common::temp_home("cash_forms");
+    let histories = base_histories("synthetic fixture");
+    let calendar = base_calendar();
+    let created = create_injected(
+        &home,
+        &histories,
+        &calendar,
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Str("1e_2".to_string()),
+        &session_id(0x42),
+    )
+    .unwrap();
+    assert_eq!(num(at(&created, &["initial_cash"])), 100.0);
+    assert_eq!(
+        read_state(&home, &session_id(0x42)).get_str("initial_cash"),
+        Some("1E+2")
+    );
+    create_injected(
+        &home,
+        &histories,
+        &calendar,
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Str("1e-2_0".to_string()),
+        &session_id(0x43),
+    )
+    .unwrap();
+    assert_eq!(
+        read_state(&home, &session_id(0x43)).get_str("initial_cash"),
+        Some("1E-20")
+    );
+    for value in ["1e999999999999", "0e999999999999", "1e1000000000"] {
+        let error = create_injected(
+            &home,
+            &histories,
+            &calendar,
+            "2024-01-01",
+            "2024-01-02",
+            CashValue::Str(value.to_string()),
+            &session_id(0x44),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.message(),
+            "initial_cash must be positive and at most 1000000000",
+            "{value}"
+        );
+    }
+    // A subnormal initial cash (below Emin): arithmetic underflows to 0E-1000038; the mark
+    // makes drawdown 1 and the public view reports cash 0.0 / net_value 0.0 / return -1.
+    let tiny_id = session_id(0x45);
+    create_injected(
+        &home,
+        &histories,
+        &calendar,
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Str("1e-999999999999".to_string()),
+        &tiny_id,
+    )
+    .unwrap();
+    let tiny_state = read_state(&home, &tiny_id);
+    assert_eq!(tiny_state.get_str("initial_cash"), Some("1E-999999999999"));
+    assert_eq!(
+        tiny_state.get("account").and_then(|a| a.get_str("cash")),
+        Some("1E-999999999999")
+    );
+    let stepped = step_session(
+        &home,
+        &tiny_id,
+        "hold",
+        "tiny cash",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    let account = at(&stepped, &["account"]);
+    assert_eq!(num(account.get("cash").unwrap()), 0.0);
+    assert_eq!(num(account.get("net_value").unwrap()), 0.0);
+    assert_eq!(num(account.get("total_return").unwrap()), -1.0);
+    assert_eq!(num(account.get("max_drawdown").unwrap()), 1.0);
+    let after = read_state(&home, &tiny_id);
+    assert_eq!(after.get_str("initial_cash"), Some("1E-999999999999"));
+    let after_account = after.get("account").unwrap();
+    assert_eq!(
+        after_account.get_str("peak_equity"),
+        Some("1E-999999999999")
+    );
+    assert_eq!(after_account.get_str("max_drawdown"), Some("1"));
+    assert_eq!(after.get("cursor").unwrap().as_i64(), Some(1));
+}
+
+#[cfg(windows)]
+#[test]
+fn list_reads_uppercase_json_extension_on_windows() {
+    let home = common::temp_home("uppercase");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x46);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let lower = home.join("paper").join(format!("{id}.json"));
+    let upper = home.join("paper").join(format!("{id}.JSON"));
+    fs::rename(&lower, &upper).unwrap();
+    let listed = list_sessions(&home).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(
+        text(listed.as_array().unwrap()[0].get("session_id").unwrap()),
+        id
+    );
+    assert_eq!(
+        at(&status_session(&home, &id).unwrap(), &["status"]).as_str(),
+        Some("active")
+    );
+    let trajectory = get_trajectory(&home, &id, 20).unwrap();
+    assert_eq!(trajectory.get("total_attempts").unwrap().as_i64(), Some(0));
+}
+
+#[test]
+fn rehashed_hand_edited_state_contract() {
+    let home = common::temp_home("rehash");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x47);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let backup = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    // Integer snapshot prices stay integers in bars/output and in the persisted snapshot.
+    rehash_state(&home, &id, "int_prices", &backup);
+    let status = status_session(&home, &id).unwrap();
+    let bars = at(&status, &["observation", "bars"]);
+    let last_bars = bars
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .get("bars")
+        .unwrap();
+    assert_eq!(
+        last_bars.get(SYMBOLS[0]).unwrap().get("Open"),
+        Some(&Json::Int("12".to_string()))
+    );
+    let stepped = execute(&home, &id);
+    let revealed = at(&stepped, &["last_step", "revealed_bars"])
+        .get(SYMBOLS[0])
+        .unwrap();
+    assert_eq!(revealed.get("Open").unwrap(), &Json::Float(12.0));
+    let state = read_state(&home, &id);
+    assert_eq!(
+        state
+            .get("snapshot")
+            .unwrap()
+            .get("prices")
+            .unwrap()
+            .get(SYMBOLS[0])
+            .unwrap()
+            .as_array()
+            .unwrap()[0],
+        Json::Array(vec![
+            Json::int(12),
+            Json::int(13),
+            Json::int(11),
+            Json::int(12),
+            Json::int(1000)
+        ])
+    );
+    // Numeric initial/account cash, extra top-level and position keys, and `version: true`
+    // survive a hold; an execute rewrites account cash/positions strings and drops the extra
+    // position key (Python rebuilds `account["positions"]` from SYMBOLS).
+    rehash_state(&home, &id, "hand_edit", &backup);
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(num(at(&status, &["initial_cash"])), 100000.0);
+    assert_eq!(num(at(&status, &["account", "cash"])), 100000.0);
+    let held = step_session(
+        &home,
+        &id,
+        "hold",
+        "hand edit",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(at(&held, &["last_step", "outcome"]).as_str(), Some("held"));
+    let state = read_state(&home, &id);
+    assert_eq!(state.get("version"), Some(&Json::Bool(true)));
+    assert_eq!(
+        state.get("initial_cash"),
+        Some(&Json::Int("100000".to_string()))
+    );
+    assert_eq!(
+        state.get("account").unwrap().get("cash"),
+        Some(&Json::Int("100000".to_string()))
+    );
+    assert_eq!(
+        state
+            .get("account")
+            .unwrap()
+            .get("positions")
+            .unwrap()
+            .get("999999")
+            .and_then(Json::as_str),
+        Some("5")
+    );
+    assert_eq!(
+        state
+            .get("extra_note")
+            .unwrap()
+            .get("x")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    // Restore the hand-edited state and execute on the rebalance day: `_execute` rewrites
+    // cash/positions strings from SYMBOLS (extra position key dropped) while the unknown
+    // top-level key, `version` and `initial_cash` token stay untouched.
+    rehash_state(&home, &id, "hand_edit", &backup);
+    let executed = execute(&home, &id);
+    assert_eq!(
+        at(&executed, &["last_step", "outcome"]).as_str(),
+        Some("executed")
+    );
+    let state = read_state(&home, &id);
+    assert!(state
+        .get("account")
+        .unwrap()
+        .get("cash")
+        .unwrap()
+        .as_str()
+        .is_some());
+    assert!(state
+        .get("account")
+        .unwrap()
+        .get("positions")
+        .unwrap()
+        .get("999999")
+        .is_none());
+    assert_eq!(
+        state
+            .get("extra_note")
+            .unwrap()
+            .get("x")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    // A missing snapshot.source is tolerated by `_load`, raises KeyError in `_public`, and a
+    // step saves the advanced state before surfacing that KeyError.
+    rehash_state(&home, &id, "missing_source", &backup);
+    assert_eq!(
+        status_session(&home, &id).unwrap_err().class_name(),
+        "KeyError"
+    );
+    assert_eq!(
+        status_session(&home, &id).unwrap_err().message(),
+        "'source'"
+    );
+    let error = step_session(
+        &home,
+        &id,
+        "hold",
+        "missing source",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.class_name(), "KeyError");
+    let state = read_state(&home, &id);
+    assert_eq!(state.get("cursor").unwrap().as_i64(), Some(1));
+    assert_eq!(
+        state.get("trajectory").unwrap().as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(
+        get_trajectory(&home, &id, 20)
+            .unwrap()
+            .get("items")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // 4-cell price rows (no Volume) remain 4-cell; revealed bars omit Volume and execution works.
+    rehash_state(&home, &id, "row4", &backup);
+    let status = status_session(&home, &id).unwrap();
+    let last_bars = at(&status, &["observation", "bars"])
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .get("bars")
+        .unwrap();
+    assert!(last_bars.get(SYMBOLS[0]).unwrap().get("Close").is_some());
+    assert!(last_bars.get(SYMBOLS[0]).unwrap().get("Volume").is_none());
+    let stepped = execute(&home, &id);
+    let revealed = at(&stepped, &["last_step", "revealed_bars"])
+        .get(SYMBOLS[0])
+        .unwrap();
+    assert!(revealed.get("Close").is_some() && revealed.get("Volume").is_none());
+    assert_eq!(
+        read_state(&home, &id)
+            .get("snapshot")
+            .unwrap()
+            .get("prices")
+            .unwrap()
+            .get(SYMBOLS[0])
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    // Non-object trajectory rows are loaded and preserved; `_public` exposes them as last_step.
+    rehash_state(&home, &id, "traj_nonobject", &backup);
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(status.get("last_step"), Some(&Json::Int("1".to_string())));
+    let held = step_session(
+        &home,
+        &id,
+        "hold",
+        "after nonobject row",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(at(&held, &["last_step", "outcome"]).as_str(), Some("held"));
+    let state = read_state(&home, &id);
+    assert_eq!(
+        state.get("trajectory").unwrap().as_array().unwrap()[0],
+        Json::Int("1".to_string())
+    );
+    assert_eq!(
+        state.get("trajectory").unwrap().as_array().unwrap().len(),
+        2
+    );
+    // `version: 1.0` is accepted by the `!= 1` check and preserved; snapshot extra keys stay.
+    rehash_state(&home, &id, "version_float", &backup);
+    step_session(
+        &home,
+        &id,
+        "hold",
+        "version float",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        read_state(&home, &id).get("version"),
+        Some(&Json::Float(1.0))
+    );
+    rehash_state(&home, &id, "snapshot_extra", &backup);
+    step_session(
+        &home,
+        &id,
+        "hold",
+        "snapshot extra",
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    assert!(read_state(&home, &id)
+        .get("snapshot")
+        .unwrap()
+        .get("extra")
+        .is_some());
+}

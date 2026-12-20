@@ -145,33 +145,95 @@ fn redact_text(text: &str) -> String {
 }
 
 /// `agent.clean`: redact credentials from the serialized JSON, then parse back.
-pub fn clean(value: &Json) -> Json {
+///
+/// Failure modes mirror the original: non-finite floats raise
+/// `ValueError("Out of range float values are not JSON compliant: inf|nan")` before
+/// redaction (`json.dumps(..., allow_nan=False)`), and a replacement that breaks the JSON
+/// syntax raises `JSONDecodeError` from the re-parse. Unlike the old fallback, a failed
+/// parse never returns the unredacted value.
+pub fn clean(value: &Json) -> PaperResult<Json> {
+    if let Some(token) = value.nonfinite_token() {
+        return Err(PaperError::value(format!(
+            "Out of range float values are not JSON compliant: {token}"
+        )));
+    }
     let text = redact_text(&value.dumps());
-    Json::parse(&text).unwrap_or_else(|_| value.clone())
+    Json::parse(&text).map_err(|error| {
+        PaperError::new(
+            "JSONDecodeError",
+            cpython_json_decode_message(&text, &error),
+        )
+    })
 }
 
-fn clean_detail(detail: &str) -> String {
-    clean(&Json::str(detail))
+/// Approximate CPython `json.JSONDecodeError` text from serde_json's error, so `clean`'s
+/// redaction failures carry the same message for the common cases (`Invalid \escape`,
+/// `Expecting property name enclosed in double quotes`, ...). Exact parity for every
+/// malformed redaction output is not claimed (documented in PORT-NOTES).
+fn cpython_json_decode_message(text: &str, serde_error: &str) -> String {
+    let (reason, line, column) = match serde_error.rsplit_once(" at line ") {
+        Some((reason, position)) => {
+            let mut parts = position.split(" column ");
+            let line: usize = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+            let column: usize = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+            (reason.to_string(), line, column)
+        }
+        None => (serde_error.to_string(), 1, 1),
+    };
+    let char_pos = column.saturating_sub(1);
+    let suffix = format!("line {line} column {column} (char {char_pos})");
+    let lower = reason.to_ascii_lowercase();
+    if lower.starts_with("invalid escape") {
+        format!("Invalid \\escape: {suffix}")
+    } else if lower.starts_with("key must be a string") {
+        format!("Expecting property name enclosed in double quotes: {suffix}")
+    } else if lower.starts_with("expected `:`") {
+        format!("Expecting ':' delimiter: {suffix}")
+    } else if lower.starts_with("expected `,`") || lower.starts_with("expected ident") {
+        format!("Expecting ',' delimiter: {suffix}")
+    } else if lower.starts_with("trailing characters") {
+        format!("Extra data: {suffix}")
+    } else if lower.contains("eof while parsing a string") {
+        let start_char = text.find('"').unwrap_or(0);
+        format!(
+            "Unterminated string starting at: line 1 column {} (char {start_char})",
+            start_char + 1
+        )
+    } else {
+        format!("Expecting value: {suffix}")
+    }
+}
+
+fn clean_detail(detail: &str) -> PaperResult<String> {
+    let cleaned = clean(&Json::str(detail))?;
+    Ok(cleaned
         .as_str()
         .map(|text| text.to_string())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 fn object(entries: Vec<(&str, Json)>) -> Json {
     Json::object(entries)
 }
 
-fn print_output(out: &mut dyn Write, value: &Json) {
-    let cleaned = clean(value);
+fn print_output(out: &mut dyn Write, value: &Json) -> PaperResult<()> {
+    let cleaned = clean(value)?;
     let text = match &cleaned {
         Json::Str(text) => text.clone(),
         other => other.pretty(),
     };
     let _ = writeln!(out, "{text}");
+    Ok(())
 }
 
 fn report_error(err: &mut dyn Write, error: &PaperError) {
-    let _ = writeln!(err, "错误: {}", clean_detail(&error.cli_detail()));
+    // Python would raise again from `clean(detail)` inside the except handler if the detail
+    // itself cannot be cleaned; keep the failure visible without echoing the raw detail.
+    let detail = match clean_detail(&error.cli_detail()) {
+        Ok(text) => text,
+        Err(clean_error) => clean_error.cli_detail(),
+    };
+    let _ = writeln!(err, "错误: {detail}");
 }
 
 /// Runtime dependencies for the `paper` commands: the data provider (when a create reaches
@@ -392,18 +454,20 @@ fn execute_command(
                 clock: deps.clock,
                 session_id: deps.session_id,
             };
-            match create_session(home, start, end, options) {
-                Ok(mut result) => {
-                    if let Json::Object(entries) = &mut result {
-                        entries.push((
-                            "creation_run_id".to_string(),
-                            Json::str(creation_id.clone()),
-                        ));
-                    }
-                    let stored = clean(&result);
-                    ledger.finish_run(&creation_id, stored, "completed")?;
-                    Ok((result, 0))
+            let outcome: PaperResult<Json> = (|| {
+                let mut result = create_session(home, start, end, options)?;
+                if let Json::Object(entries) = &mut result {
+                    entries.push((
+                        "creation_run_id".to_string(),
+                        Json::str(creation_id.clone()),
+                    ));
                 }
+                let stored = clean(&result)?;
+                ledger.finish_run(&creation_id, stored, "completed")?;
+                Ok(result)
+            })();
+            match outcome {
+                Ok(result) => Ok((result, 0)),
                 Err(error) => {
                     let failure = object(vec![
                         ("error", Json::str(error.class_name().to_string())),
@@ -431,7 +495,7 @@ fn execute_command(
             let folder = home.join("paper").join("exports");
             std::fs::create_dir_all(&folder).map_err(|error| io_error(error, Some(&folder)))?;
             let path = folder.join(format!("{id}.json"));
-            let content = format!("{}\n", clean(&trajectory).pretty());
+            let content = format!("{}\n", clean(&trajectory)?.pretty());
             atomic_replace(&path, content.as_bytes(), ".memory-")?;
             let exported_steps = trajectory
                 .get("items")
@@ -463,10 +527,13 @@ fn execute_command(
 
 fn finish(out: &mut dyn Write, err: &mut dyn Write, outcome: PaperResult<(Json, i32)>) -> i32 {
     match outcome {
-        Ok((value, code)) => {
-            print_output(out, &value);
-            code
-        }
+        Ok((value, code)) => match print_output(out, &value) {
+            Ok(()) => code,
+            Err(error) => {
+                report_error(err, &error);
+                1
+            }
+        },
         Err(error) => {
             report_error(err, &error);
             1
@@ -527,13 +594,64 @@ pub fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn redaction_matches_clean() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         std::env::set_var("LLM_API_KEY", "test-secret-key-123");
         let value = Json::str("key test-secret-key-123 and sk-abcdefghijklmnop tail");
-        let cleaned = clean(&value);
+        let cleaned = clean(&value).unwrap();
         assert_eq!(cleaned.as_str(), Some("key [REDACTED] and [REDACTED] tail"));
+        std::env::remove_var("LLM_API_KEY");
+    }
+
+    #[test]
+    fn clean_rejects_nonfinite_and_matches_cpython_decode_errors() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        for (value, token) in [
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+            (f64::NAN, "nan"),
+        ] {
+            let error = clean(&Json::object(vec![("k", Json::float(value))])).unwrap_err();
+            assert_eq!(error.class_name(), "ValueError");
+            assert_eq!(
+                error.message(),
+                format!("Out of range float values are not JSON compliant: {token}")
+            );
+        }
+        // A quote inside the secret breaks the structural JSON quotes after replacement:
+        // CPython reports `Expecting property name enclosed in double quotes: line 1 column 2`.
+        std::env::set_var("LLM_API_KEY", "\"");
+        let value = Json::object(vec![("k", Json::str("v \" z"))]);
+        let error = clean(&value).unwrap_err();
+        assert_eq!(error.class_name(), "JSONDecodeError");
+        assert_eq!(
+            error.message(),
+            "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+        );
+        // A literal `\n` (backslash + n) in the secret leaves an invalid escape (`\[`).
+        std::env::set_var("LLM_API_KEY", "\\n");
+        let value = Json::object(vec![("k", Json::str("v \\n z"))]);
+        let error = clean(&value).unwrap_err();
+        assert_eq!(error.class_name(), "JSONDecodeError");
+        assert_eq!(
+            error.message(),
+            "Invalid \\escape: line 1 column 10 (char 9)"
+        );
+        // Single backslashes stay valid JSON after replacement (as in Python).
+        std::env::set_var("LLM_API_KEY", "\\");
+        let value = Json::object(vec![("k", Json::str("v \\ z"))]);
+        let cleaned = clean(&value).unwrap();
+        assert_eq!(cleaned.get_str("k"), Some("v [REDACTED][REDACTED] z"));
+        // The old fallback would have returned the unredacted value; never leak it.
+        std::env::set_var("LLM_API_KEY", "\"");
+        let error = clean(&Json::object(vec![("k", Json::str("secret \" here"))])).unwrap_err();
+        assert!(!error.message().contains("secret"));
+        assert!(!error.message().contains("\""));
         std::env::remove_var("LLM_API_KEY");
     }
 }

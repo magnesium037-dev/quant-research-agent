@@ -17,6 +17,7 @@ qagent-data = { path = "../qagent-data" }
 qagent-episode = { path = "../qagent-episode" }
 qagent-backtest = { path = "../qagent-backtest" }
 qagent-llm = { path = "../qagent-llm" }
+qagent-memory = { path = "../qagent-memory" }
 qagent-paper = { path = "../qagent-paper" }
 qagent-planning = { path = "../qagent-planning" }
 serde_json = { version = "1", features = ["preserve_order"] }

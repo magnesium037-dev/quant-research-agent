@@ -1492,6 +1492,1180 @@
        "status": "completed"
       }
      ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": null
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": []
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       },
+       "last_step": [
+        1
+       ]
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-01"
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       },
+       "last_step": {
+        "advanced": true,
+        "generation": [
+         1
+        ]
+       }
+      },
+      {
+       "status": "active",
+       "observation": {
+        "as_of": "2024-01-02"
+       }
+      }
+     ],
+     "replies": [
+      {
+       "run_id": "r1",
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "op": "runner",
+     "session_id": "s1",
+     "steps": 1,
+     "statuses": [
+      []
+     ],
+     "replies": []
+    }
+   ]
+  },
+  {
+   "name": "float_repr_tie",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "tie",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "0000000000000000000000000000000f"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000f"
+    },
+    {
+     "op": "step",
+     "session_id": "0000000000000000000000000000000f",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "0000000000000000000000000000000f"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "0000000000000000000000000000000f"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000000f"
+    },
+    {
+     "op": "list"
+    }
+   ]
+  },
+  {
+   "name": "extreme_equity_nonfinite",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "extreme",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000010",
+     "action": "execute"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000010",
+     "action": "hold"
+    },
+    {
+     "op": "files"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000010"
+    },
+    {
+     "op": "list"
+    }
+   ]
+  },
+  {
+   "name": "initial_cash_string_exponent_forms",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e_2",
+     "session_id": "00000000000000000000000000000031"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000031"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e-2_0",
+     "session_id": "00000000000000000000000000000032"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000032"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e999999999999",
+     "session_id": "00000000000000000000000000000033"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e-999999999999",
+     "session_id": "00000000000000000000000000000034"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000034"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000034"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000034",
+     "action": "hold",
+     "summary": "tiny cash"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000034"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000034"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "0e999999999999",
+     "session_id": "00000000000000000000000000000035"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e5",
+     "session_id": "00000000000000000000000000000036"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000036"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": " 100000 ",
+     "session_id": "00000000000000000000000000000037"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1_000",
+     "session_id": "00000000000000000000000000000038"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "+100",
+     "session_id": "00000000000000000000000000000039"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": ".5",
+     "session_id": "0000000000000000000000000000003a"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "5.",
+     "session_id": "0000000000000000000000000000003b"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1__0",
+     "session_id": "0000000000000000000000000000003c"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "0_0.0_1",
+     "session_id": "0000000000000000000000000000003d"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "123.4500",
+     "session_id": "0000000000000000000000000000003e"
+    },
+    {
+     "op": "state",
+     "session_id": "0000000000000000000000000000003e"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e9",
+     "session_id": "0000000000000000000000000000003f"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1E+9",
+     "session_id": "00000000000000000000000000000040"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000040"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "initial_cash": "1e1000000000",
+     "session_id": "00000000000000000000000000000041"
+    },
+    {
+     "op": "list"
+    }
+   ]
+  },
+  {
+   "name": "date_iso_week_forms",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-W01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024W01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-W01",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2026-W01-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2019-W01-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2025-W01-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-W01-9",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "9999-W52-7",
+     "end": "9999-12-31",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "9999-W52-1",
+     "end": "9999-12-31",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-W53-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2020-W53-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-1-1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-13-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-00-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-02-30",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-001",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01T00:00:00",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": " 2024-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024W1",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024011",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "0001-01-01",
+     "end": "2024-01-05",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "0001-01-01",
+     "end": "0001-01-02",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "9999-12-31",
+     "end": "9999-12-31",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-05",
+     "end": "2024-01-01",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-01",
+     "session_id": "00000000000000000000000000000011"
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000011"
+    }
+   ]
+  },
+  {
+   "name": "paper_list_uppercase_extension",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "session_id": "00000000000000000000000000000012"
+    },
+    {
+     "op": "rename_state",
+     "session_id": "00000000000000000000000000000012"
+    },
+    {
+     "op": "list"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000012"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000012"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000012"
+    }
+   ]
+  },
+  {
+   "name": "paper_state_rehashed_contract",
+   "steps": [
+    {
+     "op": "create",
+     "fixture": "base",
+     "calendar": "base",
+     "today": "2026-12-19",
+     "start": "2024-01-01",
+     "end": "2024-01-02",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "backup_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "row4"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "row4"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "row6"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "row6"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "int_prices"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "int_prices"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "initial_cash_int"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "initial_cash_int"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "account_cash_int"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "account_cash_int"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "extra_top"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "hold",
+     "summary": "extra_top"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "traj_nonobject"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "hold",
+     "summary": "traj_nonobject"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "traj_extra_key"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "traj_extra_key"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "version_true"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "hold",
+     "summary": "version_true"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "version_float"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "version_float"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "positions_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "hold",
+     "summary": "positions_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "positions_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "positions_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "missing_source"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "hold",
+     "summary": "missing_source"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "restore_state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "rehash",
+     "session_id": "00000000000000000000000000000013",
+     "case": "snapshot_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "step",
+     "session_id": "00000000000000000000000000000013",
+     "action": "execute",
+     "summary": "snapshot_extra"
+    },
+    {
+     "op": "status",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "state",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "trajectory",
+     "session_id": "00000000000000000000000000000013"
+    },
+    {
+     "op": "files"
+    },
+    {
+     "op": "list"
     }
    ]
   }

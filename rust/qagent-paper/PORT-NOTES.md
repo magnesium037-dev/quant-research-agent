@@ -6,6 +6,103 @@ tests (real `store::Store`, not in the differential); NOT wired into `rust/app`,
 in `rust/MAP.md` (lead integrates).** No PyO3, no Python runtime in the crate, no network in
 default tests, original Python and other crates untouched, no commits/pushes.
 
+## 2026-12-20 review-response addendum (R1–R9, 20:30–22:00)
+
+Current numbers after the R1–R9 pass (rebuilt driver + golden): **cargo test 41 passed / 0
+failed / 0 ignored** (lib 10, cli 6, golden 1, paper 16, runner 8); clippy `-D warnings`
+clean; `cargo fmt --check` clean; **differential 20 scenarios / 332 lines / 332 byte-exact /
+0 mismatches / 241 assertions**; golden **3,417,048 bytes** (332 lines), matches Python;
+`cargo check --offline` for `qagent-episode`, `qagent-agent`, `rust/app` all pass (no edits
+outside this crate). `Dec::quantize_down` is now `pub fn quantize_down<E: Into<i64>>(...)`
+so `qagent-episode`'s `i32` `unit_exp()` and `i64` callers both compile without touching
+episode.
+
+- **R1 (float repr ties / state digest)**: `qagent-core::format_python_float` in the current
+  working tree already produces CPython's even-last-digit shortest repr (37,691-value probe
+  per review; this crate was rebuilt against it; no edit to qagent-core). New scenario
+  `float_repr_tie` uses the five positive tie values from the review (`971153242725972.25`,
+  `96522918098731.12` → see `tests/make_fixtures.py` / driver `TIES`) across the fixed universe and
+  checks create/status/step/trajectory/state/list. The persisted state bytes (including
+  `snapshot_id` and the `.2` repr) are byte-identical between Python and Rust, and the same
+  Python-written byte stream is loaded by Rust in the same scenario (`status` after the
+  step, trajectory, list), so the tie-digest cross-read holds transitively. The app
+  `qagent.exe` still needs a rebuild by the lead to pick up the fixed core.
+- **R2 (non-finite values)**: `encoded_state` rejects any non-finite `Float` before creating
+  the temp file with `ValueError("Out of range float values are not JSON compliant: inf |
+  -inf | nan")`; `_load` treats a non-finite snapshot digest the same as Python's
+  `allow_nan=False` failure (`unavailable or invalid`). Scenario
+  `extreme_equity_nonfinite` (1e308 opens from 2024-01-02; execute then hold) verifies the
+  exact error text, unchanged state bytes, cursor 1, no `.tmp` file and a working `status`.
+  `clean` is fallible: non-finite input raises the same `ValueError`, a redaction that
+  breaks JSON raises `JSONDecodeError`, and it never falls back to the unredacted value;
+  `cli_test.rs` covers a stored `1E+400` cash string whose public view is `Infinity`
+  (`错误: Out of range float values are not JSON compliant: inf`, exit 1, state unchanged).
+- **R3 (`initial_cash` string exponent forms)**: `Dec` exponents are now `i64`; `Dec::parse`
+  accepts underscores in the exponent (`1e_2`, `1e-2_0`) and huge exponents
+  (`1e999999999999`, `1e-999999999999`, `0e999999999999`), with Python's context bounds
+  (`Emin/Emax = ±999999`, `Etiny = Emin - prec + 1`) applied after add/mul/div: subnormals
+  underflow to `0E-1000038` at prec 40, zero results clamp to `[Etiny, Emax]`, `tiny/tiny =
+  1`. Scenario `initial_cash_string_exponent_forms` covers 17 string forms (including
+  `" 100000 "`, `"1_000"`, `"+100"`, `".5"`, `"5."`, `"1__0"`, `"0_0.0_1"`, `"123.4500"`,
+  `"1e9"`, `"1E+9"`, the three range errors, and tiny-cash hold → cash 0.0 / net_value 0.0 /
+  total_return -1.0 / drawdown 1.0); unit + paper tests mirror it. Positive overflow
+  (`adjusted > Emax`, which would trap `decimal.Overflow`) is still not modelled (extreme
+  domain, documented).
+- **R4 (ISO week/date forms)**: the current `qagent-data` working tree's `parse_py_date`
+  matches all 25 cases in scenario `date_iso_week_forms` (7/10-char week dates, cross-year
+  week 1, weekday 9, week 53, `9999-W52-7` → `year 10000 is out of range`, `9999-W52-1`,
+  `0001-01-01`, `2024-1-1`, `2024-001`, `2024-01-01T00:00:00`, leading space, `2024W1`,
+  `2024011`, reversed/same-day/six-year/today-exclusion) — 0 mismatches; no paper-local
+  mapping was added. If `qagent-data::time` regresses, this scenario will fail.
+- **R5 (runner mock/typed boundary)**: `run_session` now models Python's `value.get(...)`
+  `AttributeError` for non-mapping `status`/`observation`/`last_step`/`generation`
+  (`'NoneType'|'list' object has no attribute 'get'`, checked before/after research in the
+  original order); five cases are in the `runner` scenario. `ResearchReply` keeps the typed
+  `run_id/status: String` contract: the driver rejects non-string/missing reply fields with
+  `TypeError("RunnerBackend requires string run_id and status")` instead of coercing
+  (deliberately not in the golden; real `run_research` cannot produce them). The numeric
+  `generation.run_id == reply.run_id` mock case is therefore outside the typed contract.
+- **R6 (Windows `.JSON` extension)**: `list_state_files` matches `*.json` case-insensitively
+  on Windows and case-sensitively on POSIX; `file_stem` strips the last extension as
+  `pathlib` does (`<id>.JSON` → `<id>`). Scenario `paper_list_uppercase_extension` renames on
+  Windows only (POSIX keeps `.json`), so list/status/state output is identical on both
+  platforms; `cfg(windows)` Rust test covers it.
+- **R7 (re-hashed / hand-edited state)**: lossless refactor: snapshot price rows are kept as
+  raw JSON cells (integer tokens stay integers in bars/state; 4-cell rows have no Volume and
+  revealed/observed bars omit it; 6-cell rows keep the extra cell in the snapshot and use
+  the first five); `account` fields, `initial_cash`, `version` (`true`/`1.0`) and unknown
+  top-level/account/position keys are preserved; numeric `initial_cash`/`account.cash`
+  are accepted by `_decimal`; non-object trajectory rows load and surface as `last_step`;
+  missing `snapshot.source` loads, then `_public` raises `KeyError('source')` (a step saves
+  the advanced state before raising); `_execute` rebuilds `account.positions` from the fixed
+  symbols (extra position key dropped on execute, preserved on hold). Scenario
+  `paper_state_rehashed_contract` runs 14 cases (restore → rehash → status → step → status →
+  state → trajectory) and `paper_test::rehashed_hand_edited_state_contract` mirrors them.
+  Still strict (documented, not lossless): malformed snapshot/dates/prices object shapes,
+  missing account/benchmark/initial_cash at load, non-object account, and non-string
+  evaluation dates map to `Paper session unavailable or invalid` rather than a later Python
+  exception; structural rows with fewer than four cells fail at use with the original
+  `IndexError`/`KeyError`.
+- **R8 (CLI argparse / `clean`)**: the `clean` leak is fixed (fallible, no fallback);
+  `cpython_json_decode_message` maps serde_json errors to CPython's common messages
+  (`Invalid \escape`, `Expecting property name enclosed in double quotes`, `Expecting ','`/
+  `':' delimiter`, `Extra data`, `Unterminated string`; unit tests check the `"` and `\`
+  secret cases); exact text for arbitrary malformed redaction outputs is not claimed.
+  Argparse semantics are still intentionally narrow (`qagent-paper::cli` parses the six
+  paper commands; malformed args exit 2 without argparse usage text; extra positionals and
+  non-canonical int forms are not replicated) — `rust/app` keeps its narrow-shape
+  declaration + Python fallback for them. Top-level `cli.main` wiring remains in app.
+- **R9 (`qagent-data` dependency)**: `DataClientProvider` delegates to `qagent-data`; no
+  paper-local network/parse logic was added and no live probe was run here. The provider
+  path in the differential still uses `FixtureProvider`. Keep the production-default
+  fallback/Python decision for `paper create`/`paper run` until `qagent-data`'s review and
+  live probes are accepted and the app agent adapter is wired; the 332-line differential is
+  offline evidence, not production-data evidence.
+- **Not addressed in this pass**: real network/AKShare/Tencent behaviour, real agent
+  `run_research` (tools/SSE/model), `qagent.exe` rebuild, cross-process Unix lock, argparse
+  parity, NaN/Infinity token loading of manually edited state (parser accepts Python tokens,
+  but non-finite snapshot/trajectory values follow the R2/load rules above).
+
 ## Files
 
 - `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`

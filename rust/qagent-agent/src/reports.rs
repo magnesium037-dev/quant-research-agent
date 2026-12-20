@@ -16,7 +16,8 @@ use qagent_planning::number::{py_g_f64, py_str_value, py_truthy};
 use crate::error::AgentError;
 use crate::tools::SECTIONS;
 use crate::value::{
-    char_len, clean, encoded, get, py_eq, py_str, py_type_name, title_text, truncate_chars, truthy,
+    char_len, clean, encoded, get, py_eq, py_str, py_strip, py_type_name, title_text,
+    truncate_chars, truthy,
 };
 
 /// Citation table: `S1 -> source record` in insertion order.
@@ -115,6 +116,9 @@ pub fn add_sources(
     let Value::Object(mut map) = payload else {
         return Ok(payload);
     };
+    // `items = payload.get("items", payload.get("data", []))`: a dict/str iterates keys or
+    // characters (none are dicts, so no citations and the payload stays untouched); only an
+    // actual list is mutated and written back.
     let items_key = if map.contains_key("items") {
         "items"
     } else if map.contains_key("data") {
@@ -127,22 +131,14 @@ pub fn add_sources(
     } else {
         map.get(items_key).cloned().unwrap_or(Value::Null)
     };
-    let items: Vec<Value> = match items_value {
-        Value::Array(items) => items,
-        Value::Object(object) => object
-            .keys()
-            .map(|key| Value::String(key.clone()))
-            .collect(),
-        Value::String(text) => text
-            .chars()
-            .map(|ch| Value::String(ch.to_string()))
-            .collect(),
-        other => {
-            return Err(type_error(format!(
+    let Some(items) = items_value.as_array().cloned() else {
+        return match items_value {
+            Value::Object(_) | Value::String(_) => Ok(Value::Object(map)),
+            other => Err(type_error(format!(
                 "'{}' object is not iterable",
                 py_type_name(&other)
-            )))
-        }
+            ))),
+        };
     };
     let requested: Option<Value> = match arguments {
         None => None,
@@ -155,9 +151,9 @@ pub fn add_sources(
         Some(_) => None,
     };
     let mut new_items: Vec<Value> = Vec::new();
-    for item in items {
-        let Value::Object(mut item_map) = item else {
-            new_items.push(item);
+    for item in &items {
+        let Value::Object(mut item_map) = item.clone() else {
+            new_items.push(item.clone());
             continue;
         };
         let source_id = format!("S{}", sources.len() + 1);
@@ -238,7 +234,19 @@ const PAYLOAD_KEYS: [&str; 25] = [
 ];
 
 /// `model_tool_payload(name, payload)`: structured, bounded tool context for the model.
-pub fn model_tool_payload(name: &str, payload: &Value) -> Result<Value, AgentError> {
+pub fn model_tool_payload_value(name: &Value, payload: &Value) -> Result<Value, AgentError> {
+    // Python: `name == "run_backtest"` / membership are safe for any JSON value, then
+    // `name.startswith("episode_")` raises AttributeError for non-strings (None/int/...).
+    let Some(name_text) = name.as_str() else {
+        return Err(AgentError::exception(
+            "AttributeError",
+            format!(
+                "'{}' object has no attribute 'startswith'",
+                py_type_name(name)
+            ),
+        ));
+    };
+    let name = name_text;
     let mut payload = payload.clone();
     if name == "run_backtest" {
         payload = experiment_summary(&payload)?;
@@ -287,6 +295,11 @@ pub fn model_tool_payload(name: &str, payload: &Value) -> Result<Value, AgentErr
     result.insert("data".to_string(), Value::Array(compact));
     result.insert("item_count".to_string(), Value::Number(items.len().into()));
     Ok(Value::Object(result))
+}
+
+/// `model_tool_payload(name, payload)` for a string tool name.
+pub fn model_tool_payload(name: &str, payload: &Value) -> Result<Value, AgentError> {
+    model_tool_payload_value(&Value::String(name.to_string()), payload)
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +432,7 @@ pub fn parse_sections(answer: &str, failures: &mut Vec<String>) -> Option<Value>
         let headings: Vec<&String> = parts[1..].iter().step_by(2).collect();
         let bodies: Vec<&String> = parts[2..].iter().step_by(2).collect();
         for (heading, body) in headings.into_iter().zip(bodies) {
-            let text = body.trim().to_string();
+            let text = py_strip(body).to_string();
             if found.iter().any(|(key, _)| key == heading) {
                 extra.push(text);
             } else {
@@ -452,7 +465,7 @@ pub fn parse_sections(answer: &str, failures: &mut Vec<String>) -> Option<Value>
     }
     let leftover: Vec<String> = extra
         .into_iter()
-        .filter(|text| !text.trim().is_empty())
+        .filter(|text| !crate::value::py_is_blank(text))
         .collect();
     if !leftover.is_empty() {
         let current = sections
@@ -466,7 +479,7 @@ pub fn parse_sections(answer: &str, failures: &mut Vec<String>) -> Option<Value>
         );
         sections.insert(
             "未知项".to_string(),
-            Value::String(merged.trim().to_string()),
+            Value::String(py_strip(&merged).to_string()),
         );
     }
     Some(Value::Object(sections))
@@ -527,7 +540,7 @@ pub fn render_report(
     redactor: &Redactor,
 ) -> Result<Value, AgentError> {
     let mut answer = answer.to_string();
-    if !answer.trim().is_empty() && !answer.trim_start().starts_with('{') {
+    if !crate::value::py_is_blank(&answer) && !crate::value::py_lstrip(&answer).starts_with('{') {
         if sources.is_empty() && experiments.is_empty() {
             let mut map = Map::new();
             map.insert("reply".to_string(), Value::String(answer));
@@ -547,7 +560,7 @@ pub fn render_report(
             && map
                 .get("reply")
                 .and_then(Value::as_str)
-                .map(|body| !body.trim().is_empty())
+                .map(|body| !crate::value::py_is_blank(body))
                 .unwrap_or(false)
             && sources.is_empty()
             && experiments.is_empty()
@@ -697,12 +710,52 @@ fn format_signed_percent_2(x: f64) -> String {
     format!("{:+}%", format!("{:+.2}", x * 100.0))
 }
 
-fn format_signed_int(value: &Value) -> String {
-    let text = py_str(value);
-    if text.starts_with('-') || text.starts_with('+') {
-        text
-    } else {
-        format!("+{text}")
+/// Python `f"{value:+d}"` on a JSON value: only `int` is accepted; bool/float/str raise
+/// `ValueError("Unknown format code 'd' for object of type '<type>'")`, while non-number
+/// objects raise the unsupported-format `TypeError`.
+fn format_signed_int(value: &Value) -> Result<String, AgentError> {
+    match value {
+        Value::Number(number) => {
+            if qagent_memory::pyvalue::int_text(number).is_some() {
+                let text = py_str(value);
+                if text.starts_with('-') || text.starts_with('+') {
+                    Ok(text)
+                } else {
+                    Ok(format!("+{text}"))
+                }
+            } else {
+                Err(value_error(
+                    "Unknown format code 'd' for object of type 'float'",
+                ))
+            }
+        }
+        Value::Bool(_) => Err(value_error(
+            "Unknown format code 'd' for object of type 'bool'",
+        )),
+        Value::String(_) => Err(value_error(
+            "Unknown format code 'd' for object of type 'str'",
+        )),
+        other => Err(type_error(format!(
+            "unsupported format string passed to {}.__format__",
+            py_type_name(other)
+        ))),
+    }
+}
+
+/// Python `"\n".join("- " + w for w in iterable)`: list/str/dict iterate items/chars/keys;
+/// other values raise `TypeError("<type> object is not iterable")`.
+fn warning_lines(value: &Value) -> Result<Vec<String>, AgentError> {
+    match value {
+        Value::Array(items) => Ok(items
+            .iter()
+            .map(|item| format!("- {}", py_str(item)))
+            .collect()),
+        Value::String(text) => Ok(text.chars().map(|ch| format!("- {ch}")).collect()),
+        Value::Object(map) => Ok(map.keys().map(|key| format!("- {key}")).collect()),
+        other => Err(type_error(format!(
+            "'{}' object is not iterable",
+            py_type_name(other)
+        ))),
     }
 }
 
@@ -803,7 +856,7 @@ fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
                 let current = require(row, "current_quantity").map(py_str)?;
                 let target = require(row, "target_quantity").map(py_str)?;
                 let planned = require(row, "planned_quantity").map(py_str)?;
-                let difference = format_signed_int(require(row, "difference")?);
+                let difference = format_signed_int(require(row, "difference")?)?;
                 let reference = require(row, "reference_price")?
                     .as_f64()
                     .unwrap_or(f64::NAN);
@@ -891,15 +944,10 @@ fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
     }
     let warnings = get(plan, "warnings").cloned().unwrap_or(Value::Null);
     if py_truthy(&warnings) {
-        if let Some(items) = warnings.as_array() {
-            text.push('\n');
-            let lines: Vec<String> = items
-                .iter()
-                .map(|item| format!("- {}", py_str(item)))
-                .collect();
-            text.push_str(&lines.join("\n"));
-            text.push('\n');
-        }
+        let lines = warning_lines(&warnings)?;
+        text.push('\n');
+        text.push_str(&lines.join("\n"));
+        text.push('\n');
     }
     Ok(text)
 }
@@ -956,25 +1004,16 @@ pub fn render_action_report(
             }
         }
         text.push('\n');
-        let warnings = get(review, "warnings").cloned().unwrap_or(Value::Null);
-        let warning_text = if let Some(items) = warnings.as_array() {
-            items
-                .iter()
-                .map(|item| format!("- {}", py_str(item)))
-                .collect::<Vec<_>>()
-                .join("\n")
-        } else if py_truthy(&warnings) {
-            return Err(type_error(format!(
-                "'{}' object is not iterable",
-                py_type_name(&warnings)
-            )));
-        } else {
-            String::new()
+        // `review.get("warnings", [])`: only a missing key defaults to []; a present
+        // None/number is not iterable in the original.
+        let warning_text = match get(review, "warnings") {
+            None => String::new(),
+            Some(warnings) => warning_lines(warnings)?.join("\n"),
         };
         text.push_str(&warning_text);
     }
     let mut prose = if !plans.is_empty() || !reviews.is_empty() {
-        answer.trim().to_string()
+        py_strip(answer).to_string()
     } else {
         String::new()
     };
@@ -1103,11 +1142,11 @@ pub fn render_paper_report(
         text.push_str("\n```\n");
     }
     let mut prose = if !steps.is_empty() {
-        answer.trim().to_string()
+        py_strip(answer).to_string()
     } else {
         String::new()
     };
-    if prose.trim_start().starts_with('{') {
+    if crate::value::py_lstrip(&prose).starts_with('{') {
         prose = match pyjson::loads(&prose) {
             Ok(Value::Object(map)) => map
                 .values()

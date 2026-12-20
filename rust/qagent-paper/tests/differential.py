@@ -11,6 +11,7 @@ Usage (from the repository root):
   .venv\\Scripts\\python.exe rust\\qagent-paper\\tests\\differential.py --write-golden
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -88,6 +89,23 @@ def build_fixture(name, source, calendars):
                 "Open": values, "High": [x + 1 for x in values],
                 "Low": [x - 1 for x in values], "Close": values, "Volume": 1000.0,
             }, index=dates)
+    elif name == "tie":
+        dates = base
+        ties = [971153242725972.25, 96522918098731.12, 1015760201120241.2,
+                171271563862778.12, 1722935127840000.2]
+        for number, symbol in enumerate(SYMBOLS):
+            value = ties[number] if number < len(ties) else 10 + number * 0.1
+            frames[symbol] = pd.DataFrame({
+                "Open": [value] * len(dates), "High": [value] * len(dates),
+                "Low": [value] * len(dates), "Close": [value] * len(dates),
+                "Volume": [1000.0] * len(dates),
+            }, index=dates)
+    elif name == "extreme":
+        dates = base
+        base_frames(dates, lambda n, length: [10 + i * (.02 if n < 2 else -.01) for i in range(length)])
+        for frame in frames.values():
+            frame.loc["2024-01-02":, ["Open", "High", "Low", "Close"]] = 1e308
+            frame.loc["2024-01-02":, "Volume"] = 1000.0
     else:
         raise ValueError(f"unknown fixture recipe {name}")
     for symbol in frames:
@@ -232,6 +250,31 @@ def run_python_scenario(scenario, calendars, home):
             data["snapshot"]["prices"][paper.SYMBOLS[0]][-1][0] = 999999
             path.write_text(json.dumps(data), encoding="utf-8")
             line["ok"] = True
+        elif op == "rename_state":
+            session_id = step.get("session_id")
+            path = home / "paper" / (session_id + ".json")
+            if os.name == "nt":
+                path.rename(path.with_suffix(".JSON"))
+            line["ok"] = True
+        elif op == "backup_state":
+            session_id = step.get("session_id")
+            shutil.copyfile(home / "paper" / (session_id + ".json"), home / "state.base")
+            line["ok"] = True
+        elif op == "restore_state":
+            session_id = step.get("session_id")
+            shutil.copyfile(home / "state.base", home / "paper" / (session_id + ".json"))
+            line["ok"] = True
+        elif op == "rehash":
+            session_id = step.get("session_id")
+            path = home / "paper" / (session_id + ".json")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            mutate_state(data, step.get("case", ""))
+            snapshot = json.dumps(data["snapshot"], ensure_ascii=False, sort_keys=True,
+                                  separators=(",", ":"), allow_nan=False).encode("utf-8")
+            data["snapshot_id"] = hashlib.sha256(snapshot).hexdigest()
+            path.write_text(json.dumps(data, ensure_ascii=False, sort_keys=True,
+                                       separators=(",", ":"), allow_nan=False), encoding="utf-8")
+            line["ok"] = True
         elif op == "runner":
             session_id = step.get("session_id")
             steps = step.get("steps", 1)
@@ -270,6 +313,46 @@ def run_python_scenario(scenario, calendars, home):
     return lines
 
 
+def mutate_state(state, case):
+    """R7 hand-edit contract cases; `paper-driver.rs::mutate_state` applies the same edits."""
+    if case in ("row4", "row6"):
+        for symbol in SYMBOLS:
+            rows = state["snapshot"]["prices"][symbol]
+            if case == "row4":
+                for row in rows:
+                    row.pop()
+            else:
+                for row in rows:
+                    row.append(777)
+    elif case == "int_prices":
+        for symbol in SYMBOLS:
+            for i in range(len(state["snapshot"]["prices"][symbol])):
+                state["snapshot"]["prices"][symbol][i] = [12, 13, 11, 12, 1000]
+    elif case == "initial_cash_int":
+        state["initial_cash"] = 100000
+    elif case == "account_cash_int":
+        state["account"]["cash"] = 100000
+    elif case == "extra_top":
+        state["extra_note"] = {"x": [1, 2, 3]}
+        state["schema"] = 7
+    elif case == "traj_nonobject":
+        state["trajectory"] = [1]
+    elif case == "traj_extra_key":
+        state["trajectory"] = [{"attempt": 1, "step": 1, "advanced": False, "note": "x"}]
+    elif case == "version_true":
+        state["version"] = True
+    elif case == "version_float":
+        state["version"] = 1.0
+    elif case == "positions_extra":
+        state["account"]["positions"]["999999"] = "5"
+    elif case == "missing_source":
+        state["snapshot"].pop("source", None)
+    elif case == "snapshot_extra":
+        state["snapshot"]["extra"] = {"a": 1}
+    else:
+        raise ValueError(f"unknown rehash case {case}")
+
+
 def run_rust(workdir, rust_bin, fixtures=FIXTURES):
     proc = subprocess.run(
         [str(rust_bin), str(fixtures), str(workdir)],
@@ -291,7 +374,8 @@ def normalize(value, home_text, escaped_home):
 
 
 def compact(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    # `allow_nan=True` (CPython default) renders `Infinity`/`NaN` tokens like `Json::dumps`.
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=True)
 
 
 def assertions(python_lines):
@@ -441,6 +525,143 @@ def assertions(python_lines):
     for idx in (5, 6, 7, 8):
         check(runner[idx]["result"]["kind"] == "error" and "steps" in runner[idx]["result"]["error"]["message"] and runner[idx]["calls"] == [] and runner[idx]["status_calls"] == 0, f"runner invalid steps {idx}")
     check(runner[9]["result"]["value"]["generated_steps"] == 1 and runner[9]["result"]["value"]["status"] == "completed", "runner missing before observation")
+    # R5: truthy non-mapping observation/last_step/generation (and non-dict status) raise the
+    # original's AttributeError; the typed reply contract stays out of the differential.
+    for idx, (type_name, expected_calls) in [(10, ("NoneType", 1)), (11, ("list", 1)), (12, ("list", 1)), (13, ("list", 1)), (14, ("list", 0))]:
+        err = runner[idx]["result"]["error"]
+        check(runner[idx]["result"]["kind"] == "error" and err["class"] == "AttributeError" and err["message"] == f"'{type_name}' object has no attribute 'get'", f"runner attribute {idx}: {err}")
+        check(len(runner[idx]["calls"]) == expected_calls, f"runner attribute calls {idx}")
+
+    # R1: float repr ties -> state digest / mutual readability (self-consistent Python digest).
+    tie = by_scenario["float_repr_tie"]
+    tie_state_text = tie[5]["text"]
+    tie_state = json.loads(tie_state_text)
+    snapshot_bytes = json.dumps(tie_state["snapshot"], ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"), allow_nan=False).encode("utf-8")
+    check(hashlib.sha256(snapshot_bytes).hexdigest() == tie_state["snapshot_id"], "tie digest self-check")
+    check("971153242725972.2" in tie_state_text, "tie value uses CPython even repr")
+    check(tie[2]["result"]["value"]["last_step"]["outcome"] == "executed", "tie step executed")
+    check(len(tie[6]["result"]["value"]) == 1, "tie list")
+
+    # R2: non-finite account view -> ValueError before save, state stays at cursor 1.
+    ext = by_scenario["extreme_equity_nonfinite"]
+    check(ext[1]["result"]["kind"] == "value" and ext[1]["result"]["value"]["account"]["equity"] == 100000.0, "extreme before")
+    check(ext[2]["result"]["kind"] == "value" and ext[2]["result"]["value"]["completed_steps"] == 1, "extreme first step")
+    check(ext[4]["result"]["kind"] == "error" and ext[4]["result"]["error"]["class"] == "ValueError" and ext[4]["result"]["error"]["message"] == "Out of range float values are not JSON compliant: inf", "extreme error text")
+    check(not any(n.endswith(".tmp") for n in ext[5]["names"]), "extreme no temp file")
+    ext_state = json.loads(ext[6]["text"])
+    check(ext_state["cursor"] == 1 and "Infinity" not in ext[6]["text"], "extreme state unchanged")
+    check(ext[7]["result"]["kind"] == "value" and ext[7]["result"]["value"]["completed_steps"] == 1, "extreme status after")
+    check(len(ext[8]["result"]["value"]["items"]) == 1, "extreme trajectory")
+    check(len(ext[9]["result"]["value"]) == 1, "extreme list")
+
+    # R3: initial_cash string exponent forms.
+    cash = by_scenario["initial_cash_string_exponent_forms"]
+    cash_states = {}
+    for line in cash:
+        if line["kind"] == "state":
+            state = json.loads(line["text"])
+            cash_states[state["session_id"]] = state
+    cash_cases = ["1e_2", "1e-2_0", "1e999999999999", "1e-999999999999", "0e999999999999",
+                  "1e5", " 100000 ", "1_000", "+100", ".5", "5.", "1__0", "0_0.0_1",
+                  "123.4500", "1e9", "1E+9", "1e1000000000"]
+    expected_ok = {"1e_2": "1E+2", "1e-2_0": "1E-20", "1e-999999999999": "1E-999999999999",
+                   "1e5": "1E+5", "1E+9": "1E+9", "123.4500": "123.4500"}
+    for i, case in enumerate(cash_cases):
+        sid = format(0x31 + i, "032x")
+        if case in expected_ok:
+            check(sid in cash_states and cash_states[sid]["initial_cash"] == expected_ok[case], f"cash state {case!r}")
+    ok_count = sum(1 for line in cash if line["kind"] == "state")
+    check(ok_count == 6, "cash state count")
+    # 1e-999999999999 creates and advances with tiny-cash accounting.
+    tiny_sid = format(0x31 + 3, "032x")
+    tiny_status = [line for line in cash if line["kind"] == "status" and line["result"]["kind"] == "value" and line["result"]["value"]["session_id"] == tiny_sid]
+    check(len(tiny_status) == 2 and tiny_status[0]["result"]["value"]["initial_cash"] == 0.0, "tiny cash status")
+    tiny_account = tiny_status[1]["result"]["value"]["account"]
+    check(tiny_status[1]["result"]["value"]["completed_steps"] == 1
+          and tiny_account["cash"] == 0.0 and tiny_account["net_value"] == 0.0
+          and tiny_account["total_return"] == -1.0 and tiny_account["max_drawdown"] == 1.0,
+          "tiny cash step (subnormal underflow -> 0E-1000038)")
+    check(cash[-1]["result"]["value"] and len(cash[-1]["result"]["value"]) == 14, "cash list count")
+    cash_errors = [line for line in cash if line["kind"] == "create" and line["result"]["kind"] == "error"]
+    check(len(cash_errors) == 3, "cash errors count")
+
+    # R4: ISO week/date edge texts.
+    dates = by_scenario["date_iso_week_forms"]
+    date_cases = [("2024-W01","2024-01-05"),("2024W01","2024-01-05"),("2024-01-01","2024-W01"),("2026-W01-1","2024-01-05"),("2019-W01-1","2024-01-05"),("2025-W01-1","2024-01-05"),("2024-W01-9","2024-01-05"),("9999-W52-7","9999-12-31"),("9999-W52-1","9999-12-31"),("2024-W53-1","2024-01-05"),("2020-W53-1","2024-01-05"),("2024-1-1","2024-01-05"),("2024-13-01","2024-01-05"),("2024-00-01","2024-01-05"),("2024-02-30","2024-01-05"),("2024-001","2024-01-05"),("2024-01-01T00:00:00","2024-01-05"),(" 2024-01-01","2024-01-05"),("2024W1","2024-01-05"),("2024011","2024-01-05"),("0001-01-01","2024-01-05"),("0001-01-01","0001-01-02"),("9999-12-31","9999-12-31"),("2024-01-05","2024-01-01"),("2024-01-01","2024-01-01")]
+    for i, (start, _end) in enumerate(date_cases):
+        result = dates[i]["result"]
+        if start in ("2024-W01","2024W01","2024-01-01") and _end in ("2024-01-05","2024-W01"):
+            pass
+        if start in ("2024-W01", "2024W01", "2026-W01-1", "2019-W01-1", "2025-W01-1", "9999-W52-1", "2020-W53-1") or _end == "2024-W01":
+            check(result["kind"] == "error" and result["error"]["message"] == "Dates must use YYYY-MM-DD", f"date week format {start}")
+        elif start == "9999-W52-7":
+            check(result["kind"] == "error" and result["error"]["message"] == "year 10000 is out of range", "date year 10000")
+        elif start in ("2024-W01-9", "2024-W53-1", "2024-1-1", "2024-001", "2024-01-01T00:00:00", " 2024-01-01", "2024W1", "2024011"):
+            check(result["kind"] == "error" and result["error"]["message"].startswith("Invalid isoformat string"), f"date invalid {start!r}/{_end!r}: {result}")
+        elif start == "2024-13-01":
+            check(result["kind"] == "error" and result["error"]["message"] == "month must be in 1..12", "date month")
+        elif start in ("2024-00-01", "2024-02-30"):
+            check(result["kind"] == "error" and (result["error"]["message"] == "month must be in 1..12" or result["error"]["message"] == "day is out of range for month"), f"date month/day {start}")
+        elif start == "0001-01-01" and _end == "2024-01-05":
+            check(result["kind"] == "error" and result["error"]["message"] == "Paper date range must be ordered and at most six years", "date six years")
+        elif start == "0001-01-01":
+            check(result["kind"] == "error" and "calendar" in result["error"]["message"], "date year 1 calendar")
+        elif start == "9999-12-31":
+            check(result["kind"] == "error" and "today is excluded" in result["error"]["message"], "date year 9999 today")
+        elif start == "2024-01-05":
+            check(result["kind"] == "error" and "ordered" in result["error"]["message"], "date reversed")
+        elif start == "2024-01-01" and _end == "2024-01-01":
+            check(result["kind"] == "value", "date exact day")
+
+    # R6: Windows glob matches `<id>.JSON` (POSIX leaves the lowercase file).
+    upper = by_scenario["paper_list_uppercase_extension"]
+    check(len(upper[2]["result"]["value"]) == 1 and upper[2]["result"]["value"][0]["session_id"] == "00000000000000000000000000000012", "uppercase list")
+    check(upper[3]["result"]["kind"] == "value", "uppercase status")
+    check('"session_id":"00000000000000000000000000000012"' in upper[4]["text"], "uppercase state")
+
+    # R7: re-hashed hand-edited state contract.
+    rehash = by_scenario["paper_state_rehashed_contract"]
+    cases = [("row4", "execute"), ("row6", "execute"), ("int_prices", "execute"),
+             ("initial_cash_int", "execute"), ("account_cash_int", "execute"),
+             ("extra_top", "hold"), ("traj_nonobject", "hold"), ("traj_extra_key", "execute"),
+             ("version_true", "hold"), ("version_float", "execute"),
+             ("positions_extra", "hold"), ("positions_extra", "execute"),
+             ("missing_source", "hold"), ("snapshot_extra", "execute")]
+    states7 = {}
+    for k, (case, action) in enumerate(cases):
+        base = 2 + 7 * k
+        status_before = rehash[base + 2]["result"]
+        step_line = rehash[base + 3]
+        status_after = rehash[base + 4]["result"]
+        state_line = rehash[base + 5]
+        if case == "missing_source":
+            check(status_before["kind"] == "error" and status_before["error"]["class"] == "KeyError" and status_before["error"]["message"] == "'source'", "r7 missing source status")
+            check(step_line["result"]["kind"] == "error" and step_line["result"]["error"]["class"] == "KeyError", "r7 missing source step")
+            check(status_after["kind"] == "error" and status_after["error"]["class"] == "KeyError", "r7 missing source after")
+        else:
+            check(status_before["kind"] == "value", f"r7 status {case}")
+            check(step_line["result"]["kind"] == "value", f"r7 step {case}: {step_line['result']}")
+            check(status_after["kind"] == "value", f"r7 status after {case}")
+        state = json.loads(state_line["text"])
+        states7[(case, action)] = state
+    check(len(states7[("row4", "execute")]["snapshot"]["prices"][SYMBOLS[0]][0]) == 4, "r7 row4 preserved")
+    check(len(states7[("row6", "execute")]["snapshot"]["prices"][SYMBOLS[0]][0]) == 6, "r7 row6 preserved")
+    check(states7[("row6", "execute")]["snapshot"]["prices"][SYMBOLS[0]][0][5] == 777, "r7 row6 extra cell")
+    check(states7[("int_prices", "execute")]["snapshot"]["prices"][SYMBOLS[0]][0] == [12, 13, 11, 12, 1000], "r7 int prices preserved")
+    check(states7[("initial_cash_int", "execute")]["initial_cash"] == 100000, "r7 initial_cash int")
+    check(isinstance(states7[("account_cash_int", "execute")]["account"]["cash"], str), "r7 account cash rewritten")
+    check(states7[("extra_top", "hold")]["extra_note"] == {"x": [1, 2, 3]} and states7[("extra_top", "hold")]["schema"] == 7, "r7 extra top preserved")
+    check(states7[("traj_nonobject", "hold")]["trajectory"][0] == 1 and len(states7[("traj_nonobject", "hold")]["trajectory"]) == 2, "r7 nonobject trajectory")
+    check(states7[("traj_extra_key", "execute")]["trajectory"][0]["note"] == "x", "r7 trajectory extra key")
+    check(states7[("version_true", "hold")]["version"] is True, "r7 version true")
+    check(states7[("version_float", "execute")]["version"] == 1.0 and "1.0" in rehash[2 + 7 * 9 + 5]["text"], "r7 version float")
+    check(states7[("positions_extra", "hold")]["account"]["positions"].get("999999") == "5", "r7 positions extra preserved on hold")
+    check("999999" not in states7[("positions_extra", "execute")]["account"]["positions"], "r7 positions extra dropped on execute")
+    check("source" not in states7[("missing_source", "hold")]["snapshot"], "r7 missing source preserved")
+    check(states7[("snapshot_extra", "execute")]["snapshot"]["extra"] == {"a": 1}, "r7 snapshot extra preserved")
+    check(not any(n.endswith(".tmp") for n in rehash[-2]["names"]), "r7 no temp files")
+    check(len(rehash[-1]["result"]["value"]) == 1, "r7 list")
     return checked
 
 

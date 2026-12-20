@@ -26,6 +26,11 @@ S11 = "0000000000000000000000000000000b"
 S12 = "0000000000000000000000000000000c"
 S13 = "0000000000000000000000000000000d"
 S14 = "0000000000000000000000000000000e"
+S15 = "0000000000000000000000000000000f"
+S16 = "00000000000000000000000000000010"
+S17 = "00000000000000000000000000000011"
+S18 = "00000000000000000000000000000012"
+S19 = "00000000000000000000000000000013"
 
 BASE_CAL = pd.bdate_range("2023-08-01", "2024-03-01")
 SHORT_CAL = BASE_CAL.difference(pd.DatetimeIndex(["2023-12-29"]))
@@ -214,8 +219,88 @@ scenarios = [
         {"op": "runner", "session_id": "s1", "steps": True, "statuses": [], "replies": []},
         {"op": "runner", "session_id": "s1", "steps": 1.5, "statuses": [], "replies": []},
         {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [{"status": "active"}, {**RUN2, "observation": {"as_of": "2024-01-02"}}, {**RUN2, "observation": {"as_of": "2024-01-02"}}], "replies": [{"run_id": "r1", "status": "completed"}]},
+        {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [{"status": "active", "observation": None}, RUN2, RUN2], "replies": [{"run_id": "r1", "status": "completed"}]},
+        {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [{"status": "active", "observation": []}, RUN2, RUN2], "replies": [{"run_id": "r1", "status": "completed"}]},
+        {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [RUN1, {"status": "active", "observation": {"as_of": "2024-01-02"}, "last_step": [1]}, RUN2], "replies": [{"run_id": "r1", "status": "completed"}]},
+        {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [RUN1, {"status": "active", "observation": {"as_of": "2024-01-02"}, "last_step": {"advanced": True, "generation": [1]}}, RUN2], "replies": [{"run_id": "r1", "status": "completed"}]},
+        {"op": "runner", "session_id": "s1", "steps": 1, "statuses": [[]], "replies": []},
+    ]),
+    sc("float_repr_tie", [
+        {**CREATE, "fixture": "tie", "start": "2024-01-01", "end": "2024-01-05", "session_id": S15},
+        {"op": "status", "session_id": S15},
+        {"op": "step", "session_id": S15, "action": "execute"},
+        {"op": "status", "session_id": S15},
+        {"op": "trajectory", "session_id": S15},
+        {"op": "state", "session_id": S15},
+        {"op": "list"},
+    ]),
+    sc("extreme_equity_nonfinite", [
+        {**CREATE, "fixture": "extreme", "start": "2024-01-01", "end": "2024-01-05", "session_id": S16},
+        {"op": "status", "session_id": S16},
+        {"op": "step", "session_id": S16, "action": "execute"},
+        {"op": "status", "session_id": S16},
+        {"op": "step", "session_id": S16, "action": "hold"},
+        {"op": "files"},
+        {"op": "state", "session_id": S16},
+        {"op": "status", "session_id": S16},
+        {"op": "trajectory", "session_id": S16},
+        {"op": "list"},
+]),
+]
+CASH_CASES = ["1e_2", "1e-2_0", "1e999999999999", "1e-999999999999", "0e999999999999", "1e5", " 100000 ", "1_000", "+100", ".5", "5.", "1__0", "0_0.0_1", "123.4500", "1e9", "1E+9", "1e1000000000"]
+CASH_STATE = {"1e_2", "1e-2_0", "1e-999999999999", "1e5", "1E+9", "123.4500"}
+cash_steps = []
+for i, cash in enumerate(CASH_CASES):
+    sid = format(0x31 + i, "032x")
+    cash_steps.append({**CREATE, "start": "2024-01-01", "end": "2024-01-02", "initial_cash": cash, "session_id": sid})
+    if cash in CASH_STATE:
+        cash_steps.append({"op": "state", "session_id": sid})
+    if cash == "1e-999999999999":
+        cash_steps += [
+            {"op": "status", "session_id": sid},
+            {"op": "step", "session_id": sid, "action": "hold", "summary": "tiny cash"},
+            {"op": "status", "session_id": sid},
+            {"op": "trajectory", "session_id": sid},
+        ]
+cash_steps.append({"op": "list"})
+scenarios.append(sc("initial_cash_string_exponent_forms", cash_steps))
+DATE_CASES = [("2024-W01","2024-01-05"),("2024W01","2024-01-05"),("2024-01-01","2024-W01"),("2026-W01-1","2024-01-05"),("2019-W01-1","2024-01-05"),("2025-W01-1","2024-01-05"),("2024-W01-9","2024-01-05"),("9999-W52-7","9999-12-31"),("9999-W52-1","9999-12-31"),("2024-W53-1","2024-01-05"),("2020-W53-1","2024-01-05"),("2024-1-1","2024-01-05"),("2024-13-01","2024-01-05"),("2024-00-01","2024-01-05"),("2024-02-30","2024-01-05"),("2024-001","2024-01-05"),("2024-01-01T00:00:00","2024-01-05"),(" 2024-01-01","2024-01-05"),("2024W1","2024-01-05"),("2024011","2024-01-05"),("0001-01-01","2024-01-05"),("0001-01-01","0001-01-02"),("9999-12-31","9999-12-31"),("2024-01-05","2024-01-01"),("2024-01-01","2024-01-01")]
+date_steps = [{**CREATE, "start": start, "end": end, "session_id": S17} for start, end in DATE_CASES]
+date_steps += [{"op": "list"}, {"op": "state", "session_id": S17}]
+scenarios.append(sc("date_iso_week_forms", date_steps))
+scenarios += [
+    sc("paper_list_uppercase_extension", [
+        {**CREATE, "start": "2024-01-01", "end": "2024-01-02", "session_id": S18},
+        {"op": "rename_state", "session_id": S18},
+        {"op": "list"},
+        {"op": "status", "session_id": S18},
+        {"op": "state", "session_id": S18},
+        {"op": "trajectory", "session_id": S18},
     ]),
 ]
+REHASH_CASES = [
+    ("row4", "execute"), ("row6", "execute"), ("int_prices", "execute"),
+    ("initial_cash_int", "execute"), ("account_cash_int", "execute"),
+    ("extra_top", "hold"), ("traj_nonobject", "hold"), ("traj_extra_key", "execute"),
+    ("version_true", "hold"), ("version_float", "execute"),
+    ("positions_extra", "hold"), ("positions_extra", "execute"),
+    ("missing_source", "hold"), ("snapshot_extra", "execute"),
+]
+rehash_steps = [{**CREATE, "start": "2024-01-01", "end": "2024-01-02", "session_id": S19},
+                {"op": "backup_state", "session_id": S19}]
+for case, action in REHASH_CASES:
+    rehash_steps += [
+        {"op": "restore_state", "session_id": S19},
+        {"op": "rehash", "session_id": S19, "case": case},
+        {"op": "status", "session_id": S19},
+        {"op": "step", "session_id": S19, "action": action, "summary": case},
+        {"op": "status", "session_id": S19},
+        {"op": "state", "session_id": S19},
+        {"op": "trajectory", "session_id": S19},
+    ]
+rehash_steps += [{"op": "files"}, {"op": "list"}]
+scenarios.append(sc("paper_state_rehashed_contract", rehash_steps))
+
 
 fixture = {
     "calendars": {

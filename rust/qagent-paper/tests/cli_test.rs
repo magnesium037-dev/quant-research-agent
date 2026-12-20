@@ -253,7 +253,7 @@ fn list_and_export_report_actual_item_count_and_clean_output() {
     let expected_root = resolve_path(&home).join("paper").join("exports");
     assert_eq!(Path::new(path).parent().unwrap(), expected_root.as_path());
     let trajectory = get_trajectory(&home, &sid, 150).unwrap();
-    let expected_content = format!("{}\n", clean(&trajectory).pretty());
+    let expected_content = format!("{}\n", clean(&trajectory).unwrap().pretty());
     assert_eq!(std::fs::read_to_string(path).unwrap(), expected_content);
     assert!(expected_content.ends_with("}\n"));
     // --limit 1 exports only the last attempt and reports 1.
@@ -269,7 +269,7 @@ fn list_and_export_report_actual_item_count_and_clean_output() {
     let trajectory = get_trajectory(&home, &sid, 1).unwrap();
     assert_eq!(
         std::fs::read_to_string(text(at(&result, &["path"]))).unwrap(),
-        format!("{}\n", clean(&trajectory).pretty())
+        format!("{}\n", clean(&trajectory).unwrap().pretty())
     );
     // Out-of-range limit and invalid IDs surface as ValueError text with exit 1.
     let (code, stdout, stderr) = run(
@@ -432,4 +432,49 @@ fn cli_step_redacts_outputs_but_persists_the_public_summary() {
     assert_eq!(code, 2);
     assert!(stdout.is_empty());
     assert!(stderr.contains("--end"));
+}
+
+#[test]
+fn cli_output_rejects_nonfinite_account_view_without_leaking_or_rewriting_state() {
+    // R2: a stored account string whose float(Decimal) overflows makes `_public` contain
+    // Infinity. The original CLI's `clean` -> `json.dumps(allow_nan=False)` raises
+    // `ValueError: Out of range float values are not JSON compliant: inf`; the state file is
+    // untouched and nothing non-finite is printed.
+    let home = common::temp_home("cli-nonfinite");
+    let sid = session_id(0x27);
+    create_injected(&home, &sid, "2024-01-01", "2024-01-02");
+    let path = home.join("paper").join(format!("{sid}.json"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut state: serde_json::Value = serde_json::from_str(&text).unwrap();
+    state["account"]["cash"] = serde_json::json!("1E+400");
+    let edited = serde_json::to_string(&state).unwrap();
+    std::fs::write(&path, &edited).unwrap();
+    let public = qagent_paper::status_session(&home, &sid).unwrap();
+    assert_eq!(
+        public.get("account").unwrap().get("cash"),
+        Some(&Json::Float(f64::INFINITY))
+    );
+    let clean_error = clean(&public).unwrap_err();
+    assert_eq!(
+        clean_error.message(),
+        "Out of range float values are not JSON compliant: inf"
+    );
+    let mut ledger = new_ledger(&home, Arc::new(AtomicUsize::new(400)));
+    let mut deps = CliDeps::default();
+    let (code, stdout, stderr) = run(&home, &["status", &sid], &mut deps, &mut ledger);
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty(), "no raw Infinity output: {stdout}");
+    assert_eq!(
+        stderr,
+        "错误: Out of range float values are not JSON compliant: inf\n"
+    );
+    assert!(!stderr.contains("Infinity"));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        edited,
+        "state file unchanged"
+    );
+    // A CLI create whose public result contains Infinity (initial_cash tiny-cash accounting
+    // here is finite; `--initial-cash` is float so this path is covered by the direct API).
+    let _ = (path, text);
 }

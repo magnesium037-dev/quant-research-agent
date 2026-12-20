@@ -9,6 +9,42 @@ use crate::error::{PaperError, PaperResult};
 use crate::json::Json;
 use crate::state::status_session;
 
+fn py_type_name(value: &Json) -> &'static str {
+    match value {
+        Json::Null => "NoneType",
+        Json::Bool(_) => "bool",
+        Json::Int(_) => "int",
+        Json::Float(_) => "float",
+        Json::Str(_) => "str",
+        Json::Array(_) => "list",
+        Json::Object(_) => "dict",
+    }
+}
+
+/// `value.get(key)` on a Python mapping: a non-dict raises the original's
+/// `AttributeError: '<type>' object has no attribute 'get'` (mock/typed boundary).
+fn attribute_get<'a>(value: &'a Json, key: &str) -> PaperResult<Option<&'a Json>> {
+    match value {
+        Json::Object(entries) => Ok(entries
+            .iter()
+            .find(|(existing, _)| existing == key)
+            .map(|(_, item)| item)),
+        other => Err(PaperError::new(
+            "AttributeError",
+            format!("'{}' object has no attribute 'get'", py_type_name(other)),
+        )),
+    }
+}
+
+/// `value or {}` followed by `.get(...)`: falsy values become `{}`; a truthy non-dict keeps
+/// its Python type so the next `.get` raises `AttributeError`.
+fn truthy_or_empty(value: Option<Json>) -> Json {
+    match value {
+        Some(item) if item.truthy() => item,
+        _ => Json::Object(Vec::new()),
+    }
+}
+
 /// The fixed user prompt sent for every paper decision (verbatim from `paper_runner.py`).
 pub const RESEARCH_PROMPT: &str =
     "请完成当前虚拟盘的一次决策：先查看当时可见行情、账户和程序方案，\
@@ -78,7 +114,7 @@ pub fn run_session(
     let mut errors: Vec<String> = Vec::new();
     for _ in 0..steps {
         let before = backend.status_session(home, session_id)?;
-        if before.get_str("status") == Some("completed") {
+        if attribute_get(&before, "status")?.and_then(Json::as_str) == Some("completed") {
             break;
         }
         let reply = backend.run_research(
@@ -93,34 +129,33 @@ pub fn run_session(
             ("status".to_string(), Json::str(reply.status.clone())),
         ]));
         let after = backend.status_session(home, session_id)?;
-        let last_step = after
-            .get("last_step")
-            .filter(|value| value.truthy())
-            .cloned()
-            .unwrap_or_else(|| Json::Object(Vec::new()));
-        let generation = last_step
-            .get("generation")
-            .filter(|value| value.truthy())
-            .cloned()
-            .unwrap_or_else(|| Json::Object(Vec::new()));
-        let before_as_of = before.get("observation").and_then(|obs| obs.get("as_of"));
-        let after_as_of = after.get("observation").and_then(|obs| obs.get("as_of"));
-        let as_of_changed = match (before_as_of, after_as_of) {
-            (Some(left), Some(right)) => !left.py_eq(right),
-            (None, None) => false,
-            _ => true,
-        };
-        let advanced_flag = match last_step.get("advanced") {
+        let last_step = truthy_or_empty(attribute_get(&after, "last_step")?.cloned());
+        // `last_step.get(...)` raises AttributeError for a truthy non-dict `last_step`.
+        let advanced_flag = match attribute_get(&last_step, "advanced")? {
             Some(value) => value.truthy(),
             None => true,
         };
+        let generation = truthy_or_empty(attribute_get(&last_step, "generation")?.cloned());
         let generation_ok = if !generation.truthy() {
             true
         } else {
-            generation
-                .get("run_id")
-                .map(|run_id| run_id.py_eq(&Json::str(reply.run_id.clone())))
-                .unwrap_or(false)
+            match attribute_get(&generation, "run_id")? {
+                Some(run_id) => run_id.py_eq(&Json::str(reply.run_id.clone())),
+                None => false,
+            }
+        };
+        let before_as_of = match attribute_get(&before, "observation")? {
+            Some(observation) => attribute_get(observation, "as_of")?.cloned(),
+            None => None,
+        };
+        let after_as_of = match attribute_get(&after, "observation")? {
+            Some(observation) => attribute_get(observation, "as_of")?.cloned(),
+            None => None,
+        };
+        let as_of_changed = match (before_as_of, after_as_of) {
+            (Some(left), Some(right)) => !left.py_eq(&right),
+            (None, None) => false,
+            _ => true,
         };
         let advanced = as_of_changed && advanced_flag && generation_ok;
         if !advanced {

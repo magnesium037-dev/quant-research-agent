@@ -130,10 +130,27 @@ pub fn valid_session_id(session_id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// File stem of a `.json` state file (Python `Path.stem`).
+/// File stem of a state file (Python `Path.stem` / `PureWindowsPath.stem`). On Windows the
+/// last extension is stripped regardless of case (`<id>.JSON` -> `<id>`), matching `pathlib`.
 pub fn file_stem(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
-    name.strip_suffix(".json").map(|stem| stem.to_string())
+    #[cfg(windows)]
+    let stem = match name.rsplit_once('.') {
+        Some((stem, _)) => stem.to_string(),
+        None => name.to_string(),
+    };
+    #[cfg(not(windows))]
+    let stem = {
+        if name.starts_with('.') && name[1..].find('.').is_none() {
+            name.to_string()
+        } else {
+            match name.rsplit_once('.') {
+                Some((stem, _)) => stem.to_string(),
+                None => name.to_string(),
+            }
+        }
+    };
+    Some(stem)
 }
 
 fn gate_for(key: &Path) -> Arc<Mutex<()>> {
@@ -425,7 +442,16 @@ pub fn list_state_files(home: &Path) -> PaperResult<Vec<PathBuf>> {
         let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
             continue;
         };
-        if !name.ends_with(".json") {
+        // Python `folder.glob("*.json")` is case-insensitive on Windows (`<id>.JSON`
+        // matches) and case-sensitive on POSIX.
+        #[cfg(windows)]
+        let json_extension = name
+            .rsplit_once('.')
+            .map(|(_, extension)| extension.eq_ignore_ascii_case("json"))
+            .unwrap_or(false);
+        #[cfg(not(windows))]
+        let json_extension = name.ends_with(".json");
+        if !json_extension {
             continue;
         }
         let Some(stem) = file_stem(&path) else {

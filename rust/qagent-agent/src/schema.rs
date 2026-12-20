@@ -50,6 +50,14 @@ fn validate_date(value: &str, path: &str) -> Result<(), AgentError> {
     if !full_match(r"\d{4}-\d{2}-\d{2}", value) {
         return Err(AgentError::value(format!("{path}: expected YYYY-MM-DD")));
     }
+    // Python's regex `\d` matches Unicode digits, then `date.fromisoformat` rejects any
+    // non-ASCII form with `Invalid isoformat string: ...`. Never slice bytes before this.
+    if !value.is_ascii() {
+        return Err(AgentError::value(format!(
+            "Invalid isoformat string: {}",
+            qagent_memory::pyvalue::py_repr_str(value)
+        )));
+    }
     let year: i32 = value[0..4].parse().unwrap_or(0);
     let month: i32 = value[5..7].parse().unwrap_or(0);
     let day: i32 = value[8..10].parse().unwrap_or(0);

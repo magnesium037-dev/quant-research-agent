@@ -335,3 +335,159 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 .venv\Scripts\python.exe rust\app\tests\make_agent_fixtures.py    # regenerate agent fixture/golden
 & 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
 ```
+
+---
+
+## Wave 2026-12-20: `memory add/edit/delete/approve/reject/export` + memory golden + 4 app cases
+
+Status: wired into the Rust front door; golden-tested against the original Python CLI. The
+original Python source and the other crates are untouched; no commits/pushes were made.
+
+### What is wired
+
+`rust/app/src/units/commands.rs` (via `units::dispatch`) now handles the full `memory`
+family in addition to `runs list/show` and the existing `memory list/pending/state`:
+
+| Command | Rust path |
+|---|---|
+| `memory add TEXT [--category CHOICE]` | argparse-shaped parser → `agent.clean`-equivalent `clean_text` on `TEXT` → `store.memory_add(text, "user", false, category)` |
+| `memory edit ID TEXT` | `clean_text(TEXT)` → `store.memory_edit(id, text)` |
+| `memory delete ID` | `store.memory_delete(id)` (`{"id", "deleted"}`; missing ID is not an error) |
+| `memory approve ID` / `memory reject ID` | `store.memory_approve` / `store.memory_reject` (idempotent for the target status; other terminal states raise `仅待确认记忆可以批准或拒绝`) |
+| `memory export ID` | `qagent_memory::export_memory(&mut store, &id)` through the real `Store` (`ExportStore` adapter) → `ExportPaths::to_value()` (`{"json", "text"}`); writes `<home>/memory/<id>.json` and `.md` atomically |
+| `memory list` / `memory pending` / `memory state ID` | unchanged (`store.memory_list("approved"/"pending")`, `memory_state`) |
+| `runs list` / `runs show ID` | unchanged |
+
+Errors follow `cli.main`: `错误: <clean(detail)>` on stderr, exit 1 (`ValueError`/
+`FileNotFoundError` print `str(exc)`, other classes the class basename — e.g. export over a
+string `result` prints `错误: AttributeError`, `Export` I/O failure prints `错误: OSError`).
+`memory add/edit` redact `TEXT` with the same `LLM_API_KEY` / `FEISHU_APP_SECRET` / `sk-`
+rules as `agent.clean`; `memory export` redacts the snapshot through `qagent-memory`'s
+`Redaction::from_process` (literal keys in fixed order, then `sk-[A-Za-z0-9_-]{12,}`).
+Output goes through the existing `render_output` (serialize → redact → parse → pretty JSON),
+so redaction applies again to printed rows/export paths like Python's `output()`.
+
+`Store` opening in `commands::execute` now goes through `fixture::open_store(home,
+fixture::load_from_env()?)`: production (variable unset) is exactly `Store::new`; with
+`QAGENT_APP_FIXTURE` set (golden tests only) `store.run_ids` supplies deterministic memory ids
+and `store.clock_base`/`clock_step_seconds` the timestamps, mirroring the Python generator's
+`qagent.store.uuid4` / `qagent.store._now` patches and `Store::with_hooks`.
+
+Argument shapes claimed for the new mutations: exact `--category VALUE` /
+`--category=VALUE` (before or after `TEXT`, last one wins), canonical positionals (a lone `-`
+is a positional to argparse; `parse_memory_add` mirrors that), nothing after `--`, and
+`add`/`edit`/`delete`/`approve`/`reject`/`export` with exactly the expected positionals.
+Everything else returns `None` before touching the store so the original argparse still owns
+its exit-2 usage text: abbreviations (`--cat`), unknown options, invalid choices, missing or
+extra positionals, `--`, help flags, negative-number-like tokens (`-1`), `-x` and non-UTF-8
+argv. Manual probes against the built binary confirmed each of those writes a
+`RUST_ANYTHING_FALLBACK_LOG` line and preserves Python's exit code/output; none were added to
+the cargo tests (which stay Python-free).
+
+New/changed files (all under `rust/app` and `rust/app-cases`):
+
+- `Cargo.toml` / `Cargo.lock` — add the `qagent-memory` path dependency (already present in
+  the lock as a `qagent-agent` dependency; default `store-adapter` feature enabled).
+- `src/units/commands.rs` — parser/`Request` variants, `execute` arms, `memory` fixture store
+  open, unit tests for parse rejection and add/approve/reject/edit/delete/export against a
+  temp store.
+- `tests/make_memory_fixtures.py` — builds `tests/fixtures/memory-commands/research.db`
+  (7 memories: 3 approved incl. secrets/special chars, 3 pending, 1 rejected; 11 runs: 2 valid
+  snapshots with/without secrets, legacy/null/null-memory/empty-string/string-result/
+  bad-snapshot/bad-summary/empty-list/empty-object) with the original `Store` + `qagent.memory`
+  API under pinned ids/clock, then runs the original CLI in-process for each case with the
+  same `store.uuid4`/`store._now` patches and records per-step outputs, memory rows, run rows
+  and exported files.
+- `tests/fixtures/memory-commands/research.db` (77,824 bytes, gitignored like the other
+  `*.db` fixtures; regenerate with the script) and `tests/golden/memory-commands.json`
+  (328,554 bytes, 51 cases, 66 steps).
+- `tests/memory_commands.rs` — 1 test: for every golden case, runs the built `qagent.exe` in
+  an isolated temp home, **one process per step**, with a per-step `QAGENT_APP_FIXTURE` built
+  from the recorded store snapshot (so ids/timestamps continue across steps exactly like the
+  Python generator). Compares raw stdout/stderr bytes (temp home templated `{HOME}`), exit
+  code, `memories` rows for all three statuses, `runs` rows (memory commands must not create or
+  change runs), every `memory/*` export file byte-for-byte, and that the fallback log stays
+  empty. No network, no model, no Python.
+- `rust/app-cases/` — 4 new deterministic cases appended without touching the original 7
+  files (verified byte-identical): `memory-pending-empty`, `memory-approve-missing`,
+  `memory-delete-missing`, `memory-export-invalid-id`; `rust-anything.json` and
+  `rust-anything.cases.json` updated (new digests come from `app record --inputs`; old
+  files were restored from a backup rather than re-recorded). All four avoid unstable
+  SQLite/timestamp output: approve-missing rolls back with no row change, delete-missing
+  submits a no-op DELETE (verified `research.db` SHA-256 unchanged), export-invalid-id
+  rejects the ID before any run lookup, pending-empty only reads the seed DB.
+
+### Verification numbers (2026-12-20, Windows x64, cargo 1.99.1)
+
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **53 passed, 0 failed, 0
+  ignored** — 42 unit tests (`src/`), 11 integration tests (`memory_commands` 1,
+  `agent_commands` 1, `backtest_commands` 2, `episode_commands` 1, `paper_commands` 2,
+  `plan_commands` 2, `store_commands` 2). Memory golden: **51/51 cases, 66 steps, 0
+  mismatches**; 36 seeded-fixture cases / 15 empty-home cases; 40 exit-0 steps / 26 exit-1
+  steps; 4 export cases with 8 exported file contents compared; golden 328,554 bytes,
+  fixture 77,824 bytes. Golden and fixture regeneration is byte-deterministic (two runs:
+  golden sha256 `024075bf…e1746`, fixture `97d5409b…89c6a0`).
+- Coverage in the memory golden: `add` (default/category before-after-equals/last-wins/lone
+  dash/multi-add + list ordering), redaction with both/one/no env secrets for `add`, `edit`
+  and `export` (literal keys redacted only when the env var is set; `sk-` token always
+  redacted; stored rows and export `.json`/`.md` checked), text validation (`""`, whitespace,
+  12,001 chars → `文本须为 1–12000 字符`), `edit` existing/missing/redaction/empty, `delete`
+  existing/missing/lone-dash, `approve`/`reject` pending → approved/rejected, idempotent
+  approve/reject, wrong-state errors (`仅待确认记忆可以批准或拒绝`), missing IDs
+  (`记忆不存在`), `export` valid with unicode/newline/backslash/emoji, `export` errors
+  (invalid ID incl. empty/unicode/101 chars, 100-char missing run, missing run, legacy/null
+  result, null memory, empty-string/invalid snapshot, bool `compacted_turns` summary,
+  empty-list/empty-object result, string result → `AttributeError`), and the full
+  add → pending → approve/reject → list → pending → export flow in one 7-step case.
+- `cargo clippy --manifest-path rust/app/Cargo.toml --offline --all-targets -- -D warnings`:
+  clean (exit 0; no `qagent` warnings).
+- `cargo fmt --manifest-path rust/app/Cargo.toml -- --check`: clean (exit 0).
+- `app replay` (build `rust\app\target\debug\qagent.exe`): **11/11 passed, fallback 0.0%
+  (0/11)** — the original 7 cases unchanged plus the 4 new memory cases; replay against the
+  original Python also passes 11/11. The original 7 `.toml/.stdout/.stderr` files and
+  `files/rust/qa-seed/research.db` are byte-identical to before this wave.
+- No live network, model or user home is used: all tests pass a temp `QAGENT_HOME`;
+  `memory export` and `add/edit` redaction use controlled env values only in subprocesses.
+
+### Remaining fallback (verified shapes, fallback log line written and original runs)
+
+- `memory` argparse-owned/abbreviated shapes: `--cat`, unknown options, invalid choices,
+  missing/extra positionals, `--`, `-`-prefixed tokens other than a lone `-` (e.g. `-1`,
+  `-x`), `--help`/`-h`, non-UTF-8 argv, bare `memory`.
+- Existing fallback list from earlier waves is unchanged: TUI `chat`, `doctor --online`,
+  `episode create/run`, `paper run`, unclaimed shapes of the wired commands, and all
+  unclaimed commands. `memory export`/`delete`/etc. have no other unclaimed command branch.
+
+### Declared limits / boundaries (do not claim these)
+
+- **Deterministic ids/timestamps**: the golden comparison pins `uuid4`/clock through
+  `QAGENT_APP_FIXTURE` (Rust) and `qagent.store.uuid4`/`qagent.store._now` (Python). Production
+  uses real `uuid4().hex` and `datetime.now(timezone.utc)` unchanged; the two produce the same
+  formats, verified by the fixed-clock golden. `QAGENT_APP_FIXTURE` is test-only; with it set
+  and malformed, store-backed commands report the fixture error (production never reads it).
+- **Store/SQLite errors**: `memory export` maps `MemoryError` fields directly; `AttributeError`
+  and `ValueError` texts match the original, and a real filesystem failure prints `错误:
+  OSError` (Python class basename) rather than Python's `[Errno N]` detail. SQLite
+  `sqlite3.*` class names remain the earlier wave's boundary.
+- **Redaction edge cases**: secrets are replaced as literal substrings of the serialized JSON
+  like `agent.clean`; a secret containing JSON-escapable characters or corrupting JSON syntax
+  is outside the tested domain (`clean` JSON-decode errors would carry serde_json's message).
+  Tests cover ASCII keys (`LLM_API_KEY`, `FEISHU_APP_SECRET`), the `sk-` token, mixed
+  literal/token strings and both env-set and env-unset behavior.
+- **`--category` text shapes**: only the six argparse choices are claimed; invalid choices,
+  abbreviations and option-like values fall back to Python's exit-2 usage. `memory add` does
+  not claim negative-number-like text (`-1`) even though argparse accepts it; it falls back.
+- **Fixture DB is gitignored** (`*.db` at repo root, same as `store-commands/research.db` and
+  `agent-commands/seed.db`); a fresh checkout needs
+  `.venv\Scripts\python.exe rust\app\tests\make_memory_fixtures.py` before `cargo test`.
+
+Reproduce:
+
+```powershell
+$cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
+.venv\Scripts\python.exe rust\app\tests\make_memory_fixtures.py     # regenerate memory fixture + golden
+& $cargo test    --manifest-path rust\app\Cargo.toml --offline
+& $cargo clippy  --manifest-path rust\app\Cargo.toml --offline --all-targets -- -D warnings
+& $cargo fmt     --manifest-path rust\app\Cargo.toml -- --check
+& 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
+```

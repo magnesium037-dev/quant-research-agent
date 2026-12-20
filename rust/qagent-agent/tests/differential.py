@@ -117,6 +117,34 @@ def resp_tools(calls, reasoning="reasoning roundtrip"):
     }}]}}
 
 
+def resp_raw_call(call, reasoning="reasoning roundtrip"):
+    """A tool call whose function object is scripted verbatim (missing/non-string name)."""
+    return {"message": {"choices": [{"message": {
+        "content": None,
+        "reasoning_content": reasoning,
+        "tool_calls": [call],
+    }}]}}
+
+
+def resp_raw_arguments(call_id, name, raw_arguments, reasoning="reasoning roundtrip"):
+    """A tool call carrying a raw JSON argument string (NaN/Infinity/malformed JSON)."""
+    return resp_raw_call(
+        {"id": call_id, "type": "function",
+         "function": {"name": name, "arguments": raw_arguments}},
+        reasoning=reasoning,
+    )
+
+
+def resp_text_finish(content, finish_reason=None, present=False, tool_calls=None):
+    """Text response with an explicit/absent `finish_reason` and optional tool_calls."""
+    message = {"content": content}
+    if tool_calls is not None:
+        message["tool_calls"] = tool_calls
+    choice = {"message": message}
+    if present or finish_reason is not None:
+        choice["finish_reason"] = finish_reason
+    return {"message": {"choices": [choice]}}
+
 def resp_text(content):
     return {"message": {"choices": [{"message": {"content": content}}]}}
 
@@ -283,9 +311,11 @@ class FakeClient:
             raise KeyboardInterrupt()
         body = raw["message"]
         if "choices" in body:
-            message = body["choices"][0]["message"]
+            choice_raw = body["choices"][0]
+            message = choice_raw["message"]
             usage = body.get("usage")
         else:
+            choice_raw = {}
             message = body
             usage = body.get("usage")
         content = message.get("content")
@@ -294,11 +324,15 @@ class FakeClient:
                                               arguments=call["function"].get("arguments")))
             for call in (message.get("tool_calls") or [])
         ]
-        response = NS(choices=[NS(message=NS(
+        choice = NS(message=NS(
             content=content,
             reasoning_content=message.get("reasoning_content"),
             tool_calls=tool_calls,
-        ))])
+        ))
+        # Keep `finish_reason` present (even null) when scripted; absent otherwise.
+        if "finish_reason" in choice_raw:
+            choice.finish_reason = choice_raw["finish_reason"]
+        response = NS(choices=[choice])
         if usage is not None:
             response.usage = NS(model_dump=lambda exclude_none=True, _u=usage: copy.deepcopy(_u))
         return response
@@ -838,8 +872,133 @@ def scenarios():
     add("timeout_persists", "测试", [resp_error("TimeoutError", "secret")])
     add("cancel_persists", "测试", [resp_cancelled()])
 
-    return cases
+    # ---- F1/F2/F4/F6/F7/F8/F9/F10 review regressions -------------------------
 
+    # F1: Unicode digits in a date must be a tool ValueError, never a panic.
+    for label, start in [
+        ("date_unicode_month", "2024-٠١-01"),
+        ("date_unicode_day", "2024-01-0١"),
+        ("date_unicode_year", "٢٠٢٤-01-01"),
+    ]:
+        add(label, "测试",
+            [resp_tool("call-0", "get_disclosures", {"symbol": "510300", "start": start}),
+             resp_sections()])
+
+    # F2: Python datetime.fromisoformat forms for `as_of`.
+    add("ge_asof_comma_frac", "研究案例",
+        [resp_tool("call-0", "get_historical_cases",
+                   {"as_of": "2026-10-01T00:00:00,5Z", "limit": 1}), resp_sections("案例 [S1]。")])
+    add("ge_asof_offset_secs", "研究案例",
+        [resp_tool("call-0", "get_historical_cases",
+                   {"as_of": "2026-10-01T00:00:00+00:00:00", "limit": 1}), resp_sections("案例 [S1]。")])
+    add("ge_asof_basic_date", "研究案例",
+        [resp_tool("call-0", "get_historical_cases", {"as_of": "20261001", "limit": 1}),
+         resp_sections()])
+    add("ge_asof_week_date", "研究案例",
+        [resp_tool("call-0", "get_historical_cases", {"as_of": "2026-W40-4", "limit": 1}),
+         resp_sections()])
+
+    # F4: malformed tool-call names keep the original control flow (AttributeError abort).
+    add("tool_missing_name", "测试",
+        [resp_raw_call({"id": "call-0", "type": "function", "function": {"arguments": "{}"}}),
+         resp_sections()])
+    add("tool_name_int", "测试",
+        [resp_raw_call({"id": "call-0", "type": "function",
+                        "function": {"name": 123, "arguments": "{}"}}),
+         resp_sections()])
+    add("tool_name_null", "测试",
+        [resp_raw_call({"id": "call-0", "type": "function",
+                        "function": {"name": None, "arguments": "{}"}}),
+         resp_sections()])
+    add("tool_missing_id", "测试",
+        [resp_raw_call({"type": "function", "function": {"name": "get_news", "arguments": "{}"}}),
+         resp_sections()],
+        dispatcher={"data": {"results": {"get_news": NEWS_FIXTURE}}})
+
+    # F6: NaN/Infinity literals and malformed JSON argument text.
+    add("args_nan", "测试",
+        [resp_raw_arguments("call-0", "get_quotes", '{"symbols": [NaN, "510500"]}'),
+         resp_sections()])
+    add("args_infinity", "测试",
+        [resp_raw_arguments("call-0", "get_news", '{"days": Infinity}'),
+         resp_sections()])
+    add("args_bad_json", "测试",
+        [resp_raw_arguments("call-0", "get_news", '{"days": 1,'),
+         resp_sections()])
+
+    # F7: Python strip() whitespace (C0 separators) on question / answer.
+    add("question_ctrl_1c", "\u001c", [])
+    add("question_ctrl_1f", "\u001f", [])
+    add("reply_ctrl_1c", "测试", [resp_text("\u001c")])
+    add("reply_ws_then_ctrl", "测试", [resp_text("  \u001c  ")])
+
+    # F8: payload shapes for add_sources / _snapshot / non-dict data payloads.
+    add("news_items_dict", "测试",
+        [resp_tool("call-0", "get_news", {}), resp_sections()],
+        dispatcher={"data": {"results": {"get_news": {
+            "items": {"a": {"title": "x", "url": "https://example.test/a"}},
+            "source": "test", "fetched_at": "now", "warnings": []}}}})
+    add("news_items_string", "测试",
+        [resp_tool("call-0", "get_news", {}), resp_sections()],
+        dispatcher={"data": {"results": {"get_news": {
+            "items": "abc", "source": "test", "fetched_at": "now", "warnings": []}}}})
+    quotes_snapshot_fixture = copy.deepcopy(QUOTES_FIXTURE)
+    quotes_snapshot_fixture["_snapshot"] = {"dates": ["2026-09-18"], "prices": {"513100": [1.0]}}
+    add("quotes_snapshot", "测试",
+        [resp_tool("call-0", "get_quotes", {"symbols": ["513100", "518880"]}),
+         resp_sections("报价 [S1][S2]。")],
+        dispatcher={"data": {"results": {"get_quotes": quotes_snapshot_fixture}}})
+    add("news_payload_list", "测试",
+        [resp_tool("call-0", "get_news", {}), resp_sections()],
+        dispatcher={"data": {"results": {"get_news": [{"title": "x"}]}}})
+
+    # F9: finish_reason absent vs explicit null/length/tool_calls in compression.
+    add("compress_finish_absent", "继续这个任务",
+        [resp_text_finish(json.dumps({"summary": "模型摘要：继续任务"}, ensure_ascii=False)),
+         resp_reply("继续。")],
+        options={"previous": copy.deepcopy(LONG_HISTORY)})
+    for label, finish in [("compress_finish_null", None), ("compress_finish_length", "length")]:
+        add(label, "继续这个任务",
+            [resp_text_finish(json.dumps({"summary": "不能使用的摘要"}, ensure_ascii=False),
+                              finish_reason=finish, present=True),
+             resp_reply("可以继续。")],
+            options={"previous": copy.deepcopy(LONG_HISTORY)})
+    add("compress_finish_tool_calls", "继续这个任务",
+        [resp_text_finish(json.dumps({"summary": "不能使用的摘要"}, ensure_ascii=False),
+                          finish_reason="stop", present=True,
+                          tool_calls=[{"id": "call-0", "type": "function",
+                                       "function": {"name": "get_news", "arguments": "{}"}}]),
+         resp_reply("可以继续。")],
+        options={"previous": copy.deepcopy(LONG_HISTORY)})
+
+    # F10: malformed plan/review/answer field types (typed boundaries).
+    float_plan = copy.deepcopy(plan_fixture)
+    float_plan["status"] = "plan_ready"
+    float_plan["action"] = "rebalance"
+    float_plan["rows"] = [{"symbol": "510300", "current_quantity": 100, "target_quantity": 500,
+                           "planned_quantity": 500, "difference": 1000.0,
+                           "reference_price": 10.0}]
+    add("action_plan_float_difference", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": float_plan}})
+    warnings_plan = copy.deepcopy(plan_fixture)
+    warnings_plan["warnings"] = "abc"
+    add("action_plan_warnings_string", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": warnings_plan}})
+    for label, plans_value in [("review_plan_plans_string", "abc"),
+                               ("review_plan_plans_int", 123)]:
+        add(label, "上次方案怎么样了",
+            [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_reply("好的。")],
+            runs=[{"id": "old-run", "question": "旧问题", "status": "completed",
+                   "result": {"action_plans": plans_value}}],
+            options={"planning_now": WEEKEND.isoformat()})
+    add("answer_content_int", "测试",
+        [{"message": {"choices": [{"message": {"content": 123}}]}}])
+
+    return cases
 
 # ---------------------------------------------------------------------------
 # Driver / comparison

@@ -38,7 +38,7 @@ pub struct Dec {
     /// Big-endian decimal digits, no leading zeros, trailing zeros kept; empty = zero.
     digits: Vec<u8>,
     /// `value = (-1)^neg * digits * 10^exp`.
-    exp: i32,
+    exp: i64,
 }
 
 impl Dec {
@@ -58,7 +58,7 @@ impl Dec {
         }
     }
 
-    fn zero_with(neg: bool, exp: i32) -> Dec {
+    fn zero_with(neg: bool, exp: i64) -> Dec {
         Dec {
             neg,
             digits: Vec::new(),
@@ -109,7 +109,10 @@ impl Dec {
                 if exp_text.is_empty() {
                     return Err(DecError::InvalidOperation);
                 }
-                let parsed: i32 = exp_text.parse().map_err(|_| DecError::InvalidOperation)?;
+                // Python `Decimal` accepts underscores in the exponent ("1e_2", "1e-2_0") and
+                // exponents beyond 32-bit range ("1e999999999999", "1e-999999999999").
+                let cleaned: String = exp_text.chars().filter(|ch| *ch != '_').collect();
+                let parsed: i64 = cleaned.parse().map_err(|_| DecError::InvalidOperation)?;
                 (mant, parsed)
             }
             None => (rest, 0),
@@ -143,8 +146,7 @@ impl Dec {
         if count == 0 {
             return Err(DecError::InvalidOperation);
         }
-        let total_exp = exp_part as i64 - frac_part.chars().filter(|c| *c != '_').count() as i64;
-        let total_exp = i32::try_from(total_exp).map_err(|_| DecError::InvalidOperation)?;
+        let total_exp = exp_part - frac_part.chars().filter(|c| *c != '_').count() as i64;
         let first = all.iter().position(|d| *d != 0);
         match first {
             None => Ok(Some(Dec::zero_with(neg, total_exp))),
@@ -184,7 +186,7 @@ impl Dec {
         if self.neg {
             out.push('-');
         }
-        let exp = self.exp as i64;
+        let exp = self.exp;
         let digit_text: String = if self.digits.is_empty() {
             "0".to_string()
         } else {
@@ -316,7 +318,22 @@ impl Dec {
     }
 
     pub fn add(&self, other: &Dec, prec: usize) -> Dec {
+        apply_context(self.add_raw(other, prec), prec)
+    }
+
+    fn add_raw(&self, other: &Dec, prec: usize) -> Dec {
         let exp = self.exp.min(other.exp);
+        if !self.is_zero() && !other.is_zero() {
+            let top = (self.exp + self.digits.len() as i64 - 1)
+                .max(other.exp + other.digits.len() as i64 - 1);
+            // Python's decimal context never materializes more than `prec` significant
+            // digits; aligning operands with an enormous exponent gap would allocate an
+            // unbounded coefficient here. Use a fixed window around the leading digit for
+            // that extreme domain (documented; the paper domain never reaches it).
+            if top - exp > 4096 {
+                return self.add_window(other, prec);
+            }
+        }
         let a = aligned(self, exp);
         let b = aligned(other, exp);
         if a.is_empty() && b.is_empty() {
@@ -340,11 +357,43 @@ impl Dec {
         round_coeff(neg, mag, exp, prec)
     }
 
+    /// Extreme-exponent fallback for `add`: compare/add the top `prec + 2` digits only.
+    fn add_window(&self, other: &Dec, prec: usize) -> Dec {
+        let width = prec + 2;
+        let top = (self.exp + self.digits.len() as i64 - 1)
+            .max(other.exp + other.digits.len() as i64 - 1);
+        let (a, _) = top_window(self, top, width);
+        let (b, _) = top_window(other, top, width);
+        let base_exp = top - (width as i64 - 1);
+        let (mut mag, neg) = if self.neg == other.neg {
+            (add_digits(&a, &b), self.neg)
+        } else {
+            match cmp_digits(&a, &b) {
+                Ordering::Greater => (sub_digits(&a, &b), self.neg),
+                Ordering::Less => (sub_digits(&b, &a), other.neg),
+                Ordering::Equal => {
+                    return Dec::zero_with(false, base_exp.min(self.exp.min(other.exp)));
+                }
+            }
+        };
+        let first = match mag.iter().position(|d| *d != 0) {
+            Some(index) => index,
+            None => return Dec::zero_with(false, base_exp),
+        };
+        mag.drain(..first);
+        let exp = base_exp + first as i64;
+        round_coeff(neg, mag, exp, prec)
+    }
+
     pub fn sub(&self, other: &Dec, prec: usize) -> Dec {
         self.add(&other.negated(), prec)
     }
 
     pub fn mul(&self, other: &Dec, prec: usize) -> Dec {
+        apply_context(self.mul_raw(other, prec), prec)
+    }
+
+    fn mul_raw(&self, other: &Dec, prec: usize) -> Dec {
         let neg = self.neg ^ other.neg;
         let exp = self.exp.saturating_add(other.exp);
         if self.is_zero() || other.is_zero() {
@@ -379,16 +428,18 @@ impl Dec {
     /// Decimal division: preferred exponent for exact quotients, rounded to `prec` significant
     /// digits (half-even) otherwise.
     pub fn div(&self, other: &Dec, prec: usize) -> Result<Dec, DecError> {
+        self.div_raw(other, prec)
+            .map(|value| apply_context(value, prec))
+    }
+
+    fn div_raw(&self, other: &Dec, prec: usize) -> Result<Dec, DecError> {
         if other.is_zero() {
             return Err(DecError::DivisionByZero);
         }
         let neg = self.neg ^ other.neg;
-        let preferred = self.exp as i64 - other.exp as i64;
+        let preferred = self.exp - other.exp;
         if self.is_zero() {
-            return Ok(Dec::zero_with(
-                neg,
-                i32::try_from(preferred).map_err(|_| DecError::InvalidOperation)?,
-            ));
+            return Ok(Dec::zero_with(neg, preferred));
         }
         let a = &self.digits;
         let b = &other.digits;
@@ -425,7 +476,6 @@ impl Dec {
             let result_exp = e_min.min(preferred);
             let mut coeff = digits;
             coeff.resize(coeff.len() + (e_min - result_exp) as usize, 0);
-            let result_exp = i32::try_from(result_exp).map_err(|_| DecError::InvalidOperation)?;
             if coeff.len() <= prec {
                 return Ok(Dec {
                     neg,
@@ -438,7 +488,6 @@ impl Dec {
         // digits has prec + 1 entries; digits[prec] is the round digit.
         let sticky = !exact;
         let exp = e0 - (prec as i64 - 1);
-        let exp = i32::try_from(exp).map_err(|_| DecError::InvalidOperation)?;
         let round = digits[prec];
         let mut kept: Vec<u8> = digits[..prec].to_vec();
         let last = kept[prec - 1];
@@ -459,13 +508,19 @@ impl Dec {
     }
 
     /// `quantize(Dec(10^target_exp), rounding=ROUND_DOWN)`.
-    pub fn quantize_down(&self, target_exp: i32, prec: usize) -> Result<Dec, DecError> {
+    /// `target_exp` accepts both `i32` (e.g. `qagent-episode::unit_exp()`) and `i64` via
+    /// `Into<i64>` so the existing direct-port callers keep compiling.
+    pub fn quantize_down<E: Into<i64>>(&self, target_exp: E, prec: usize) -> Result<Dec, DecError> {
+        let target_exp = target_exp.into();
         if self.is_zero() {
             return Ok(Dec::zero_with(self.neg, target_exp));
         }
-        let shift = self.exp as i64 - target_exp as i64;
+        let shift = self.exp - target_exp;
         let mut digits: Vec<u8>;
         if shift >= 0 {
+            if self.digits.len() + shift as usize > prec {
+                return Err(DecError::InvalidOperation);
+            }
             digits = self.digits.clone();
             digits.resize(digits.len() + shift as usize, 0);
         } else {
@@ -492,12 +547,86 @@ impl Dec {
     }
 }
 
-fn aligned(value: &Dec, exp: i32) -> Vec<u8> {
+fn aligned(value: &Dec, exp: i64) -> Vec<u8> {
     if value.is_zero() {
         return Vec::new();
     }
     let shift = (value.exp - exp) as usize;
     extend_zeros(&value.digits, shift)
+}
+
+/// Python decimal default context exponent bounds (`Emax = 999999`, `Emin = -999999`).
+const EMIN: i64 = -999_999;
+const EMAX: i64 = 999_999;
+
+/// Apply the context's exponent bounds after an add/multiply/divide:
+/// * zero results have their exponent clamped to `[Etiny, Emax]` (`a - a` with a subnormal
+///   operand becomes `0E-1000038` at prec 40; `0 / tiny` becomes `0E+999999`);
+/// * nonzero results whose adjusted exponent is below `Emin` are subnormal: digits below
+///   `Etiny = Emin - prec + 1` are rounded away (half-even), and a value below that range
+///   underflows to `0E{Etiny}` (default traps: Underflow/Subnormal off, Clamped off).
+///
+/// Positive overflow (`adjusted > Emax`) would trap `decimal.Overflow` in Python; it is not
+/// modelled here (documented extreme domain).
+fn apply_context(mut value: Dec, prec: usize) -> Dec {
+    let etiny = EMIN - prec as i64 + 1;
+    if value.is_zero() {
+        if value.exp < etiny {
+            value.exp = etiny;
+        } else if value.exp > EMAX {
+            value.exp = EMAX;
+        }
+        return value;
+    }
+    let adjusted = value.exp + value.digits.len() as i64 - 1;
+    if adjusted < EMIN && value.exp < etiny {
+        let drop = (etiny - value.exp) as usize;
+        if drop >= value.digits.len() {
+            return Dec::zero_with(value.neg, etiny);
+        }
+        let keep = value.digits.len() - drop;
+        let round = value.digits[keep];
+        let sticky = value.digits[keep + 1..].iter().any(|d| *d != 0);
+        let last = value.digits[keep - 1];
+        let round_up = round > 5 || (round == 5 && (sticky || last % 2 == 1));
+        let mut kept: Vec<u8> = value.digits[..keep].to_vec();
+        if round_up {
+            increment(&mut kept);
+            if kept.len() > prec {
+                kept.pop();
+            }
+        }
+        value.digits = kept;
+        value.exp = etiny;
+        if value.digits.iter().all(|d| *d == 0) {
+            return Dec::zero_with(value.neg, etiny);
+        }
+    }
+    value
+}
+
+/// Top `width` digits of `value` starting at digit position `top` (most significant first),
+/// plus whether any nonzero digit lies below that window.
+fn top_window(value: &Dec, top: i64, width: usize) -> (Vec<u8>, bool) {
+    let adjusted = value.exp + value.digits.len() as i64 - 1;
+    let mut out = Vec::with_capacity(width);
+    let mut sticky = false;
+    for offset in 0..width {
+        let position = top - offset as i64;
+        let index = adjusted - position;
+        if index >= 0 && (index as usize) < value.digits.len() {
+            let digit = value.digits[index as usize];
+            out.push(digit);
+        } else {
+            out.push(0);
+        }
+    }
+    for (index, digit) in value.digits.iter().enumerate() {
+        if *digit != 0 && (adjusted - index as i64) < (top - (width as i64 - 1)) {
+            sticky = true;
+        }
+    }
+    (out, sticky)
 }
 
 fn extend_zeros(digits: &[u8], count: usize) -> Vec<u8> {
@@ -584,7 +713,7 @@ fn increment(digits: &mut Vec<u8>) {
 /// Round an exact coefficient (with trailing zeros kept) to `prec` significant digits using
 /// `ROUND_HALF_EVEN`; trailing zeros produced by a carry are removed until the coefficient
 /// fits the precision (the exponent grows accordingly).
-fn round_coeff(neg: bool, digits: Vec<u8>, exp: i32, prec: usize) -> Dec {
+fn round_coeff(neg: bool, digits: Vec<u8>, exp: i64, prec: usize) -> Dec {
     if digits.len() <= prec {
         return Dec { neg, digits, exp };
     }
@@ -594,7 +723,7 @@ fn round_coeff(neg: bool, digits: Vec<u8>, exp: i32, prec: usize) -> Dec {
     let last = digits[prec - 1];
     let round_up = round > 5 || (round == 5 && (sticky || last % 2 == 1));
     let mut kept: Vec<u8> = digits[..prec].to_vec();
-    let mut new_exp = exp.saturating_add(drop as i32);
+    let mut new_exp = exp.saturating_add(drop as i64);
     if round_up {
         increment(&mut kept);
         while kept.len() > prec {
@@ -630,8 +759,8 @@ fn divmod_digit(num: &[u8], den: &[u8]) -> (u8, Vec<u8>) {
 }
 
 fn cmp_magnitude(a: &Dec, b: &Dec) -> Ordering {
-    let top_a = a.exp as i64 + a.digits.len() as i64 - 1;
-    let top_b = b.exp as i64 + b.digits.len() as i64 - 1;
+    let top_a = a.exp + a.digits.len() as i64 - 1;
+    let top_b = b.exp + b.digits.len() as i64 - 1;
     if top_a != top_b {
         return top_a.cmp(&top_b);
     }
@@ -785,6 +914,45 @@ mod tests {
         assert_eq!(
             d("100000").div(&d("3"), 28).unwrap().to_f64(),
             33333.333333333336
+        );
+    }
+
+    #[test]
+    fn exponent_underscores_and_context_exponent_bounds() {
+        // R3: Python accepts underscores in exponents and huge exponents on construction.
+        assert_eq!(d("1e_2").to_py_string(), "1E+2");
+        assert_eq!(d("1e-2_0").to_py_string(), "1E-20");
+        let million = Dec::from_i128(1_000_000_000);
+        assert!(d("1e999999999999").gt(&million));
+        assert!(d("0e999999999999").is_zero());
+        let tiny = d("1e-999999999999");
+        assert!(tiny.gt(&Dec::zero()) && tiny.le(&million));
+        // Context bounds (Emax/Emin = +-999999; Etiny = -1000038 at prec 40): a subnormal
+        // add/mul/div underflows to 0E-1000038; 0 / tiny clamps to 0E+999999; tiny / tiny = 1.
+        assert_eq!(tiny.add(&d("0.00"), 40).to_py_string(), "0E-1000038");
+        assert_eq!(tiny.sub(&tiny, 40).to_py_string(), "0E-1000038");
+        assert_eq!(
+            tiny.mul(&Dec::from_i128(0), 40).to_py_string(),
+            "0E-1000038"
+        );
+        assert_eq!(tiny.mul(&d("0.1"), 40).to_py_string(), "0E-1000038");
+        assert_eq!(
+            Dec::zero().div(&tiny, 40).unwrap().to_py_string(),
+            "0E+999999"
+        );
+        assert_eq!(tiny.div(&tiny, 40).unwrap().to_py_string(), "1");
+        assert_eq!(
+            Dec::one()
+                .sub(&tiny.div(&tiny, 40).unwrap(), 40)
+                .to_py_string(),
+            "0"
+        );
+        assert_eq!(
+            d("1e-999999999999")
+                .quantize_down(-12, 40)
+                .unwrap()
+                .to_py_string(),
+            "0E-12"
         );
     }
 }

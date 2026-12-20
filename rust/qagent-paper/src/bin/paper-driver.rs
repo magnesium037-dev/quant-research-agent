@@ -18,6 +18,7 @@ use qagent_paper::{
     PaperError, ResearchReply, ScriptedBackend, StepRequest, SummaryInput, SYMBOLS,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 fn date_list(value: &Value) -> Vec<jiff::civil::Date> {
     value
@@ -219,6 +220,66 @@ fn build_fixture(
                 })
                 .collect();
             (short_dates.clone(), histories)
+        }
+        "tie" => {
+            // R1: shortest-representation ties (CPython repr picks the even last digit); the
+            // snapshot hash depends on the exact float text.
+            // These decimals are deliberately the CPython repr ties (shortest decimal is
+            // ambiguous in the last digit); `clippy::excessive_precision` is expected here.
+            #[allow(clippy::excessive_precision)]
+            const TIES: [f64; 5] = [
+                971153242725972.25,
+                96522918098731.12,
+                1015760201120241.2,
+                171271563862778.12,
+                1722935127840000.2,
+            ];
+            let mut histories = BTreeMap::new();
+            for (number, symbol) in SYMBOLS.iter().enumerate() {
+                let value = if number < TIES.len() {
+                    TIES[number]
+                } else {
+                    10.0 + number as f64 * 0.1
+                };
+                let rows = vec![[value, value, value, value, 1000.0]; base_dates.len()];
+                histories.insert(
+                    (*symbol).to_string(),
+                    HistoryInput {
+                        dates: base_dates.clone(),
+                        rows,
+                        adjust: Some("hfq".to_string()),
+                        source: Some(source.to_string()),
+                    },
+                );
+            }
+            (base_dates.clone(), histories)
+        }
+        "extreme" => {
+            // R2: normal prices on 2024-01-01, then 1e308 from 2024-01-02 on; the second mark
+            // overflows `float(Decimal)` to +inf, so the original `_save(..., allow_nan=False)`
+            // fails and leaves the state at cursor 1.
+            let mut frames = base_rows(&base_dates);
+            let start = find(&base_dates, "2024-01-02").unwrap_or(base_dates.len());
+            for rows in frames.values_mut() {
+                for row in rows.iter_mut().skip(start) {
+                    *row = [1e308, 1e308, 1e308, 1e308, 1000.0];
+                }
+            }
+            let histories = frames
+                .into_iter()
+                .map(|(symbol, rows)| {
+                    (
+                        symbol,
+                        HistoryInput {
+                            dates: base_dates.clone(),
+                            rows,
+                            adjust: Some("hfq".to_string()),
+                            source: Some(source.to_string()),
+                        },
+                    )
+                })
+                .collect();
+            (base_dates.clone(), histories)
         }
         other => panic!("unknown fixture recipe {other}"),
     }
@@ -552,6 +613,51 @@ fn run_step(
             fs::write(&path, serde_json::to_string(&parsed).unwrap()).unwrap();
             line.push(("ok".to_string(), Json::bool(true)));
         }
+        "rename_state" => {
+            // R6: on Windows `Path.rename(id.json -> id.JSON)`; on POSIX the original leaves
+            // the lowercase file (glob("*.json") is case-sensitive there).
+            let session_id = step.get("session_id").and_then(Value::as_str).unwrap_or("");
+            let path = home.join("paper").join(format!("{session_id}.json"));
+            #[cfg(windows)]
+            {
+                let renamed = home.join("paper").join(format!("{session_id}.JSON"));
+                fs::rename(&path, &renamed).unwrap();
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = &path;
+            }
+            line.push(("ok".to_string(), Json::bool(true)));
+        }
+        "backup_state" => {
+            let session_id = step.get("session_id").and_then(Value::as_str).unwrap_or("");
+            let path = home.join("paper").join(format!("{session_id}.json"));
+            fs::copy(&path, home.join("state.base")).unwrap();
+            line.push(("ok".to_string(), Json::bool(true)));
+        }
+        "restore_state" => {
+            let session_id = step.get("session_id").and_then(Value::as_str).unwrap_or("");
+            let path = home.join("paper").join(format!("{session_id}.json"));
+            fs::copy(home.join("state.base"), &path).unwrap();
+            line.push(("ok".to_string(), Json::bool(true)));
+        }
+        "rehash" => {
+            // R7: apply a hand-edit to the stored state, recompute `snapshot_id` from the
+            // canonical snapshot (CPython `json.dumps(sort_keys, separators, allow_nan=False)`),
+            // and write the canonical state back (both sides implement the same mutation).
+            let session_id = step.get("session_id").and_then(Value::as_str).unwrap_or("");
+            let case = step.get("case").and_then(Value::as_str).unwrap_or("");
+            let path = home.join("paper").join(format!("{session_id}.json"));
+            let text = fs::read_to_string(&path).unwrap();
+            let mut parsed: Value = serde_json::from_str(&text).unwrap();
+            mutate_state(&mut parsed, case);
+            let snapshot = Json::from_serde(&parsed["snapshot"]).unwrap();
+            let digest = sha256_hex(&snapshot.canonical());
+            parsed["snapshot_id"] = Value::String(digest);
+            let canonical = Json::from_serde(&parsed).unwrap().canonical();
+            fs::write(&path, canonical).unwrap();
+            line.push(("ok".to_string(), Json::bool(true)));
+        }
         "runner" => {
             let session_id = step.get("session_id").and_then(Value::as_str).unwrap_or("");
             let steps = step.get("steps").cloned().unwrap_or(Value::from(1));
@@ -571,18 +677,26 @@ fn run_step(
                     items
                         .iter()
                         .map(|item| {
-                            Ok(ResearchReply {
-                                run_id: item
-                                    .get("run_id")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string(),
-                                status: item
-                                    .get("status")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string(),
-                            })
+                            // Typed `RunnerBackend` contract: real research replies always
+                            // carry string `run_id`/`status`; other mock shapes are rejected
+                            // instead of being coerced (R5 typed boundary, not in the golden).
+                            let run_id = item
+                                .get("run_id")
+                                .and_then(Value::as_str)
+                                .map(|text| text.to_string());
+                            let status = item
+                                .get("status")
+                                .and_then(Value::as_str)
+                                .map(|text| text.to_string());
+                            match (run_id, status) {
+                                (Some(run_id), Some(status)) => {
+                                    Ok(ResearchReply { run_id, status })
+                                }
+                                _ => Err(PaperError::new(
+                                    "TypeError",
+                                    "RunnerBackend requires string run_id and status",
+                                )),
+                            }
                         })
                         .collect()
                 })
@@ -661,6 +775,83 @@ fn decode_audit_context(
         protocol_id,
         prompt_version,
     }))
+}
+
+fn sha256_hex(text: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// R7 hand-edit contract cases; `tests/differential.py` applies the identical mutation on the
+/// Python side before re-hashing.
+fn mutate_state(state: &mut Value, case: &str) {
+    match case {
+        "row4" => {
+            for symbol in SYMBOLS {
+                if let Some(rows) = state["snapshot"]["prices"][symbol].as_array_mut() {
+                    for row in rows.iter_mut() {
+                        if let Some(cells) = row.as_array_mut() {
+                            cells.pop();
+                        }
+                    }
+                }
+            }
+        }
+        "row6" => {
+            for symbol in SYMBOLS {
+                if let Some(rows) = state["snapshot"]["prices"][symbol].as_array_mut() {
+                    for row in rows.iter_mut() {
+                        if let Some(cells) = row.as_array_mut() {
+                            cells.push(Value::from(777));
+                        }
+                    }
+                }
+            }
+        }
+        "int_prices" => {
+            for symbol in SYMBOLS {
+                if let Some(rows) = state["snapshot"]["prices"][symbol].as_array_mut() {
+                    for row in rows.iter_mut() {
+                        *row = Value::Array(vec![
+                            Value::from(12),
+                            Value::from(13),
+                            Value::from(11),
+                            Value::from(12),
+                            Value::from(1000),
+                        ]);
+                    }
+                }
+            }
+        }
+        "initial_cash_int" => state["initial_cash"] = Value::from(100000),
+        "account_cash_int" => state["account"]["cash"] = Value::from(100000),
+        "extra_top" => {
+            state["extra_note"] = serde_json::json!({"x": [1, 2, 3]});
+            state["schema"] = Value::from(7);
+        }
+        "traj_nonobject" => state["trajectory"] = serde_json::json!([1]),
+        "traj_extra_key" => {
+            state["trajectory"] =
+                serde_json::json!([{"attempt": 1, "step": 1, "advanced": false, "note": "x"}]);
+        }
+        "version_true" => state["version"] = Value::Bool(true),
+        "version_float" => state["version"] = serde_json::json!(1.0),
+        "positions_extra" => state["account"]["positions"]["999999"] = Value::String("5".into()),
+        "missing_source" => {
+            if let Some(snapshot) = state["snapshot"].as_object_mut() {
+                snapshot.remove("source");
+            }
+        }
+        "snapshot_extra" => state["snapshot"]["extra"] = serde_json::json!({"a": 1}),
+        other => panic!("unknown rehash case {other}"),
+    }
 }
 
 fn collect_files(folder: &Path, home: &Path, out: &mut Vec<String>) {
