@@ -51,13 +51,13 @@ pub enum Request {
 }
 
 /// Python's `argparse` treats a lone `-` as positional; other leading dashes are option-like.
-fn positional(word: &str) -> bool {
+pub(super) fn positional(word: &str) -> bool {
     word == "-" || !word.starts_with('-')
 }
 
 /// `argparse`'s `_negative_number_matcher` (`^-\d+$|^-\d*\.\d+$`): only these `-`-prefixed
 /// tokens are accepted as an option value instead of being treated as an option.
-fn negative_number(word: &str) -> bool {
+pub(super) fn negative_number(word: &str) -> bool {
     let Some(rest) = word.strip_prefix('-') else {
         return false;
     };
@@ -152,7 +152,7 @@ fn parse_plan(words: &[&str]) -> Option<Request> {
 /// `argparse type=float`: only strings Rust parses as `f64` are claimed; any other form falls
 /// back to Python so its argparse error and exit code stay untouched. Non-finite values are
 /// claimed and rejected by `validate_portfolio` with the original message.
-fn parse_float_arg(value: &str) -> Option<f64> {
+pub(super) fn parse_float_arg(value: &str) -> Option<f64> {
     value.parse::<f64>().ok()
 }
 
@@ -354,7 +354,7 @@ fn clean_result(result: &Value, keys: &[String]) -> Result<Value, StoreError> {
 }
 
 /// `type(exc).__name__`: the class basename stored in a failed run's `{"error": ...}`.
-fn class_basename(error: &StoreError) -> String {
+pub(super) fn class_basename(error: &StoreError) -> String {
     error
         .class
         .rsplit('.')
@@ -363,7 +363,7 @@ fn class_basename(error: &StoreError) -> String {
         .to_string()
 }
 
-fn failed_result(error: &StoreError) -> Value {
+pub(super) fn failed_result(error: &StoreError) -> Value {
     let mut map = Map::new();
     map.insert("error".to_string(), Value::String(class_basename(error)));
     Value::Object(map)
@@ -403,7 +403,7 @@ fn io_error(error: std::io::Error) -> StoreError {
 
 /// `write_report(home, result, display=True)`: validate the run id, write
 /// `reports/<run_id>.md`, then print the cleaned report and the `运行:` line.
-fn write_report(home: &Path, result: &Value, keys: &[String]) -> Result<(), StoreError> {
+pub(super) fn write_report(home: &Path, result: &Value, keys: &[String]) -> Result<(), StoreError> {
     let folder = home.join("reports");
     std::fs::create_dir_all(&folder).map_err(io_error)?;
     let run_id = match result.get("run_id") {

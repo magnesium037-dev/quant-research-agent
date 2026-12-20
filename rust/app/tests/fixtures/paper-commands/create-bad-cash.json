@@ -1,0 +1,1 @@
+{"schema":"qagent/app-plan-fixture@1","extends":"_base.json","store":{"clock_base":"2026-04-27T01:00:00.200000+00:00","clock_step_seconds":1,"run_ids":["run-paper-create-bad-cash"]},"paper_session_id":"12000000000000000000000000000009"}

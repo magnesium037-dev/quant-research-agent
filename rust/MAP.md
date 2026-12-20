@@ -26,13 +26,13 @@
 | `src/qagent/memory.py` | 无 | direct Rust port complete in `qagent-memory`: 44 Rust tests, 162/162 differential; not wired |
 | `src/qagent/data.py` | 无（HTTP 行情/目录） | direct Rust port complete in `qagent-data`: 39 Rust tests, 28/28 differential; not wired; no live network probe |
 | `src/qagent/paper_data.py` | `data.py` | direct Rust port complete in `qagent-data`: paper_data cases included in the 28/28; not wired |
-| `src/qagent/backtest.py` | `data.py`、`strategy.py` | direct Rust port complete in `qagent-backtest`: 25 tests, 71/71 differential; not wired |
-| `src/qagent/paper.py` | `strategy.py`、`data.py` | direct Rust port complete in `qagent-paper`: 33 tests, 147/147 differential; not wired |
-| `src/qagent/episode_runtime.py` | 无 | open |
-| `src/qagent/episode.py` | `paper.py`、`strategy.py`、`data.py` | open |
-| `src/qagent/episode_runner.py` | `episode.py`、`memory.py`、`trajectory.py` | open |
+| `src/qagent/backtest.py` | `data.py`、`strategy.py` | direct Rust port + wired to app `backtest`: 25 tests, 71/71 differential, app golden 19/19; independent review found P0/P1 issues |
+| `src/qagent/paper.py` | `strategy.py`、`data.py` | direct Rust port + wired to app paper commands: 33 tests, 147/147 differential, app golden 23/23 |
+| `src/qagent/episode_runtime.py` | 无 | direct Rust port complete in `qagent-episode`: 259/259 differential; not wired |
+| `src/qagent/episode.py` | `paper.py`、`strategy.py`、`data.py` | direct Rust port complete in `qagent-episode`: 10 tests, 259/259 differential; not wired |
+| `src/qagent/episode_runner.py` | `episode.py`、`memory.py`、`trajectory.py` | direct Rust port complete in `qagent-episode`: runner scenarios included in 259/259; not wired |
 | `src/qagent/paper_runner.py` | `paper.py` | direct Rust port complete in `qagent-paper`: runner scenarios included in 147/147; not wired |
-| `src/qagent/agent.py` | 以上研究/状态模块 | open |
+| `src/qagent/agent.py` | 以上研究/状态模块 | direct Rust port complete in `qagent-agent`: 32 tests, 45/45 differential; not wired; episode/stream paths partial |
 | `src/qagent/cli.py` | `agent.py` | open |
 | `src/qagent/__main__.py` | `cli.py` | open |
 
@@ -77,6 +77,16 @@
 - `trajectory`: 第二次独立复审 `rust/trajectory/REVIEW-2.md` 发现残余 ISO 形态、refresh 回退、非 JSON 类型与深嵌套等问题；不建议按现状 wire，保持 blocked，待修/决定 partial。
 - InfoHub: `info-api` 只读路由扩展到 items/{id}、subscriptions、topics、feedback、jobs 等；26/26 原 FastAPI golden 请求一致；写路由/任务/桌面未做。
 - etflab-core: 当前 1012/1012 diff；gate 仅 size 12.1x；未获具体大小上限。
+
+## 更新（2026-12-20 18:45）
+
+- `rust/app`: `backtest` 与 `paper list/status/export/create/step` 已接 Rust；cargo 39 passed，Python golden 19/19（backtest）+23/23（paper）；app replay 7/7，fallback **14.3%（1/7）**，仅 `episode-status-missing` 回退。
+- `qagent-agent`: 直接端口 32 tests、45/45 differential（FakeClient/FakeStore/数据 fixture）；覆盖 run_research 工具循环、预算、缓存、引用、报告、记忆；未接 app；episode/stream 模式仅钩子。
+- `qagent-episode`: 直接端口 10 tests、259/259 differential、135 场景断言；`episode_runtime`/`episode`/`episode_runner` 已移植；内嵌临时 trajectory 子集；未接 app。
+- `qagent-data` 独立复审 `rust/qagent-data/REVIEW.md`: 现有 28/28 基线外发现 hfq 错误语义、AK 适配器 null/列校验、公告字段错位、research 浮点/JSON、GBK 0x80、网络超时/CA/重定向等 P0/P1；不建议按现状作为生产默认数据层。
+- `qagent-backtest` 独立复审 `rust/qagent-backtest/REVIEW.md`: 发现 min_size 默认未移植、fillna/NaN、≥8 列求和、int initial_cash 0/1、Python float repr、日期边界等 F1–F8；建议先修 P0。
+- InfoHub: `daily`、`items/{id}/related`、`openapi.json` 已做；api golden 39/39；原 Python 局部 35 tests 通过；写路由/任务/桌面未做。
+- `qagent-paper` 尚未独立复审；`qagent-agent`/`qagent-episode` 尚未独立复审。
 
 ## InfoHub/rss 与 etflab
 

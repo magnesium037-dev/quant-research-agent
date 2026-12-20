@@ -1,0 +1,30 @@
+[package]
+name = "qagent-episode"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure Rust direct port of `src/qagent/episode_runtime.py`, `episode.py` and `episode_runner.py` (ADR-007): time-isolated research episodes, deterministic matching, counterfactuals, review projection, export and runner"
+
+[lib]
+name = "qagent_episode"
+path = "src/lib.rs"
+
+[[bin]]
+name = "episode-driver"
+path = "src/bin/episode-driver.rs"
+
+[dependencies]
+qagent-core = { path = "../qagent-core" }
+qagent-data = { path = "../qagent-data" }
+qagent-paper = { path = "../qagent-paper" }
+jiff = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.10"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

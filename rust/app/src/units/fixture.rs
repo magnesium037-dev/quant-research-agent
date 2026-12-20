@@ -51,6 +51,8 @@ pub struct Fixture {
     pub quote_bytes: Option<Vec<u8>>,
     /// Transport failure kind (`TimeoutError`, `URLError`, ...) instead of a quote body.
     pub quote_error: Option<String>,
+    /// Deterministic `paper.create_session` session id (Python `paper.uuid4().hex`).
+    pub paper_session_id: Option<String>,
 }
 
 /// `load_from_env()`: `Ok(None)` when the variable is unset (production path).
@@ -220,6 +222,7 @@ impl Fixture {
             }
             Some(_) => return Err("quotes 须为对象".to_string()),
         }
+        let paper_session_id = optional_string(obj.get("paper_session_id"), "paper_session_id")?;
         Ok(Fixture {
             now,
             store_base,
@@ -231,6 +234,7 @@ impl Fixture {
             history_errors,
             quote_bytes,
             quote_error,
+            paper_session_id,
         })
     }
 
@@ -451,6 +455,7 @@ mod tests {
             history_errors: BTreeMap::new(),
             quote_bytes: None,
             quote_error: None,
+            paper_session_id: None,
         };
         let mut store = open_store(&dir, Some(&fixture)).unwrap();
         let first = store.create_run("q", "k").unwrap();

@@ -13,6 +13,8 @@ path = "src/main.rs"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = "4"
 qagent-data = { path = "../qagent-data" }
+qagent-backtest = { path = "../qagent-backtest" }
+qagent-paper = { path = "../qagent-paper" }
 qagent-planning = { path = "../qagent-planning" }
 serde_json = { version = "1", features = ["preserve_order"] }
 store = { path = "../store" }

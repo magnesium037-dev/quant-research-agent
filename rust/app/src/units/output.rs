@@ -86,6 +86,37 @@ pub fn write_stderr(text: &str) {
     write_line(std::io::stderr().lock(), text);
 }
 
+/// Writes already-formatted output bytes (e.g. captured from `qagent-paper`) through the
+/// platform's text-mode newline translation, without appending an extra newline.
+pub fn write_captured(bytes: &[u8], to_stderr: bool) {
+    let translated = platform_newlines(bytes);
+    let mut stream: Box<dyn Write> = if to_stderr {
+        Box::new(std::io::stderr().lock())
+    } else {
+        Box::new(std::io::stdout().lock())
+    };
+    let _ = stream.write_all(&translated);
+    let _ = stream.flush();
+}
+
+#[cfg(windows)]
+fn platform_newlines(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len() + 8);
+    for &byte in bytes {
+        if byte == b'\n' {
+            out.extend_from_slice(b"\r\n");
+        } else {
+            out.push(byte);
+        }
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn platform_newlines(bytes: &[u8]) -> Vec<u8> {
+    bytes.to_vec()
+}
+
 fn write_line(mut stream: impl Write, text: &str) {
     let _ = stream.write_all(&print_bytes(text));
     let _ = stream.flush();

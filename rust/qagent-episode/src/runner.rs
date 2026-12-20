@@ -1,0 +1,250 @@
+//! Direct port of `src/qagent/episode_runner.py`: the bounded research batch, review
+//! trigger, export and assessment wiring.
+//!
+//! `agent.run_research` is outside this crate: implement [`RunnerBackend`] against the
+//! ported agent loop (question, bound episode id and the stream flag are the observable
+//! request; the reply carries the run id, status and executed episode steps).
+
+use std::path::{Path, PathBuf};
+
+use qagent_paper::persist::{atomic_replace, resolve_path};
+use qagent_paper::Json;
+
+use crate::episode::episode_trajectory;
+use crate::error::{EpisodeError, EpisodeResult};
+use crate::json_ext::{dumps_pretty, obj_owned, object, py_eq, truthy};
+use crate::runtime::{QUESTION, REVIEW_QUESTION};
+use crate::trajectory::{assess_episode, clean, render_episode};
+
+/// The observable `run_research` request for an episode run.
+#[derive(Clone, Debug)]
+pub struct RunRequest {
+    pub home: PathBuf,
+    pub episode_id: String,
+    pub question: String,
+    pub stream: bool,
+}
+
+/// The part of `agent.run_research`'s result the batch consumes.
+#[derive(Clone, Debug)]
+pub struct RunReply {
+    pub run_id: String,
+    pub status: String,
+    pub episode_steps: Vec<Json>,
+}
+
+/// Adapter for the bounded agent loop (`agent.run_research`).
+pub trait RunnerBackend {
+    fn run_research(&self, request: &RunRequest) -> EpisodeResult<RunReply>;
+}
+
+/// Progress callback: `(kind, payload)` (e.g. `("episode_decision", {...})`).
+pub type ProgressCallback<'a> = &'a dyn Fn(&str, &Json);
+
+/// `run_episode(store, episode_id, steps=60, *, ...)` options.
+#[derive(Clone, Debug)]
+pub struct RunOptions {
+    pub steps: i64,
+    pub include_review: bool,
+    pub continue_after_partial: bool,
+    pub stream: bool,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            steps: 60,
+            include_review: true,
+            continue_after_partial: false,
+            stream: false,
+        }
+    }
+}
+
+fn validate_steps(steps: i64) -> EpisodeResult<()> {
+    if !(1..=150).contains(&steps) {
+        return Err(EpisodeError::value("steps must be an integer in 1..150"));
+    }
+    Ok(())
+}
+
+fn own_last_steps(reply: &RunReply) -> Vec<Json> {
+    let expected = Json::Str(reply.run_id.clone());
+    let mut rows = Vec::new();
+    for item in &reply.episode_steps {
+        let Some(last_step) = item.get("last_step") else {
+            continue;
+        };
+        let matches = matches!(last_step, Json::Object(_))
+            && last_step
+                .get("generation")
+                .and_then(|generation| generation.get("run_id"))
+                .map(|value| py_eq(value, &expected))
+                .unwrap_or(false);
+        if matches {
+            rows.push(last_step.clone());
+        }
+    }
+    rows
+}
+
+/// `run_episode(store, episode_id, steps=60, ...)` over a supplied agent backend.
+pub fn run_episode(
+    home: &Path,
+    episode_id: &str,
+    options: &RunOptions,
+    backend: &dyn RunnerBackend,
+    on_progress: Option<ProgressCallback<'_>>,
+) -> EpisodeResult<Json> {
+    // Budget validation happens before any I/O (and before constructing a backend call).
+    validate_steps(options.steps)?;
+    let mut runs: Vec<Json> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut generated: i64 = 0;
+    for _ in 0..options.steps {
+        let before = crate::episode::observe_episode(home, episode_id)?;
+        if before.get("status").and_then(Json::as_str) == Some("completed") {
+            break;
+        }
+        let request = RunRequest {
+            home: home.to_path_buf(),
+            episode_id: episode_id.to_string(),
+            question: QUESTION.to_string(),
+            stream: options.stream,
+        };
+        let result = backend.run_research(&request)?;
+        let own_rows = own_last_steps(&result);
+        runs.push(object(vec![
+            ("run_id", Json::Str(result.run_id.clone())),
+            ("status", Json::Str(result.status.clone())),
+            ("phase", Json::Str("decision".to_string())),
+        ]));
+        if own_rows.is_empty() {
+            errors.push("本轮未执行新决策，保留调查和失败，停止自动推进。".to_string());
+            break;
+        }
+        generated += own_rows.len() as i64;
+        if let Some(callback) = on_progress {
+            let first = &own_rows[0];
+            let payload = object(vec![
+                ("episode_id", Json::Str(episode_id.to_string())),
+                ("run_id", Json::Str(result.run_id.clone())),
+                ("as_of", first.get("as_of").cloned().unwrap_or(Json::Null)),
+                (
+                    "action",
+                    first
+                        .get("decision")
+                        .and_then(|decision| decision.get("action"))
+                        .cloned()
+                        .unwrap_or(Json::Null),
+                ),
+                ("status", Json::Str(result.status.clone())),
+            ]);
+            callback("episode_decision", &payload);
+        }
+        if result.status != "completed" {
+            errors.push("决策已执行并保存，但运行含缺口；已推进日不会重做。".to_string());
+            if !options.continue_after_partial {
+                break;
+            }
+        }
+    }
+    let current = crate::episode::observe_episode(home, episode_id)?;
+    let trajectory = episode_trajectory(home, episode_id)?;
+    let current_completed = current.get("status").and_then(Json::as_str) == Some("completed");
+    let has_review = trajectory.get("review").map(truthy).unwrap_or(false);
+    if options.include_review && current_completed && !has_review {
+        let request = RunRequest {
+            home: home.to_path_buf(),
+            episode_id: episode_id.to_string(),
+            question: REVIEW_QUESTION.to_string(),
+            stream: options.stream,
+        };
+        let result = backend.run_research(&request)?;
+        runs.push(object(vec![
+            ("run_id", Json::Str(result.run_id.clone())),
+            ("status", Json::Str(result.status.clone())),
+            ("phase", Json::Str("review".to_string())),
+        ]));
+        if result.status != "completed" {
+            errors.push("结果与反事实复盘尚未完整保存。".to_string());
+        }
+    }
+    let trajectory = episode_trajectory(home, episode_id)?;
+    let assessment = assess_episode(&trajectory, None)?;
+    let episode_status = current.get("status").cloned().unwrap_or(Json::Null);
+    Ok(object(vec![
+        (
+            "status",
+            Json::Str(
+                if errors.is_empty() {
+                    "completed"
+                } else {
+                    "partial"
+                }
+                .to_string(),
+            ),
+        ),
+        ("episode_id", Json::Str(episode_id.to_string())),
+        ("generated_steps", Json::int(generated)),
+        ("episode_status", episode_status),
+        ("runs", Json::Array(runs)),
+        (
+            "errors",
+            Json::Array(errors.into_iter().map(Json::Str).collect()),
+        ),
+        ("assessment", assessment),
+    ]))
+}
+
+fn write_export(path: &Path, text: &str) -> EpisodeResult<()> {
+    atomic_replace(path, text.as_bytes(), ".memory-")?;
+    Ok(())
+}
+
+/// `export_episode(home, episode_id)`: clean the trajectory and write the trajectory JSON,
+/// Chinese report and assessment atomically under `home/episode_exports`.
+pub fn export_episode(home: &Path, episode_id: &str) -> EpisodeResult<Json> {
+    let trajectory = episode_trajectory(home, episode_id)?;
+    let trajectory = clean(&trajectory)?;
+    let folder = resolve_path(home).join("episode_exports");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| qagent_paper::PaperError::os_error(error.to_string()))?;
+    let trajectory_path = folder.join(format!("{episode_id}.json"));
+    let report_path = folder.join(format!("{episode_id}.md"));
+    let assessment_path = folder.join(format!("{episode_id}-assessment.json"));
+    let assessment = assess_episode(&trajectory, None)?;
+    let trajectory_text = format!(
+        "{}\n",
+        dumps_pretty(&trajectory).map_err(EpisodeError::value)?
+    );
+    let report_text = render_episode(&trajectory, None)?;
+    let assessment_text = format!(
+        "{}\n",
+        dumps_pretty(&assessment).map_err(EpisodeError::value)?
+    );
+    write_export(&trajectory_path, &trajectory_text)?;
+    write_export(&report_path, &report_text)?;
+    write_export(&assessment_path, &assessment_text)?;
+    Ok(obj_owned(vec![
+        ("episode_id".to_string(), Json::Str(episode_id.to_string())),
+        (
+            "paths".to_string(),
+            object(vec![
+                (
+                    "trajectory",
+                    Json::Str(trajectory_path.to_string_lossy().to_string()),
+                ),
+                (
+                    "report",
+                    Json::Str(report_path.to_string_lossy().to_string()),
+                ),
+                (
+                    "assessment",
+                    Json::Str(assessment_path.to_string_lossy().to_string()),
+                ),
+            ]),
+        ),
+        ("assessment".to_string(), assessment),
+    ]))
+}

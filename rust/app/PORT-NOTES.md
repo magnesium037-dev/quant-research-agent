@@ -1,19 +1,24 @@
-# `rust/app` — plan-backed commands (`allocation`, `plan`, `review`)
+# `rust/app` — wired commands (`allocation`, `plan`, `review`, `backtest`, `paper`)
 
 Status: wired into the Rust front door on 2026-12-20; golden-tested against the original Python
 CLI. The original Python source and the other crates are untouched; no commits/pushes were made.
+This file covers the plan-backed wave first and then the `backtest` and `paper` wave.
 
 ## What is wired
 
 `rust/app/src/units/mod.rs` dispatches `allocation`, `plan`, `review` through
-`units/plan.rs`; unclaimed argument shapes return `None` and keep the original Python fallback.
-The existing `runs`/`memory` commands are unchanged (`units/commands.rs`).
+`units/plan.rs`, `backtest` through `units/backtest.rs`, and `paper` through `units/paper.rs`;
+unclaimed argument shapes return `None` and keep the original Python fallback. The existing
+`runs`/`memory` commands are unchanged (`units/commands.rs`).
 
 | Command | Rust path |
 |---|---|
 | `allocation` | `plan_rebalance(portfolio=None, allocation=None, …)` → `qagent_data::get_etf_allocation` (via `Market::etf_allocation`) → `persist_plan` → `render_plan` |
 | `plan --cash --position --fee-bps --min-fee` | `_position` mirror → `qagent_planning::validate_portfolio` → `plan_rebalance` → `qagent_data::get_quotes` (via `Market::quotes`, only on rebalance days with a portfolio) → `persist_plan` → `render_plan` |
 | `review RUN_ID` | `qagent_planning::review_plan` over `StoreArchive` (`store.get_run` → `result.action_plans[-1]`) and `Market::quotes`; report is rendered in `units/plan.rs` |
+| `backtest --symbols … --start … --end …` | `qagent_backtest::run_backtest` over `MarketDataProvider<DataClient>` and a real `Store` `ExperimentStore` adapter (`StoreExperiments`), then `finish_run` + `backtest_report` + `write_report` (`units/backtest.rs`) |
+| `paper list` / `status ID` / `export ID [--limit N]` | `qagent_paper::cli::dispatch` → `list_sessions` / `status_session` / `get_trajectory` + atomic export writer; real `Store` ledger and `QAGENT_HOME` (`units/paper.rs`) |
+| `paper create --start … --end …` / `paper step ID --action … --summary …` | `qagent_paper::cli::dispatch(_with_ledger)` → `create_session` (real `DataClientProvider` or fixture `DataClient` + `FixedClock`) / `step_session`; creation run rows recorded via `StoreLedger` |
 
 All three go through the original's `_direct_plan` side effects: `store.create_run` (question
 `"allocation"` / `"plan"` / `"review <id>"`, kind = command) **before** input validation; failure
@@ -36,7 +41,8 @@ New/changed files (all under `rust/app`):
   production): fixture JSON → `Scripted`-style `AkSource` (keyed by `AkCall`, deterministic
   under the 4-thread allocation pool), `HttpTransport` (raw GBK quote bytes / transport error),
   `FixedClock`, and `Store::with_hooks` (deterministic run ids + clock). Production builds
-  `ReqwestTransport` + `HttpAkSource` + `SystemClock` and `Store::new`.
+  `ReqwestTransport` + `HttpAkSource` + `SystemClock` and `Store::new`. The fixture schema also
+  accepts `paper_session_id` (deterministic `paper.uuid4().hex`).
 - `src/units/output.rs` — added `clean_value` (`agent.clean`: JSON → redact → JSON).
 - `tests/make_plan_fixtures.py` — regenerates fixtures + golden from the **original** CLI
   in-process with `qagent.data._call` / `data.urlopen` / `data._now` / `planning._now` /
@@ -49,29 +55,71 @@ New/changed files (all under `rust/app`):
   events/experiments empty), run count, snapshot payload hash check, and that
   `RUST_ANYTHING_FALLBACK_LOG` stays empty. No network, no Python.
 
+New files for the `backtest`/`paper` wave (all under `rust/app`):
+
+- `src/units/backtest.rs` — argparse-mirroring parser for the six `backtest` options,
+  `StoreExperiments` (`ExperimentStore` over `rust/store`), `agent.clean`-equivalent conversion
+  (`backtest::Json` ↔ `serde_json::Value` with Python int/float identity), `backtest_report`
+  (summary without `details`, pretty JSON in a ` ```json ` fence) and the run/report/error flow.
+- `src/units/paper.rs` — narrow validator for the claimed `paper` shapes (falls back on
+  argparse-owned/malformed forms), fixture `StoreLedger` hooks, `CliDeps` (real `DataClientProvider`
+  + `SystemClock` for `create`; fixture `DataClient` + `FixedClock` offline), and CRLF translation
+  of captured stdout/stderr via `output::write_captured`.
+- `tests/make_backtest_fixtures.py` — regenerates `tests/fixtures/backtest-commands/*.json`
+  (`overlap.db` included) and `tests/golden/backtest-commands.json` from the original Python CLI
+  with `data._call`/`data._now`/`backtest.datetime`/`store.uuid4`/`store._now` patched (offline).
+- `tests/backtest_commands.rs` — 2 tests (golden + fixture self-check): 19 cases (4 completed /
+  15 failed; 3 validation failures, invalid cash, NaN cash with no experiment row, calendar
+  coverage/provider errors, history provider/missing/zero-volume/out-of-range, and an
+  `overlap.db` case with `holdout_previously_viewed=true`). Compares stdout/stderr bytes, exit
+  code, report file bytes/absence, stored run row, experiment rows (params/result/order/
+  timestamps/ids), snapshot ids + hash-verified payloads, run count and empty fallback log.
+- `tests/make_paper_fixtures.py` — regenerates `tests/fixtures/paper-commands/` (`_base.json`,
+  per-case fixtures, seeded `state-*.json`, `bad-state.json`) and
+  `tests/golden/paper-commands.json` from the original Python CLI with `data._call`/`data._now`/
+  `paper.datetime`/`paper.uuid`/`store.uuid4`/`store._now` patched (offline).
+- `tests/paper_commands.rs` — 2 tests (golden + fixture self-check): 23 cases (14 success /
+  9 error) covering `list` (empty/seeded/invalid entries), `status` (active/progress/completed/
+  missing/invalid id), `export` (default/limit 1/limit 0/invalid id; file bytes), `step`
+  (execute/hold/rejected summary/completed/missing), `create` (default/float cash/bad date/
+  calendar error/history error/bad cash). Compares stdout/stderr bytes, exit code, session state
+  file bytes, export file bytes, stored run rows, and empty fallback log.
+
 Fixture schema: `{"schema":"qagent/app-plan-fixture@1","now":"<RFC3339 +08:00>","store":
 {"clock_base":"<RFC3339 UTC>","clock_step_seconds":1,"run_ids":["…"]},"calendar":["YYYY-MM-DD"],
 "history":{"510300":[{"日期","开盘","最高","最低","收盘","成交量"},…],…},"history_errors":
 {"510300":"TimeoutError"},"calendar_error":"ConnectionError","quotes":{"hex":"<GBK bytes hex>"}
-|{"transport_error":"TimeoutError"}}`; `"extends":"<sibling file>"` shallow-merges an object
-parent (child keys win). `now` is both `planning._now` (+08) and the data clock instant (UTC).
+|{"transport_error":"TimeoutError"},"paper_session_id":"<32 hex>"}`; `"extends":"<sibling file>"`
+shallow-merges an object parent (child keys win). `now` is `planning._now` (+08), the data clock
+instant (UTC), `backtest.datetime.now` (+08) and `paper._today()` in the golden harness.
 
 ## Verification numbers (2026-12-20, Windows x64, cargo 1.99.1)
 
-- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **29 passed, 0 failed, 0 ignored**
-  — 25 unit tests (`src/`), 2 `tests/plan_commands.rs` tests, 2 `tests/store_commands.rs` tests.
-- Golden: **38/38 cases** byte-equal to the Python CLI: stdout, stderr, exit code, report file,
-  stored run result, timestamps and snapshot hash. Case mix: 9 `allocation` + 19 `plan` + 10
-  `review` = 38; 16 failed-run cases (10 `plan` input errors + 6 `review` errors) and 22
-  success/partial runs (including `expired`, `data_blocked`, `quotes_blocked`,
-  `partial` review and `no_reference`).
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **39 passed, 0 failed, 0 ignored**
+  — 31 unit tests (`src/`), 2 `tests/backtest_commands.rs` tests, 2 `tests/paper_commands.rs`
+  tests, 2 `tests/plan_commands.rs` tests, 2 `tests/store_commands.rs` tests.
+- Plan golden: **38/38 cases** byte-equal to the Python CLI (9 `allocation` + 19 `plan` + 10
+  `review`; 16 failed-run cases and 22 success/partial runs).
+- Backtest golden: **19/19 cases** byte-equal — stdout, stderr, exit code, report file
+  (`reports/<run_id>.md`, Windows CRLF), stored run row, experiment rows (params/result/
+  timestamps/ids/order), snapshot hash + payload, run count. 4 completed runs (default,
+  lookback 20/top-k 1/daily/float cash, lookback 120/float cash, overlap viewed) and 15 failed
+  runs (symbols errors, zero cash, NaN cash with no experiment row, start>end, bad date, short
+  evaluation, insufficient warmup, calendar too short/provider error, history provider error/
+  missing/zero-volume/out-of-range). Golden 2,150,690 bytes; fixtures 820,965 bytes.
+- Paper golden: **23/23 cases** byte-equal — stdout, stderr, exit code, session state bytes
+  (create/step), export file bytes (export), stored run rows, run count. 14 success (`list`
+  empty/seeded/skips-invalid; `status` active/progress/completed; `export` default/limit 1;
+  `step` execute/hold/rejected summary/completed; `create` default/float cash) and 9 error
+  (missing/invalid status id, export limit 0/invalid id, step missing, create bad date/calendar
+  error/history error/bad cash). Golden 678,189 bytes; fixtures 220,136 bytes.
 - `cargo clippy --all-targets -- -D warnings`: clean (0 warnings).
 - `cargo fmt -- --check`: clean.
 - `app replay` (7 recorded cases, build = `rust\app\target\debug\qagent.exe`): **7/7 passed,
-  fallback 42.9% (3/7)** — unchanged: the three fallbacks are `paper-list-empty`,
-  `paper-status-missing`, `episode-status-missing` (`paper.py`/`episode.py` are not ported yet),
-  and the 7 recorded cases contain no `allocation`/`plan`/`review` case. No recorded case was
-  changed to lower the rate.
+  fallback 14.3% (1/7)** — `paper-list-empty` and `paper-status-missing` are now answered by
+  Rust; only `episode-status-missing` still falls back (`episode.py` is not wired in this
+  wave). The 7 recorded cases contain no `allocation`/`plan`/`review`/`backtest` case; no
+  recorded case was changed to lower the rate.
 - No live network probe was run; the production provider construction is exercised only by
   compilation and by the offline fixture path; the real endpoints remain unverified (see
   `qagent-data/PORT-NOTES.md`).
@@ -104,9 +152,37 @@ parent (child keys win). `now` is both `planning._now` (+08) and the data clock 
 - **`_snapshot`/`snapshot_id`**: verified by the stored plan's `snapshot_id` (a SHA-256 of the
   canonical snapshot payload) and `Store::get_snapshot` hash check; the full snapshot payload is
   not embedded in the golden file.
-- **Remaining fallback**: `paper`, `episode`, `backtest`, `ask`/`chat`, `doctor` and the rest of
-  the CLI stay on the original Python path; `review`/`plan`/`allocation` unclaimed shapes also
-  fall back. No Python fallback was removed.
+- **Remaining fallback**: `episode`, `ask`/`chat`, `doctor`, `paper run` (agent backend) and the
+  rest of the CLI stay on the original Python path; unclaimed shapes of
+  `review`/`plan`/`allocation`/`backtest`/`paper` also fall back. No Python fallback was removed.
+- **Backtest argument shapes**: claimed forms are `--symbols` (space or `=` single value),
+  `--start`/`--end`, `--lookback 20|60|120`, `--top-k 1|2`, `--rebalance daily|weekly`,
+  `--initial-cash` in forms Rust `f64` parses (inline `--opt=value` accepts anything, including
+  non-finite; separate tokens must be positional or negative numbers). Abbreviated options,
+  `--`, help/unknown flags, non-UTF-8 args, underscores/whitespace/non-ASCII argparse int/float
+  forms, out-of-choices ints, and options that look like negative values (except exact
+  `-\d+(\.\d+)?`) fall back to Python's argparse (exit 2 stays Python's). `--symbols` stops at
+  any `-`-prefixed token, leaving those shapes to Python. Go-live provider transport build
+  failure (before `run_backtest`) marks the run failed without an experiment row; Python has no
+  equivalent construction step.
+- **Backtest value domain**: CLI `--initial-cash` is always `float` when provided and the
+  default `100000` int; the typed `BacktestRequest` keeps that identity. A result carrying a
+  non-finite float fails `clean`/`record_experiment` with Python's `allow_nan=False` message
+  (`initial-cash nan` is covered: no experiment row, run failed). Huge integers beyond
+  `serde_json`'s `u64`/`i64` are outside the CLI default domain.
+- **Paper compatible shapes**: `list`, `status ID`, `export ID [--limit canonical-int]`,
+  `create --start S --end E [--initial-cash float] [--source akshare|tencent]`,
+  `step ID --action execute|hold --summary TEXT` (options anywhere / `=` forms; exactly the
+  expected positionals and required options). `paper run`, `--`, abbreviated/unknown flags,
+  non-UTF-8 args, invalid choices, non-canonical ints (`1_0`, overflow), option-like separate
+  values (`-x`) and missing/extra arguments fall back to Python argparse. `--source tencent`
+  is wired through `DataClientProvider`/`get_tencent_history` in production but is not covered
+  offline (the app fixture transport only serves quote bytes/history mock calls).
+- **Paper store-open errors**: `paper` runs through `qagent_paper::cli`; its `StoreLedger` maps
+  a SQLite open failure to `错误:` via `PaperError::cli_detail`, which can differ from Python's
+  `type(exc).__name__` for `sqlite3.*` classes (same class of limit as the plan wave). Normal
+  store-backed successful/`ValueError` paths are golden-tested. `paper export` prints the path
+  JSON-escaped; the golden harness templates both raw and JSON-escaped `{HOME}` forms.
 
 ## Reproduce
 
@@ -116,5 +192,7 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 & $cargo clippy  --manifest-path rust\app\Cargo.toml --offline --all-targets -- -D warnings
 & $cargo fmt     --manifest-path rust\app\Cargo.toml -- --check
 .venv\Scripts\python.exe rust\app\tests\make_plan_fixtures.py   # regenerate fixtures + golden
+.venv\Scripts\python.exe rust\app\tests\make_backtest_fixtures.py
+.venv\Scripts\python.exe rust\app\tests\make_paper_fixtures.py
 & 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
 ```

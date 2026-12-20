@@ -871,10 +871,23 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "clap",
+ "qagent-backtest",
  "qagent-data",
+ "qagent-paper",
  "qagent-planning",
  "serde_json",
  "store",
+]
+
+[[package]]
+name = "qagent-backtest"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "qagent-core",
+ "qagent-data",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -896,6 +909,23 @@ dependencies = [
  "reqwest",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "qagent-paper"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "jiff",
+ "libc",
+ "qagent-core",
+ "qagent-data",
+ "regex",
+ "serde_json",
+ "sha2",
+ "store",
+ "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

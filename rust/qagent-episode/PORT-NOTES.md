@@ -1,0 +1,298 @@
+# `episode_runtime.py` + `episode.py` + `episode_runner.py` → `rust/qagent-episode` — direct port (ADR-007)
+
+Status: **direct pure-Rust port complete for the declared domain, verified by a Python↔Rust
+differential/golden and offline tests. NOT a rust-anything bridged unit and no unit `gate` is
+claimed. NOT wired into `rust/app`; `rust/MAP.md` untouched (lead integrates); no commits/pushes.**
+No PyO3 and no Python runtime in the crate; original Python and other crates untouched.
+
+## Files
+
+- `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`
+  (calendar/frame/rank-momentum/PyValue), `qagent-data` (`DataClient`/`Clock`/`PyDateTime`/
+  date helpers), `qagent-paper` (`Dec` 28-digit Decimal, `Json` tree, canonical JSON writers,
+  `persist::{atomic_replace, resolve_path, io_error}`), `jiff 0.2`, `serde`/`serde_json`
+  (bridge), `sha2`, `uuid`, `regex`. Windows/Linux byte-lock FFI is raw (`LockFileEx`/`flock`).
+- `src/episode.rs` — `episode.py`: snapshot creation with 66-session warmup and 1..1250
+  execution sessions, frozen evidence availability (15:00 +08:00 close cutoff, date-only =
+  end of day), opportunity freeze, account/portfolio views, 12 program metrics with
+  canonical `metric_refs`, episode-level decision ledger validation, sell-before-buy next-open
+  matching (`quantize(1e-12, ROUND_DOWN)`, 5bp fee, prior-close sizing, cash/position
+  invariants), `_mark` drawdown, position anchors from persisted steps, sample-origin
+  provenance, counterfactuals (`cash`, `buy_hold_50pct`, `delayed_3_sessions_50pct`,
+  `fixed_momentum_60_2_weekly` via `qagent-core::rank_momentum`), review immutability,
+  atomic audit binding, trajectory export.
+- `src/runtime.rs` — `episode_runtime.py`: six tool schemas (exact property/required order and
+  Chinese descriptions), prompts, per-run context, bounded tool dispatch + guards, review
+  projection (cited-source archive dedup + facts/content rule, 110 000-char bound), tool audit
+  recording, finalize, run report rendering.
+- `src/runner.rs` — `episode_runner.py`: `run_episode` over an injected `RunnerBackend`
+  (`agent.run_research` adapter), own-run attribution, partial/continue/stream rules, review
+  trigger, assessment; `export_episode` (`episode_exports` trajectory/report/assessment,
+  redacted, atomic); `ProgressCallback`.
+- `src/trajectory.rs` — **temporary embedded direct subset of `trajectory.py`** (see below):
+  `validate_decision`, `assess_episode`, `render_episode`, `clean`, `encoded`.
+- `src/bridge.rs` — `serde_json::Value` adapter matching `qagent-agent`'s `EpisodeBridge`
+  hook (`episode_tools_value`, `make_context_value`, `review_mode`, `initial_messages_value`,
+  `dispatch_episode_value`, `record_tool_value`, `finalize_context_value`,
+  `render_run_value`). Internal state stays on `qagent_paper::Json`; conversion happens at the
+  boundary. `qagent-agent` should enable `serde_json` features `preserve_order` +
+  `arbitrary_precision` so field order and int-vs-float tokens survive the bridge.
+- `src/provider.rs` — `EpisodeDataProvider` (`get_calendar` + `get_history(source,...)`),
+  `DataClientProvider` (production: `DataClient::get_history` / `get_tencent_history`, explicit
+  source, no fallback), `FixtureProvider` + call log. `HistorySource::{Akshare,Tencent}`.
+- `src/persist.rs` — `home/episodes/<id>.json` symlink/escape guards, 5 s non-blocking
+  byte lock (`TimeoutError("Episode is busy")`), atomic canonical save, 50 MB bound,
+  `_load` (version/episode id/snapshot SHA-256/int cursor/steps/attempt cap) → fixed
+  `"Episode unavailable or invalid"`.
+- `src/time.rs` — `_timestamp`/`_when`: date-only end-of-day +08:00, aware ISO required,
+  naive rejected; 15:00 cutoff; ISO week year/week for weekly momentum; date text equality.
+- `src/json_ext.rs` — Python JSON helpers over `Json`: both default-separator writers
+  (`json.dumps` with `, ` / `: ` for the size bounds, `study_method_sha256`,
+  `encoded`/`initial_messages`), Python truthiness/equality (`bool == 1`, order-insensitive
+  objects), `str/repr`, in-place key set/merge.
+- `tests/make_fixtures.py`, `tests/fixtures/scenarios.json` (35 cases, 259 ops),
+  `tests/differential.py`, `tests/golden/scenarios.expected.jsonl` (259 lines, **4,939,951
+  bytes**), `tests/golden.rs`, `tests/episode_test.rs`.
+- `src/bin/episode-driver.rs` — offline differential/golden driver (synthetic frames; scripted
+  agent loop for runtime/runner scenarios; no network). Its scripted loop mimics the agent
+  wrapper (error payload shape, `record_tool`, `finalize_context`), **not** the real agent
+  loop/schema validation.
+
+## Public interface (wiring)
+
+- Episode core (`episode`): `create_episode(home, start, end, &CreateOptions)`,
+  `observe_episode`, `set_episode_opportunity`, `analyze_episode(home, id, symbol, lookback)`,
+  `search_episode_evidence(home, id, query, limit)`, `decide_episode(home, id, decision,
+  &DecideOptions{expected_as_of,audit_context})`, `attach_episode_audit`,
+  `review_episode`, `save_episode_review(home,id,review,audit_context)`,
+  `episode_trajectory`, `read_state`, `read_state_text`, `episode_as_of`.
+  `CreateOptions`: symbols (None → `["510300"]`), initial_cash (Json default `100000`),
+  histories (`HashMap<String,HistoryInput>`), calendar (`Vec<Date>`), history_source,
+  sources (`SourcesInput::DefaultArchive | Value(Json)`), opportunity, provider, clock.
+  Test hook: injectable `Clock` (`FixedClock`) fixes `created_at`/`_today`; ids stay random.
+- Runtime (`runtime`): `episode_tools()`, `make_context(home, id, protocol)`,
+  `initial_messages(context, question)`, `dispatch_episode(context: &mut Json, name,
+  arguments)`, `record_tool`, `finalize_context`, `render_run(Option<&Json>, answer,
+  &mut failures)`, `review_projection`, `load_protocol`; `PROTOCOL_ID`, `PROMPT_VERSION`,
+  `QUESTION`, `REVIEW_QUESTION`.
+  **Difference from Python:** `make_context` takes the study protocol JSON explicitly
+  (`load_protocol(knowledge/expert_protocol.json)`) instead of importing `expert.py`; the
+  selected method keys and its `study_method_sha256` (default-separator sorted JSON SHA-256)
+  match the original.
+- Runner (`runner`): `run_episode(home, id, &RunOptions, &dyn RunnerBackend,
+  Option<ProgressCallback>)`, `export_episode(home, id)`; `RunnerBackend::run_research(
+  &RunRequest{home,episode_id,question,stream}) -> EpisodeResult<RunReply{run_id,status,
+  episode_steps}>`. `RunOptions{steps,include_review,continue_after_partial,stream}`.
+  The app adapter maps `agent.run_research` to `RunRequest`/`RunReply`; `on_progress` is
+  called by the runner for `episode_decision` (the agent's own intermediate events stay in
+  the agent).
+- Bridge (`bridge`): `serde_json::Value` wrappers listed above; app/agent wiring calls these
+  from its `EpisodeBridge` implementation. `make_context_value` also sets `run_id`, `model`,
+  `model_run` (the agent hook sets the same fields after `make_context`).
+- Data: implement `EpisodeDataProvider`; `DataClientProvider::new(Arc<DataClient>,
+  Arc<dyn Clock>)` is the production path. `create_episode` returns a clear
+  `"Episode data provider is not configured; inject histories for offline use"` error if
+  neither histories nor a provider is supplied (typed replacement for an implicit network
+  call).
+
+## Reused from dependencies (not copied)
+
+`qagent_paper::{Json, Dec, decimal::PREC, persist::{atomic_replace, resolve_path, io_error}}`;
+`qagent_core::{validate_calendar, validate_frame, TradingCalendar, CalendarInput, RawDateFrame,
+RawIndex, FrameInput, DailyFrame, rank_momentum, MomentumSeries, PyValue}`;
+`qagent_data::{DataClient, HistoryFrame, Clock, FixedClock, SystemClock, PyDateTime,
+parse_py_date, format_date, date_to_days, days_to_date}`. The Python `_decimal`, `_digest`,
+`_save` helpers are replaced by these crates; only episode-specific logic lives here.
+
+## Python semantics kept (differential-verified)
+
+- `create_episode`: symbol/date/cash/history-source validation, `date.fromisoformat` text
+  equality, six-year bound + today exclusion (+08:00), calendar coverage/warmup/1250 sessions,
+  injected-history exact symbol coverage, hfq-only frames, `validate_frame` (sliced window),
+  metadata source 200 / fetched_at 80 truncation, synthetic detection only for injected
+  histories, snapshot key set + SHA-256, initial account strings, episode/step UUID hex,
+  created_at UTC isoformat, atomic save under lock, observation from the in-memory state.
+- `_source_snapshot`: archive load/size (2 MB), `{"sources":...}` unwrap, `source_id` vs `id`
+  fallback and append position, unique IDs/titles/150-char bound, timestamp validation,
+  facts→content join (`"\n".join(str(statement))`), content 50 000 bound, final 2 MB default-dump
+  bound. `DefaultArchive` resolves `QAGENT_EPISODE_SOURCES`, then
+  `<manifest>/../../src/qagent/knowledge/episode_pilot_sources.json`, then the same relative
+  path from cwd.
+- Arithmetic: `Decimal(str(value))` (bool/non-finite rejected), exact 28-digit context for
+  `_execute`/`_mark`/`_account_view`/`_metrics`/baselines; Python exponent-preserving
+  account strings (`0E-12` etc.); sell-before-buy; `min(delta, cash/price/(1+FEE))`;
+  quantize ROUND_DOWN 1e-12; sequential Decimal sums; Python 3.12 Neumaier float sum for
+  the 20-day mean/variance (`volatility_20d_annualized` — discovered by differential);
+  float rendering via CPython repr.
+- Metrics key order/names/units; 66-session warmup makes lookback 60..120 produce 66 bars at
+  cursor 0; `metric_refs` order symbols→names then portfolio; `observe` exposes only
+  portfolio refs; `_metric_values` records all symbol + portfolio refs with units
+  `hfq_price_units`/`ratio`/`research_cash`.
+- Availability: sources filtered by `available_at <= day 15:00 +08:00`, date-only = end of
+  day, timezone-aware required; query token search over default-separator
+  `json.dumps(row)` casefolded; sort by `(available_at, source_id)` descending; limit 1..10,
+  query ≤500; date-only source appears from the next day; `as_of` vs "future" evidence.
+- Decisions: `_validate_decision` (30 000 default-dump bytes, action/symbol, reasoning 1..3000
+  stripped, hypothesis ≤1000 including empty, 3..6 alternatives with 1..1500 reasons,
+  risk_plan/management objects, optional max_loss_pct 0..100 via Decimal, uncertainties ≤20,
+  evidence≤10/metric≤20 current + unique, hold/wait target null, buy/increase/reduce/sell
+  position & current-weight Decimal semantics, target 0..0.6, float target). `episode_runtime`
+  additionally runs `trajectory.validate_decision` first (exact key set, normalized text,
+  alternatives distinct, risk string→list, management status, etc.) and requires 2 cited
+  sources for the first buy and a metric ref for every trade.
+- `decide_episode`: attempt cap 2500 before stale; stale attempt audit and saved state before
+  `"Stale episode observation; no action executed or later prices returned"`; completed
+  error; audit context bounds/`tool_log` pop/type error after execution; row key order,
+  `audit_attached = bool(tool_log)`; in-memory return order; `cursor += 1` + attempt row;
+  concurrent writers serialize via in-process gate + OS byte lock (one advances, one stale).
+- Audit binding: 100-row bound, idempotent identical retry, immutable different log, digest.
+- Anchors: derived only from persisted executed steps; cleared when after-qty 0; entry
+  requires before 0 + buy + symbol + positive buy fill; returned in declared symbol order
+  for currently held symbols; bounded ≤5; recent-step view excludes tools.
+- Baselines: same `_execute`/`_mark`; delay 3; fixed momentum 60/2 weekly trades on ISO week
+  change using `days[index-1]` vs `days[index-61]` close, `rank_momentum(...,2)` weights
+  (.495), no backfilled entry; no automatic liquidation; excess return added last.
+- Review/save: completed-only, deep-copied public review, immutable equality (order-insensitive
+  object equality, `True == 1` number semantics), public_review appended to review result,
+  trajectory opportunity merge overrides `symbols/initial_as_of/price_basis/initial_cash`
+  in place; review projection fields, facts/content rule, `daily` removal, 110 000 default-dump
+  bound.
+- `episode_runtime`: tool schemas/prompts (byte-equal through `rt_tools.raw` and message
+  content), context fields, `_ids` update, metrics context records (`unit` always
+  `program_value`), repeated decide returns first step copy, outcome/review guards,
+  `outcome_seen` set only after successful projection, review stored as save result,
+  `record_tool` status/order, finalize attaches the same log to each step, `render_run`
+  decision filtering/gaps/review gap/answer/failures.
+- Runner: steps validated before any I/O, own run-id attribution, one-counted-but-gap stops
+  unless `continue_after_partial`, decision phase stops on completed observation, one review
+  run when completed and no truthy review, exact error texts, `runs` phases, result order,
+  assessment at the end; export clean + pretty JSON + report + assessment (trailing `\n`,
+  `.memory-` atomic temp), `paths`/assessment.
+- temporary `trajectory` subset: `validate_decision` (all branch texts/normalization),
+  `assess_episode` (14 checks, time isolation, tool/source/metric binding, fill timing/entry/
+  exit, managed position, final flat, declined/open/closed/incomplete classification,
+  `complete`/`countable`/gaps dedup/domain review), `render_episode` (Chinese report, JSON
+  pretty blocks, origin labels, gaps), `clean` (env keys + `sk-…` redaction, allow_nan false).
+
+## Verification numbers (2026-12-20, Windows x64, Rust 1.99.1, Python 3.12.10)
+
+- `cargo test --offline` (manifest `rust/qagent-episode/Cargo.toml`): **10 passed, 0 failed,
+  0 ignored** — 4 lib unit tests (`json_ext` 2, `time` 2), 5 `tests/episode_test.rs`, 1
+  `tests/golden.rs`; the golden test replays 259 lines in ~8 s.
+- `cargo clippy --offline --all-targets -- -D warnings`: **clean (0 warnings)**.
+- `cargo fmt -- --check`: **clean (exit 0)**.
+- `tests/differential.py` (offline; original `qagent.episode` / `episode_runtime` /
+  `episode_runner` / `trajectory` / `agent.clean`, `.venv`, Pandas, temp homes; Rust
+  `episode-driver`): **35 scenarios / 259 ops; 259/259 byte-exact (canonical JSON + state
+  text + report text + schema raw strings); mismatches: 0; 135 scenario assertions passed;
+  golden 4,939,951 bytes; golden fresh (stale 0, matches True)**. Random 32-hex episode/step
+  ids are normalized to `<ID>` with hex-run boundaries (64-hex snapshot/audit/review hashes are
+  compared literally); homes normalized to `<HOME>`. No known-diffs/relaxed comparisons.
+- Original Python tests unchanged: `unittest tests.test_episode tests.test_episode_runtime
+  tests.test_episode_runner` → **31 passed**; `tests.test_episode_integration` → **7 passed**
+  (4.3 s). No network used; no real model called.
+- Scenario coverage: complete buy/increase/hold/reduce/sell/wait lifecycle + review + export;
+  source availability/date precision/future evidence; future-bar invariance; prior-close
+  sizing/cash conservation; gap partial fill; action semantics/weight cap; current+known refs;
+  stale/restart; concurrent writers; premature/immutable review; four baselines incl. weekly
+  Monday momentum; multi-symbol shared cash; missing days + explicit universe coverage; provider
+  failure/success (akshare & tencent, calendar provider); audit idempotence/immutability;
+  safe IDs/tampered snapshot; sample-origin provenance; metric/portfolio refs; opportunity
+  freeze; anchor window/reentry/five-symbol bounds + injected metadata; default archive;
+  runtime tool schemas/messages both phases; runtime lifecycle (6 rounds + review via
+  dispatch/record/finalize/render); runtime guards (early outcome, missing research, forged
+  ref, double decide, review guard); oversize outcome projection lock; runner partial/foreign/
+  budget/finished-review/full lifecycle+review; export.
+
+Reproduce from the repository root:
+
+```powershell
+cd rust\qagent-episode
+F:\环境\rust\cargo\bin\cargo.exe test --offline
+F:\环境\rust\cargo\bin\cargo.exe clippy --offline --all-targets -- -D warnings
+F:\环境\rust\cargo\bin\cargo.exe fmt -- --check
+cd ..\..
+$env:PYTHONPATH = 'src'
+.venv\Scripts\python.exe rust\qagent-episode\tests\make_fixtures.py          # regenerate scenario fixture
+.venv\Scripts\python.exe rust\qagent-episode\tests\differential.py           # compare + golden freshness
+.venv\Scripts\python.exe rust\qagent-episode\tests\differential.py --write-golden
+```
+
+`differential.py` needs `rust\qagent-episode\target\debug\episode-driver.exe` (built by
+`cargo test`/`cargo build --bin episode-driver`); `--rust-bin` overrides. The golden test
+needs no Python.
+
+## Not covered / declared limits (do not claim these)
+
+- **Embedded trajectory subset**: `trajectory::{validate_decision, assess_episode,
+  render_episode, clean, encoded}` are a temporary direct implementation inside this crate
+  because `rust/trajectory` is still a PyO3 bridge crate (blocked/unwired) and the planned
+  `qagent-trajectory` direct crate does not exist. `assess_episode`/`render_episode` cover the
+  episode trajectory domain used by runner/export/runtime; other `trajectory.py` entry points
+  (e.g. standalone memory/action-plan reporting) are not re-exported. **Extraction plan:** move
+  `src/trajectory.rs` (plus its tests/golden slices) into a new `rust/qagent-trajectory` crate,
+  re-export or depend on it from `qagent-episode`, then delete the embedded module; the bridge
+  wrappers and episode tests stay unchanged.
+- **Agent loop**: `run_research` itself, tool-schema validation, SSE/OpenAI streaming, the
+  memory loop, tool caching (`cached=True` only supported as a `record_tool` flag), and error
+  wrapping are in `qagent-agent`. The Rust driver's scripted loop mirrors the wrapper
+  semantics for runtime/runner scenarios but is not the real agent. Tool results returned to
+  the model include `add_sources` citations / `model_tool_payload` truncation in the real
+  agent; those are agent-side and not compared here.
+- **CLI/app wiring**: no `qagent episode` commands in this crate, no MAP registration, no app
+  replay. `DataClientProvider` compiles but is only construction-tested; the offline
+  differential uses `FixtureProvider`/injected histories. No live AKShare/Tencent probe.
+- **Provider errors outside the per-symbol create loop**: `get_calendar` errors propagate
+  (production adapter) and are not in the differential; per-symbol history errors are
+  collapsed to the generic `"{symbol}: episode hfq history unavailable, incomplete, or invalid;
+  no episode created"` (tested). An invalid `history_source` is validated in the driver
+  (`"history_source must be tencent or akshare"`), since the typed Rust API takes the enum.
+- **Typed boundary**: Python duck-typed inputs not representable in Rust are declared
+  boundaries rather than modeled: non-dict decisions (`"Decision must be an object"` is used
+  for non-object tool arguments at the runtime boundary; Python `dict(non-dict)` could raise
+  TypeError/KeyError), non-`str` symbols/IDs/query/limit types, non-int `steps`/`lookback` in
+  direct API calls (the driver decodes non-int steps/limits to the original error texts),
+  bool/NaN/Infinity JSON tokens (the `Json` parser rejects NaN/Infinity; created states never
+  contain them), pandas non-midnight/timezone/non-`DatetimeIndex` history rows (typed
+  `HistoryInput::dates`/`CalendarInput`), DataFrame extra columns/order (typed frames use
+  canonical OHLCV), non-string metadata attrs (`str(attrs[...])` coercion not modeled).
+  `create_episode` without histories/provider returns a wiring error instead of performing a
+  network call.
+- **Malformed-but-rehashed state**: `_load` validates version/episode/digest/cursor/steps/
+  attempts; a crafted file with a recomputed digest but broken account/snapshot shapes returns
+  `"Episode unavailable or invalid"` where Python might raise later `KeyError`/`TypeError`
+  (same invalid outcome for normal tampering, tested).
+- **Casefold**: query tokenization uses Rust `to_lowercase` rather than full Unicode
+  `casefold` (`ß` → `ss` etc.); ASCII/Chinese query behavior is matched.
+- **Timestamp parser**: covers `YYYY-MM-DD` date-only (end of day +08:00), extended date/time
+  with `T`/space, fractional seconds ≤6 digits, `Z`, `±HH:MM`/`±HHMM`; obscure Python
+  `fromisoformat` forms (basic dates/times, week dates with time, comma fractions, offsets with
+  seconds, `±HH`) are rejected/limited by the shared `qagent_data::time::PyDateTime::from_iso`
+  subset, and naive strings are rejected as required. The default-archive timestamps
+  (`...Z`, dates) are covered.
+- **Failed atomic replace**: `os.replace` failure (simulated in `test_episode.py`) is not in
+  the differential (no portable way to inject rename failure through the CLI); `atomic_replace`
+  cleans its temp file on failure and the prior state is untouched by construction. State
+  integrity is covered by tamper + restart tests.
+- **Lock timeout / cross-process**: two-thread serialization is covered; the 5 s
+  `"Episode is busy"` timeout path and a second OS process are not exercised; Unix `flock` is
+  compiled only on Unix.
+- **Decimal extremes**: verified through all scenarios/assertions; not fuzzed. `Dec::to_f64`
+  saturates to ±inf where Python `float(Decimal)` would raise `OverflowError`; only reachable
+  via absurd crafted prices/weights outside the synthetic domain.
+- **`_metric_values` portfolio refs**: kept Python behavior exactly (portfolio metric values
+  are recorded in steps but `assess_episode`'s tool-result binding only finds them when a
+  tool result exposes the full ref map/short metrics; the integration-style runtime lifecycle
+  cites symbol refs and passes, while direct portfolio-only refs may be reported as unbound —
+  same as Python).
+- **`clean` redaction**: covers env `LLM_API_KEY`/`FEISHU_APP_SECRET` and `sk-…` (≥12 chars);
+  escaping interactions when a secret contains JSON-escaped characters are approximated by
+  dump→replace→parse like the original.
+- **`episode_tools` definition**: the crate builds the exact `{"type":"function","function":
+  {...}}` objects itself instead of receiving `agent.definition`; output matches the Python
+  replay's schema byte-for-byte through `rt_tools.raw`.
+
+Next step (lead): wire `qagent-agent`'s `EpisodeBridge` to `bridge::*` (with `preserve_order`
++ `arbitrary_precision` serde_json), adapt `agent.run_research` to `RunnerBackend` and
+`DataClientProvider` in the app, register this unit in `rust/MAP.md` with the numbers above,
+and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.

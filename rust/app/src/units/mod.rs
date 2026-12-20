@@ -1,15 +1,18 @@
-//! Front-door wiring for commands whose logic lives in `rust/store`.
+//! Front-door wiring for commands whose logic lives in the direct-port crates
+//! (`rust/store`, `rust/qagent-planning`, `rust/qagent-backtest`, `rust/qagent-paper`).
 //!
 //! `store.py` is a direct Rust port rather than a bridged rust-anything unit (ADR-007), so
 //! these commands are wired here by hand instead of through `app wire`. `main.rs` calls
 //! [`dispatch`] before falling back to the original Python CLI; returning `None` keeps
 //! that fallback, and every unclaimed command or argument shape does so.
 
+mod backtest;
 mod commands;
 mod fixture;
 mod home;
 mod market;
 mod output;
+mod paper;
 mod plan;
 
 use std::ffi::OsString;
@@ -31,6 +34,22 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         };
         return Some(plan::run(request, &home));
     }
+    let claimed = if let Some(words) = paper::parse(command, &args) {
+        Some(Claim::Paper(words))
+    } else {
+        backtest::parse(command, &args).map(Claim::Backtest)
+    };
+    if let Some(claimed) = claimed {
+        let home = match commands::store_home() {
+            Ok(Some(home)) => home,
+            Ok(None) => return None,
+            Err(error) => return Some(fail(&error)),
+        };
+        return Some(match claimed {
+            Claim::Paper(words) => paper::run(&home, &words),
+            Claim::Backtest(request) => backtest::run(request, &home),
+        });
+    }
     let request = commands::parse(command, &args)?;
     let home = match commands::store_home() {
         Ok(Some(home)) => home,
@@ -48,6 +67,11 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         },
         Err(error) => Some(fail_with(&error, &keys)),
     }
+}
+
+enum Claim {
+    Paper(Vec<String>),
+    Backtest(backtest::Request),
 }
 
 fn fail(error: &StoreError) -> ExitCode {
