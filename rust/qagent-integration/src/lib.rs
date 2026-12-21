@@ -126,14 +126,16 @@ impl EpisodeBridge for EpisodeAgentBridge {
         &self,
         context: &Value,
         answer: &str,
-        failures: &[String],
+        failures: &mut Vec<String>,
     ) -> Result<String, AgentError> {
         // The agent passes `Value::Null` when initialization failed (Python render_run(None)).
-        let mut copied = failures.to_vec();
+        // `failures` is mutable and shared with the agent: episode gaps appended by
+        // `render_run` ("未形成已执行决策" / "未保存完整的结果与反事实复盘") must reach the
+        // agent so `status` becomes `partial` exactly like Python's shared list.
         let result = if context.is_null() {
-            qagent_episode::runtime::render_run(None, answer, &mut copied)
+            qagent_episode::runtime::render_run(None, answer, failures)
         } else {
-            ep_bridge::render_run_value(Some(context), answer, &mut copied)
+            ep_bridge::render_run_value(Some(context), answer, failures)
         };
         result.map_err(to_agent)
     }

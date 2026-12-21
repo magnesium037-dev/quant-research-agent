@@ -204,7 +204,10 @@ fn review_value() -> Value {
     })
 }
 
-fn model_responses(as_ofs: &[String]) -> Vec<qagent_agent::testing::ScriptedResponse> {
+fn model_responses(
+    as_ofs: &[String],
+    submit_review: bool,
+) -> Vec<qagent_agent::testing::ScriptedResponse> {
     let lifecycle = [
         ("buy", Some(0.2)),
         ("increase", Some(0.5)),
@@ -239,17 +242,23 @@ fn model_responses(as_ofs: &[String]) -> Vec<qagent_agent::testing::ScriptedResp
             index + 1
         )));
     }
-    responses.push(tool_message(vec![(
-        "outcome-0",
-        "episode_outcome",
-        json!({}),
-    )]));
-    responses.push(tool_message(vec![(
-        "submit-review-0",
-        "episode_submit_review",
-        json!({"review": review_value()}),
-    )]));
-    responses.push(text_message("复盘已提交，人类质量审查待完成。"));
+    if submit_review {
+        responses.push(tool_message(vec![(
+            "outcome-0",
+            "episode_outcome",
+            json!({}),
+        )]));
+        responses.push(tool_message(vec![(
+            "submit-review-0",
+            "episode_submit_review",
+            json!({"review": review_value()}),
+        )]));
+        responses.push(text_message("复盘已提交，人类质量审查待完成。"));
+    } else {
+        // Negative path: the model only returns final text in the review run and never calls
+        // episode_submit_review (nor episode_outcome).
+        responses.push(text_message("本轮只提交公开说明，未调用提交复盘工具。"));
+    }
     responses
 }
 
@@ -289,7 +298,7 @@ fn real_agent_loop_drives_full_episode_through_bridge_and_runner() {
     let protocol = load_default_protocol().unwrap();
     let bridge = EpisodeAgentBridge::new(home.clone(), protocol);
     let client: Arc<dyn ModelClient> = Arc::new(qagent_agent::testing::ScriptedModelClient::new(
-        model_responses(&as_ofs),
+        model_responses(&as_ofs, true),
     ));
     let backend = AgentRunnerBackend::new(home.clone(), bridge);
     let mut events: Vec<(String, Value)> = Vec::new();
@@ -472,5 +481,107 @@ fn real_agent_loop_drives_full_episode_through_bridge_and_runner() {
     let assessment_path = exported["paths"]["assessment"].as_str().unwrap();
     let assessment_file = std::fs::read_to_string(assessment_path).unwrap();
     assert!(assessment_file.contains("\"sample_kind\": \"closed_trade_episode\""));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn missing_review_submission_propagates_gap_and_marks_partial() {
+    // Real agent loop + fake model: 6 full decision runs, then the review run returns only
+    // text (no episode_submit_review). `render_run` appends the review gap to the shared
+    // failures list; the agent must therefore report status=partial (Python behavior), the
+    // runner must add "结果与反事实复盘尚未完整保存。", and the batch/assessment must not
+    // claim a complete reviewed episode.
+    let home = temp_home("no-review");
+    let dates = weekdays(90);
+    let as_ofs: Vec<String> = (0..6).map(|index| format_date(dates[65 + index])).collect();
+    let sources = PaperJson::parse(
+        r#"[{"id":"policy","title":"合成政策事实","available_at":"2024-01-01T10:00:00+08:00","content":"合成政策工具已公布。","url":"https://example.org/policy"},
+            {"id":"risk","title":"合成风险事实","available_at":"2024-01-01T11:00:00+08:00","content":"合成经济需求仍偏弱。","url":"https://example.org/risk"}]"#,
+    )
+    .unwrap();
+    let options = CreateOptions {
+        symbols: Some(vec!["510300".to_string()]),
+        initial_cash: None,
+        histories: Some(frames(&dates)),
+        calendar: Some(dates.clone()),
+        history_source: HistorySource::Tencent,
+        sources: SourcesInput::Value(sources),
+        opportunity: None,
+        provider: None,
+        clock: None,
+    };
+    let created = v(&create_episode(
+        &home,
+        &format_date(dates[66]),
+        &format_date(dates[71]),
+        &options,
+    )
+    .unwrap());
+    let episode_id = created["episode_id"].as_str().unwrap().to_string();
+
+    let protocol = load_default_protocol().unwrap();
+    let bridge = EpisodeAgentBridge::new(home.clone(), protocol);
+    let client: Arc<dyn ModelClient> = Arc::new(qagent_agent::testing::ScriptedModelClient::new(
+        model_responses(&as_ofs, false),
+    ));
+    let backend = AgentRunnerBackend::new(home.clone(), bridge);
+    let run_options = runner_options(
+        60,
+        true,
+        false,
+        Some("synthetic-model".to_string()),
+        Some(client.clone()),
+    );
+    let batch = v(&run_episode(&home, &episode_id, &run_options, &backend, None).unwrap());
+    let results = backend.results();
+    assert_eq!(results.len(), 7);
+    assert_eq!(batch["generated_steps"], 6);
+    assert_eq!(batch["episode_status"], "completed");
+    assert_eq!(batch["status"], "partial", "batch: {batch}");
+    assert_eq!(
+        batch["errors"],
+        json!(["结果与反事实复盘尚未完整保存。"]),
+        "runner errors must match Python"
+    );
+    let runs = batch["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 7);
+    assert_eq!(runs[6]["phase"], "review");
+    assert_eq!(runs[6]["status"], "partial");
+    for (index, result) in results.iter().enumerate() {
+        if index < 6 {
+            assert_eq!(result["status"], "completed");
+        } else {
+            assert_eq!(result["status"], "partial", "review run: {result}");
+            let report = result["report"].as_str().unwrap();
+            assert!(
+                report.contains("未保存完整的结果与反事实复盘。"),
+                "report: {report}"
+            );
+            assert!(report.contains("## 运行缺口"), "report: {report}");
+            assert!(result["episode_steps"].as_array().unwrap().is_empty());
+        }
+    }
+    let trajectory = v(&episode_trajectory(&home, &episode_id).unwrap());
+    assert!(trajectory["review"].is_null(), "review must not be saved");
+    assert!(trajectory["review_generation"].is_null());
+    let assessment = &batch["assessment"];
+    assert_eq!(assessment["sample_kind"], "closed_trade_episode");
+    assert_eq!(assessment["lifecycle_complete"], true);
+    assert_eq!(assessment["checks"]["review_recorded"], false);
+    assert_eq!(assessment["research_chain_complete"], false);
+    assert_eq!(assessment["structurally_complete"], false);
+    assert_eq!(assessment["countable_model_episode"], false);
+    assert!(
+        assessment["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|gap| gap == "缺少对决策与假设的事后复盘。"),
+        "gaps: {}",
+        assessment["gaps"]
+    );
+    let state = v(&read_state(&home, &episode_id).unwrap());
+    assert_eq!(state["cursor"], 6);
+    assert!(state.get("public_review").is_none());
     let _ = std::fs::remove_dir_all(&home);
 }

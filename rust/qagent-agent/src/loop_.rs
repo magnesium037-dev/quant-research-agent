@@ -122,7 +122,9 @@ pub trait EpisodeBridge: Send + Sync {
         &self,
         context: &Value,
         answer: &str,
-        failures: &[String],
+        // Mutable so an episode bridge can append run gaps (e.g. missing decision/review)
+        // that the agent must fold into `status = "partial"`, matching Python's shared list.
+        failures: &mut Vec<String>,
     ) -> Result<String, AgentError>;
 }
 
@@ -1983,7 +1985,7 @@ pub async fn run_research_async<'a>(
         let text = bridge.render_run(
             episode_context.as_ref().unwrap_or(&Value::Null),
             answer_str,
-            &failures,
+            &mut failures,
         )?;
         Value::String(text)
     } else if paper_mode {
@@ -2475,7 +2477,7 @@ mod tests {
             &self,
             context: &Value,
             answer: &str,
-            _failures: &[String],
+            _failures: &mut Vec<String>,
         ) -> Result<String, AgentError> {
             self.render_inputs.lock().unwrap().push(context.clone());
             if context.is_null() {
@@ -2631,7 +2633,7 @@ mod tests {
                 &self,
                 context: &Value,
                 _answer: &str,
-                _failures: &[String],
+                _failures: &mut Vec<String>,
             ) -> Result<String, AgentError> {
                 if context.is_null() {
                     Ok("# 交易机会研究\n\n未完成初始化。".to_string())

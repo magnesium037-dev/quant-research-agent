@@ -442,6 +442,15 @@ fn calendar_index_case(values: Vec<PyJson>) -> PyJson {
     ok_or_error(|| client.get_calendar_index().map(|index| index.to_pyjson()))
 }
 
+fn raw_calendar(payload: &str) -> PyJson {
+    let body = format!("var klc_td_sh=\"{payload}\";");
+    let (client, _) = raw_client(
+        vec![ScriptedResponse::ok(body.into_bytes())],
+        utc(2026, 9, 17, 0),
+    );
+    ok_or_error(|| client.get_calendar().map(|calendar| calendar.to_pyjson()))
+}
+
 const TIME_INPUTS: [&str; 14] = [
     "2026-09-16T08:00:00.1234567",
     "2026-09-16T08:00:00,5",
@@ -1181,6 +1190,10 @@ fn run(id: &str) -> PyJson {
             PyJson::Int(20260916),
             PyJson::Int(1726444800000000000),
         ]),
+        "calendar_malformed_truncated" => raw_calendar("LC/j8CI9C/"),
+        "calendar_malformed_illegal_char" => raw_calendar("LC/j8CI9C/ZA#AAADAAW"),
+        "calendar_malformed_undefined" => raw_calendar("LC/"),
+        "calendar_malformed_wrong_dispatch" => raw_calendar("AAAA"),
         "parse_history_integer_strings" => parse_history_case(
             serde_json::json!([["2024-01-02", "10", "11", "12", "9", "100"]]),
             "2024-01-01",
@@ -1250,7 +1263,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 99] = [
+const CASES: [&str; 103] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1350,10 +1363,41 @@ const CASES: [&str; 99] = [
     "parse_history_integer_strings",
     "parse_history_date_forms",
     "parse_history_bound_forms",
+    "calendar_malformed_truncated",
+    "calendar_malformed_illegal_char",
+    "calendar_malformed_undefined",
+    "calendar_malformed_wrong_dispatch",
 ];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--calendar-batch") {
+        let path = args
+            .get(2)
+            .expect("--calendar-batch needs an input JSON file");
+        let text = std::fs::read_to_string(path).expect("read payload list");
+        let payloads: Vec<String> = serde_json::from_str(&text).expect("payload JSON array");
+        let results: Vec<PyJson> = payloads
+            .iter()
+            .map(
+                |payload| match qagent_data::calendar_decode::decode_payload(payload) {
+                    Ok(dates) => py_obj(vec![
+                        ("ok", PyJson::Bool(true)),
+                        (
+                            "dates",
+                            PyJson::Array(dates.into_iter().map(PyJson::Str).collect()),
+                        ),
+                    ]),
+                    Err(error) => py_obj(vec![
+                        ("ok", PyJson::Bool(false)),
+                        ("detail", PyJson::Str(error.detail.to_string())),
+                    ]),
+                },
+            )
+            .collect();
+        println!("{}", PyJson::Array(results).dumps());
+        return;
+    }
     let requested: Vec<String> = match args.get(1).map(String::as_str) {
         None | Some("all") => CASES.iter().map(|c| (*c).to_string()).collect(),
         Some(list) => list.split(',').map(str::to_string).collect(),

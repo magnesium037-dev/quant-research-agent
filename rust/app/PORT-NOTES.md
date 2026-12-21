@@ -199,6 +199,107 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 
 ---
 
+## Wave 2026-12-22: `episode create` / `episode run` wired through the real agent bridge
+
+Status: wired into `rust/app` and covered by two offline app cases. This is the happy-path
+integration; the negative paths from `rust/qagent-episode/REVIEW-3.md` (N1 review-not-saved
+status, N2/N3 timestamp grammar) are owned by the `qagent-agent`/`qagent-episode` fix wave and
+are not claimed here. No commits/pushes by this wave.
+
+### What is wired
+
+- `episode create`: `units/episode.rs` parses the argparse shapes (`--start`, `--end`,
+  `--symbols` 1.., `--initial-cash`, `--source akshare|tencent`, `--event`, `--hypothesis`,
+  `--source-packet`), mirrors `cli.py` order (open `Store(home)`, resolve/read the source packet
+  with the 2 MB bound, `store.create_run("trade research episode creation", "episode_create")`,
+  then `qagent_episode::episode::create_episode_with_id` over `DataClientProvider`), appends
+  `creation_run_id`, persists `clean(result)` as `completed`, or `{"error", "start", "end",
+  "symbols", "source"}` as `failed`, then prints `output(result)` and exits 1 only for
+  `partial`/`failed`.
+- `episode run ID --steps N [--stream] [--continue-after-partial]`: `run_episode_cli` opens one
+  fixture-deterministic / real SQLite `Store`, builds `qagent_integration::EpisodeAgentBridge`
+  from `load_default_protocol`, and calls `qagent_episode::run_episode` with `AppRunnerBackend`:
+  each backend turn invokes the real `qagent_agent::run_research` over that shared `Store`, with
+  `EpisodeBridge`, `model`/`client`/`stream`/`on_progress` passthrough (the runner's callback is
+  taken and returned like `qagent-integration`), and the fixture `ScriptedModelClient` only when
+  `QAGENT_APP_FIXTURE.model_responses` is non-empty. `client_is_openai` is set for the fixture
+  stand-in so `generation.model_run` stays true, matching Python's owned-client flag; production
+  (`client=None`) resolves `client_from_env`/`model_config` inside `run_research`.
+- `fixture.rs`: `episode_ids` (episode id + `decide_episode` step ids; `qagent-episode` gained
+  the minimal `create_episode_with_id` / uuid-sequence fixture seam, random `uuid4` when unset)
+  and `episode_sources` (offline evidence archive equivalent to `--source-packet`); data and
+  clock reuse `build_client`/`FixedClock(fixture.now)`.
+- `scripts/record_original.py`: only when the fixture carries `episode_ids`/`episode_sources`,
+  patches `episode.uuid` (sequence), `episode.datetime` (fixture `now`) and
+  `episode._source_snapshot` (fixture sources when no `--source-packet`); unset fixtures and the
+  old 61 cases are unaffected. `scripts/app_db_reset.py` seeds `../qhome/episodes/<id>.json` from
+  the fixture's `episode_seed` (run case).
+- `scripts/app_db_dump.py`: for run rows that carry `memory_exports`, normalizes the absolute
+  temporary fixture home prefix to `{HOME}` in `memory_exports.json/text` and the wall-clock
+  `working_memory.updated_at` to `{TS}`; everything else in the dump stays byte-exact (no JSON
+  re-serialization). This is what makes the `episode run` DB effect deterministic across record
+  and replay: the fixture paths/step ids are pinned, while `qagent-memory` stamps are wall clock.
+
+### New app cases
+
+- `episode-create-fixture` (`QAGENT_HOME=../qhome`, `--source akshare --start 2026-04-13 --end
+  2026-04-17`): 67-session synthetic history/calendar + fixture `episode_sources`, pinned
+  `episode_ids`/store clock; DB effect verifies the `episode_create` run row and snapshot id.
+- `episode-run-fixture` (`--steps 1`): seeded 5-session episode
+  `e2000000000000000000000000000002` (original `create_episode` API), scripted model calls
+  `episode_observe`/`episode_search`/`episode_analyze`/`episode_decide` (buy 0.25) then a final
+  answer; DB effect verifies the run row/events (pinned run id `run-episode-run-1`, step id
+  `e2000...`, 4 tools, audit/generation) and normalized `memory_exports` paths.
+- Both cases were recorded in staging with `record_original.py`; only the new files were merged
+  into `rust/app-cases` (the existing 62 case files remain byte-identical).
+
+### Verification (2026-12-22)
+
+- `app replay --build rust\app\target\debug\qagent.exe`: **63/63 passed, fallback 0.0%
+  (0/63)**. Original Python replay (no `--build`): **63/63 passed**.
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **53 passed** (42 unit + 11
+  integration); clippy clean; fmt clean (numbers from the run in this wave).
+- N1 fix from the concurrent `qagent-agent`/`qagent-integration` wave (`EpisodeBridge::render_run`
+  now receives `&mut failures`, so episode gaps reach the agent and turn the run `partial`) is
+  present in this build's dependency tree; the app replay happy-path run case passes with it.
+  App-level negative cases (review not submitted, zero-step decision round) are **not** added
+  here and remain to be covered by the episode/integration suite.
+
+### Declared limits / not covered
+
+- Production `episode create` over real AKShare/Tencent (`get_calendar`/`get_history`/
+  `get_tencent_history`) and production `episode run` over a real OpenAI-compatible client
+  (`client=None` → `client_from_env`) are compile-checked only; no network/live model was used.
+  Offline cases cover `--source akshare` over the fixture `DataClient` and the scripted client.
+- `--stream` is passed through to `run_research`; only non-streaming scripted responses are in
+  the offline fixture/case (streaming remains covered by `qagent-llm`/`qagent-agent` suites).
+- `--source-packet` files: existing regular files with valid JSON and ≤2 MB are claimed; an
+  unresolvable path, unreadable file or invalid JSON returns `None` before side effects and
+  falls back to Python for its exact `FileNotFoundError`/`JSONDecodeError` text; >2 MB is
+  rejected in Rust with `来源包超过大小上限` before creating the run row.
+- Argparse-owned shapes (missing/extra options, unknown/abbreviated flags, `--`, help,
+  non-UTF-8, non-finite `--initial-cash`, invalid `--source` choice) stay on the original CLI.
+- `episode run` negative model paths (model error / decision rejected / review not submitted)
+  and `--stream` are not app-cased; `include_review` is always the CLI default `true`, and
+  `episode run` still has no app case for a completed episode's review round or
+  `--continue-after-partial`.
+- The fixture uuid/datetime/source patches are deterministic test seams, not the real clock/
+  network/evidence archive baseline; `load_default_protocol` relies on the repo/debug resource
+  layout (release packaging untested, see REVIEW-3 N10).
+
+Reproduce:
+
+```powershell
+$cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
+& $cargo test    --manifest-path rust\app\Cargo.toml --offline
+& $cargo clippy  --manifest-path rust\app\Cargo.toml --offline --all-targets -- -D warnings
+& $cargo fmt     --manifest-path rust\app\Cargo.toml -- --check
+& 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
+& 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay .
+```
+
+---
+
 ## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
 
 Status: wired into the Rust front door; golden-tested against the original Python CLI. The

@@ -132,33 +132,48 @@ fn parse_aware_datetime(text: &str) -> Option<Stamp> {
         Some(index) => (&rest[..index], Some(&rest[index..])),
         None => (rest, None),
     };
-    // At most one space/tab may separate the time from the offset or trailing `Z`.
-    let mut time_part = time_raw;
-    if let Some(stripped) = time_part.strip_suffix(' ') {
-        time_part = stripped;
-    } else if let Some(stripped) = time_part.strip_suffix('\t') {
-        time_part = stripped;
-    }
-    let offset_micros: i64;
-    match offset_text {
+    let (time_part, offset_micros): (&str, i64) = match offset_text {
         Some(offset) => {
+            let mut time_part = time_raw;
             if time_part.ends_with('z') {
+                // Lowercase `z` may only sit directly before the offset (`...z+08:00`).
                 time_part = &time_part[..time_part.len() - 1];
+                if time_part.ends_with(' ') || time_part.ends_with('\t') {
+                    return None;
+                }
             } else if time_part.ends_with('Z') {
                 return None;
+            } else if let Some(stripped) = time_part
+                .strip_suffix(' ')
+                .or_else(|| time_part.strip_suffix('\t'))
+            {
+                // A single space/tab before the offset is allowed only for a whole-second
+                // time; `10:00:00.5 +08:00` is invalid in Python.
+                if time_part.contains(['.', ',']) {
+                    return None;
+                }
+                time_part = stripped;
             }
-            offset_micros = parse_offset_micros(offset)?;
+            (time_part, parse_offset_micros(offset)?)
         }
         None => {
             // Naive timestamps are rejected by `_timestamp` and return None for `_when`.
-            let stripped = time_part.strip_suffix('Z')?;
-            time_part = stripped
+            let stripped = time_raw.strip_suffix('Z')?;
+            let had_fraction = stripped.contains(['.', ',']);
+            let time_part = if let Some(trimmed) = stripped
                 .strip_suffix(' ')
                 .or_else(|| stripped.strip_suffix('\t'))
-                .unwrap_or(stripped);
-            offset_micros = 0;
+            {
+                if had_fraction {
+                    return None;
+                }
+                trimmed
+            } else {
+                stripped
+            };
+            (time_part, 0)
         }
-    }
+    };
     let (hour, minute, second, microsecond) = parse_time_part(time_part)?;
     let days = qagent_data::time::date_to_days(date);
     let local_micros = days * 86_400_000_000
@@ -272,12 +287,28 @@ fn parse_offset_micros(text: &str) -> Option<i64> {
     let (hours, minutes, seconds, fraction): (i64, i64, i64, Option<&str>);
     if clock.contains(':') {
         let parts: Vec<&str> = clock.split(':').collect();
-        if !(2..=4).contains(&parts.len())
-            || parts
-                .iter()
-                .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+        if !(2..=4).contains(&parts.len()) {
+            return None;
+        }
+        // Every colon segment except the optional 4th `:FF` fractional segment must be
+        // exactly two digits (`+8:00`, `+08:0`, `+008:00`, `+08:000`, `+08:0:0`, ... are
+        // rejected by Python).
+        let width_parts = if parts.len() == 4 { 3 } else { parts.len() };
+        if parts[..width_parts]
+            .iter()
+            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
         {
             return None;
+        }
+        if parts.len() == 4 {
+            // `:FF` is a fractional-digits segment; a separate `.`/`,` fraction plus a 4th
+            // colon segment (`+08:00:00:00.5`) is rejected by Python.
+            if dot_fraction.is_some()
+                || parts[3].is_empty()
+                || !parts[3].bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
         }
         hours = parts[0].parse::<i64>().ok()?;
         minutes = parts[1].parse::<i64>().ok()?;

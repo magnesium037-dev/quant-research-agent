@@ -414,7 +414,13 @@ pub fn pandas_numeric_coerce(value: &PyJson) -> f64 {
 
 fn pandas_coerce_text(text: &str) -> f64 {
     let trimmed = text.trim();
-    if trimmed.is_empty() || trimmed.contains('_') {
+    // pandas `to_numeric` rejects Unicode decimal digits (unlike Python `float()`).
+    if trimmed.is_empty()
+        || trimmed.contains('_')
+        || trimmed
+            .chars()
+            .any(|ch| unicode_decimal_digit(ch).is_some())
+    {
         return f64::NAN;
     }
     let lowered = trimmed.to_ascii_lowercase();
@@ -670,6 +676,15 @@ pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, Data
                 return Ok(f64::NAN);
             }
             if trimmed.is_empty() {
+                return Err(DataError::value(format!(
+                    "Unable to parse string \"{text}\" at position {position}"
+                )));
+            }
+            // pandas `to_numeric` rejects Unicode decimal digits (`float()` accepts them).
+            if trimmed
+                .chars()
+                .any(|ch| unicode_decimal_digit(ch).is_some())
+            {
                 return Err(DataError::value(format!(
                     "Unable to parse string \"{text}\" at position {position}"
                 )));
@@ -1027,10 +1042,9 @@ mod tests {
         assert_eq!(parse_python_float_text("١٢.٥"), Some(12.5));
         assert_eq!(parse_python_float_text("१२.५"), Some(12.5));
         assert_eq!(parse_python_float_text("１２.５"), Some(12.5));
-        // pandas numeric coercion applies the same digit mapping.
-        assert_eq!(
-            pandas_numeric_raise(&PyJson::Str("١٢.٥".to_string()), 0).ok(),
-            Some(12.5)
-        );
+        // pandas `to_numeric` rejects Unicode decimal digits (measured: ValueError).
+        for text in ["١٢.٥", "१२.५", "１２.５", "١٢"] {
+            assert!(pandas_numeric_raise(&PyJson::Str(text.to_string()), 0).is_err());
+        }
     }
 }

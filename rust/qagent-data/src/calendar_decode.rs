@@ -2,14 +2,24 @@
 //! `_139`, function `R` in `akshare/stock/cons.py`).
 //!
 //! The response body is `var klc_td_sh="<base64-like packed bit stream>";`. Each character
-//! carries six bits read least-significant-bit first; fields are read little-endian bit
-//! order (`w([...])`). The header is a 12-bit dispatch id (`139` selects the trade-date
-//! list) and a 6-bit version (`s = 63 ^ u[1]`, must be 0 or 1). Day offsets are relative
-//! to `1990-12-19` (epoch day `7657`); weekends are skipped by `S(1)`; runs of consecutive
-//! trading days and zero-length runs (holidays) are decoded exactly as the original JS.
+//! carries six bits (base64 alphabet, **invalid characters map to `indexOf(...) = -1`**, so
+//! every bit reads as 1, exactly as JS); fields are read LSB-first in little-endian chunks
+//! (`w([...])`). The header is a 12-bit dispatch id (`139` selects the trade-date list) and
+//! a 6-bit version (`s = 63 ^ u[1]`, must be 0 or 1). Day offsets are relative to
+//! `1990-12-19` (epoch day `7657`); weekends are skipped by `S(1)`.
 //!
-//! This module is self-contained and has no JS runtime dependency. The original JS decoder
-//! (`py_mini_racer`) is used only as an offline test oracle in `tests/differential.py`.
+//! Malformed payloads follow the original JS behavior rather than "reject anything odd":
+//! * `w()` at end-of-stream returns a short array (missing fields become `undefined`);
+//!   callers turn `undefined` into `NaN`, which changes the run countdown (`0 >= NaN` is
+//!   false) and may make the loop push every remaining trading day;
+//! * fields wider than 30 bits are recursively split as `[30, width-30]` and combined with
+//!   JS double arithmetic (`u[0] + u[1] * 2^30`), so long runs keep JS precision;
+//! * a JS `TypeError`/`undefined` result and dates outside pandas' `Timestamp` bounds map to
+//!   the same AKShare-reported error classes (`TypeError`, `WrongReturnTypeException`,
+//!   `OutOfBoundsDatetime`).
+//!
+//! The original JS decoder (`py_mini_racer`) is used only as an offline oracle in
+//! `tests/differential.py` / `tests/calendar_fuzz.py`.
 
 use jiff::civil::Date;
 
@@ -20,67 +30,61 @@ const BASE_YEAR: i16 = 1990;
 const BASE_MONTH: i8 = 12;
 const BASE_DAY: i8 = 19;
 
-const DISPATCH_TRADE_DATES: u64 = 139;
+const DISPATCH_TRADE_DATES: f64 = 139.0;
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Decode failure; `detail` is the Python exception type name the original AKShare call
-/// would surface through `_call` (`IndexError` for a malformed JS wrapper, `ValueError`
-/// when the JS decoder returns no rows and pandas rejects the empty DataFrame).
+/// would surface through `_call` (`ValueError` for the empty-array fallback, `IndexError`
+/// for a malformed JS wrapper, `WrongReturnTypeException` for a JS `undefined` result,
+/// `TypeError` for `t.push` on `undefined`, `OutOfBoundsDatetime` for dates pandas rejects).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodeError {
     pub detail: &'static str,
 }
 
 impl DecodeError {
-    fn index() -> Self {
-        Self {
-            detail: "IndexError",
-        }
-    }
-
-    fn value() -> Self {
-        Self {
-            detail: "ValueError",
-        }
+    fn new(detail: &'static str) -> Self {
+        Self { detail }
     }
 }
 
-struct BitReader {
-    symbols: Vec<i8>,
+/// JS `g()()` stream state. `symbols` holds `c.indexOf(ch)` (invalid characters are `-1`).
+struct JsReader {
+    symbols: Vec<i32>,
     pos_char: usize,
-    pos_bit: u8,
+    pos_bit: u32,
 }
 
-impl BitReader {
-    fn new(text: &str) -> Result<Self, DecodeError> {
-        let mut symbols = Vec::with_capacity(text.len());
-        for ch in text.chars() {
-            let index = ALPHABET
-                .iter()
-                .position(|byte| u32::from(*byte) == u32::from(ch));
-            match index {
-                Some(index) => symbols.push(index as i8),
-                None => return Err(DecodeError::value()),
-            }
-        }
-        Ok(Self {
+impl JsReader {
+    fn new(text: &str) -> Self {
+        let symbols = text
+            .chars()
+            .map(|ch| {
+                ALPHABET
+                    .iter()
+                    .position(|byte| u32::from(*byte) == u32::from(ch))
+                    .map(|index| index as i32)
+                    .unwrap_or(-1)
+            })
+            .collect();
+        Self {
             symbols,
             pos_char: 0,
             pos_bit: 0,
-        })
+        }
     }
 
     fn at_end(&self) -> bool {
         self.pos_char >= self.symbols.len()
     }
 
-    /// `y()`: one bit; `0` past the end.
-    fn read_bit(&mut self) -> u8 {
+    /// `y()`: one bit; `0` past the end. JS `(i[e] & (1 << o))` with `i[e] = undefined` is 0.
+    fn read_y(&mut self) -> bool {
         if self.at_end() {
-            return 0;
+            return false;
         }
         let symbol = self.symbols[self.pos_char];
-        let bit = ((symbol as u8) >> self.pos_bit) & 1;
+        let bit = symbol & (1i32 << self.pos_bit) != 0;
         self.pos_bit += 1;
         if self.pos_bit >= 6 {
             self.pos_bit -= 6;
@@ -89,35 +93,82 @@ impl BitReader {
         bit
     }
 
-    /// `w([width])` unsigned: first stream bit is the least-significant value bit.
-    fn read_unsigned(&mut self, width: usize) -> Option<u64> {
-        if width == 0 {
-            return Some(0);
+    /// `N()`: sign bit, then a run of one-bits ended by a zero; magnitude is `ones + 1`.
+    /// No artificial cap: past the end `y()` returns 0 and terminates the loop.
+    fn read_n(&mut self) -> f64 {
+        // JS: `t = y(); e = 1; ... return e * (2 * t - 1)` with `t` boolean (0/1), so a
+        // zero sign bit means -e (and 2 * -1 - 1 would be -3e: keep the boolean here).
+        let sign_bit = if self.read_y() { 1.0 } else { 0.0 };
+        let mut count = 1.0f64;
+        loop {
+            if !self.read_y() {
+                return count * (2.0 * sign_bit - 1.0);
+            }
+            count += 1.0;
         }
-        if width > 60 {
-            return None;
-        }
-        let mut value = 0u64;
-        for index in 0..width {
-            let bit = self.read_bit();
-            value |= u64::from(bit) << index;
-        }
-        Some(value)
     }
 
-    /// `N()`: sign bit, then a run of one-bits ended by a zero; magnitude is `ones + 1`.
-    fn read_n(&mut self) -> Option<i64> {
-        let sign = if self.read_bit() == 1 { 1i64 } else { -1i64 };
-        let mut count = 1i64;
-        loop {
-            if self.read_bit() == 0 {
-                return Some(count * sign);
+    /// `w(widths, overlaps)`: returns the array JS builds. A field is only started while the
+    /// stream still has a character (`if (e >= n) return l`); bits past the end read as 0.
+    /// `width == 0` is skipped before the end check (JS `c` falsy); negative widths still
+    /// perform the end check and then produce 0.
+    fn read_fields(&mut self, widths: &[f64], overlaps: &[bool]) -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for (index, &width) in widths.iter().enumerate() {
+            if width == 0.0 {
+                out.push(0.0);
+                continue;
             }
-            count += 1;
-            if count > 60 {
-                return None;
+            if self.at_end() {
+                return out;
+            }
+            if width < 0.0 {
+                out.push(0.0);
+                continue;
+            }
+            let overlap = overlaps.get(index).copied().unwrap_or(false);
+            if width <= 30.0 {
+                let width_u = width as u32;
+                let mut value: i64 = 0;
+                let mut remaining = width_u;
+                while remaining > 0 {
+                    let h = (6 - self.pos_bit).min(remaining);
+                    let mask = (1i32 << h) - 1;
+                    // Past the end JS `i[e]` is undefined -> `undefined >> o & mask` = 0.
+                    let symbol = if self.at_end() {
+                        0
+                    } else {
+                        self.symbols[self.pos_char]
+                    };
+                    let chunk = ((symbol >> self.pos_bit) & mask) as i64;
+                    value |= chunk << (width_u - remaining);
+                    self.pos_bit += h;
+                    if self.pos_bit >= 6 {
+                        self.pos_bit -= 6;
+                        self.pos_char += 1;
+                    }
+                    remaining -= h;
+                }
+                let mut value = value as f64;
+                if overlap {
+                    let threshold = 2f64.powi(width_u as i32 - 1);
+                    if value >= threshold {
+                        value -= 2f64.powi(width_u as i32);
+                    }
+                }
+                out.push(value);
+            } else {
+                // JS: u = w([30, width-30], [0, overlap]); a[s] is falsy so
+                // u = u[0] + u[1] * 2^30. A partial inner result yields NaN.
+                let inner = self.read_fields(&[30.0, width - 30.0], &[false, overlap]);
+                if inner.len() < 2 {
+                    out.push(f64::NAN);
+                } else {
+                    out.push(inner[0] + inner[1] * 2f64.powi(30));
+                }
             }
         }
+        out
     }
 }
 
@@ -125,104 +176,127 @@ fn base_days() -> i64 {
     date_to_days(Date::new(BASE_YEAR, BASE_MONTH, BASE_DAY).expect("valid base date"))
 }
 
-/// Advance one trading day (`S(1)`): increment the day offset, skipping Saturday/Sunday.
-/// Day offset 0 is 1990-12-19 (Wednesday), so residues 3 and 4 are the weekend.
-fn advance(mut offset: i64) -> i64 {
-    offset += 1;
-    let residue = offset.rem_euclid(7);
-    if residue == 3 {
-        offset += 2;
-    } else if residue == 4 {
-        offset += 1;
+/// `S(1)` date for a day offset: JS Date is valid over the whole offset range here, but
+/// pandas `pd.to_datetime` rejects dates outside `Timestamp.min..=Timestamp.max`
+/// (1677-09-21 ..= 2262-04-11); those become `None` and surface as `OutOfBoundsDatetime`
+/// only if the JS loop actually pushes the date.
+fn date_at(offset: f64) -> Option<Date> {
+    if !offset.is_finite() || offset.fract() != 0.0 {
+        return None;
     }
-    offset
-}
-
-fn offset_to_date(offset: i64) -> Option<Date> {
-    days_to_date(base_days() + offset)
+    let date = days_to_date(base_days() + offset as i64)?;
+    let (year, month, day) = (date.year(), date.month(), date.day());
+    if (year, month, day) < (1677, 9, 21) || (year, month, day) > (2262, 4, 11) {
+        return None;
+    }
+    Some(date)
 }
 
 /// Decode the packed trade-date list (`R`, dispatch `_139`) from the base64-like payload.
 ///
-/// Returns the decoded dates in stream order (the original AKShare wrapper then appends
-/// `1992-05-04` and sorts). Malformed payloads that would make AKShare raise are reported
-/// as [`DecodeError`].
+/// Returns dates in stream order; duplicates are preserved (AKShare sorts but does not
+/// deduplicate). Errors mirror the exception AKShare would raise for the same payload.
 pub fn decode_trade_dates(payload: &str) -> Result<Vec<Date>, DecodeError> {
-    if payload.is_empty() {
-        return Err(DecodeError::value());
+    let mut reader = JsReader::new(payload);
+    // u = w([12, 6]); s = 63 ^ u[1]; dispatch key is "_" + u[0].
+    let header = reader.read_fields(&[12.0, 6.0], &[false, false]);
+    let dispatch = header.first().copied();
+    let version = header.get(1).copied();
+    // JS bitwise converts undefined/NaN to 0; `u[0]` must stringify to "139".
+    let s = 63 ^ (version.unwrap_or(0.0) as i32);
+    if dispatch != Some(DISPATCH_TRADE_DATES) || s > 1 {
+        // JS falls back to `function(){ return [] }`; AKShare's `temp_df.columns = [...]`
+        // then raises ValueError on the empty frame.
+        return Err(DecodeError::new("ValueError"));
     }
-    let mut reader = BitReader::new(payload)?;
-    // u = w([12, 6]); s = 63 ^ u[1]
-    let dispatch = reader.read_unsigned(12).ok_or_else(DecodeError::index)?;
-    let version = reader.read_unsigned(6).ok_or_else(DecodeError::index)?;
-    let s = 63 ^ version;
-    if dispatch != DISPATCH_TRADE_DATES || s > 1 {
-        // The JS falls back to `function(){ return [] }`; pandas then rejects the empty
-        // DataFrame when AKShare assigns the `trade_date` column.
-        return Err(DecodeError::value());
-    }
-    let mut run_length_bits = 0i64;
-    let mut countdown: i64 = -1;
-    let mut offset = reader.read_unsigned(18).ok_or_else(DecodeError::index)? as i64 - 1;
-    let end = reader.read_unsigned(18).ok_or_else(DecodeError::index)? as i64;
-    let mut out: Vec<Date> = Vec::new();
-    let mut started = false;
+    let offset_field = reader.read_fields(&[18.0], &[false]).first().copied();
+    let end_field = reader.read_fields(&[18.0], &[false]).first().copied();
+    let (Some(offset_field), Some(end_field)) = (offset_field, end_field) else {
+        // `w([18])[0]` is undefined -> r.d = NaN / loop condition is never true -> `t`
+        // stays undefined, which py_mini_racer rejects with WrongReturnTypeException.
+        return Err(DecodeError::new("WrongReturnTypeException"));
+    };
+    let mut day = offset_field - 1.0;
+    let end = end_field;
+    let mut run_length = 0.0f64;
+    let mut countdown = -1.0f64;
+    let mut out: Option<Vec<Date>> = None;
     let mut guard = 0usize;
-    while offset < end {
+    while day < end {
         guard += 1;
         if guard > 1_000_000 {
-            return Err(DecodeError::value());
+            return Err(DecodeError::new("OutOfBoundsDatetime"));
         }
-        offset = advance(offset);
-        let current = offset_to_date(offset).ok_or_else(DecodeError::value)?;
-        if countdown <= 0 {
-            if reader.read_bit() == 1 {
-                let delta = reader.read_n().ok_or_else(DecodeError::value)?;
-                run_length_bits += delta;
+        // S(1): r.d++, then skip Saturday/Sunday (residues 3 and 4).
+        day += 1.0;
+        let residue = day % 7.0;
+        if residue == 3.0 || residue == 4.0 {
+            day += 5.0 - residue;
+        }
+        let current = date_at(day);
+        if countdown <= 0.0 {
+            if reader.read_y() {
+                run_length += reader.read_n();
             }
-            let width = if run_length_bits <= 0 {
-                0
+            let width = if run_length <= 0.0 {
+                0.0
             } else {
-                (3 * run_length_bits) as usize
+                3.0 * run_length
             };
-            let run = reader.read_unsigned(width).ok_or_else(DecodeError::value)?;
-            countdown = run as i64 + 1;
-            if !started {
-                out.push(current);
-                started = true;
-                countdown -= 1;
+            // `w([3 * r.l], [0])[0] + 1`: missing/partial -> undefined -> NaN.
+            let run = reader.read_fields(&[width], &[false]).first().copied();
+            countdown = run.map_or(f64::NAN, |value| value + 1.0);
+            if out.is_none() {
+                out = Some(vec![
+                    current.ok_or_else(|| DecodeError::new("OutOfBoundsDatetime"))?
+                ]);
+                countdown -= 1.0;
             }
         } else {
-            out.push(current);
+            match out.as_mut() {
+                Some(rows) => {
+                    rows.push(current.ok_or_else(|| DecodeError::new("OutOfBoundsDatetime"))?)
+                }
+                // NaN countdown before the first run: JS `t.push(e)` on undefined -> TypeError.
+                None => return Err(DecodeError::new("TypeError")),
+            }
         }
-        countdown -= 1;
+        countdown -= 1.0;
     }
-    if !started {
-        return Err(DecodeError::value());
-    }
-    Ok(out)
+    // Zero loop iterations: JS returns `t` = undefined.
+    out.ok_or_else(|| DecodeError::new("WrongReturnTypeException"))
 }
 
 /// Extract the packed payload from the Sina response text exactly like AKShare:
 /// `text.split("=")[1].split(";")[0].replace('"', "")`.
 pub fn extract_payload(text: &str) -> Result<String, DecodeError> {
-    let after_eq = text.split('=').nth(1).ok_or_else(DecodeError::index)?;
-    let before_semi = after_eq.split(';').next().ok_or_else(DecodeError::index)?;
+    let after_eq = text
+        .split('=')
+        .nth(1)
+        .ok_or_else(|| DecodeError::new("IndexError"))?;
+    let before_semi = after_eq
+        .split(';')
+        .next()
+        .ok_or_else(|| DecodeError::new("IndexError"))?;
     Ok(before_semi.replace('"', ""))
+}
+
+/// Decode one raw payload and apply AKShare's wrapper tail: append `1992-05-04`, sort and
+/// format as `YYYY-MM-DD`. Used by the malformed-payload fuzz harness.
+pub fn decode_payload(payload: &str) -> Result<Vec<String>, DecodeError> {
+    let mut dates = decode_trade_dates(payload)?;
+    // AKShare appends 1992-05-04 unconditionally ("该日期是交易日，但是在新浪返回的交易日历缺失该日期").
+    dates.push(Date::new(1992, 5, 4).expect("valid date"));
+    dates.sort();
+    Ok(dates.into_iter().map(crate::time::format_date).collect())
 }
 
 /// Full AKShare `tool_trade_date_hist_sina` decoding: wrap extraction, JS decode,
 /// append `1992-05-04`, sort. Returns `YYYY-MM-DD` rows in the original order.
 pub fn decode_calendar_response(body: &[u8]) -> Result<Vec<String>, DecodeError> {
-    let text = std::str::from_utf8(body).map_err(|_| DecodeError {
-        detail: "UnicodeDecodeError",
-    })?;
+    let text = std::str::from_utf8(body).map_err(|_| DecodeError::new("UnicodeDecodeError"))?;
     let payload = extract_payload(text)?;
-    let mut dates = decode_trade_dates(&payload)?;
-    // AKShare appends 1992-05-04 unconditionally ("该日期是交易日，但是在新浪返回的交易日历缺失该日期").
-    dates.push(Date::new(1992, 5, 4).expect("valid date"));
-    dates.sort();
-    Ok(dates.into_iter().map(crate::time::format_date).collect())
+    decode_payload(&payload)
 }
 
 #[cfg(test)]
@@ -261,10 +335,28 @@ mod tests {
     }
 
     #[test]
-    fn malformed_payloads_fail_explicitly() {
+    fn malformed_payloads_follow_the_js_oracle() {
         assert!(decode_trade_dates("").is_err());
         assert!(decode_trade_dates("AAAA").is_err());
         assert!(extract_payload("no equals sign").is_err());
         assert_eq!(extract_payload(r#"var klc_td_sh="ABC";"#).unwrap(), "ABC");
+        // `LC/` completes the 12+6 header but not the two 18-bit fields -> undefined.
+        assert_eq!(
+            decode_trade_dates("LC/").unwrap_err(),
+            DecodeError::new("WrongReturnTypeException")
+        );
+        // Truncated after the header: JS returns every trading day 2024-01-02..2024-02-08
+        // (28 dates + appended 1992-05-04) because the missing run value becomes NaN and
+        // `0 >= NaN` is false, so the loop keeps pushing until the end offset.
+        let truncated = decode_payload("LC/j8CI9C/").unwrap();
+        let body: Vec<&str> = truncated.iter().map(String::as_str).collect();
+        assert_eq!(body.first(), Some(&"1992-05-04"));
+        assert_eq!(body.last(), Some(&"2024-02-08"));
+        assert_eq!(body.len(), 29);
+        assert!(truncated.contains(&"2024-01-10".to_string()));
+        // `#` is not in the alphabet: JS indexOf -> -1, i.e. every bit reads as 1.
+        let illegal = decode_payload("LC/j8CI9C/ZA#AAADAAW").unwrap();
+        assert!(illegal.contains(&"2024-01-02".to_string()));
+        assert!(illegal.len() > 2);
     }
 }

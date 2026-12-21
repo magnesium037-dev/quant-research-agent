@@ -745,6 +745,30 @@ def scenarios(days, fixtures):
         {"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": []}, "program_result": value}
         for value in ([], 5, "x")
     ]))
+    # N2/N3: offset colon-segment widths, 4th :FF fraction, fraction followed by space/Z.
+    n2_reject = [
+        "2024-04-01T10:00:00+8:00", "2024-04-01T10:00:00+08:0",
+        "2024-04-01T10:00:00+008:00", "2024-04-01T10:00:00+08:000",
+        "2024-04-01T10:00:00+08:0:0", "2024-04-01T10:00:00+08:00:0",
+        "2024-04-01T10:00:00+08:00:000", "2024-04-01T10:00:00+08:000:00",
+        "2024-04-01T10:00:00+08:00:00:00.5", "2024-04-01T10:00:00+08:00:00:50.5",
+        "2024-04-01T10:00:00.5 +08:00", "2024-04-01T10:00:00.5 Z",
+        "2024-04-01T10:00:00z +08:00", "2024-04-01T10:00:00.5 \t+08:00",
+    ]
+    n2_accept = [
+        "2024-04-01T10:00:00+08:00:00:0", "2024-04-01T10:00:00+08:00:00:000",
+        "2024-04-01T10:00:00+08:00:00:500", "2024-04-01T10:00:00+08:00:00:509",
+        "2024-04-01T10:00:00+08:00:00.5", "2024-04-01T10:00:00+08:00,5",
+        "2024-04-01T06:00:00 Z", "2024-04-01T10:00:00z+08:00",
+    ]
+    n2_all = n2_reject + n2_accept
+    n2_ops = []
+    for index, available in enumerate(n2_all):
+        n2_ops.append(create(label="abcdefghijklmnopqrstuv"[index], sessions=2, sources=[{
+            "id": "m", "title": "资料", "available_at": available, "content": "正文"}]))
+    for index in range(len(n2_all)):
+        n2_ops.append({"op": "search", "episode": "abcdefghijklmnopqrstuv"[index], "query": "", "limit": 8})
+    cases.append(case("timestamp_n2_n3_edges", n2_ops))
 
     return {"protocol": "src/qagent/knowledge/expert_protocol.json",
             "fixtures": fixtures, "cases": cases}

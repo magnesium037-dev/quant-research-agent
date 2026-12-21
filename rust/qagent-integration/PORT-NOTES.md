@@ -62,3 +62,32 @@
   测试用真实 step_id）；不影响账本/评估。
 - 未修改 `qagent-agent` / `qagent-llm`；`cargo` 编译 `qagent-data` 的既有 warnings 来自
   其他 crate，本轮未动。
+
+## REVIEW-3 N1 修复与负向 e2e — 2026-12-22 02:10
+
+- `qagent_agent::EpisodeBridge::render_run` 的 `failures` 改为 `&mut Vec<String>`；
+  `EpisodeAgentBridge::render_run` 直接透传该共享列表给 `episode::runtime::render_run` /
+  `bridge::render_run_value`，不再复制。episode 追加的
+  `"未形成已执行决策"` / `"未保存完整的结果与反事实复盘。"` 缺口因此回到 agent，触发
+  `status = "partial"`（Python 共享 list 语义）。
+- 新增负向测试 `missing_review_submission_propagates_gap_and_marks_partial`：6 个完整决策
+  日后，复盘轮 `ScriptedModelClient` 只回文本（不调 outcome/submit_review）。
+  断言真实 agent 复盘运行 `status=partial`、报告含缺口与 `## 运行缺口`；runner
+  `errors=["结果与反事实复盘尚未完整保存。"]`、batch `status=partial`；
+  `trajectory.review` 未保存；assessment `review_recorded=false`、
+  `research_chain_complete=false`、`sample_kind=closed_trade_episode`、gaps 含复盘缺失。
+  Python 同场景参考探针：`review_run_status: partial has_gap: True review_saved: False`、
+  `batch_status: partial`、`errors: ['结果与反事实复盘尚未完整保存。']`、`episode_status:
+  completed` —— 一致。
+- **数字（当前）**：`qagent-integration` `cargo test --offline` **2 passed**（happy ~3.4 s +
+  负向，合计 ~3.7 s），clippy/fmt clean。`qagent-agent` **38 passed**（34 lib + 1 golden
+  ~150.8 s + 3 integration；golden 通过未改）与差分 **159/159 matched, 0 mismatched**。
+  `qagent-episode` 回归 13 passed + 1 ignored；差分 57 场景/445 ops/445 一致/284 断言；
+  golden 5,254,718 bytes stale 0 matches True。
+- **改动文件**：`qagent-agent/src/loop_.rs`（trait、调用点、两个测试 Fake 的 `failures:
+  &mut Vec<String>`）；`qagent-integration/src/lib.rs`、`tests/e2e.rs`、`PORT-NOTES.md`；
+  `qagent-episode/src/time.rs`、`tests/{make_fixtures.py,differential.py,fixtures/,golden/}`、
+  `PORT-NOTES.md`。未改 app/Python/其他 crate。
+- **剩余**：真实模型/SSE/网络未测；`qagent-agent` trait 变更后 app WIP 若实现
+  `EpisodeBridge::render_run` 需同步 `&mut Vec<String>`（本轮按指示未改 app）；N4/N5–N10
+  未处理。

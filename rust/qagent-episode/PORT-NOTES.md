@@ -484,3 +484,41 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
   clean；差分 **56 场景 / 401 ops，401/401 一致，0 mismatch，240 断言**；golden
   **5,230,638 bytes**，stale 0、matches True。`qagent-integration`：**1 passed**（e2e
   ~3.4 s），clippy/fmt clean。
+
+## REVIEW-3（N1/N2/N3）修复 — 2026-12-22 02:10
+
+- **N1**：`qagent_agent::EpisodeBridge::render_run` 的 `failures` 改为 `&mut Vec<String>`
+  （仅改 `rust/qagent-agent/src/loop_.rs` 的 trait、调用点与两个测试 Fake 实现；未动
+  app/Python/其他 crate）。episode `render_run` 追加的“未形成已执行决策/未保存完整结果与
+  反事实复盘”缺口现回传 agent 的共享 failures，agent 在 render 后按 Python 语义把
+  `completed` 降为 `partial`。`EpisodeAgentBridge::render_run` 直接透传同一 `&mut` 列表。
+  新增真实 agent+假模型负向 e2e `missing_review_submission_propagates_gap_and_marks_partial`
+  （6 日完整决策后，复盘模型只回文本、不调 `episode_submit_review`）：agent 复盘运行
+  `status=partial`、报告含“未保存完整的结果与反事实复盘。”与“运行缺口”、runner
+  `errors=["结果与反事实复盘尚未完整保存。"]`、batch `status=partial`、`generated_steps=6`、
+  `episode_status=completed`、`runs[6]` 为 `(review,partial)`、trajectory review 未保存、
+  assessment `review_recorded=false`/`research_chain_complete=false`/
+  `structurally_complete=false`/`sample_kind=closed_trade_episode`/gaps 含“缺少对决策与假设
+  的事后复盘。”。Python 同场景参考探针输出：`review_run_status: partial has_gap: True
+  review_saved: False`、`batch_status: partial ... errors: ['结果与反事实复盘尚未完整保存。']`
+  ——逐项一致。`qagent-agent` 回归：`cargo test --offline` **38 passed**（34 lib + 1 golden
+  ~150.8 s + 3 integration）、`tests/differential.py` **159/159 matched, 0 mismatched**；
+  golden 未改且通过（trait 只改 failures 可变性，不影响 agent golden）。
+- **N2**：`parse_offset_micros` 冒号段强制前 1–3 段恰 2 位；第 4 段仅作 `:FF` 分数位
+  （任意非空数字串，映射为秒的小数），且与 `.`/`,` 分数互斥（`+08:00:00:00.5`/
+  `+08:00:00:50.5` 拒）；`+08:00:00:0`/`:000`/`:500`/`:509` 收，`+8:00`/`+08:0`/
+  `+008:00`/`+08:000`/`+08:0:0`/`+08:00:0`/`+08:00:000`/`+08:000:00` 拒。
+- **N3**：带偏移时，时间后的单个空格/制表符仅对整秒时间允许（`10:00:00 +08:00` 收，
+  `10:00:00.5 +08:00` 拒）；末尾 `Z` 前同样仅整秒允许（`10:00:00 Z` 收，
+  `10:00:00.5 Z` 拒）；小写 `z` 仅允许紧邻偏移（`10:00:00z+08:00` 收，
+  `10:00:00z +08:00` 拒）。
+- 新增差分 `timestamp_n2_n3_edges`（14 拒 + 8 收 create/search，22 形态）与 8+ 条断言。
+- **REVIEW-3 后数字**：`qagent-episode` `cargo test --offline` **13 passed, 0 failed, 1
+  ignored**（5 lib + 7 episode_test + 1 golden ~7.0 s）；clippy/fmt clean；差分 **57 场景 /
+  445 ops，445/445 一致，0 mismatch，284 断言**；golden **445 行 / 5,254,718 bytes**，stale 0、
+  matches True。`qagent-integration`：**2 passed**（happy + 负向复盘缺口，~3.7 s），
+  clippy/fmt clean。
+- **剩余**：REVIEW-3 的 N4（basic-week 无分隔等）、N5–N10 未在本轮处理；`.5` 后空格已拒但
+  其他 119 形态未逐项重跑；`qagent-agent` 仅 trait/调用/测试 Fake 签名变更，未改
+  app WIP（其 `EpisodeBridge` 实现若存在需同步 `&mut Vec<String>`）；真实模型/SSE/网络仍
+  未验证。

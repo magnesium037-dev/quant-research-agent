@@ -149,3 +149,81 @@
   （已覆盖 REVIEW-2 表与 13 个边界值，极端尾数可能仍有未测差异）。
 - §3 其余 known-diff（严格 JSON provider token、32/64MiB 上限、非 2xx `HTTPError`、总超时、
   stock_news Cookie/指纹、`br/zstd`、`endTime` 年份、`_` 毫秒、无 live 探测）保持。
+
+## 5. 第四轮：malformed 日历 fuzz 对齐（2026-12-21 深夜）
+
+### 验证数字（真实）
+- `cargo test`：**55 passed, 0 failed**（lib 12、data 21、golden 1、http 16、transport 5）。
+  `clippy --all-targets -D warnings` clean；`fmt --check` exit 0。
+- `differential.py`：**103 cases / 103 ok / 34 error cases / 0 mismatches**；103/103 行逐字节一致；
+  golden 103 行 / 286,407 字节；fixtures 112 个 / 2,035,776 字节（未增 fixture）。
+  新增 4 个 malformed 日历 case：`calendar_malformed_truncated`（`LC/j8CI9C/`）、
+  `calendar_malformed_illegal_char`（含 `#`）、`calendar_malformed_undefined`（`LC/`）、
+  `calendar_malformed_wrong_dispatch`（`AAAA`）。
+- 独立 fuzz（离线，`tests/calendar_fuzz.py`）：**721 payload，448 Python 成功 / 273 失败；
+  status_mismatch 0、date_mismatch 0、detail_mismatch 0**（成功/失败状态、成功日期列表、失败
+  Python 异常类名三类全一致）。对照 `REVIEW-2` 同类 721 变异的 61 日期差异 / 122 成败差异：
+  本仓库确定性种子变异集中已降为 **0 / 0**（变异集合由脚本按同种子重新生成，非评审私有 721 列表）。
+
+### 5.1 解码器重写（`calendar_decode.rs`）
+按原 JS `hk_js_decode`（akshare `cons.py`）逐项复刻：
+1. 非法字符 `indexOf` = `-1`：按 JS 位运算等价为全 1 位（`-1 & ...`），不再直接拒绝；
+2. `w()` 截断：字段起点 `e >= n` 时提前返回已读完字段的短数组；字段内越界位按 0；
+   `width == 0` 不做末尾检查，负 width 先查末尾再取 0；
+3. `undefined` 传播：`w([12,6])` 短数组 → dispatch/version 缺失；`w([18])[0]` 缺失 → `NaN`/循环
+   不执行 → JS 返回 `undefined` → `WrongReturnTypeException`；run 缺失 → `NaN` 倒计数 →
+   `0 >= NaN` 为假，后续持续 `push`；`t` 未建立时进入 push 分支 → `TypeError`；
+4. 长 run：字段宽度 `3*r.l` 递归按 `[30, width-30]` 拆分，用 JS f64 语义
+   `u[0] + u[1]*2^30` 合并（超过 53 位按 double 舍入），`N()` 修正为 `e*(2*bool-1)`
+   （此前 `sign=-1` 误算成 `-3e`）；
+5. 日期：`r.d` 以 f64 模拟 `S(1)`/周末跳过；只有真正被 push 的日期才检查 pandas
+   `Timestamp` 范围（1677-09-21..2262-04-11），越界映射 `OutOfBoundsDatetime`；解码结果
+   允许重复（同 AKShare），`decode_payload` 统一追加 1992-05-04 + 排序；
+6. `decode_calendar_response` 仅做 UTF-8 + AKShare 提取；新增 `decode_payload` 与 driver
+   `--calendar-batch <payloads.json>` 供 fuzz。合法种子/旧 case 不变。
+
+### 5.2 仍未做/边界
+- fuzz 脚本的 721 变异是我方确定性生成器，不等于评审私有 721 集合；结果不能直接写回
+  评审原集合的 61/122，但同构变异（截断/非法字符/长 run/错 header/随机）已全对齐。
+- JS 极端宽度（`r.l` 累积到极大、`3*r.l` 超数百位）在 721 集内 0 差异；更大规模随机 fuzz
+  （如 10k）未跑；NaN/非 ASCII payload 仅脚本含少量；`extract_payload` 的 `=`/`;`/`"` 组合
+  仍由差分/既有 case 覆盖，未纳入 batch fuzz（batch 直接喂 payload，绕过 wrapper 提取）。
+- 真实响应仍为合法字母表/完整 payload；本项只补齐 malformed 等价，不代表 live 验证。
+
+### 5.3 `DailyFrame` 整型历史进 snapshot 的 dtype 方案（仅评估，未半途改）
+- 现状：`DailyFrame`/OHLCV 计算器/`HistoryFrame::rows()`/snapshot 都是 f64；上一轮只让
+  `HistoryFrame::to_pyjson` 输出 int 列，因此整型历史直接进 allocation 的 `_snapshot`/哈希仍是
+  `10.0` vs Python `10`。现有 differential allocation 使用浮点合成帧，未暴露。
+- **方案 A（推荐，最小改动面）**：保持 `qagent-core::DailyFrame` 为 f64 不变，只把
+  `HistoryFrame.integer_columns: [bool;5]` 传到 allocation 的 snapshot/hash 投影：
+  - 在 `qagent-data::allocation` 的 `MarketData` 接口新增可选/增量方法
+    `get_history_with_dtypes -> HistoryFrame`（或直接扩展现有返回类型为 `HistoryFrame`），
+    默认实现把 f64 视为全 float；`get_etf_allocation` 计算仍用 f64，生成 `_snapshot` 时对
+    int 列写 JSON int；若 snapshot 构造在 `qagent-core`，新增一个**增量**入口
+    `snapshot_with_integer_columns(&DailyFrame, [bool;5])`（旧 API 不变）或让 allocation
+    自己构造 canonical payload 后调用现有哈希函数。
+  - 影响：仅整型历史帧的 `_snapshot`/`snapshot_id` 与 Python 对齐；浮点帧输出/哈希字节不变；
+    backtest/paper/episode 的 f64 API 零改动；需补一例整型 kline/hfq 的 e2e allocation 差分，
+    并验证 snapshot_id 与原 Python `to_numpy().tolist()` 一致。
+  - 风险：要确认 Python snapshot/hash 究竟消费哪些字段（若还含 `attrs` 或公式派生值，需逐项
+    对齐）；整数与浮点 canonical JSON 的哈希路径不能混用 `1` vs `1.0`；若 `qagent-core`
+    的 snapshot API 新增参数，需跑下游全部测试；旧快照哈希对 int 列会变化（原本即错误）。
+- **方案 B（不推荐，大改）**：把 `DailyFrame` 列改为 `Int|Float` dtype 或泛型枚举，贯穿
+  `qagent-core`、backtest、paper、episode、snapshot/hash。优点是一次到底；缺点是 API/序列化/
+  计算泛型与所有下游测试都要改，周期长、回归面大，超出本轮且违背“不要半途改”。
+- **方案 C（现状+文档）**：维持 f64 并在 `PORT-NOTES`/调用方声明“整型 provider 帧在 allocation
+  snapshot 存在 known-diff；需整型等价时暂用 Python 回退”。风险是 shadow 哈希比较对整型历史
+  会误报差异。
+
+### 5.4 剩余小项结论（含实测）
+- `_time`/`_date` 非 ASCII 数字：实测 Python `datetime.fromisoformat("２０２６-０９-１６")`、
+  阿拉伯-印度数字均为 `ValueError`，因此 Rust 当前拒绝是正确行为，**不改**。
+- Unicode Nd：实测 Python `float("١٢.٥")/("१२.५")/("１２.५") == 12.5`，但
+  `pd.to_numeric("١٢.٥")` 全部 `ValueError`。因此保留 `parse_python_float_text` 的 Nd 映射
+  （供 `_number`/行情 `float()`），并修正 `pandas_numeric_raise`/`pandas_coerce_text` 对
+  Unicode 数字直接报错/NaN（此前会误接受）；lib 单测已改断言 pandas 侧拒绝。
+  `is_integer_token` 仍仅 ASCII：pandas 对非 ASCII 数字本就不算整型，保持现状。
+- `parse_history`/`pd.to_datetime` 剩余形态：实测 `pd.Timestamp("Jan 2 2024")`、
+  `"2 Jan 2024"` → 2024-01-02，`"24-01-02"` → 2002-01-24；Rust `parse_bound`/`pandas_timestamp`
+  仍未支持月名与 2 位年；同 Series 首元素定格式的推断也未复刻（跨格式混排仍可能差异）。
+  `parse_history` 行/边界已覆盖 slash/非零填充/hour-only/basic/comma/数值 ns（上一轮）。

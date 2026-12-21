@@ -165,6 +165,15 @@
 - etflab: `rust/etflab` 实现 chunked 响应、gzip 按 Python 原语义不解压（UTF-8 解码失败→UnicodeDecodeError）、JSON 错误类对齐、Windows 系统证书库（rustls-native-certs，空时回退 webpki-roots）、TLS 未信任 CA 文案；CLI golden 40→**45** 场景（含 chunked/大/chunked/代理绕过/证书）；`cargo test --release` **21 tests** 通过；HTTPS 代理/CONNECT/no_proxy/代理认证未实现。
 - `qagent-llm` 第三次独立复审未完成（子 agent 服务 503，没有 REVIEW-3.md 或改动）。
 
+## 更新（2026-12-22 02:15）
+
+- `rust/app` / episode 接线：`episode-run-fixture` 已重新加入并通过（effects 仅对 run result 的 `memory_exports` 临时 home 前缀归一为 `{HOME}`、working_memory.updated_at 归一为 `{TS}`，其余字段仍逐字节比较）；app cases **63**，Rust 与 Python 均 **63/63、fallback 0/63**；app 53 tests、clippy/fmt 干净。新增 `episode-create-fixture`、`episode-run-fixture` happy path；app 级负向 case（复盘未提交、零步决策、review 轮、`--continue-from-partial` 等）未加。
+- `qagent-episode` REVIEW-3 N1/N2/N3 修复：agent `EpisodeBridge::render_run` 的 failures 改为 `&mut Vec<String>`，episode 的复盘缺口回传 agent，未提交复盘时 `status=partial`、errors/assessment 与 Python 一致；`qagent-integration` 新增负向 e2e（仅回文本不 submit_review）**2 tests**（happy+负向）；N2 偏移冒号段、N3 分数秒空格/Z 拒绝对齐；episode 差分 **445/445**（57 场景、284 断言）、13 tests（1 ignored）；agent 回归 38 tests、159/159 差分。N4 与 N5–N10 未处理。
+- `qagent-data`: Sina 日历 malformed fuzz 重写解码器，本仓库确定性 721 payload 变异集下 status/date/detail 差异均 **0/0**（REVIEW-2 私有变异集非同一集合）；差分 **103/103**、55 tests；Unicode Nd 与 pandas 侧拒绝修正；`DailyFrame` 整型进 snapshot 仅给出方案 A（把 `HistoryFrame.integer_columns` 穿透到 allocation snapshot，计算仍 f64），未实施；月名/2 位年/格式推断未做。
+- InfoHub: 核对原实现无 FTS5/MATCH，本批实现的是 `index_content` 的 `content_fingerprint`/`duplicate_of_id` 精确+近似重复组与递归重索引，接到 `ProcessHandler` 内容更新事务；原 Python oracle 3 case/16 步一致；info-api 41 个测试函数通过、197/197 golden。
+- `qagent-paper` 第二轮复审 `rust/qagent-paper/REVIEW-2.md`: 首轮 R1–R9 声明项已复核；新发现 **F1 [P1]** 裸 NaN/Infinity token 预处理被判无效（含 Python 非有限令牌状态被判 `unavailable or invalid`）、**F2 [P1]** `\u0001__DSH_PY_NAN__\u0001` 合法字符串被还原成 NaN 导致 step/agent paper 模式失败、**F3 [P1/P2]** `Dec::add_window` 指数差>4096 错误、**F4 [P2]** runner 对 `generation.get("run_id")` 的短路求值不等价、F5 clean 失败文本、F6/F7 边界；不建议把 paper 模式接为默认。
+- `qagent-llm` 第三次独立复审再次因 503 未产出（连续两次），仍缺 REVIEW-3。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

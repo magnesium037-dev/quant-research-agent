@@ -1097,6 +1097,17 @@ def assertions(python_lines):
     for index, type_name in enumerate(["list", "int", "str"]):
         err = error("projection_non_object_program", index)
         check(err["class"] == "AttributeError" and err["message"] == f"'{type_name}' object has no attribute 'items'", "G9 non-object program_result")
+    # N2/N3 offset width/fraction/space edges
+    n2_reject, n2_accept = 14, 8
+    n2_total = n2_reject + n2_accept
+    for index in range(n2_reject):
+        check("ISO date or timezone-aware" in error("timestamp_n2_n3_edges", index)["message"], "N2/N3 reject form")
+    for index in range(n2_reject, n2_total):
+        check("snapshot_id" in value("timestamp_n2_n3_edges", index), "N2/N3 accept form")
+    for index in range(n2_total, n2_total + n2_reject):
+        check("Invalid episode ID" in error("timestamp_n2_n3_edges", index)["message"], "N2/N3 rejected search")
+    for index in range(n2_total + n2_reject, 2 * n2_total):
+        check(value("timestamp_n2_n3_edges", index)["source_ids"] == ["m"], "N2/N3 accepted search")
     return checked
 
 

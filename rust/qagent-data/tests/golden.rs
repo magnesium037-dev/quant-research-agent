@@ -39,7 +39,7 @@ fn golden_outputs_match_the_python_original_byte_for_byte() {
     assert_eq!(mismatches, 0, "golden mismatches");
     // The golden file covers all differential cases (28 original + 41 REVIEW cases);
     // errors are expected to be present.
-    assert_eq!(golden_lines.len(), 99);
+    assert_eq!(golden_lines.len(), 103);
     assert!(golden_lines.iter().any(|line| line.contains("\"error\"")));
     // Byte sizes prove the comparison is on the full payloads, not summaries.
     assert!(

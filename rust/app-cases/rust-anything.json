@@ -78,6 +78,7 @@
     "memory-state-seeded-fixture",
     "memory-export-seeded-fixture",
     "memory-delete-seeded-fixture",
-    "episode-create-fixture"
+    "episode-create-fixture",
+    "episode-run-fixture"
   ]
 }

@@ -143,6 +143,10 @@ CASES = [
     "parse_history_integer_strings",
     "parse_history_date_forms",
     "parse_history_bound_forms",
+    "calendar_malformed_truncated",
+    "calendar_malformed_illegal_char",
+    "calendar_malformed_undefined",
+    "calendar_malformed_wrong_dispatch",
 ]
 
 
@@ -1282,6 +1286,32 @@ def case_parse_history_bound_forms():
         ("2024-01-02", "2024-01-03 00:00:00"),
     ]
     return [_parse_history_case(payload, start, end) for start, end in bounds]
+
+
+def _calendar_payload_case(payload):
+    wrapper = 'var klc_td_sh="' + payload + '";'
+    with with_ak_module(
+        ak.tool.trade_date_hist, [("text", wrapper)]
+    ), patched_now(datetime.datetime(2026, 9, 17, tzinfo=UTC)):
+        return capture(
+            lambda: [day.strftime("%Y-%m-%d") for day in data.get_calendar()]
+        )
+
+
+def case_calendar_malformed_truncated():
+    return _calendar_payload_case("LC/j8CI9C/")
+
+
+def case_calendar_malformed_illegal_char():
+    return _calendar_payload_case("LC/j8CI9C/ZA#AAADAAW")
+
+
+def case_calendar_malformed_undefined():
+    return _calendar_payload_case("LC/")
+
+
+def case_calendar_malformed_wrong_dispatch():
+    return _calendar_payload_case("AAAA")
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}
