@@ -1006,6 +1006,221 @@ def build_cases():
         probe_case(message, label)
     add("probe", {"env": dict(base_env), "model": "m", "status": 400, "headers": {},
                   "body_text": json.dumps({"error": {"message": "bad", "type": "invalid_request_error"}})})
+    # ======================================================================
+    # REVIEW-2 follow-up cases: deep nesting, tool index keys, usage coercion,
+    # unicode decode errors, unicode retry, nested error projection, IDN, config.
+    # ======================================================================
+
+    # ---- N-P1-1 deep object/array responses (llm-driver's 1 MiB stack must not abort)
+    for n in (1700, 2000, 2990, 2995, 2996, 2997, 3000):
+        nonstream_case(None, body_text='{"a":' * n + '1' + '}' * n)
+    for n in (1705, 2000, 2990):
+        nonstream_case(None, body_text='{"id":"c","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"x":' + '{"a":' * n + '1' + '}' * n + '}')
+    for n in (1700, 2000):
+        nonstream_case(None, body_text='[{"a":' * n + '1' + '}]' * n)
+    for n in (1700, 2000, 2990, 2997, 2998, 3000):
+        stream_raw("data: " + '{"a":' * n + '1' + '}' * n + "\n\n", [100000])
+    for n in (1705, 2000, 2990, 2997, 3050):
+        path = tempfile.mktemp(suffix=".json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('{"a":' * n + '1' + '}' * n)
+        add("config", {"env": {"QAGENT_CONFIG": path}, "home": home})
+
+    # ---- N-P2-1 streaming tool_calls[].index key semantics (Pydantic validation + dict keys)
+    def index_case(parts, label):
+        body = "data: " + json.dumps({"id": "c", "choices": [{"index": 0, "delta": {"tool_calls": parts}, "finish_reason": "tool_calls"}]}, ensure_ascii=False) + "\n\ndata: [DONE]\n\n"
+        stream_raw(body, [100000, 100000])
+
+    def tool_part(index_marker, cid, name, arguments="{}"):
+        part = {"id": cid, "type": "function", "function": {"name": name, "arguments": arguments}}
+        if index_marker is not _MISSING:
+            part["index"] = index_marker
+        return part
+
+    _MISSING = object()
+    a = lambda: {"index": 0, "id": "a", "type": "function", "function": {"name": "fa", "arguments": "{}"}}
+    b = lambda: {"index": 1, "id": "b", "type": "function", "function": {"name": "fb", "arguments": "{}"}}
+    for label, parts in [
+        ("noindex_str0", [{"id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("int0_str0", [a(), {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("int1_true", [{"index": 1, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": True, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("int1_float1", [{"index": 1, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 1.0, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("noindex_float05", [{"id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 0.5, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("big_noindex", [{"index": 2 ** 70, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("str0_noindex", [{"index": "0", "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("str01_int1", [{"index": "01", "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 1, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("str_sp1_int1", [{"index": " 1 ", "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 1, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("id5_str0", [{"index": "0", "id": 5, "function": {"name": "fa", "arguments": "{}"}}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("list_index", [{"index": [1], "id": "a", "function": {"name": "fa", "arguments": "{}"}}]),
+        ("dict_index", [{"index": {"x": 1}, "id": "a", "function": {"name": "fa", "arguments": "{}"}}]),
+        ("type_int_fallback", [{"index": 0, "id": "a", "type": 5, "function": {"name": "fa", "arguments": "{}"}}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("func_str_attr", [{"index": 0, "id": "a", "function": "x"}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("name_int_type", [{"index": 0, "id": "a", "function": {"name": 5, "arguments": "{}"}}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("args_int_type", [{"index": 0, "id": "a", "function": {"name": "fa", "arguments": 5}}, {"index": "0", "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("str1_0_int10", [{"index": "1_0", "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 10, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("str1_0dot0_int1", [{"index": "1.0", "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 1, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("true_int0", [{"index": True, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 0, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("float15_int1", [{"index": 1.5, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 1, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("none_int0", [{"index": None, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 0, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("nan_two", [{"index": float("nan"), "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": float("nan"), "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("big_two", [{"index": 2 ** 70, "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": 2 ** 70, "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("infinite_two", [{"index": float("inf"), "id": "a", "function": {"name": "fa", "arguments": "{}"}}, {"index": float("inf"), "id": "b", "function": {"name": "fb", "arguments": "{}"}}]),
+        ("unicode_args", [{"index": 0, "id": "a", "function": {"name": "fa", "arguments": "中文"}}]),
+    ]:
+        index_case(parts, label)
+    two_chunk_index = (
+        "data: " + json.dumps({"id": "c", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "a", "function": {"name": "fa", "arguments": "{}"}}]}, "finish_reason": None}]}) + "\n\n"
+        + "data: " + json.dumps({"id": "c", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": "0", "function": {"arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}) + "\n\n"
+        + "data: [DONE]\n\n"
+    )
+    stream_raw(two_chunk_index, [100000, 100000])
+
+    # ---- N-P2-5 usage Pydantic validation / loose fallback
+    usage_cases = [
+        {"prompt_tokens": True, "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": False, "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": 1.0, "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": -0.0, "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": "1.0", "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": "1", "completion_tokens": 2, "total_tokens": "x"},
+        {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": True}},
+        {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 1.0}},
+        {"prompt_tokens": True, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 1.5}},
+        {"prompt_tokens": True, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": "bad"}},
+        {"prompt_tokens": 1.5, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": True}},
+        {"prompt_tokens": " 2 ", "completion_tokens": "1_0", "total_tokens": 3},
+        {"prompt_tokens": "+5", "completion_tokens": "-5", "total_tokens": "007"},
+        {"prompt_tokens": "1_0.0", "completion_tokens": "1.00", "total_tokens": "-0.0"},
+        {"prompt_tokens": "1.5", "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": "١٢", "completion_tokens": 2, "total_tokens": 3},
+        {"prompt_tokens": None, "completion_tokens": True, "total_tokens": 3},
+        {"prompt_tokens": True, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": "x"},
+        {"prompt_tokens": 1e16, "completion_tokens": -0.0, "total_tokens": 3},
+        {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "prompt_tokens_details": {"cached_tokens": "5", "zzz": 1}},
+        {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 1, "extra": True}},
+        {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "prompt_tokens_details": {"cached_tokens": 1.5}},
+        {"prompt_tokens": "1__0", "completion_tokens": "1.", "total_tokens": ".0"},
+    ]
+    for usage in usage_cases:
+        nonstream_case(completion({"role": "assistant", "content": "hi"}, usage=usage))
+    for usage in usage_cases[:3] + [{"prompt_tokens": "1", "completion_tokens": 2, "total_tokens": "x"}]:
+        stream_raw("data: " + json.dumps({"id": "c", "choices": [], "usage": usage}, ensure_ascii=False) + "\n\ndata: [DONE]\n\n", [100000])
+
+    # ---- N-P2-2 bad UTF-8 / UTF-16/32 truncation texts (SSE and response body)
+    for raw in [
+        b"data: \xe2\x82(\n\n",
+        b"data: \xf0\x9f\x98\xe4\xb8\xad\n\n",
+        b"data: \xe2\x82\n\n",
+        b"data: \xe2\x82",
+        b"data: \xed\xa0\x80\n\n",
+        b"data: \xc0\xaf\n\n",
+        b"data: \xf5\x80\x80\x80\n\n",
+        b"data: \xc2\x28\n\n",
+        b"data: \xe2(\xa1\n\n",
+        b"data: \xf0\x28\x8c\xbc\n\n",
+        b"data: \xf0\x90\x28\xbc\n\n",
+        b"data: \xf0\x90\x8c(\n\n",
+        b"data: a\xe2\x82(\n\n",
+        b"data: \xe2\x82\xac\xe2\x82(\n\n",
+    ]:
+        add("sse", {"chunks_hex": sse_chunks(raw)})
+    for raw_bytes in [
+        b'{"a":"\xe2\x82("}',
+        b'{"a":"\xf0\x9f\x98\xe4\xb8\xad"}',
+        b'{"a":"\xc2\x28"}',
+        b"{\x00}\x00 \x00x",                          # utf-16-le truncated at 7 bytes
+        b"\x00{\x00}\x00 x",                          # utf-16-be truncated at 7 bytes
+        b"\xff\xfe{\x00}\x00 \x00x",                  # utf-16 BOM + 7 bytes
+        b"\x00\x00\x00{\x00\x00\x00}\x00",            # utf-32-be truncated (1 byte)
+        b"{\x00\x00\x00}\x00\x00\x00 \x00",           # utf-32-le truncated (2 bytes)
+        b"\xff\xfe\x00\x00{\x00\x00\x00}\x00",        # utf-32 BOM + 6 bytes
+        b"\x00\x00\xfe\xff\x00\x00\x00{\x00",         # utf-32-be BOM truncated (1 byte)
+        b"\x00\xd8",                                  # lone high surrogate (surrogatepass)
+        b"\x00\xdc",                                  # lone low surrogate
+        b"\x00\xd8A\x00",                             # high surrogate + char
+        b"\x00\x00\xd8\x00",                          # utf-32 surrogate
+        b"\xff\xfe\x00\xd8",                          # utf-16 BOM + high surrogate at EOF
+        b"\x00\xd8\x00\xdc",                          # valid surrogate pair
+        b"\x00\x00\xfe\xff\x00\x11\x00\x00",          # utf-32-be out of range
+    ]:
+        add("nonstream", {"env": dict(base_env), "model": "fake",
+                          "messages": [{"role": "user", "content": "x"}],
+                          "status": 200, "headers": {}, "body_hex": raw_bytes.hex()})
+
+    # ---- N-P2-6 retry: Python int() Unicode digits/whitespace (SSE + streaming state)
+    retry_values = [
+        "retry: ١٢\n\n", "retry: １２\n\n", "retry: ５\n\n", "retry: ٠\n\n",
+        "retry: १२\n\n", "retry: \u00a05\n\n", "retry: 5\u00a0\n\n",
+        "retry: 5\u3000\n\n", "retry: \u30005\n\n", "retry: 1_0\n\n",
+    ]
+    ok_chunk = chunk_event({"content": "x"}, "stop")
+    for raw in retry_values:
+        add("sse", {"chunks_hex": sse_chunks(raw.encode("utf-8"))})
+        stream_raw(raw + "data: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+
+    # ---- N-P3-1 nested error projection, Retry-After Unicode isdigit, stream error shapes
+    nested_error = {"error": {"error": {"message": "rate limit exceeded", "code": "rate_limit_exceeded"}, "type": "upstream_error"}}
+    nonstream_case(nested_error, status=429)
+    nonstream_case(nested_error, status=500)
+    nonstream_case(nested_error, status=429, headers={"Retry-After": "²"})
+    nonstream_case({"error": {"message": "rate limit exceeded", "type": "upstream_error", "code": "rate_limit_exceeded"}},
+                   status=429, headers={"Retry-After": "¹"})
+    nonstream_case({"error": {"error": {"message": "timeout 超时 额度", "code": "tokens"}}}, status=400)
+    nonstream_case({"error": {"error": "not a mapping", "type": "upstream_error"}}, status=400)
+    nonstream_case({"error": {"error": {"message": 123, "type": "rate_limit_error"}}}, status=429)
+    for raw_body in [
+        "data: " + json.dumps({"error": {"error": {"message": "rate limit exceeded", "code": "rate_limit_exceeded"}, "type": "upstream_error"}}) + "\n\n",
+        "data: " + json.dumps({"error": {"error": {"message": "timeout 超时"}, "type": "upstream_error"}}) + "\n\n",
+        "data: " + json.dumps({"error": {"message": "rate limit exceeded", "type": "upstream_error", "code": "rate_limit_exceeded"}}) + "\n\n",
+        "data: " + json.dumps({"error": {"error": {"message": "x", "code": "upstream_error"}, "type": "upstream_error"}}) + "\n\n",
+        "data: " + json.dumps({"error": {"error": "not a mapping", "type": "upstream_error"}}) + "\n\n",
+        "data: " + json.dumps({"error": "plain string"}) + "\n\n",
+    ]:
+        stream_raw(raw_body, [100000])
+
+    # ---- N-P2-7 strict IDNA hosts (httpx InvalidURL vs UTS-46 acceptance)
+    for url in [
+        "https://ＡＢＣ.com/v1",
+        "https://☃.net/v1",
+        "https://ai.eample\u200borg/v1",
+        "https://a\ufeffi.example.org/v1",
+        "https://\\例子试/v1",
+        "https://a\u00adb.com/v1",
+        "https://e\u0301.com/v1",
+        "https://例子.测试/v1",
+        "https://例え.テスト/v1",
+        "https://faß.de/v1",
+        "https://xn--fsqu00axl3b.xn--0zwm56d/v1",
+        "https://例子..com/v1",
+        "https://a-.例子.com/v1",
+        "https://-a.例子.com/v1",
+        "https://ab--cd.例子.com/v1",
+        "https://x。y.com/v1",
+        "https://é.com/v1",
+    ]:
+        add("url", {"base_url": url})
+
+    # ---- N-P3-2 config source normalization and baseUrl list/dict error classes
+    for name in (
+        "c_bom_base.json", "c_list_base.json", "c_dict_base.json",
+        "c_str_model_unicode.json",
+    ):
+        add("config", {"env": {"QAGENT_CONFIG": str(CONFIG_FIXTURES / name)}, "home": home})
+    home_root = tempfile.mkdtemp(prefix="qagent-home-")
+    for variant, suffix in (
+        ("dot", "\\u3\\."),
+        ("slashes", "/homes//u5"),
+        ("trailing", "\\u6\\\\"),
+    ):
+        normalized = os.path.normpath(home_root + suffix)
+        config_dir = os.path.join(normalized, ".reasonix")
+        os.makedirs(config_dir, exist_ok=True)
+        config_file = os.path.join(config_dir, "config.json")
+        with open(config_file, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"apiKey": "sk-home-" + variant, "baseUrl": "https://home.example/v1", "model": "home-model"}))
+        add("config", {"env": {"USERPROFILE": home_root + suffix}, "use_env_home": True,
+                       "files": {config_file: open(config_file, encoding="utf-8").read()}})
+
     return cases
 
 
@@ -1081,6 +1296,14 @@ def main():
         '{"apiKey":"k","model":["m"],"baseUrl":"https://api.example/v1"}', encoding="utf-8")
     (CONFIG_FIXTURES / "c_dict_model.json").write_text(
         '{"apiKey":"k","model":{"a":1},"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_bom_base.json").write_text(
+        '{"apiKey":"k","baseUrl":"https://a\\ufeffi.example.org/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_list_base.json").write_text(
+        '{"apiKey":"k","baseUrl":["https://api.example/v1"]}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_dict_base.json").write_text(
+        '{"apiKey":"k","baseUrl":{"u":"https://api.example/v1"}}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_str_model_unicode.json").write_text(
+        '{"apiKey":"k","model":"模型-é","baseUrl":"https://api.example/v1"}', encoding="utf-8")
 
     LOOPBACK = Loopback()
     cases = build_cases()

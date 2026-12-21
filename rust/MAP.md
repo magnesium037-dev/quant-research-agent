@@ -129,6 +129,15 @@
 - InfoHub: `info-api` 新增 `POST /api/jobs/{id}/retry|cancel`、`POST /api/items/{id}/reprocess`；api golden **151/151**；write_routes 4/4、单元 9/9、v1_read 4/4、media_settings 2/2。真实 worker/refresh/import/settings PATCH/桌面未做。
 - etflab（另一仓库）: 新建纯 Rust `rust/etflab`（demo/grading/report/csv_source/research/store 内存实现），golden 差分：grading 13/13、report 2/2、csv 16/16、demo snapshot/as_of/校验和与 Python 一致；cargo tests 15 通过，clippy/fmt 干净。SQLite 后端因本机 MSVC `cl` D8050 未接线，`model_chooser` HTTP 与 CLI 未实现；`etflab-core` bridge 仍 size 阻断。
 
+## 更新（2026-12-21 21:35）
+
+- `rust/app-cases`: 新增 4 个 fixture-backed 成功路径 case（`backtest-default-fixture`、`alloc-rebalance-fixture`、`plan-rebalance-fixture`、`review-success-fixture`）；总数 **53**，Rust 与 Python 均 53/53、fallback 0/53；原 49 个 case 字节不变。机制：`QAGENT_HOME=../qhome`（SQLite 移出 cwd，不比较二进制）、`--db-reset`（`scripts/app_db_reset.py`，按 case 的 app-fixture 种入 review DB）、`--db-dump`（`scripts/app_db_dump.py` 输出逻辑表行写入 `.effects` 比较）、normalizer 归一化临时 run 目录。app cargo test 53 passed、clippy/fmt 干净。
+- `qagent-llm`（REVIEW-2 修复）：cargo **66 tests**、差分 **532/532**（golden 927,192 B，原 368 例未改）；修深嵌套 JSON abort（深度阈值 2995/2997 + 迭代 drop/clone）、流式 tool_calls index 语义、UTF-16/32 解码错误、usage 类型、retry 数字、重定向 Location/IDNA（部分）、close() 后拒绝请求、嵌套错误与 home 归一化。仍余：`%2e%2e`/反斜杠重定向路径被 reqwest/url 归一化、NO_PROXY host:port/CIDR/*、SSL_CERT_DIR、raw deflate、取消时序、非字符串 model 在 agent 侧转字符串。
+- `qagent-episode`（REVIEW-2 修复）：G1–G7/G10 修复；13 tests（1 ignored）、差分 **397/397**、236 断言；G8/G9 未改，真实 agent+EpisodeBridge 假模型端到端未跑，`episode create/run` 未接 app。
+- `qagent-agent`: 新增 paper 成功路径 9 例 + G3 残余 11 例；差分 **159/159**，cargo **38 tests**（34 lib + golden 159 + 3 集成）。
+- InfoHub: 新增 `POST /api/refresh`、`POST /api/import`、`PATCH /api/settings`；api golden **197/197**（21 个测试函数）；任务消费者/迁移/桌面未做。
+- etflab（另一仓库）: SQLite 后端接通（rusqlite bundled，需 MSVC vcvars + `--release`，debug profile D8050 是 cc 的 -Z7 问题）；`cargo test --release` **16 passed**；Python 已有 `existing-lab.sqlite3` 只读历史/replay 验证通过（372de OK、84efe error）；`code_id()` 改为 Rust 源码指纹，旧 run 需显式 legacy engine；CLI 与 `model_chooser` 仍未实现。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

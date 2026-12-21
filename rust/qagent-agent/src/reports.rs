@@ -23,6 +23,25 @@ use crate::value::{
 /// Citation table: `S1 -> source record` in insertion order.
 pub type Sources = Map<String, Value>;
 
+/// Failure entries are normally strings, but Python can append a raw value (e.g.
+/// `failures.append(payload["reason"])` with `reason=None`). Encode such values in the
+/// `Vec<String>` failure list until report rendering applies Python's exact semantics:
+/// f-string `str()` in `render_report`, but `"- " + item` TypeError in action/paper tails.
+pub const RAW_FAILURE_PREFIX: &str = "\u{0}raw:";
+
+pub fn encode_raw_failure(value: &Value) -> String {
+    format!(
+        "{RAW_FAILURE_PREFIX}{}",
+        pyjson::dumps(value, &pyjson::DumpOptions::compact())
+            .unwrap_or_else(|_| "null".to_string())
+    )
+}
+
+fn raw_failure(item: &str) -> Option<Value> {
+    item.strip_prefix(RAW_FAILURE_PREFIX)
+        .and_then(|rest| pyjson::loads(rest).ok())
+}
+
 fn key_error(key: &str) -> AgentError {
     let mut message = String::from("'");
     for ch in key.chars() {
@@ -528,16 +547,28 @@ fn dump_python(value: &Value) -> Result<String, AgentError> {
 fn failure_lines(failures: &[String]) -> String {
     failures
         .iter()
-        .map(|item| format!("- {item}"))
+        .map(|item| match raw_failure(item) {
+            Some(value) => format!("- {}", py_str(&value)),
+            None => format!("- {item}"),
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-fn push_failures_tail(text: &mut String, failures: &[String]) {
+fn push_failures_tail(text: &mut String, failures: &[String]) -> Result<(), AgentError> {
     if !failures.is_empty() {
+        // Action/paper tails use `"- " + item`, which raises TypeError for raw non-str
+        // values (render_report uses an f-string instead and is handled in failure_lines).
+        if let Some(raw) = failures.iter().find_map(|item| raw_failure(item)) {
+            return Err(type_error(format!(
+                "can only concatenate str (not \"{}\") to str",
+                py_type_name(&raw)
+            )));
+        }
         text.push_str("\n\n未完成事项：\n");
         text.push_str(&failure_lines(failures));
     }
+    Ok(())
 }
 
 fn source_url_ok(url: &str) -> bool {
@@ -1038,10 +1069,8 @@ fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
         let fees = format_fixed_value(require(plan, "estimated_fees")?, 2)?;
         let assumptions = require(plan, "fee_assumptions")?;
         if !assumptions.is_object() {
-            return Err(type_error(format!(
-                "'{}' object is not subscriptable",
-                py_type_name(assumptions)
-            )));
+            // `plan['fee_assumptions']['fee_bps']` on a list/str/None.
+            return Err(subscript_error(assumptions));
         }
         let fee_bps = format_g_value(require(assumptions, "fee_bps")?)?;
         let min_fee = format_g_value(require(assumptions, "min_fee")?)?;
@@ -1195,7 +1224,7 @@ pub fn render_action_report(
             .collect::<Result<Vec<_>, AgentError>>()?;
         text.push_str(&blocks.join("\n"));
     }
-    push_failures_tail(&mut text, failures);
+    push_failures_tail(&mut text, failures)?;
     let text = append_pending_memories(text, pending_memories)?;
     clean(&Value::String(text), redactor)
 }
@@ -1327,7 +1356,7 @@ pub fn render_paper_report(
             .collect::<Result<Vec<_>, AgentError>>()?;
         text.push_str(&lines.join("\n"));
     }
-    push_failures_tail(&mut text, failures);
+    push_failures_tail(&mut text, failures)?;
     clean(&Value::String(text), redactor)
 }
 

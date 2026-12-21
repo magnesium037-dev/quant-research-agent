@@ -22,8 +22,8 @@ use qagent_paper::Json;
 
 use crate::error::{EpisodeError, EpisodeResult};
 use crate::json_ext::{
-    array_mut, dumps_default, merge_into, obj_owned, object, pop_key, py_eq, py_float, py_str,
-    py_strip, set_key, truthy,
+    array_mut, dumps_default, merge_into, obj_owned, object, pop_key, py_eq, py_float, py_isspace,
+    py_str, py_strip, set_key, truthy,
 };
 use crate::persist::{
     digest, episode_folder, episode_path, load_state, persist_state, with_episode_lock,
@@ -252,22 +252,12 @@ pub fn source_snapshot(sources: &Json) -> EpisodeResult<Vec<Json>> {
 /// package's `knowledge/` file. Candidates: the repository source tree (development),
 /// then packaged resources next to the binary (`resources/qagent/knowledge`,
 /// `resources/knowledge`, `knowledge`, and the parent `resources` directory for
-/// `target/debug`-style layouts).
+/// `target/debug`-style layouts). Packaged resources next to the executable take precedence;
+/// the repository source tree and cwd fallbacks are compiled in only for debug builds, so a
+/// release binary never silently reads a source checkout or an unrelated cwd directory.
+/// Returned paths are resolved (`..`/symlinks normalised).
 pub fn resource_path(file_name: &str) -> Option<std::path::PathBuf> {
-    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut candidates = vec![
-        manifest
-            .join("..")
-            .join("..")
-            .join("src")
-            .join("qagent")
-            .join("knowledge")
-            .join(file_name),
-        std::path::PathBuf::from("src")
-            .join("qagent")
-            .join("knowledge")
-            .join(file_name),
-    ];
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(
@@ -289,7 +279,29 @@ pub fn resource_path(file_name: &str) -> Option<std::path::PathBuf> {
             }
         }
     }
-    candidates.into_iter().find(|candidate| candidate.exists())
+    #[cfg(debug_assertions)]
+    {
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(
+            manifest
+                .join("..")
+                .join("..")
+                .join("src")
+                .join("qagent")
+                .join("knowledge")
+                .join(file_name),
+        );
+        candidates.push(
+            std::path::PathBuf::from("src")
+                .join("qagent")
+                .join("knowledge")
+                .join(file_name),
+        );
+    }
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.exists())
+        .map(|candidate| qagent_paper::persist::resolve_path(&candidate))
 }
 
 /// Load the default evidence archive (`knowledge/episode_pilot_sources.json`).
@@ -1013,26 +1025,16 @@ pub fn analyze_episode(
     ]))
 }
 
-/// Python `str.casefold()` for the common Unicode folds used by evidence search
-/// (`ß/ẞ → ss`, final sigma, micro sign, long s, Latin ligatures; ordinary letters via
-/// lowercase). The full Unicode CaseFolding table is not embedded.
+/// Python 3.12 `str.casefold()`: full per-codepoint case-folding table generated from
+/// CPython 3.12.10 (see `casefold_table.rs`); no context-dependent or Rust-version-specific
+/// lowercase behaviour is used.
 pub fn casefold(text: &str) -> String {
-    let lowered = text.to_lowercase();
-    let mut out = String::with_capacity(lowered.len());
-    for ch in lowered.chars() {
-        match ch {
-            'ß' => out.push_str("ss"),
-            'ς' => out.push('σ'),
-            'µ' => out.push('μ'),
-            'ſ' => out.push('s'),
-            'ﬀ' => out.push_str("ff"),
-            'ﬁ' => out.push_str("fi"),
-            'ﬂ' => out.push_str("fl"),
-            'ﬃ' => out.push_str("ffi"),
-            'ﬄ' => out.push_str("ffl"),
-            'ﬅ' | 'ﬆ' => out.push_str("st"),
-            'և' => out.push_str("եւ"),
-            other => out.push(other),
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        let codepoint = ch as u32;
+        match crate::casefold_table::CASEFOLD.binary_search_by_key(&codepoint, |(key, _)| *key) {
+            Ok(index) => out.push_str(crate::casefold_table::CASEFOLD[index].1),
+            Err(_) => out.push(ch),
         }
     }
     out
@@ -1054,7 +1056,22 @@ pub fn search_episode_evidence(
     let day = as_of(&state)?;
     let mut visible = available(&view, &day)?;
     let folded = casefold(query);
-    let tokens: Vec<&str> = folded.split_whitespace().collect();
+    // Python `str.split()` splits on `str.isspace()` (including U+001C..U+001F), not just
+    // Rust's Unicode White_Space.
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut token_start: Option<usize> = None;
+    for (index, ch) in folded.char_indices() {
+        if py_isspace(ch) {
+            if let Some(start) = token_start.take() {
+                tokens.push(&folded[start..index]);
+            }
+        } else if token_start.is_none() {
+            token_start = Some(index);
+        }
+    }
+    if let Some(start) = token_start {
+        tokens.push(&folded[start..]);
+    }
     if !tokens.is_empty() {
         visible.retain(|row| {
             let text = casefold(&dumps_default(row).unwrap_or_default());

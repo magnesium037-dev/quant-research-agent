@@ -490,14 +490,91 @@ fn encode_host(host: &str) -> Result<String, ModelError> {
         }
         return Ok(out);
     }
-    // IDNA hostnames: use the `url` crate's UTS-46/IDNA mapping to obtain punycode.
-    match url::Url::parse(&format!("http://{host}/")) {
+    // Non-ASCII hosts: httpx/pydantic use strict IDNA2008 (`idna.encode(host.lower())`), which
+    // rejects the characters UTS-46 would silently map or strip (fullwidth forms, symbols,
+    // format characters, compatibility forms, non-NFC combining marks). Validate strictly
+    // first, then let the `url` crate produce the A-label (it matches IDNA2008 for the
+    // accepted letters/digits, e.g. `例子.测试`, `faß.de`).
+    let normalized = validate_idna_host(host, "Invalid IDNA hostname: {host:?}")?;
+    match url::Url::parse(&format!("http://{normalized}/")) {
         Ok(parsed) => Ok(parsed
             .host_str()
             .map(str::to_string)
-            .unwrap_or_else(|| host.to_ascii_lowercase())),
+            .unwrap_or_else(|| normalized.to_ascii_lowercase())),
         Err(_) => Err(invalid_url(format!("Invalid IDNA hostname: {host:?}"))),
     }
+}
+
+/// Characters that UTS-46 maps or ignores but strict IDNA2008 rejects on the Python side
+/// (fullwidth/halfwidth forms, enclosed/circled forms, superscripts/subscripts, ligatures,
+/// math alphanumerics).
+fn is_uts46_mapped_char(ch: char) -> bool {
+    let code = ch as u32;
+    matches!(
+        code,
+        0x2070..=0x209F
+            | 0x2150..=0x218F
+            | 0x2460..=0x24FF
+            | 0x3200..=0x33FF
+            | 0xFB00..=0xFB4F
+            | 0xFF00..=0xFFEF
+            | 0x1D400..=0x1D7FF
+            | 0x1F100..=0x1F1FF
+            | 0x2F800..=0x2FA1F
+    )
+}
+
+/// Strict IDNA2008 host validation (label separators `。．｡` normalized to `.`, Unicode
+/// lowercase, no empty/hyphen-edged labels, no disallowed hyphens in positions 3-4, and only
+/// letters/digits in IDNA2008-valid labels). Returns the normalized Unicode host.
+fn validate_idna_host(host: &str, message: &str) -> Result<String, ModelError> {
+    let reject = || invalid_url(message.replace("{host:?}", &format!("{host:?}")));
+    let lowered: String = host.chars().flat_map(char::to_lowercase).collect();
+    let mut labels: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for ch in lowered.chars() {
+        if matches!(ch, '.' | '\u{3002}' | '\u{ff0e}' | '\u{ff61}') {
+            labels.push(std::mem::take(&mut current));
+        } else {
+            current.push(ch);
+        }
+    }
+    labels.push(current);
+    let last = labels.len() - 1;
+    for (index, label) in labels.iter().enumerate() {
+        if label.is_empty() {
+            // A single trailing dot is allowed (`例子.com.`); leading/middle empty labels are not.
+            if index == last && index > 0 {
+                continue;
+            }
+            return Err(reject());
+        }
+        if label.starts_with('-') || label.ends_with('-') {
+            return Err(reject());
+        }
+        let bytes = label.as_bytes();
+        if bytes.len() >= 4 && &bytes[2..4] == b"--" && !label.starts_with("xn--") {
+            return Err(reject());
+        }
+        if label.starts_with("xn--") {
+            if !label.is_ascii() {
+                return Err(reject());
+            }
+            continue;
+        }
+        for ch in label.chars() {
+            let allowed = if ch.is_ascii() {
+                ch.is_ascii_alphanumeric() || ch == '-'
+            } else {
+                (ch.is_alphabetic() || pyjson::python_decimal_digit(ch).is_some())
+                    && !is_uts46_mapped_char(ch)
+            };
+            if !allowed {
+                return Err(reject());
+            }
+        }
+    }
+    Ok(labels.join("."))
 }
 
 /// httpx `normalize_port`: Python `int(port)`, default ports for http/https/ws/wss/ftp
@@ -713,6 +790,168 @@ pub fn chat_completions_endpoint(base_url: &str) -> Result<String, ModelError> {
     build_endpoint(base_url)
 }
 
+// ---------------------------------------------------------------------------- redirects
+
+/// One resolved redirect hop (httpx `_redirect_url` + `_redirect_headers` decisions).
+#[derive(Debug, Clone)]
+pub(crate) struct RedirectTarget {
+    /// Full resolved URL (may contain userinfo/fragment); the base for the next hop.
+    pub url: String,
+    /// URL handed to the HTTP client: like `url` but without userinfo, because httpx never
+    /// turns redirect-URL userinfo into a `Basic` auth header (reqwest would).
+    pub request_url: String,
+    pub same_origin: bool,
+    pub https_upgrade: bool,
+}
+
+fn redirect_port(url: &HttpxUrl) -> Option<u64> {
+    url.port.or(match url.scheme.as_str() {
+        "http" | "ws" => Some(80),
+        "https" | "wss" => Some(443),
+        "ftp" => Some(21),
+        _ => None,
+    })
+}
+
+fn render_without_userinfo(url: &HttpxUrl) -> String {
+    let stripped = HttpxUrl {
+        userinfo: String::new(),
+        ..url.clone()
+    };
+    stripped.render()
+}
+
+/// CPython `urllib.parse.urljoin` path resolution (`posixpath`-free, segment by segment).
+fn urljoin_path(base_path: &str, rel_path: &str) -> String {
+    let mut base_parts: Vec<&str> = base_path.split('/').collect();
+    if base_parts.last().copied() != Some("") {
+        base_parts.pop();
+    }
+    let mut segments: Vec<String> = if rel_path.starts_with('/') {
+        rel_path.split('/').map(str::to_string).collect()
+    } else {
+        let mut joined: Vec<String> = base_parts.iter().map(|part| part.to_string()).collect();
+        joined.extend(rel_path.split('/').map(str::to_string));
+        if joined.len() >= 2 {
+            let last = joined.len() - 1;
+            let middle: Vec<String> = joined[1..last]
+                .iter()
+                .filter(|part| !part.is_empty())
+                .cloned()
+                .collect();
+            let first = joined[0].clone();
+            let tail = joined[last].clone();
+            joined = vec![first];
+            joined.extend(middle);
+            joined.push(tail);
+        }
+        joined
+    };
+    let last_segment = segments.last().cloned().unwrap_or_default();
+    let mut resolved: Vec<String> = Vec::new();
+    for segment in segments.drain(..) {
+        if segment == ".." {
+            resolved.pop();
+        } else if segment == "." {
+            continue;
+        } else {
+            resolved.push(segment);
+        }
+    }
+    if last_segment == "." || last_segment == ".." {
+        resolved.push(String::new());
+    }
+    let joined = resolved.join("/");
+    if joined.is_empty() {
+        "/".to_string()
+    } else {
+        joined
+    }
+}
+
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|text| !text.is_empty())
+}
+
+/// httpx `URL.join` + `_redirect_url`: network-path references keep the base scheme;
+/// relative references are merged with `urljoin`; empty query/fragment markers are dropped.
+fn urljoin(base: &HttpxUrl, rel: &HttpxUrl) -> HttpxUrl {
+    if !rel.host.is_empty() || !rel.userinfo.is_empty() || rel.port.is_some() {
+        return HttpxUrl {
+            scheme: base.scheme.clone(),
+            userinfo: rel.userinfo.clone(),
+            host: rel.host.clone(),
+            port: rel.port,
+            path: rel.path.clone(),
+            query: non_empty(rel.query.clone()),
+            fragment: non_empty(rel.fragment.clone()),
+        };
+    }
+    let (path, query) = if rel.path.is_empty() {
+        let query = non_empty(rel.query.clone()).or_else(|| base.query.clone());
+        (base.path.clone(), query)
+    } else if rel.path.starts_with('/') {
+        (urljoin_path("", &rel.path), non_empty(rel.query.clone()))
+    } else {
+        (
+            urljoin_path(&base.path, &rel.path),
+            non_empty(rel.query.clone()),
+        )
+    };
+    HttpxUrl {
+        path,
+        query,
+        fragment: non_empty(rel.fragment.clone()),
+        ..base.clone()
+    }
+}
+
+/// Resolve a redirect `Location` the way httpx 0.28 + the OpenAI SDK do:
+/// - decode/normalize the location with httpx URL rules (non-ASCII percent-encoded, `%2e%2e`
+///   preserved, backslashes kept, malformed `http:/final` gets the previous host and the
+///   scheme's default port);
+/// - network-path/relative/query/fragment references are merged like `urllib.parse.urljoin`;
+/// - the previous fragment is reattached when the location has none;
+/// - redirect-URL userinfo is not converted into a `Basic` Authorization header.
+pub(crate) fn resolve_redirect(
+    current: &str,
+    location: &str,
+) -> Result<RedirectTarget, ModelError> {
+    let base = parse_httpx_url(current)?;
+    // `urlsplit` lstrips C0/space from the location; httpx then percent-encodes the rest.
+    let location = location.trim_start_matches(|ch: char| (ch as u32) <= 0x20);
+    let mut loc = parse_httpx_url(location)?;
+    // Malformed "absolute" Location (`http:/final`): copy the previous host only.
+    if !loc.scheme.is_empty() && loc.host.is_empty() {
+        loc.host = base.host.clone();
+    }
+    let mut resolved = if !loc.scheme.is_empty() && !loc.host.is_empty() {
+        loc
+    } else {
+        urljoin(&base, &loc)
+    };
+    // RFC 7231: keep the previous fragment when Location has none.
+    if base.fragment.as_deref().is_some_and(|f| !f.is_empty())
+        && resolved.fragment.as_deref().is_none_or(|f| f.is_empty())
+    {
+        resolved.fragment = base.fragment.clone();
+    }
+    let same_origin = resolved.scheme == base.scheme
+        && resolved.host == base.host
+        && redirect_port(&resolved) == redirect_port(&base);
+    let https_upgrade = resolved.host == base.host
+        && base.scheme == "http"
+        && redirect_port(&base) == Some(80)
+        && resolved.scheme == "https"
+        && redirect_port(&resolved) == Some(443);
+    Ok(RedirectTarget {
+        url: resolved.render(),
+        request_url: render_without_userinfo(&resolved),
+        same_origin,
+        https_upgrade,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,6 +977,45 @@ mod tests {
             chat_completions_endpoint("http://[::1]:18789/v1/").unwrap(),
             "http://[::1]:18789/v1/chat/completions"
         );
+    }
+
+    #[test]
+    fn strict_idna_hosts_match_httpx() {
+        // httpx `idna.encode(host.lower())`: strict IDNA2008 rejects mapped/symbol/format
+        // characters that the `url` crate's UTS-46 would silently accept or strip.
+        for url in [
+            "https://ＡＢＣ.com/v1",
+            "https://☃.net/v1",
+            "https://ai.eample\u{200b}org/v1",
+            "https://a\u{feff}i.example.org/v1",
+            "https://\\例子试/v1",
+            "https://a\u{00ad}b.com/v1",
+            "https://e\u{0301}.com/v1",
+            "https://例子..com/v1",
+            "https://a-.例子.com/v1",
+            "https://-a.例子.com/v1",
+            "https://ab--cd.例子.com/v1",
+        ] {
+            let error = chat_completions_endpoint(url).unwrap_err();
+            assert_eq!(error.class(), "InvalidURL", "{url}");
+        }
+        for (url, endpoint) in [
+            (
+                "https://例子.测试/v1",
+                "https://xn--fsqu00a.xn--0zwm56d/v1/chat/completions",
+            ),
+            (
+                "https://faß.de/v1",
+                "https://xn--fa-hia.de/v1/chat/completions",
+            ),
+            ("https://x。y.com/v1", "https://x.y.com/v1/chat/completions"),
+            (
+                "https://é.com/v1",
+                "https://xn--9ca.com/v1/chat/completions",
+            ),
+        ] {
+            assert_eq!(chat_completions_endpoint(url).unwrap(), endpoint, "{url}");
+        }
     }
 
     #[test]

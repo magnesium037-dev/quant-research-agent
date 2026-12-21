@@ -12,6 +12,7 @@
 //! [`trajectory`] until an independent `qagent-trajectory` crate exists; see `PORT-NOTES.md`.
 
 pub mod bridge;
+mod casefold_table;
 pub mod episode;
 pub mod error;
 pub mod json_ext;
@@ -42,13 +43,13 @@ pub use provider::{
 };
 pub use qagent_paper::Json;
 pub use runner::{
-    export_episode, run_episode, ClientSlot, ProgressCallback, RunOptions, RunReply, RunRequest,
-    RunnerBackend,
+    client_slot, downcast_client, export_episode, run_episode, ClientHolder, ClientSlot,
+    ProgressCallback, RunOptions, RunReply, RunRequest, RunnerBackend,
 };
 pub use runtime::{
     dispatch_episode, episode_tools, finalize_context, initial_messages, load_default_protocol,
-    load_protocol, make_context, record_tool, render_run, review_projection, PROMPT_VERSION,
-    PROTOCOL_ID, QUESTION, REVIEW_QUESTION,
+    load_protocol, make_context, record_tool, record_tool_json, render_run, review_projection,
+    PROMPT_VERSION, PROTOCOL_ID, QUESTION, REVIEW_QUESTION,
 };
 pub use trajectory::{
     assess_episode, clean, encoded, render_episode, validate_decision, THESIS_STATES,

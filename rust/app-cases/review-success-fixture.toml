@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["review", "arch-rebalance"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 0
+fs.sandbox = true
+fs.base = "review-success-fixture.in"

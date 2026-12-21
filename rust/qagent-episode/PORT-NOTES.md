@@ -392,3 +392,71 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
     磁盘满边界、malformed-rehashed 状态的 panic 面（本轮未改 `_load`/`baseline` 的
     `index-1`/`index-61` 越界风险；仅正常状态路径有测试）、超大整数 `py_eq`、真实模型/
     SSE/工具缓存、未跑全量原 Python 测试。
+
+## REVIEW-2（G1–G7/G10）修复 — 2026-12-21 21:15
+
+- **G1**：`parse_when` 不再套用 `parse_stamp` 的 80 字符上限；80 字符限制只在
+  `evidence_timestamp`。`assess_timestamp_edges` 覆盖 86 字符长小数秒。
+- **G2**：时间戳解析补齐：`Z`/`z` 不能作日期时间分隔符；时间与偏移/`Z` 间只允许单个
+  空格或制表符；basic ISO 周日期 `2024W011`；`HH` 仅小时；空小数 `10:00:00.`；
+  偏移 `.5` 小数秒与 `:FF` 第 4 段；偏移分量按总秒归一（`+08:60`→`+09:00`）；
+  4 段偏移；`z+08:00`（小写 z 在时区前忽略）；`T10:00:00 Z`（单个空格）等。
+  `timestamp_grammar_edges` 覆盖 6 拒 + 10 收形态，`assess_timestamp_edges` 覆盖
+  6 拒 + 10 收 + 2 长形态；`parse_time_part`/`parse_offset_micros` 直接计算微秒，
+  偏移可带小数。
+- **G3**：新增 `runtime::record_tool_json`（`call_id: &Json` 原样保存）；`record_tool(&str)`
+  保持旧签名（字符串）。`bridge::record_tool_value` 不再字符串化非字符串 `call_id`
+  （`None/0/false/5/5.0/[]/{}` 原值与类型保留）；`assess_tool_call_ids` 差分验证
+  `_successful` 真值语义（`None/0/false/""` 失败，`5/5.0/[...] / {...}/"call-1"` 成功），
+  `bridge_record_call_id` 差分验证 9 种 `call_id` 原值；新增单测。
+  **兼容性**：`record_tool` 签名不变；新增 `record_tool_json` 导出。
+- **G4**：
+  - `ProgressCallback<'a>` 改为与 `qagent-agent` 同型
+    `&'a mut (dyn FnMut(&str, serde_json::Value) + Send)`；`RunRequest.on_progress` 同型；
+    `RunnerBackend::run_research(&self, request: &mut RunRequest<'_>)`（可变引用以便后端
+    调用同一回调）；runner 在 `episode_decision` 用 `Value` 回调；后端事件（`tokens`）与
+    runner 事件顺序由差分断言。新增单测验证 `+ Send` 类型与回调调用。
+    **兼容性**：`RunnerBackend` 实现签名由 `&RunRequest` 改为 `&mut RunRequest<'_>`；
+    `RunRequest` 不再 `Clone`（含 `&mut` 回调）；`RunRequest<'a>` 保持生命周期参数。
+    app 目前未实现 `RunnerBackend`（只接 status/export/assess），未受影响。
+  - `ClientSlot` 保持 `Arc<dyn Any + Send + Sync>`，新增 `ClientHolder<T: ?Sized>`、
+    `client_slot(Arc<T>)`、`downcast_client::<T>(&slot)`，可构造 `Arc<dyn ModelClient>`
+    槽并下转；单测用本地 `dyn DummyModel` 验证。
+  - `run_episode` 入口用 `resolve_path(home)` 解析一次；`RunRequest.home`、存储读取、
+    `RunRequest.home` 差分与单测断言（传入带 `.` 的 home）。
+- **G5**：`search` 分词改为按 `py_isspace` 切分（U+001C..U+001F 作分隔符）；
+  `search_split_whitespace` 差分（8 种 query）。
+- **G6**：新增 `src/casefold_table.rs`（由 CPython 3.12.10 `str.casefold()` 对全部
+  Unicode 标量生成的 1,530 条映射；普通字符不折叠）与 `episode::casefold` 查表；
+  `search_casefold_residual` 差分覆盖 `ϐ→β`、`ŉ→ʼn`、`ΐ→ΐ` 及正向查询。
+  **不再保留“344 码点已知限制”**（针对 Python 3.12.10）；表由 CPython 生成，未在 Rust
+  侧逐码点重跑 1.1M 断言。
+- **G7**：`python_os_error` 使用 Python `repr()` 规则渲染路径（含 `'` 选双引号、转义
+  控制字符）；新增 `python_errno_error` 用于 open/写/读错误（`[Errno 13] Permission
+  denied`、`[Errno 2] No such file or directory`，Windows 5→13 映射）；`load_protocol`
+  目录路径、`export_q'uote` 差分覆盖；`mkdir`/`os.replace` 仍走 `[WinError N]`。
+  `os.replace` 目标为目录的临时文件名差异仍固有。
+- **G10**：`resource_path` 先查可执行文件旁 `resources/qagent/knowledge`、
+  `resources/knowledge`、`knowledge`、父级 `resources/...`，并返回解析后的绝对路径；
+  `cfg(debug_assertions)` 才追加源码树/cwd 候选（release 不再读取源码树/cwd）。
+  `load_default_protocol` 缺资源时报 `FileNotFoundError`（errno 2 原文）；新增单测断言
+  `resource_path` 无 `..` 且默认协议 schema 1。`make_context` 继续写绝对 home；相对路径
+  直调时与 Python 保留相对 `store.home` 的差异仍在（cli/Store 路径一致）。
+- **未修/剩余**：G8（list 持仓行缺非字符串 symbol 且非零）未改；G9（非对象
+  `program_result`/畸形 steps 的 typed boundary）未改；G4 真实 `qagent-agent` +
+  `EpisodeBridge`/假模型端到端仍未跑（仅类型/单测/差分 ScriptedBackend）；安装态打包
+  资源候选未实测；`os.replace` 状态文件失败注入、malformed-state panic 面、50MB 边界、
+  `py_eq` 大整数等既有未覆盖项不变；111 形态时间戳只复测了新增 18 形态，其余形态未逐项
+  重跑。
+
+### REVIEW-2 后数字
+
+- `cargo test --offline`：**13 passed, 0 failed, 1 ignored**（5 lib + 7 `episode_test`
+  + 1 golden；1 ignored 为 doc-test）— goldens 397 行 ~7.2 s。
+- `cargo clippy --offline --all-targets -- -D warnings`：clean；`fmt -- --check`：clean。
+- `tests/differential.py`：**54 场景 / 397 ops，397/397 一致，0 mismatch，236 条断言
+  通过；golden 397 行，5,229,044 bytes，stale 0，matches True**。新增
+  `assess_timestamp_edges`、`timestamp_grammar_edges`、`search_split_whitespace`、
+  `search_casefold_residual`、`export_q'uote`、`load_protocol_directory`、
+  `bridge_record_call_id`、`assess_tool_call_ids`；`runner_partial` 记录 `home`/`model`/
+  `events`。

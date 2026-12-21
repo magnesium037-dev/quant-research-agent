@@ -92,24 +92,59 @@ pub fn python_os_error(
         }
         None => error.to_string(),
     };
-    // Python OSError renders `filename` through `repr`-like quoting (backslashes doubled
-    // on Windows).
-    let quote = |value: &Path| {
-        format!(
-            "'{}'",
-            value
-                .display()
-                .to_string()
-                .replace('\\', "\\\\")
-                .replace('\'', "\\'")
-        )
-    };
+    // Python OSError renders `filename` with `repr()` (backslashes/control chars escaped;
+    // double quotes are chosen when the path contains a single quote).
+    let quote = |value: &Path| crate::json_ext::py_repr(&Json::Str(value.display().to_string()));
     let message = match (path, target) {
         (Some(path), Some(target)) => {
             format!("{message}: {} -> {}", quote(path), quote(target))
         }
         (Some(path), None) => format!("{message}: {}", quote(path)),
         _ => message,
+    };
+    EpisodeError::new(class, message)
+}
+
+fn quote_path(value: &Path) -> String {
+    crate::json_ext::py_repr(&Json::Str(value.display().to_string()))
+}
+
+/// `open()`/file-I/O failures use Python's errno-based OSError text even on Windows
+/// (`[Errno 13] Permission denied: 'path'`, `[Errno 2] No such file or directory: 'path'`),
+/// unlike `mkdir`/`os.replace` which report `[WinError N]`. Rust's Windows error codes are
+/// mapped to the Python errno where they differ (`ERROR_ACCESS_DENIED` 5 → 13, etc.).
+pub fn python_errno_error(error: &std::io::Error, path: Option<&Path>) -> EpisodeError {
+    let (class, errno, text): (&str, i32, String) = match error.kind() {
+        std::io::ErrorKind::NotFound => (
+            "FileNotFoundError",
+            2,
+            "No such file or directory".to_string(),
+        ),
+        std::io::ErrorKind::PermissionDenied => {
+            ("PermissionError", 13, "Permission denied".to_string())
+        }
+        std::io::ErrorKind::AlreadyExists => ("FileExistsError", 17, "File exists".to_string()),
+        _ => {
+            let code = error.raw_os_error().unwrap_or(0);
+            let (errno, text) = match code {
+                5 => (13, "Permission denied".to_string()),
+                2 | 3 => (2, "No such file or directory".to_string()),
+                183 => (17, "File exists".to_string()),
+                other => {
+                    let text = error.to_string();
+                    let suffix = format!(" (os error {other})");
+                    (
+                        other,
+                        text.strip_suffix(&suffix).unwrap_or(&text).to_string(),
+                    )
+                }
+            };
+            ("OSError", errno, text)
+        }
+    };
+    let message = match path {
+        Some(path) => format!("[Errno {errno}] {text}: {}", quote_path(path)),
+        None => format!("[Errno {errno}] {text}"),
     };
     EpisodeError::new(class, message)
 }

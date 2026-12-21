@@ -605,7 +605,7 @@ async fn op_nonstream(input: &Value) -> Value {
                     return Value::Object(out);
                 }
             };
-            let message = choice.message;
+            let message = &choice.message;
             let content = message.content.clone().unwrap_or(Value::Null);
             let reasoning = message.reasoning_content.clone().unwrap_or(Value::Null);
             let calls = match message.loop_tool_calls() {

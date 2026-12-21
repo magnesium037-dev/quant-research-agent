@@ -8630,5 +8630,1678 @@
         }
       }
     ]
+  },
+  {
+    "name": "paper_hold_success",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_observe",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"hold\", \"decision_summary\": \"等待下次信号\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "等待下次调仓信号，保持观察。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_execute_success",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"execute\", \"decision_summary\": \"按固定策略执行\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按固定策略执行，关注回撤扩大与失效条件。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_numeric_prose_gate",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"hold\", \"decision_summary\": \"等待\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "已完成 1 步。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_citation_gate",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"hold\", \"decision_summary\": \"等待\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "参考 [S9] 与 https://fake.test"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_no_step",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "先观察。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_repeat_step",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"hold\", \"decision_summary\": \"等待\"}"
+                    }
+                  },
+                  {
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"execute\", \"decision_summary\": \"再次推进\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "已推进一次，保持观察。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_step_blank",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"hold\", \"decision_summary\": \"\\u001c\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "等待。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_unknown_case_id",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "paper_step",
+                      "arguments": "{\"action\": \"execute\", \"decision_summary\": \"执行\", \"case_ids\": [\"ABC\"]}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按策略观察。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "paper_completed_session",
+    "question": "请完成一次虚拟盘决策",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "无需推进。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "home": true,
+      "paper_fixture": "rust/qagent-agent/tests/fixtures/paper-home-completed",
+      "paper_session_id": "00000000000000000000000000000001",
+      "model": "fake"
+    }
+  },
+  {
+    "name": "plan_blocked_reason_null",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "好的。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "data_blocked",
+          "action": "data_blocked",
+          "reason": null,
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": {
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "label": "估算参数，需按券商实际费用核对"
+          },
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_blocked_reason_int",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "好的。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "data_blocked",
+          "action": "data_blocked",
+          "reason": 5,
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": {
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "label": "估算参数，需按券商实际费用核对"
+          },
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_fee_assumptions_list",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": [
+            1
+          ],
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_fee_assumptions_null",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": null,
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_fee_assumptions_str",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": "x",
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_fee_assumptions_missing_bps",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": {
+            "min_fee": 5
+          },
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_est_cash_bool",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            },
+            {
+              "symbol": "510500",
+              "current_quantity": 0,
+              "target_weight": 0.495,
+              "target_quantity": 400,
+              "planned_quantity": 400,
+              "difference": 400,
+              "reference_price": 10.0
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": {
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "label": "估算参数，需按券商实际费用核对"
+          },
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": true,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_refprice_null",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "planning_now": "2026-09-21T10:00:00+08:00",
+      "portfolio": {
+        "cash": 10000,
+        "positions": [],
+        "as_of": "2026-09-21T10:00:00+08:00"
+      }
+    },
+    "dispatcher": {
+      "default": {
+        "result": {
+          "strategy_id": "etf_momentum_60_2_weekly",
+          "strategy_version": 1,
+          "universe_version": 1,
+          "price_basis": "hfq",
+          "signal_date": "2026-09-18",
+          "execution_date": "2026-09-21",
+          "next_execution_date": "2026-09-28",
+          "snapshot_id": "fixture",
+          "source": "synthetic daily bars",
+          "generated_at": "2026-09-21T10:00:00+08:00",
+          "target_weights": {
+            "510300": 0.495,
+            "510500": 0.495,
+            "518880": 0
+          },
+          "cash_weight": 0.01,
+          "orders": [
+            {
+              "symbol": "510300",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            },
+            {
+              "symbol": "510500",
+              "side": "buy",
+              "quantity": 400,
+              "reference_price": 10.0,
+              "estimated_fee": 5.0,
+              "depends_on_sales": []
+            }
+          ],
+          "rows": [
+            {
+              "symbol": "510300",
+              "current_quantity": 100,
+              "target_quantity": 500,
+              "planned_quantity": 500,
+              "difference": 1000,
+              "reference_price": null
+            }
+          ],
+          "warnings": [
+            "价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。"
+          ],
+          "execution_status": "not_executed",
+          "reference_prices": {
+            "510300": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            },
+            "510500": {
+              "price": 10.0,
+              "quote_time": "2026-09-21T10:00:00+08:00"
+            }
+          },
+          "portfolio": {
+            "cash": 10000.0,
+            "positions": [],
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "as_of": "2026-09-21T10:00:00+08:00"
+          },
+          "status": "plan_ready",
+          "action": "rebalance",
+          "reason": "按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。",
+          "unmanaged_positions": [],
+          "equity": 10000.0,
+          "cash_before": 10000.0,
+          "fee_assumptions": {
+            "fee_bps": 5.0,
+            "min_fee": 5.0,
+            "label": "估算参数，需按券商实际费用核对"
+          },
+          "quote_source": "synthetic raw quotes",
+          "quote_fetched_at": "2026-09-21T10:00:00+08:00",
+          "cash_after_conditional_sales": 10000.0,
+          "estimated_cash_after": 1990.0,
+          "estimated_fees": 10.0,
+          "valid_until": "2026-09-21T10:05:00+08:00",
+          "plan_id": "cca0073662df84d43493137563ec03a0df5ba2effbfdb00116443523c993dbce"
+        }
+      }
+    }
+  },
+  {
+    "name": "review_data_price_bool",
+    "question": "上次方案怎么样了",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "review_plan",
+                      "arguments": "{\"run_id\": \"old-run\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "好的。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "dispatcher": {
+      "overrides": {
+        "review_plan": {
+          "result": {
+            "status": "success",
+            "run_id": "old-run",
+            "note": "原方案价格核对（程序计算）。",
+            "data": [
+              {
+                "symbol": "510300",
+                "reference_price": true,
+                "latest_price": true,
+                "price_change": true,
+                "quote_time": "2026-09-25T15:00:00+08:00"
+              }
+            ],
+            "warnings": [],
+            "source": "synthetic raw quotes",
+            "fetched_at": "now"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_override_none",
+    "question": "测试",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "propose_memory",
+                      "arguments": "{\"text\": \"x\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "收到。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "dispatcher": {
+      "overrides": {
+        "propose_memory": {
+          "result": null
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_override_int",
+    "question": "今天买什么",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "plan_rebalance",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "按程序清单执行。"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "dispatcher": {
+      "default": {
+        "result": 5
+      }
+    }
   }
 ]

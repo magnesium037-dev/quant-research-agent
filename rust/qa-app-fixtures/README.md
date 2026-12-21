@@ -39,17 +39,31 @@ injects synthetic data, clocks and ids — it does not patch CLI output or busin
 - `qagent.agent.client_from_env` — offline `FakeClient` over `model_responses`; matches Rust
   `ScriptedModelClient`.
 
-## App-case limitation (verified 2026-12-21)
+## Fixture-backed app cases (`QAGENT_HOME=../qhome`)
 
-`backtest`, `allocation`, `plan`, `review` and `paper create` insert/update `QAGENT_HOME/research.db`
-before/by the time they print their result. A manual Python-vs-Rust probe showed equal stdout,
-stderr, exit code, report bytes and database rows, but the SQLite file bytes differ:
-Python uses the system `sqlite3` while `rust/store` uses bundled `rusqlite` (e.g. 90,112-byte
-`research.db` after `allocation`, same rows/digests, different SHA-256). `rust-anything app
-replay` compares changed files byte-for-byte, so a staged `allocation` fixture recording
-replays as `0/1` with `file rust\qa-seed\research.db (binary)` even though stdout matches.
+Python and Rust write different SQLite bytes for the same logical rows (system `sqlite3` vs
+bundled `rusqlite`), and `app replay` compares changed files byte-for-byte. The fixture-backed
+app cases therefore keep the per-case home outside the case folder and compare the database
+logically plus the command output:
 
-These commands therefore stay out of `rust/app-cases` until DB-file comparison is handled;
-the fixture documents above remain available for recording and for future cases. Committed
-success-path app cases currently cover state-file commands that do not rewrite SQLite:
-`episode status|export|assess` and `paper list|status|export|step`.
+- `QAGENT_HOME=../qhome` — `rust-anything` gives each case its own temporary run directory, so
+  `../qhome` is a fresh, independent home per case/run and nothing under it is a changed file
+  under the case folder.
+- `--db-reset 'python scripts/app_db_reset.py'` — clears `../qhome` before every case; for
+  review fixtures (first `store.run_ids` entry starts with `run-review`) it seeds
+  `../qhome/research.db` from `review-home/research.db`.
+- `--db-dump 'python scripts/app_db_dump.py'` — prints every table/row of `../qhome/research.db`
+  (sorted, JSON rows) as the recorded effect; for existing cases without `app-fixture.json`
+  it dumps the unchanged `rust/qa-seed` database, and cases without `.effects` ignore it.
+- `--normalize 'apprun=(?:[A-Za-z]:)?[\\/][^\\s"]*?rust-anything-app-run-[^\\/\\s"]+'` —
+  masks the per-run temp directory prefix in printed `运行: ... | <path>` lines, leaving the
+  `../qhome` suffix, run id and status compared.
+
+The `review` fixture also needs `review-home/research.db` (a copy of the archived plan DB from
+`rust/app/tests/fixtures/plan-commands/review.db`; `.gitignore` un-ignores that one file).
+
+Compared for the four fixture cases: exit code, stdout, stderr, and the full logical SQLite
+rows (`runs`, `snapshots`, `events`, `experiments`, ...). Raw `research.db` bytes and files
+under `../qhome` (for example `reports/<run>.md` bytes, already printed to stdout) are not
+file-compared. Existing 49 cases are unaffected: `app_db_reset.py` is a no-op without
+`app-fixture.json`, and their recorded outputs have no `.effects`.

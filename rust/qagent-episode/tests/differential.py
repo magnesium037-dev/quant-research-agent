@@ -608,6 +608,18 @@ def run_python_case(case, fixtures, protocol_path, home):
                     path.write_text(step.get("text", ""), encoding="utf-8")
                     return {"ok": True}
                 line["result"] = call_outcome(write_file)
+            elif kind == "record_tool_raw":
+                if st.rt.context is None:
+                    line["result"] = {"kind": "error", "error": {"class": "ValueError", "message": "episode context is not initialized"}}
+                else:
+                    def record_raw():
+                        episode_runtime.record_tool(
+                            st.rt.context, step.get("call_id"),
+                            step.get("name", "episode_observe"),
+                            step.get("arguments", {}), step.get("result"),
+                            cached=step.get("cached", False))
+                        return st.rt.context["tool_log"][-1]
+                    line["result"] = call_outcome(record_raw)
             elif kind == "rt_make_context":
                 eid = st.episode_id(step, label)
                 def make():
@@ -682,8 +694,9 @@ def run_python_case(case, fixtures, protocol_path, home):
                 def emit(kind, value):
                     events.append({"kind": kind, "value": value})
                 def fake_research(question, store, **kwargs):
-                    calls.append({"question": question, "episode_session_id": kwargs.get("episode_session_id"),
-                                  "stream": kwargs.get("stream"), "model": kwargs.get("model"), "mode": mode})
+                    calls.append({"home": str(store.home),
+                                  "question": question, "episode_session_id": kwargs.get("episode_session_id"),
+                              "stream": kwargs.get("stream"), "model": kwargs.get("model"), "mode": mode})
                     call_index = len(calls)
                     progress = kwargs.get("on_progress")
                     if progress:
@@ -1039,6 +1052,46 @@ def assertions(python_lines):
     check(error("load_protocol_forms", 3)["message"] == "研究资料不是有效 UTF-8 JSON", "F10 protocol malformed")
     check(error("load_protocol_forms", 5)["message"] == "研究资料版本无效", "F10 protocol schema")
     check(error("load_protocol_forms", 7)["message"] == "研究资料超过大小上限", "F10 protocol size")
+    # REVIEW-2 G1/G2: _when long timestamps and timestamp grammar edges
+    grammar_reject = 6
+    grammar_accept = 10
+    for index in range(grammar_reject):
+        check(value("assess_timestamp_edges", index)["checks"]["time_isolated"] is False, "G2 assess reject edge")
+    for index in range(grammar_reject, grammar_reject + grammar_accept + 2):
+        check(value("assess_timestamp_edges", index)["checks"]["time_isolated"] is True, "G1/G2 assess accept edge/long")
+    for index in range(grammar_reject):
+        check("ISO date or timezone-aware" in error("timestamp_grammar_edges", index)["message"], "G2 reject create")
+    for index in range(grammar_reject, grammar_reject + grammar_accept):
+        check("snapshot_id" in value("timestamp_grammar_edges", index), "G2 accept create")
+    total_edges = grammar_reject + grammar_accept
+    for index in range(total_edges, total_edges + grammar_reject):
+        check("Invalid episode ID" in error("timestamp_grammar_edges", index)["message"], "G2 rejected create search")
+    for index in range(total_edges + grammar_reject, 2 * total_edges - 1):
+        check(value("timestamp_grammar_edges", index)["source_ids"] == ["m"], "G2 accepted source visible")
+    # `T10:00:00 Z` is 10:00 UTC = 18:00 +08, after the 15:00 close.
+    check(value("timestamp_grammar_edges", 2 * total_edges - 1)["source_ids"] == [], "G2 UTC source after close")
+    # G3: record_tool keeps non-string call_id values and assess truthiness
+    call_ids = [None, 0, False, 5, 5.0, "", "call-1", [1], {"a": 1}]
+    recorded = [by["bridge_record_call_id"][2 + i]["result"]["value"]["call_id"] for i in range(len(call_ids))]
+    check(recorded == call_ids, "G3 record_tool raw call_id")
+    check(isinstance(recorded[3], int) and isinstance(recorded[4], float), "G3 int/float preserved")
+    traceable = [value("assess_tool_call_ids", i)["checks"]["tool_traceable"] for i in range(len(call_ids))]
+    check(traceable == [False, False, False, True, True, False, True, True, True], "G3 _successful truthiness")
+    # G4: RunRequest.home resolved and recorded
+    call_home = Path(by["runner_partial"][1]["calls"][0]["home"])
+    check(call_home.is_absolute() and call_home.name == "runner_partial" and ".." not in str(call_home), "G4 RunRequest.home resolved")
+    # G5: split whitespace
+    for index in range(1, 9):
+        check(value("search_split_whitespace", index)["source_ids"] == ["s1"], "G5 split whitespace")
+    # G6: residual casefold folds
+    expected_casefold = [["s1"], ["s2"], ["s3"], ["s1"], ["s2"], ["s3"]]
+    for offset, expected in enumerate(expected_casefold):
+        check(value("search_casefold_residual", 1 + offset)["source_ids"] == expected, "G6 casefold residual")
+    # G7: quote path repr and directory open errno
+    quoted = error("export_q'uote", 2)
+    check(quoted["class"] == "FileExistsError" and '"' in quoted["message"] and "episode_exports" in quoted["message"], "G7 quote repr")
+    directory = error("load_protocol_directory", 1)
+    check(directory["class"] == "PermissionError" and directory["message"].startswith("[Errno 13]"), "G7 directory errno")
     return checked
 
 

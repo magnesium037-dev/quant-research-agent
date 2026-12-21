@@ -4,6 +4,10 @@
     "runtime": "python Python 3.12.10"
   },
   "cases": {
+    "alloc-rebalance-fixture": {
+      "digest": "f9e91a63147a7a999576a49de4b436740abedc79b25ec644c5fede54f703a04a",
+      "wild": []
+    },
     "ask-empty-question": {
       "digest": "80b20fac4795b214a9fed64d5cbd26d5b2b5b598764405a226f873a54065e4ac",
       "wild": []
@@ -14,6 +18,10 @@
     },
     "ask-invalid-portfolio-json": {
       "digest": "05996526fa64be0b7e850d44ea69dde07842a40720c48d10f8a714c290d2f008",
+      "wild": []
+    },
+    "backtest-default-fixture": {
+      "digest": "63002ea681e466eb72e59f5a728c25e87ba5ee991ddf6bbe9097c9e2d318ba87",
       "wild": []
     },
     "chat-help-exit": {
@@ -186,6 +194,14 @@
     },
     "paper-step-hold": {
       "digest": "f9468ba5827d41750f8a7634f143ac8f5533ac837e35a4c8c55f537565897c49",
+      "wild": []
+    },
+    "plan-rebalance-fixture": {
+      "digest": "151e06c27d25a701a01ef5b88edd4ff6abcb59f48c13f8b5c90f0af58ead55b0",
+      "wild": []
+    },
+    "review-success-fixture": {
+      "digest": "13f09465cb7551f3fa021396b1737876f6df8a01c70ba4376d4e36ae969765d7",
       "wild": []
     },
     "runs-list-empty": {

@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use jiff::civil::Date;
 use qagent_data::time::{date_to_days, days_to_date, Clock, FixedClock, PyDateTime};
+use qagent_episode::bridge::{make_context_value, record_tool_value};
 use qagent_episode::episode::{
     create_episode, decide_episode, episode_trajectory, observe_episode, review_episode,
     save_episode_review, CreateOptions, DecideOptions, SourcesInput,
@@ -17,7 +18,8 @@ use qagent_episode::error::EpisodeError;
 use qagent_episode::json_ext::{object, set_key};
 use qagent_episode::provider::HistoryInput;
 use qagent_episode::runner::{
-    export_episode, run_episode, RunOptions, RunReply, RunRequest, RunnerBackend,
+    client_slot, downcast_client, export_episode, run_episode, ProgressCallback, RunOptions,
+    RunReply, RunRequest, RunnerBackend,
 };
 use qagent_episode::runtime::{
     dispatch_episode, finalize_context, initial_messages, load_protocol, make_context, record_tool,
@@ -291,6 +293,101 @@ fn complete_lifecycle_review_export_and_availability() {
     }
     let report = std::fs::read_to_string(text(g(g(&exported, "paths"), "report"))).unwrap();
     assert!(report.starts_with("# 完整交易研究轨迹") && report.contains("公开判断依据"));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+trait DummyModel: Send + Sync {
+    fn id(&self) -> u8;
+}
+
+struct DummyModelImpl;
+
+impl DummyModel for DummyModelImpl {
+    fn id(&self) -> u8 {
+        42
+    }
+}
+
+fn accepts_agent_callback(callback: &mut (dyn FnMut(&str, serde_json::Value) + Send)) -> bool {
+    let _ = callback;
+    true
+}
+
+#[test]
+fn bridge_record_call_id_client_slot_and_resource_paths() {
+    // G4: ClientSlot is constructible from Arc<dyn Trait> and downcastable.
+    let model: Arc<dyn DummyModel> = Arc::new(DummyModelImpl);
+    let slot = client_slot::<dyn DummyModel>(model.clone());
+    assert_eq!(downcast_client::<dyn DummyModel>(&slot).unwrap().id(), 42);
+    assert!(downcast_client::<u8>(&slot).is_none());
+    let concrete = client_slot(Arc::new(7u8));
+    assert_eq!(*downcast_client::<u8>(&concrete).unwrap(), 7);
+
+    // G4: the callback type matches qagent-agent (`FnMut(&str, Value) + Send`).
+    let seen: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let mut callback = |kind: &str, payload: serde_json::Value| {
+        seen.lock()
+            .unwrap()
+            .push(format!("{kind}:{}", payload["call"]));
+    };
+    let mut progress: Option<ProgressCallback<'_>> = Some(&mut callback);
+    if let Some(cb) = progress.take() {
+        assert!(accepts_agent_callback(&mut *cb));
+        cb("tokens", serde_json::json!({"call": 3}));
+    }
+    assert_eq!(seen.lock().unwrap().as_slice(), ["tokens:3"]);
+
+    // G3: the bridge stores call_id as the original JSON value (including None/numbers).
+    let home = temp_home("bridge-record");
+    let symbols = ["510300"];
+    let created = create(&home, frames(&symbols), &symbols, 1, Vec::new());
+    let id = text(g(&created, "episode_id")).to_string();
+    let protocol = protocol();
+    let mut context = make_context_value(&home, &id, &protocol, "run-1", "m", false).unwrap();
+    let call_ids = [
+        serde_json::json!(null),
+        serde_json::json!(0),
+        serde_json::json!(false),
+        serde_json::json!(5),
+        serde_json::json!(5.0),
+        serde_json::json!(""),
+        serde_json::json!("call-1"),
+        serde_json::json!([1]),
+        serde_json::json!({"a": 1}),
+    ];
+    for call_id in &call_ids {
+        record_tool_value(
+            &mut context,
+            call_id,
+            "episode_observe",
+            &serde_json::json!({}),
+            &serde_json::json!({"ok": true}),
+            false,
+        )
+        .unwrap();
+    }
+    let log = context["tool_log"].as_array().unwrap();
+    let recorded: Vec<String> = log
+        .iter()
+        .map(|row| row["call_id"].to_string().replace(' ', ""))
+        .collect();
+    let expected: Vec<String> = call_ids
+        .iter()
+        .map(|value| value.to_string().replace(' ', ""))
+        .collect();
+    assert_eq!(recorded, expected);
+    // `review_mode` / `episode_tools_value` bridge smoke checks.
+    assert!(!qagent_episode::review_mode(&context));
+    assert_eq!(qagent_episode::episode_tools_value().len(), 6);
+
+    // G10: resource paths are resolved (no `..`) and the default protocol validates.
+    let resource = qagent_episode::resource_path("expert_protocol.json").unwrap();
+    assert!(resource.is_absolute());
+    assert!(!resource
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir)));
+    let default_protocol = qagent_episode::load_default_protocol().unwrap();
+    assert_eq!(g(&default_protocol, "schema_version").as_i64(), Some(1));
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -877,20 +974,21 @@ struct TestBackend {
 }
 
 impl RunnerBackend for TestBackend {
-    fn run_research(&self, request: &RunRequest) -> Result<RunReply, EpisodeError> {
+    fn run_research(&self, request: &mut RunRequest<'_>) -> Result<RunReply, EpisodeError> {
         self.calls.borrow_mut().push((
             request.question.clone(),
             request.episode_id.clone(),
             request.stream,
         ));
         self.seen.borrow_mut().push(format!(
-            "model={:?};client={};progress={}",
+            "home={};model={:?};client={};progress={}",
+            request.home.display(),
             request.model,
             request.client.is_some(),
             request.on_progress.is_some()
         ));
-        if let Some(callback) = request.on_progress {
-            callback("tokens", &object(vec![("backend", Json::Bool(true))]));
+        if let Some(callback) = request.on_progress.as_deref_mut() {
+            callback("tokens", serde_json::json!({"backend": true}));
         }
         if self.behavior == "foreign" {
             return Ok(RunReply {
@@ -1011,8 +1109,11 @@ fn runner_partial_foreign_review_and_budget() {
         behavior: "partial",
         seen: RefCell::new(Vec::new()),
     };
-    let events: RefCell<Vec<String>> = RefCell::new(Vec::new());
-    let progress = |kind: &str, _payload: &Json| events.borrow_mut().push(kind.to_string());
+    let events: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let mut progress = |kind: &str, _payload: serde_json::Value| {
+        events.lock().unwrap().push(kind.to_string());
+    };
+    let on_progress: Option<ProgressCallback<'_>> = Some(&mut progress);
     let options = RunOptions {
         steps: 60,
         include_review: true,
@@ -1021,12 +1122,20 @@ fn runner_partial_foreign_review_and_budget() {
         client: Some(Arc::new(7u8)),
         ..Default::default()
     };
-    let batch = run_episode(&home, &id, &options, &partial, Some(&progress)).unwrap();
+    let dotted_home = home.join(".").join(".");
+    let batch = run_episode(&dotted_home, &id, &options, &partial, on_progress).unwrap();
+    let resolved_home = qagent_paper::persist::resolve_path(&home);
     assert_eq!(
         partial.seen.borrow().as_slice(),
-        ["model=Some(\"synthetic-model\");client=true;progress=true"]
+        [format!(
+            "home={};model=Some(\"synthetic-model\");client=true;progress=true",
+            resolved_home.display()
+        )]
     );
-    assert_eq!(events.borrow().as_slice(), ["tokens", "episode_decision"]);
+    assert_eq!(
+        events.lock().unwrap().as_slice(),
+        ["tokens", "episode_decision"]
+    );
     assert_eq!(num(g(&batch, "generated_steps")), 1.0);
     assert_eq!(text(g(&batch, "status")), "partial");
     assert_eq!(partial.calls.borrow().len(), 1);

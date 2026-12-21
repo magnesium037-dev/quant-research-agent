@@ -19,13 +19,37 @@ use crate::json_ext::{dumps_pretty, obj_owned, object, py_eq, truthy};
 use crate::runtime::{QUESTION, REVIEW_QUESTION};
 use crate::trajectory::{assess_episode, clean, render_episode};
 
-/// Opaque client slot passed through to the agent adapter (e.g. an `Arc<dyn ModelClient>`
-/// owned by the app; `qagent-episode` does not depend on the LLM crate). Downcast in the
-/// backend, mirroring Python's `client=` keyword.
+/// Opaque client slot passed through to the agent adapter.
+///
+/// `qagent-episode` does not depend on the LLM crate. Construct a slot from an
+/// `Arc<dyn ModelClient>` (or any other `Arc<T>`) with [`client_slot`], pass it in
+/// [`RunOptions::client`], and recover it in the backend with [`downcast_client`]:
+///
+/// ```ignore
+/// let slot = client_slot::<dyn ModelClient>(model_client.clone());
+/// let client = downcast_client::<dyn ModelClient>(slot.as_ref().unwrap()).unwrap();
+/// ```
 pub type ClientSlot = Arc<dyn Any + Send + Sync>;
 
+/// Sized holder enabling `Arc<dyn Trait>` values inside a [`ClientSlot`] (a bare
+/// `Arc<dyn Any>` cannot be built from an unsized trait object).
+pub struct ClientHolder<T: ?Sized>(pub Arc<T>);
+
+/// Wrap an `Arc<T>` (including `Arc<dyn Trait>`) into a [`ClientSlot`].
+pub fn client_slot<T: ?Sized + Send + Sync + 'static>(client: Arc<T>) -> ClientSlot {
+    Arc::new(ClientHolder::<T>(client))
+}
+
+/// Recover the `Arc<T>` stored by [`client_slot`]; `None` when the slot holds another type
+/// (or was built by hand from a different concrete `ClientHolder`).
+pub fn downcast_client<T: ?Sized + Send + Sync + 'static>(slot: &ClientSlot) -> Option<Arc<T>> {
+    slot.downcast_ref::<ClientHolder<T>>()
+        .map(|holder| holder.0.clone())
+}
+
 /// The observable `run_research` request for an episode run. `model`, `client` and
-/// `on_progress` are the Python keyword passthroughs; `home` is the resolved store home.
+/// `on_progress` are the Python keyword passthroughs; `home` is the resolved store home
+/// (`run_episode` normalises it with the same `resolve_path` used by episode storage).
 pub struct RunRequest<'a> {
     pub home: PathBuf,
     pub episode_id: String,
@@ -33,21 +57,9 @@ pub struct RunRequest<'a> {
     pub stream: bool,
     pub model: Option<String>,
     pub client: Option<ClientSlot>,
+    /// Same type as `qagent-agent`'s `ProgressCallback`: the backend may invoke it for its
+    /// own streaming events; the runner also invokes it for `episode_decision`.
     pub on_progress: Option<ProgressCallback<'a>>,
-}
-
-impl Clone for RunRequest<'_> {
-    fn clone(&self) -> Self {
-        Self {
-            home: self.home.clone(),
-            episode_id: self.episode_id.clone(),
-            question: self.question.clone(),
-            stream: self.stream,
-            model: self.model.clone(),
-            client: self.client.clone(),
-            on_progress: self.on_progress,
-        }
-    }
 }
 
 impl fmt::Debug for RunRequest<'_> {
@@ -59,7 +71,10 @@ impl fmt::Debug for RunRequest<'_> {
             .field("stream", &self.stream)
             .field("model", &self.model)
             .field("client", &self.client.as_ref().map(|_| "<client>"))
-            .field("on_progress", &self.on_progress.map(|_| "<callback>"))
+            .field(
+                "on_progress",
+                &self.on_progress.as_ref().map(|_| "<callback>"),
+            )
             .finish()
     }
 }
@@ -72,13 +87,15 @@ pub struct RunReply {
     pub episode_steps: Vec<Json>,
 }
 
-/// Adapter for the bounded agent loop (`agent.run_research`).
+/// Adapter for the bounded agent loop (`agent.run_research`). The request is mutable so the
+/// backend can invoke `request.on_progress` with `serde_json::Value` payloads.
 pub trait RunnerBackend {
-    fn run_research(&self, request: &RunRequest<'_>) -> EpisodeResult<RunReply>;
+    fn run_research(&self, request: &mut RunRequest<'_>) -> EpisodeResult<RunReply>;
 }
 
-/// Progress callback: `(kind, payload)` (e.g. `("episode_decision", {...})`).
-pub type ProgressCallback<'a> = &'a dyn Fn(&str, &Json);
+/// Progress callback: `(kind, payload)`, matching `qagent-agent`'s
+/// `&mut (dyn FnMut(&str, serde_json::Value) + Send)`.
+pub type ProgressCallback<'a> = &'a mut (dyn FnMut(&str, serde_json::Value) + Send);
 
 /// `run_episode(store, episode_id, steps=60, *, ...)` options.
 #[derive(Clone, Debug)]
@@ -89,8 +106,9 @@ pub struct RunOptions {
     pub stream: bool,
     /// Passed through as `run_research(..., model=...)`.
     pub model: Option<String>,
-    /// Opaque client passed through as `run_research(..., client=...)`; the backend
-    /// downcasts it (or owns its client and ignores this slot).
+    /// Opaque client passed through as `run_research(..., client=...)`; build with
+    /// [`client_slot`] and recover with [`downcast_client`] (or let the backend own its
+    /// client and ignore this slot).
     pub client: Option<ClientSlot>,
 }
 
@@ -144,6 +162,11 @@ pub fn run_episode(
 ) -> EpisodeResult<Json> {
     // Budget validation happens before any I/O (and before constructing a backend call).
     validate_steps(options.steps)?;
+    // `home` is resolved once; episode storage and `RunRequest.home` use the same absolute
+    // path (matching the CLI/Store-resolved `store.home` in Python).
+    let home = resolve_path(home);
+    let home = home.as_path();
+    let mut on_progress = on_progress;
     let mut runs: Vec<Json> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     let mut generated: i64 = 0;
@@ -152,16 +175,18 @@ pub fn run_episode(
         if before.get("status").and_then(Json::as_str) == Some("completed") {
             break;
         }
-        let request = RunRequest {
+        let mut request = RunRequest {
             home: home.to_path_buf(),
             episode_id: episode_id.to_string(),
             question: QUESTION.to_string(),
             stream: options.stream,
             model: options.model.clone(),
             client: options.client.clone(),
-            on_progress,
+            on_progress: on_progress.take(),
         };
-        let result = backend.run_research(&request)?;
+        let result = backend.run_research(&mut request)?;
+        on_progress = request.on_progress.take();
+        drop(request);
         let own_rows = own_last_steps(&result);
         runs.push(object(vec![
             ("run_id", Json::Str(result.run_id.clone())),
@@ -173,7 +198,7 @@ pub fn run_episode(
             break;
         }
         generated += own_rows.len() as i64;
-        if let Some(callback) = on_progress {
+        if let Some(callback) = on_progress.as_deref_mut() {
             let first = &own_rows[0];
             let payload = object(vec![
                 ("episode_id", Json::Str(episode_id.to_string())),
@@ -189,7 +214,8 @@ pub fn run_episode(
                 ),
                 ("status", Json::Str(result.status.clone())),
             ]);
-            callback("episode_decision", &payload);
+            let payload = payload.to_serde().unwrap_or(serde_json::Value::Null);
+            callback("episode_decision", payload);
         }
         if result.status != "completed" {
             errors.push("决策已执行并保存，但运行含缺口；已推进日不会重做。".to_string());
@@ -203,16 +229,18 @@ pub fn run_episode(
     let current_completed = current.get("status").and_then(Json::as_str) == Some("completed");
     let has_review = trajectory.get("review").map(truthy).unwrap_or(false);
     if options.include_review && current_completed && !has_review {
-        let request = RunRequest {
+        let mut request = RunRequest {
             home: home.to_path_buf(),
             episode_id: episode_id.to_string(),
             question: REVIEW_QUESTION.to_string(),
             stream: options.stream,
             model: options.model.clone(),
             client: options.client.clone(),
-            on_progress,
+            on_progress: on_progress.take(),
         };
-        let result = backend.run_research(&request)?;
+        let result = backend.run_research(&mut request)?;
+        let _ = &on_progress;
+        drop(request);
         runs.push(object(vec![
             ("run_id", Json::Str(result.run_id.clone())),
             ("status", Json::Str(result.status.clone())),
@@ -262,10 +290,10 @@ fn write_export(path: &Path, text: &str) -> EpisodeResult<()> {
             .write(true)
             .create_new(true)
             .open(&temporary)
-            .map_err(|error| crate::persist::python_os_error(&error, Some(&temporary), None))?;
+            .map_err(|error| crate::persist::python_errno_error(&error, Some(&temporary)))?;
         handle
             .write_all(text.as_bytes())
-            .map_err(|error| crate::persist::python_os_error(&error, Some(&temporary), None))?;
+            .map_err(|error| crate::persist::python_errno_error(&error, Some(&temporary)))?;
         drop(handle);
         std::fs::rename(&temporary, path).map_err(|error| {
             crate::persist::python_os_error(&error, Some(&temporary), Some(path))

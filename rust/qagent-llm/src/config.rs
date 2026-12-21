@@ -63,16 +63,55 @@ impl ConfigSource for SystemConfigSource {
     }
 }
 
-/// `WindowsPath` normalization for a home prefix: forward slashes → backslashes on Windows.
+/// `WindowsPath` normalization for a home prefix, matching `pathlib.Path(str)` on Windows:
+/// forward slashes become backslashes, repeated separators and `.` components are dropped,
+/// trailing separators are removed (drive/share roots keep theirs), and `..` components are
+/// kept verbatim (pathlib does not resolve them). `""`/`.` as a home prefix normalize to an
+/// empty relative prefix so `home / ".reasonix" / "config.json"` renders like pathlib.
 pub fn normalize_home_path(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
-        let text = path.to_string_lossy();
-        if text.contains('/') {
-            return PathBuf::from(text.replace('/', "\\"));
+        let text = path.to_string_lossy().replace('/', "\\");
+        let (unc, rest) = match text.strip_prefix("\\\\") {
+            Some(rest) => (true, rest),
+            None => (false, text.as_str()),
+        };
+        let (drive, rest) = if rest.len() >= 2
+            && rest.as_bytes()[0].is_ascii_alphabetic()
+            && rest.as_bytes()[1] == b':'
+        {
+            (&rest[..2], &rest[2..])
+        } else {
+            ("", rest)
+        };
+        let rooted = rest.starts_with('\\');
+        let parts: Vec<&str> = rest
+            .split('\\')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
+        let joined = parts.join("\\");
+        let mut out = String::new();
+        if unc {
+            out.push_str("\\\\");
+            out.push_str(&joined);
+        } else if !drive.is_empty() {
+            out.push_str(drive);
+            if rooted {
+                out.push('\\');
+            }
+            out.push_str(&joined);
+        } else if rooted {
+            out.push('\\');
+            out.push_str(&joined);
+        } else {
+            out.push_str(&joined);
         }
+        PathBuf::from(out)
     }
-    path
+    #[cfg(not(windows))]
+    {
+        path
+    }
 }
 
 /// `Path.home()` / `os.path.expanduser("~")` on Windows and Unix.
@@ -278,39 +317,48 @@ pub fn model_config(source: &dyn ConfigSource) -> Result<ModelConfig, ModelError
         // OSError / ValueError(json, including BOM) / TypeError are swallowed by the
         // original; a non-object config root raises AttributeError from `.get`.
         if let Ok(text) = source.read_text(&config_path) {
-            if let Ok(value) = pyjson::loads(&text) {
-                match value.as_object() {
-                    Some(config) => {
-                        api_key = or_truthy(api_key, config.get("apiKey").cloned());
-                        model = or_truthy(model, config.get("model").cloned());
-                        // `values["base_url"] or config.get("baseUrl") or config.get("base_url")`
-                        let file_base = config
-                            .get("baseUrl")
-                            .filter(|value| pyjson::py_truthy(value))
-                            .or_else(|| {
-                                config
-                                    .get("base_url")
-                                    .filter(|value| pyjson::py_truthy(value))
-                            })
-                            .cloned();
-                        base_url = or_truthy(base_url, file_base);
-                        let any_value = [&base_url, &model, &api_key]
-                            .iter()
-                            .any(|value| value.as_ref().is_some_and(pyjson::py_truthy));
-                        if any_value {
-                            origin = config_path_text.clone();
+            match pyjson::loads(&text) {
+                Ok(value) => {
+                    match value.as_object() {
+                        Some(config) => {
+                            api_key =
+                                or_truthy(api_key, config.get("apiKey").map(pyjson::clone_deep));
+                            model = or_truthy(model, config.get("model").map(pyjson::clone_deep));
+                            // `values["base_url"] or config.get("baseUrl") or config.get("base_url")`
+                            let file_base = config
+                                .get("baseUrl")
+                                .filter(|value| pyjson::py_truthy(value))
+                                .or_else(|| {
+                                    config
+                                        .get("base_url")
+                                        .filter(|value| pyjson::py_truthy(value))
+                                })
+                                .map(pyjson::clone_deep);
+                            base_url = or_truthy(base_url, file_base);
+                            let any_value = [&base_url, &model, &api_key]
+                                .iter()
+                                .any(|value| value.as_ref().is_some_and(pyjson::py_truthy));
+                            if any_value {
+                                origin = config_path_text.clone();
+                            }
+                            // Deep configs are parsed by CPython (up to the recursion limit)
+                            // and ignored when they contribute nothing; drop iteratively so
+                            // the caller's stack cannot overflow.
+                            pyjson::drop_deep(value);
+                        }
+                        None => {
+                            let type_name = pyjson::py_type_name(&value);
+                            pyjson::drop_deep(value);
+                            return Err(ModelError::exception(
+                                "AttributeError",
+                                format!("'{type_name}' object has no attribute 'get'"),
+                            ));
                         }
                     }
-                    None => {
-                        return Err(ModelError::exception(
-                            "AttributeError",
-                            format!(
-                                "'{}' object has no attribute 'get'",
-                                pyjson::py_type_name(&value)
-                            ),
-                        ));
-                    }
                 }
+                // `except (OSError, ValueError, TypeError)` does not catch RecursionError.
+                Err(error) if error.class() == "RecursionError" => return Err(error),
+                Err(_) => {}
             }
         }
     }
@@ -399,20 +447,32 @@ pub fn resolve_client_config(source: &dyn ConfigSource) -> Result<ClientConfig, 
             missing.join(", ")
         )));
     }
-    // `urlsplit(config["base_url"])`: a non-string base_url raises AttributeError before any
-    // URL rule is checked (observed for `baseUrl: 123` / `true`).
-    let Some(base_url) = config
-        .base_url
-        .as_str()
-        .filter(|_| !pyjson::is_nan_value(&config.base_url))
-    else {
-        return Err(ModelError::exception(
-            "AttributeError",
-            format!(
-                "'{}' object has no attribute 'decode'",
-                pyjson::py_type_name(&config.base_url)
-            ),
-        ));
+    // `urlsplit(config["base_url"])`: non-string base_url values fail before any URL rule is
+    // checked. Lists/dicts are unhashable in `urlsplit`'s scheme/cache logic → `TypeError`;
+    // other non-strings (`123`, `true`, ...) raise `AttributeError`.
+    let base_url = match &config.base_url {
+        Value::String(text) => text.as_str(),
+        Value::Array(_) => {
+            return Err(ModelError::exception(
+                "TypeError",
+                "unhashable type: 'list'",
+            ));
+        }
+        Value::Object(_) => {
+            return Err(ModelError::exception(
+                "TypeError",
+                "unhashable type: 'dict'",
+            ));
+        }
+        other => {
+            return Err(ModelError::exception(
+                "AttributeError",
+                format!(
+                    "'{}' object has no attribute 'decode'",
+                    pyjson::py_type_name(other)
+                ),
+            ));
+        }
     };
     let endpoint = chat_completions_endpoint(base_url)?;
     let api_key = config.api_key_string().unwrap_or_default();

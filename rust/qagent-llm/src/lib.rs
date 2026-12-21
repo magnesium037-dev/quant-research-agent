@@ -54,9 +54,9 @@ pub use error::{
 };
 pub use probe::probe_tools;
 pub use pyjson::{
-    canonical, decode_response_text, decode_utf8_strict, dumps, format_python_float,
-    format_python_str_float, integer_value, loads, loads_bytes, parse_python_int, py_str,
-    py_truthy, py_type_name, DumpOptions,
+    canonical, clone_deep, decode_response_text, decode_utf8_strict, depth_within, drop_deep,
+    dumps, format_python_float, format_python_str_float, integer_value, loads, loads_bytes,
+    parse_python_int, py_str, py_truthy, py_type_name, python_isdigit, DumpOptions,
 };
 pub use redact::{clean, encoded, stream_preview, Redactor};
 pub use runtime::{
@@ -73,6 +73,6 @@ pub use transport::{
 pub use wire::{
     capability_probe_tool, system_message, tool_message, usage_dump, user_message,
     AssistantMessage, ChatRequest, ChatResponse, Choice, Chunk, ChunkChoice, Delta,
-    ResponseMessage, StreamRequest, ToolCall, ToolCallDelta, ToolFunctionDelta,
+    ResponseMessage, StreamRequest, ToolCall, ToolCallDelta, ToolFunctionDelta, ToolIndex,
     DEFAULT_TIMEOUT_SECS, MAX_RETRIES, STREAM_MAX_TOKENS,
 };

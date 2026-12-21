@@ -84,3 +84,22 @@ After: **139/139 differential cases byte-exact** (76 previous + 63 new REVIEW-2 
 4. **G6**: remaining malformed JSON texts beyond the 6 cased forms still come from `qagent-llm::pyjson` (now unmodified by this crate).
 5. **G1 low-confidence**: malformed `choices`/body shapes and `usage` non-object behavior under the real SDK vs FakeClient remain unverified (qagent-llm P1-5/P2-2 boundary).
 6. Unchanged from before: paper success path has no agent differential fixture (paper 11/11 was verified by reviewer probes, not part of the 139-case golden); `run_backtest` real-provider path is a Rust integration test only; live `DataClient` network path and streaming agent path untested.
+
+---
+
+# REVIEW-2 follow-up: paper success path + G3 residuals (2026-12-21 evening)
+
+After: **159/159 differential cases byte-exact** (139 + 9 paper + 11 G3 residual), **38 passed** = 34 lib + 1 golden (159 cases, 137.0 s) + 3 integration; clippy `--all-targets -D warnings` clean; `cargo fmt -- --check` (crate) clean. Golden: 159 lines, 11,182,198 bytes; scenarios 690,096 bytes. No Python / other crate / app changes; no network, no real model, no commit/push.
+
+## Paper mode agent-level differential (real `qagent-paper`, shared state, fake model)
+
+- `tests/make_paper_fixture.py` regenerates two shared state fixtures with the original Python `qagent.paper.create_session` (synthetic base calendar/frames copied from `tests/test_paper.py`, fixed session id `00000000000000000000000000000001`): `tests/fixtures/paper-home/paper/<sid>.json` (cursor 0, as_of 2023-12-29, evaluation 2024-01-01/02) and `tests/fixtures/paper-home-completed/paper/<sid>.json` (two steps advanced, completed). `agent-driver` and `tests/differential.py` copy the fixture into each side's temp home before `run_research`; both run the **real** `qagent-paper::status_session` / `step_session` against the same state and persist the same file layout (no qagent-paper or app interface gap was hit; no other crate changed).
+- Cases (9): `paper_hold_success` (observe + hold + qualitative prose → completed, report ledger + prose), `paper_execute_success` (real execute fills/account), `paper_numeric_prose_gate` (digit prose removed → partial), `paper_citation_gate` ([S9]/URL removed), `paper_no_step` (no step → 未推进 failures, prose ignored), `paper_repeat_step` (two `paper_step` calls in one turn → second returns clean first step, `paper_steps` len 1), `paper_step_blank` (`\x1c` blank summary), `paper_unknown_case_id` (case-id barrier error), `paper_completed_session` (completed state → `虚拟盘已经完成，没有可推进的决策时点` + 未推进 report). All 159 byte-exact.
+- Still not covered for paper: successful `get_historical_cases` → `case_ids` registration inside a paper run (the default knowledge has no cases before 2024-01-01; a custom paper knowledge fixture was not added); paper `paper_execute_failure` seam is Rust-only; real `paper_runner`/CLI wiring remains outside this crate.
+
+## G3 residuals fixed and cased (11)
+
+- `data_blocked`/`quotes_blocked` `reason` non-string (None/int/...): `failures` carries a sentinel encoding the raw value; `render_report` f-string renders `str(value)` while `render_action_report`/`render_paper_report` tails raise Python's `TypeError("can only concatenate str (not \"<type>\") to str")` outside the try region (no `finish_run`). Cases `plan_blocked_reason_null`, `plan_blocked_reason_int`.
+- `fee_assumptions` non-object: list/str/None now use Python subscripting error classes/messages (`subscript_error`); missing `fee_bps`/`min_fee` still KeyError. Cases `plan_fee_assumptions_list/null/str/missing_bps`.
+- `estimated_cash_after` bool (`True` → `1.00`), `reference_price=None` (`unsupported format string passed to NoneType.__format__`), review row bool prices (`1.000`, `+100.00%`), `propose_memory` override `None` (`AttributeError` on `.get`), `plan_rebalance` override int (`action_plans` gets 5, AttributeError tool error, then plan report `'int' object is not subscriptable`). Cases `plan_est_cash_bool`, `plan_refprice_null`, `review_data_price_bool`, `propose_override_none`, `plan_override_int`.
+- Remaining G3 edges not cased: other non-object `rows`/`orders` element types and attributes beyond the string/int/list/dict/null set; `fee_assumptions` missing key (KeyError class matches, message not cased); raw failure values in `render_report`/episode renderer paths (only action/paper tails exercised); `review["data"]` dict/str truthy iteration (iter_subscript_error implemented, not cased).

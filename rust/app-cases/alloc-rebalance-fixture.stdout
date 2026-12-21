@@ -1,0 +1,23 @@
+## 建议：按策略调仓
+
+本次为策略调仓日。
+
+信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28
+
+状态：allocation_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行
+
+| 标的 | 目标比例 |
+| --- | ---: |
+| 513100 | 49.5% |
+| 512480 | 49.5% |
+| 现金 | 1.0% |
+
+
+信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。
+
+- Today's bars are excluded even after market close; prices use hfq research units.
+- Targets follow the last weekly signal, not a new intraday ranking.
+- 已有目标权重；计算份额差额需要 /portfolio 输入现金和持仓。
+
+
+运行: run-alloc-rebalance | completed | [..]\qhome\reports\run-alloc-rebalance.md

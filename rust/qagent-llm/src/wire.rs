@@ -36,7 +36,20 @@ fn py_probe_failed() -> ModelError {
 }
 
 fn optional_value(value: Option<&Value>) -> Option<Value> {
-    value.filter(|item| !item.is_null()).cloned()
+    value
+        .filter(|item| !item.is_null())
+        .map(|item| clone_if_shallow(item, 64))
+}
+
+/// Deep values in fields that are never surfaced (raw message extras, finish_reason) are
+/// replaced by `null` beyond a safe depth so dropping them cannot overflow a small stack;
+/// everything the differential/driver observes sits far below this limit.
+fn clone_if_shallow(value: &Value, limit: usize) -> Value {
+    if pyjson::depth_within(value, limit) {
+        value.clone()
+    } else {
+        Value::Null
+    }
 }
 
 pub fn system_message(content: impl Into<String>) -> Value {
@@ -526,7 +539,8 @@ impl Choice {
             content: self
                 .message
                 .content
-                .clone()
+                .as_ref()
+                .cloned()
                 .unwrap_or_else(|| Value::String(String::new())),
             reasoning_content: self.message.reasoning_content.clone(),
             tool_calls,
@@ -543,15 +557,243 @@ pub struct ChatResponse {
     pub raw: Value,
 }
 
-/// Coerce a Pydantic integer field (`CompletionUsage`/detail fields): string integers are
-/// converted to JSON integers during `model_dump`; everything else is kept raw.
-fn coerce_int_field(value: &Value) -> Value {
-    if let Value::String(text) = value {
-        if let Some(canonical) = pyjson::parse_python_int(text) {
-            return pyjson::integer_value(&canonical);
+/// Pydantic lax `int` validation for one JSON value (as used by `CompletionUsage` int fields):
+/// bool → 0/1, integral finite float → int, integer strings with optional sign, single
+/// underscores between digits and an optional all-zero fraction (`"1.0"` → 1). Returns the
+/// canonical decimal text; `None` when validation fails.
+fn pydantic_int_text(value: &Value) -> Option<String> {
+    if pyjson::is_nan_value(value) {
+        return None;
+    }
+    match value {
+        Value::Bool(flag) => Some(if *flag { "1" } else { "0" }.to_string()),
+        Value::Number(number) => {
+            let raw = number.to_string();
+            let is_float = raw.contains('.')
+                || raw.contains('e')
+                || raw.contains('E')
+                || matches!(raw.as_str(), "NaN" | "Infinity" | "-Infinity");
+            if is_float {
+                let parsed: f64 = match raw.as_str() {
+                    "Infinity" => f64::INFINITY,
+                    "-Infinity" => f64::NEG_INFINITY,
+                    "NaN" => f64::NAN,
+                    other => other.parse().ok()?,
+                };
+                if !parsed.is_finite() || parsed.fract() != 0.0 {
+                    return None;
+                }
+                if parsed == 0.0 {
+                    return Some("0".to_string());
+                }
+                Some(format!("{parsed:.0}"))
+            } else if raw == "-0" {
+                Some("0".to_string())
+            } else {
+                Some(raw)
+            }
+        }
+        Value::String(text) => pydantic_int_string(text),
+        _ => None,
+    }
+}
+
+/// Pydantic's lax `str` → `int` rule: ASCII digits only, Unicode trim, optional sign, single
+/// underscores between digits, optional `.0+` fraction (`"1.0"`, `"1_0.0"`; not `"1.5"`,
+/// `"1e2"`, `"1."`, `".0"`, `"1.0_0"`).
+fn pydantic_int_string(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (negative, rest) = match trimmed.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    };
+    let (integer_part, fraction_part) = match rest.split_once('.') {
+        Some((integer, fraction)) => (integer, Some(fraction)),
+        None => (rest, None),
+    };
+    if let Some(fraction) = fraction_part {
+        if fraction.is_empty() || !fraction.bytes().all(|byte| byte == b'0') {
+            return None;
         }
     }
-    value.clone()
+    let bytes = integer_part.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let mut digits = String::new();
+    let mut previous_digit = false;
+    for (index, byte) in bytes.iter().enumerate() {
+        if byte.is_ascii_digit() {
+            digits.push(*byte as char);
+            previous_digit = true;
+        } else if *byte == b'_' {
+            if !previous_digit
+                || bytes
+                    .get(index + 1)
+                    .is_none_or(|next| !next.is_ascii_digit())
+            {
+                return None;
+            }
+            previous_digit = false;
+        } else {
+            return None;
+        }
+    }
+    let digits = digits.trim_start_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    if negative && digits != "0" {
+        Some(format!("-{digits}"))
+    } else {
+        Some(digits.to_string())
+    }
+}
+
+fn pydantic_int(value: &Value) -> Option<Value> {
+    pydantic_int_text(value).map(|text| pyjson::integer_value(&text))
+}
+
+const TOP_INT_FIELDS: [&str; 3] = ["completion_tokens", "prompt_tokens", "total_tokens"];
+const COMPLETION_DETAIL_FIELDS: [&str; 4] = [
+    "accepted_prediction_tokens",
+    "audio_tokens",
+    "reasoning_tokens",
+    "rejected_prediction_tokens",
+];
+const PROMPT_DETAIL_FIELDS: [&str; 3] = ["audio_tokens", "cache_write_tokens", "cached_tokens"];
+
+fn detail_fields_for(key: &str) -> &'static [&'static str] {
+    if key == "completion_tokens_details" {
+        &COMPLETION_DETAIL_FIELDS
+    } else {
+        &PROMPT_DETAIL_FIELDS
+    }
+}
+
+fn render_details_validated(
+    inner: &Map<String, Value>,
+    fields: &[&str],
+) -> Option<Map<String, Value>> {
+    let mut out = Map::new();
+    for key in fields {
+        if let Some(value) = inner.get(*key) {
+            if value.is_null() {
+                continue;
+            }
+            out.insert((*key).to_string(), pydantic_int(value)?);
+        }
+    }
+    for (key, value) in inner {
+        if fields.contains(&key.as_str()) || value.is_null() {
+            continue;
+        }
+        out.insert(key.clone(), clone_if_shallow(value, 40));
+    }
+    Some(out)
+}
+
+fn render_details_loose(inner: &Map<String, Value>, fields: &[&str]) -> Map<String, Value> {
+    let mut out = Map::new();
+    for key in fields {
+        if let Some(value) = inner.get(*key) {
+            if value.is_null() {
+                continue;
+            }
+            out.insert((*key).to_string(), clone_if_shallow(value, 40));
+        }
+    }
+    for (key, value) in inner {
+        if fields.contains(&key.as_str()) || value.is_null() {
+            continue;
+        }
+        out.insert(key.clone(), clone_if_shallow(value, 40));
+    }
+    out
+}
+
+/// Pydantic validation of the whole `CompletionUsage`: all three int fields must be present
+/// and coercible, and each detail object (when present and non-null) must validate; then the
+/// values are dumped coerced in declared field order.
+fn render_usage_validated(raw: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let mut coerced: Vec<(&str, Value)> = Vec::with_capacity(3);
+    for key in TOP_INT_FIELDS {
+        let value = raw.get(key)?;
+        coerced.push((key, pydantic_int(value)?));
+    }
+    let mut details: Vec<(&str, Option<Map<String, Value>>)> = Vec::with_capacity(2);
+    for key in ["completion_tokens_details", "prompt_tokens_details"] {
+        let rendered = match raw.get(key) {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(inner)) => {
+                Some(render_details_validated(inner, detail_fields_for(key))?)
+            }
+            Some(_) => return None,
+        };
+        details.push((key, rendered));
+    }
+    let mut out = Map::new();
+    for (key, value) in coerced {
+        out.insert(key.to_string(), value);
+    }
+    for (key, value) in details {
+        if let Some(value) = value {
+            out.insert(key.to_string(), Value::Object(value));
+        }
+    }
+    for (key, value) in raw {
+        if TOP_INT_FIELDS.contains(&key.as_str())
+            || key == "completion_tokens_details"
+            || key == "prompt_tokens_details"
+            || value.is_null()
+        {
+            continue;
+        }
+        out.insert(key.clone(), clone_if_shallow(value, 40));
+    }
+    Some(out)
+}
+
+/// Loose `construct` fallback: top-level int fields keep their raw values, while each detail
+/// object is still validated on its own (and falls back to raw fields when it fails).
+fn render_usage_loose(raw: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for key in TOP_INT_FIELDS {
+        if let Some(value) = raw.get(key) {
+            if !value.is_null() {
+                out.insert(key.to_string(), clone_if_shallow(value, 40));
+            }
+        }
+    }
+    for key in ["completion_tokens_details", "prompt_tokens_details"] {
+        let Some(value) = raw.get(key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let fields = detail_fields_for(key);
+        let rendered = match value {
+            Value::Object(inner) => match render_details_validated(inner, fields) {
+                Some(valid) => Value::Object(valid),
+                None => Value::Object(render_details_loose(inner, fields)),
+            },
+            other => clone_if_shallow(other, 40),
+        };
+        out.insert(key.to_string(), rendered);
+    }
+    for (key, value) in raw {
+        if TOP_INT_FIELDS.contains(&key.as_str())
+            || key == "completion_tokens_details"
+            || key == "prompt_tokens_details"
+            || value.is_null()
+        {
+            continue;
+        }
+        out.insert(key.clone(), clone_if_shallow(value, 40));
+    }
+    out
 }
 
 impl ChatResponse {
@@ -565,12 +807,13 @@ impl ChatResponse {
             .as_object()
             .and_then(|map| map.get("model"))
             .filter(|value| !value.is_null())
-            .cloned()
+            .map(|value| clone_if_shallow(value, 64))
     }
 
     /// `getattr(response, "usage", None)` then `usage.model_dump(exclude_none=True)`:
     /// missing/null (or falsey) -> `None`; object -> canonical dump with declared field
-    /// order, extras, and Pydantic int-string coercion; truthy non-object -> `AttributeError`.
+    /// order, extras, and Pydantic validation/fallback coercion; truthy non-object ->
+    /// `AttributeError`.
     pub fn usage_dump(&self) -> Result<Option<Value>, ModelError> {
         let Some(map) = self.raw.as_object() else {
             return Ok(None);
@@ -656,7 +899,7 @@ impl ChatResponse {
             )
         })?;
         let message = match choice_map.get("message") {
-            Some(Value::Object(message)) => parse_message(message),
+            Some(value @ Value::Object(message)) => parse_message(value, message),
             Some(other) => {
                 return Err(ModelError::exception(
                     "AttributeError",
@@ -675,7 +918,7 @@ impl ChatResponse {
         };
         let finish_reason = match choice_map.get("finish_reason") {
             None | Some(Value::Null) => None,
-            Some(value) => Some(value.clone()),
+            Some(value) => Some(clone_if_shallow(value, 64)),
         };
         Ok(Choice {
             index: match choice_map.get("index") {
@@ -688,121 +931,43 @@ impl ChatResponse {
     }
 }
 
-fn parse_message(map: &Map<String, Value>) -> ResponseMessage {
-    ResponseMessage {
-        content: optional_value(map.get("content")),
-        reasoning_content: optional_value(map.get("reasoning_content")),
-        tool_calls_raw: map.get("tool_calls").cloned().unwrap_or(Value::Null),
-        raw: Value::Object(map.clone()),
+impl Drop for ChatResponse {
+    fn drop(&mut self) {
+        // `serde_json::Value`'s drop glue recurses; deep provider extras (~1700 levels) are
+        // still parsed by CPython, so tear the tree down iteratively instead of overflowing
+        // the caller's stack.
+        let raw = std::mem::take(&mut self.raw);
+        pyjson::drop_deep(raw);
     }
 }
 
-/// Canonical `Usage.model_dump(exclude_none=True)` ordering from the OpenAI Python SDK.
-/// Declared int fields coerce numeric strings (Pydantic serialization), `None` fields are
-/// omitted, and extra keys follow in input order. `NaN`/`Infinity` numbers pass through.
-pub fn usage_dump(raw: &Map<String, Value>) -> Value {
-    const TOP_FIELDS: [&str; 5] = [
-        "completion_tokens",
-        "prompt_tokens",
-        "total_tokens",
-        "completion_tokens_details",
-        "prompt_tokens_details",
-    ];
-    const COMPLETION_DETAIL_FIELDS: [&str; 4] = [
-        "accepted_prediction_tokens",
-        "audio_tokens",
-        "reasoning_tokens",
-        "rejected_prediction_tokens",
-    ];
-    const PROMPT_DETAIL_FIELDS: [&str; 3] = ["audio_tokens", "cache_write_tokens", "cached_tokens"];
-    fn ordered(
-        raw: &Map<String, Value>,
-        declared: &[&str],
-        int_fields: &[&str],
-        completion_fields: &[&str],
-        prompt_fields: &[&str],
-    ) -> Map<String, Value> {
-        let mut out = Map::new();
-        for key in declared {
-            let Some(value) = raw.get(*key) else {
-                continue;
-            };
-            if value.is_null() {
-                continue;
-            }
-            let value = match value {
-                Value::Object(inner) => {
-                    let fields: &[&str] = match *key {
-                        "completion_tokens_details" => completion_fields,
-                        "prompt_tokens_details" => prompt_fields,
-                        _ => &[],
-                    };
-                    Value::Object(ordered(
-                        inner,
-                        fields,
-                        fields,
-                        completion_fields,
-                        prompt_fields,
-                    ))
-                }
-                other => {
-                    if int_fields.contains(key) {
-                        coerce_int_field(other)
-                    } else {
-                        other.clone()
-                    }
-                }
-            };
-            out.insert((*key).to_string(), value);
-        }
-        for (key, value) in raw {
-            if declared.contains(&key.as_str()) || value.is_null() {
-                continue;
-            }
-            out.insert(key.clone(), value.clone());
-        }
-        out
+fn parse_message(value: &Value, map: &Map<String, Value>) -> ResponseMessage {
+    ResponseMessage {
+        content: map
+            .get("content")
+            .filter(|item| !item.is_null())
+            .map(|item| clone_if_shallow(item, 40)),
+        reasoning_content: map
+            .get("reasoning_content")
+            .filter(|item| !item.is_null())
+            .map(|item| clone_if_shallow(item, 40)),
+        tool_calls_raw: map
+            .get("tool_calls")
+            .map(|item| clone_if_shallow(item, 40))
+            .unwrap_or(Value::Null),
+        raw: clone_if_shallow(value, 40),
     }
+}
 
-    let mut out = Map::new();
-    // Top level: 3 int fields, then the two detail objects, then extras.
-    for key in ["completion_tokens", "prompt_tokens", "total_tokens"] {
-        if let Some(value) = raw.get(key) {
-            if !value.is_null() {
-                out.insert(key.to_string(), coerce_int_field(value));
-            }
-        }
+/// Canonical `Usage.model_dump(exclude_none=True)` ordering from the OpenAI Python SDK:
+/// Pydantic first validates the whole `CompletionUsage` object (bool/integral float/int-string
+/// coercion); if that fails, the SDK's loose `construct` fallback keeps top-level raw values
+/// while still validating each detail object independently.
+pub fn usage_dump(raw: &Map<String, Value>) -> Value {
+    match render_usage_validated(raw) {
+        Some(valid) => Value::Object(valid),
+        None => Value::Object(render_usage_loose(raw)),
     }
-    for key in ["completion_tokens_details", "prompt_tokens_details"] {
-        if let Some(value) = raw.get(key) {
-            if value.is_null() {
-                continue;
-            }
-            let fields: &[&str] = if key == "completion_tokens_details" {
-                &COMPLETION_DETAIL_FIELDS
-            } else {
-                &PROMPT_DETAIL_FIELDS
-            };
-            let rendered = match value {
-                Value::Object(inner) => Value::Object(ordered(
-                    inner,
-                    fields,
-                    fields,
-                    &COMPLETION_DETAIL_FIELDS,
-                    &PROMPT_DETAIL_FIELDS,
-                )),
-                other => other.clone(),
-            };
-            out.insert(key.to_string(), rendered);
-        }
-    }
-    for (key, value) in raw {
-        if TOP_FIELDS.contains(&key.as_str()) || value.is_null() {
-            continue;
-        }
-        out.insert(key.clone(), value.clone());
-    }
-    Value::Object(out)
 }
 
 /// One streaming chunk after cancel/error/`[DONE]` handling.
@@ -831,10 +996,72 @@ pub struct Delta {
 
 #[derive(Debug, Clone)]
 pub struct ToolCallDelta {
-    /// Missing `index` becomes the Python `None` key (all such parts share one buffer).
-    pub index: Option<i64>,
+    /// Python dict key for the tool buffer (`tools.setdefault(part.index, ...)`), preserving
+    /// Pydantic's int coercion when the whole `tool_calls` list validates and the raw JSON
+    /// value otherwise.
+    pub index: ToolIndex,
     pub id: Option<String>,
     pub function: Option<ToolFunctionDelta>,
+}
+
+/// Python dict key for `delta.tool_calls[].index`.
+///
+/// Pydantic validates the whole `tool_calls` list: when every part validates, `index` is
+/// coerced to a Python `int` (`"0"` → 0, `true` → 1, `1.0` → 1, `"01"` → 1). When any part
+/// fails validation (e.g. a missing `index` or `id: 5`), the SDK falls back to loose
+/// `construct` and the raw JSON values become keys. Merging follows Python dict key equality:
+/// `True == 1 == 1.0`, integral floats equal ints, strings never equal ints, `NaN` never
+/// equals anything, and unhashable list/dict indexes raise `TypeError`.
+#[derive(Debug, Clone)]
+pub enum ToolIndex {
+    None,
+    Int(String),
+    Bool(bool),
+    Float(f64),
+    Str(String),
+}
+
+fn canonical_int_from_float(value: f64) -> Option<String> {
+    if !value.is_finite() || value.fract() != 0.0 {
+        return None;
+    }
+    if value == 0.0 {
+        Some("0".to_string())
+    } else {
+        Some(format!("{value:.0}"))
+    }
+}
+
+fn tool_index_int_matches_float(canonical: &str, value: f64) -> bool {
+    canonical_int_from_float(value).is_some_and(|text| text == canonical)
+}
+
+impl ToolIndex {
+    /// Python dict key equality for two `index` values.
+    pub fn python_key_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, Self::None) => true,
+            (Self::Str(left), Self::Str(right)) => left == right,
+            (Self::Int(left), Self::Int(right)) => left == right,
+            (Self::Bool(left), Self::Bool(right)) => left == right,
+            (Self::Int(int), Self::Bool(flag)) | (Self::Bool(flag), Self::Int(int)) => {
+                int == if *flag { "1" } else { "0" }
+            }
+            (Self::Int(int), Self::Float(float)) | (Self::Float(float), Self::Int(int)) => {
+                tool_index_int_matches_float(int, *float)
+            }
+            (Self::Bool(flag), Self::Float(float)) | (Self::Float(float), Self::Bool(flag)) => {
+                tool_index_int_matches_float(if *flag { "1" } else { "0" }, *float)
+            }
+            (Self::Float(left), Self::Float(right)) => {
+                // CPython's `json` decoder returns one cached NaN object for every `NaN`
+                // literal, so `tools.setdefault(nan, ...)` sees the same key (dict identity
+                // check) and merges NaN indexes within and across chunks.
+                (left.is_nan() && right.is_nan()) || left == right
+            }
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -905,7 +1132,12 @@ impl Chunk {
             }
             Some(_) => None,
         };
-        let model = optional_value(map.get("model"));
+        // `model` is never surfaced by the streaming loop; keep deep values out of the
+        // assembler so dropping them cannot overflow the caller's stack.
+        let model = map
+            .get("model")
+            .filter(|value| !value.is_null())
+            .map(|value| clone_if_shallow(value, 40));
         let choices_raw = map.get("choices").unwrap_or(&Value::Null);
         if !pyjson::py_truthy(choices_raw) {
             return Ok(Self {
@@ -955,9 +1187,24 @@ impl Chunk {
         let tool_calls = match delta_map.get("tool_calls") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(parts)) => {
+                // Pydantic validates the whole list first; if any part fails, every part
+                // keeps its raw `index` value as the Python dict key.
+                let validated: Option<Vec<String>> = parts
+                    .iter()
+                    .map(validated_tool_index)
+                    .collect::<Option<Vec<_>>>();
                 let mut parsed = Vec::with_capacity(parts.len());
-                for part in parts {
-                    parsed.push(parse_tool_delta(part)?);
+                match validated {
+                    Some(indices) => {
+                        for (part, index) in parts.iter().zip(indices) {
+                            parsed.push(parse_tool_delta(part, Some(index))?);
+                        }
+                    }
+                    None => {
+                        for part in parts {
+                            parsed.push(parse_tool_delta(part, None)?);
+                        }
+                    }
                 }
                 parsed
             }
@@ -984,7 +1231,7 @@ impl Chunk {
             }
         };
         let finish_reason = match choice_map.get("finish_reason") {
-            Some(value) if pyjson::py_truthy(value) => Some(value.clone()),
+            Some(value) if pyjson::py_truthy(value) => Some(clone_if_shallow(value, 64)),
             _ => None,
         };
         Ok(Self {
@@ -1002,13 +1249,82 @@ impl Chunk {
     }
 }
 
-fn parse_tool_delta(part: &Value) -> Result<ToolCallDelta, ModelError> {
+/// Pydantic validation of one `ChoiceDeltaToolCall` part: required `index` coerced to int,
+/// optional `id`/`type` strings, optional `function` object with optional string `name`/
+/// `arguments`. Returns the canonical int text for `index` when the part validates.
+fn validated_tool_index(part: &Value) -> Option<String> {
+    let map = part.as_object()?;
+    let index = pydantic_int_text(map.get("index")?)?;
+    for field in ["id", "type"] {
+        if let Some(value) = map.get(field) {
+            if !value.is_null() && !matches!(value, Value::String(_)) {
+                return None;
+            }
+        }
+    }
+    if let Some(function) = map.get("function") {
+        if !function.is_null() {
+            let inner = function.as_object()?;
+            for field in ["name", "arguments"] {
+                if let Some(value) = inner.get(field) {
+                    if !value.is_null() && !matches!(value, Value::String(_)) {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    Some(index)
+}
+
+/// Raw JSON `index` used as the Python dict key in the loose `construct` fallback.
+fn raw_tool_index(value: Option<&Value>) -> Result<ToolIndex, ModelError> {
+    match value {
+        None | Some(Value::Null) => Ok(ToolIndex::None),
+        Some(value) if pyjson::is_nan_value(value) => Ok(ToolIndex::Float(f64::NAN)),
+        Some(Value::Bool(flag)) => Ok(ToolIndex::Bool(*flag)),
+        Some(Value::Number(number)) => {
+            let raw = number.to_string();
+            let is_float = raw.contains('.')
+                || raw.contains('e')
+                || raw.contains('E')
+                || matches!(raw.as_str(), "NaN" | "Infinity" | "-Infinity");
+            if is_float {
+                let parsed: f64 = match raw.as_str() {
+                    "Infinity" => f64::INFINITY,
+                    "-Infinity" => f64::NEG_INFINITY,
+                    "NaN" => f64::NAN,
+                    other => other.parse().unwrap_or(f64::NAN),
+                };
+                Ok(ToolIndex::Float(parsed))
+            } else if raw == "-0" {
+                Ok(ToolIndex::Int("0".to_string()))
+            } else {
+                Ok(ToolIndex::Int(raw))
+            }
+        }
+        Some(Value::String(text)) => Ok(ToolIndex::Str(text.clone())),
+        Some(Value::Array(_)) => Err(ModelError::exception(
+            "TypeError",
+            "unhashable type: 'list'",
+        )),
+        Some(Value::Object(_)) => Err(ModelError::exception(
+            "TypeError",
+            "unhashable type: 'dict'",
+        )),
+    }
+}
+
+fn parse_tool_delta(
+    part: &Value,
+    validated_index: Option<String>,
+) -> Result<ToolCallDelta, ModelError> {
     let Some(map) = part.as_object() else {
         return Err(attribute_error(part, "index"));
     };
-    let index = match map.get("index") {
-        Some(Value::Number(number)) => number.as_i64(),
-        _ => None,
+    let index = match validated_index {
+        Some(canonical) => ToolIndex::Int(canonical),
+        None => raw_tool_index(map.get("index"))?,
     };
     let id = optional_string_append(map.get("id"), "id")?;
     let function = match map.get("function") {

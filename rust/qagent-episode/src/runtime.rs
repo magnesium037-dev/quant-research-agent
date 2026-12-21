@@ -1139,10 +1139,31 @@ pub fn record_tool(
     result: &Json,
     cached: bool,
 ) {
+    record_tool_json(
+        context,
+        &Json::Str(call_id.to_string()),
+        name,
+        arguments,
+        result,
+        cached,
+    );
+}
+
+/// `record_tool` with a JSON `call_id` value preserved verbatim. Python records whatever
+/// `tool.id` the model/gateway supplied (`None`, `0`, `false`, numbers, lists, objects or a
+/// string) and `_successful` checks its Python truthiness; the bridge uses this entry point.
+pub fn record_tool_json(
+    context: &mut Json,
+    call_id: &Json,
+    name: &str,
+    arguments: &Json,
+    result: &Json,
+    cached: bool,
+) {
     let failed = matches!(result, Json::Object(_)) && result.get("error").is_some();
     let as_of = context.get("as_of").cloned().unwrap_or(Json::Null);
     let row = object(vec![
-        ("call_id", Json::Str(call_id.to_string())),
+        ("call_id", call_id.clone()),
         ("name", Json::Str(name.to_string())),
         ("arguments", arguments.clone()),
         ("result", result.clone()),
@@ -1247,12 +1268,12 @@ pub fn load_protocol(path: &Path) -> EpisodeResult<Json> {
     use std::io::Read;
     const MAXIMUM: usize = 32_000;
     let mut file = std::fs::File::open(path)
-        .map_err(|error| crate::persist::python_os_error(&error, Some(path), None))?;
+        .map_err(|error| crate::persist::python_errno_error(&error, Some(path)))?;
     let mut raw = Vec::new();
     file.by_ref()
         .take((MAXIMUM + 1) as u64)
         .read_to_end(&mut raw)
-        .map_err(|error| crate::persist::python_os_error(&error, Some(path), None))?;
+        .map_err(|error| crate::persist::python_errno_error(&error, Some(path)))?;
     if raw.len() > MAXIMUM {
         return Err(EpisodeError::value("研究资料超过大小上限"));
     }
@@ -1271,7 +1292,20 @@ pub fn load_protocol(path: &Path) -> EpisodeResult<Json> {
 /// Locate and load the packaged default protocol (`expert_protocol.json`) using the same
 /// fixed search path as the default evidence archive (see [`crate::episode::resource_path`]).
 pub fn load_default_protocol() -> EpisodeResult<Json> {
-    let path = crate::episode::resource_path("expert_protocol.json")
-        .ok_or_else(|| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
+    let path = match crate::episode::resource_path("expert_protocol.json") {
+        Some(path) => path,
+        None => {
+            let expected = std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
+                .unwrap_or_else(|| std::path::PathBuf::from("."))
+                .join("resources")
+                .join("qagent")
+                .join("knowledge")
+                .join("expert_protocol.json");
+            let error = std::io::Error::from(std::io::ErrorKind::NotFound);
+            return Err(crate::persist::python_errno_error(&error, Some(&expected)));
+        }
+    };
     load_protocol(&path)
 }

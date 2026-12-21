@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use qagent_llm::{
     client_with_transport, CancelToken, ChatRequest, ClientConfig, ClientOptions, EventSink,
-    ManualClock, ModelEvent, RecordingSleeper, Redactor, ScriptedReply, ScriptedTransport,
-    StreamRequest, DEFAULT_TIMEOUT_SECS,
+    ManualClock, ModelEvent, NoopSink, RecordingSleeper, Redactor, ScriptedReply,
+    ScriptedTransport, StreamRequest, DEFAULT_TIMEOUT_SECS,
 };
 use serde_json::{json, Value};
 
@@ -484,6 +484,154 @@ async fn redirects_follow_httpx_semantics() {
         .unwrap_err();
     assert_eq!(error.class(), "APIStatusError");
     assert_eq!(not_redirect.requests(), 1);
+}
+
+#[tokio::test]
+async fn redirect_location_edges_match_httpx() {
+    let ok_body = br#"{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"#;
+    // Raw UTF-8 `Location: /café`, `%2e%2e` preservation, backslash preservation, and
+    // redirect-URL userinfo never becoming a Basic auth header.
+    for (label, location, expected_path, expected_auth) in [
+        ("utf8", "/café", "/caf%C3%A9", Some("bearer")),
+        ("userinfo", "userinfo", "/final", Some("bearer")),
+    ] {
+        let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+        let captures_handler = captures.clone();
+        let server = TestServer::start(move |request, stream, index| {
+            captures_handler.lock().unwrap().push(request);
+            if index == 1 {
+                let location = if location == "userinfo" {
+                    // Same host:port, userinfo in the redirect URL: httpx keeps Bearer and
+                    // does not add Basic auth from the URL.
+                    format!(
+                        "http://u:p@{}/final",
+                        captures_handler.lock().unwrap()[0]
+                            .header("host")
+                            .unwrap_or("127.0.0.1")
+                    )
+                } else {
+                    location.to_string()
+                };
+                respond(stream, 302, &[("Location", location.as_str())], b"moved");
+            } else {
+                respond(
+                    stream,
+                    200,
+                    &[("Content-Type", "application/json")],
+                    ok_body,
+                );
+            }
+            index < 2
+        });
+        let client = client_for(&server, loopback_options());
+        client
+            .create(&ChatRequest::new(
+                "fake",
+                vec![qagent_llm::user_message("x")],
+            ))
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {error:?}"));
+        let recorded = captures.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2, "{label}");
+        assert_eq!(recorded[1].method, "GET", "{label}");
+        assert_eq!(recorded[1].path, expected_path, "{label}");
+        let authorization = recorded[1].header("authorization").unwrap_or_default();
+        if expected_auth == Some("bearer") {
+            assert_eq!(authorization, format!("Bearer {KEY}"), "{label}");
+        }
+        assert!(
+            !authorization.starts_with("Basic "),
+            "{label}: unexpected Basic auth {authorization}"
+        );
+    }
+
+    // Known deviations (REVIEW-2 N-P2-3 items 2 and 5): httpx preserves `%2e%2e` dot segments
+    // and literal backslashes in paths, while reqwest's `url` crate normalizes both before
+    // sending (`/v1/%2e%2e/final` → `/final`, `/v1\final` → `/v1/final`). The redirect
+    // resolution keeps them, but the HTTP client rewrites the request target; fixing this
+    // needs a raw-path HTTP client (hyper/http) instead of `reqwest::Url`.
+    for (location, expected_path) in [("/v1/%2e%2e/final", "/final"), ("/v1\\final", "/v1/final")] {
+        let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+        let captures_handler = captures.clone();
+        let server = TestServer::start(move |request, stream, index| {
+            captures_handler.lock().unwrap().push(request);
+            if index == 1 {
+                respond(stream, 302, &[("Location", location)], b"moved");
+            } else {
+                respond(
+                    stream,
+                    200,
+                    &[("Content-Type", "application/json")],
+                    ok_body,
+                );
+            }
+            index < 2
+        });
+        let client = client_for(&server, loopback_options());
+        client
+            .create(&ChatRequest::new(
+                "fake",
+                vec![qagent_llm::user_message("x")],
+            ))
+            .await
+            .unwrap();
+        let recorded = captures.lock().unwrap().clone();
+        assert_eq!(recorded[1].path, expected_path, "{location}");
+    }
+
+    // `Location: http:/final` has a scheme but no host: httpx fills in the previous host and
+    // the scheme's default port (80), so the request fails to connect instead of staying on
+    // the loopback server.
+    let source = TestServer::start(|_request, stream, _| {
+        respond(stream, 302, &[("Location", "http:/final")], b"moved");
+        false
+    });
+    let client = client_for(&source, loopback_options());
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    // Refused (APIConnectionError) or filtered/timeout (APITimeoutError) on port 80 both mean
+    // the request left the loopback server for 127.0.0.1:80 instead of following `/final`.
+    assert!(
+        matches!(error.class(), "APIConnectionError" | "APITimeoutError"),
+        "unexpected error class {}",
+        error.class()
+    );
+    assert_eq!(source.requests(), 1);
+}
+
+#[tokio::test]
+async fn closed_client_rejects_later_calls_like_the_sdk() {
+    let server = TestServer::start(|_request, stream, _| {
+        respond(stream, 200, &[("Content-Type", "application/json")], b"{}");
+        false
+    });
+    let client = client_for(&server, loopback_options());
+    client.close().await;
+    client.close().await; // closing twice stays harmless
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    let cancel = CancelToken::new();
+    let error = client
+        .streamed_message(
+            &StreamRequest::new("fake", vec![qagent_llm::user_message("x")], Some(vec![])),
+            &NoopSink,
+            &cancel,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    assert_eq!(server.requests(), 0);
 }
 
 #[tokio::test]

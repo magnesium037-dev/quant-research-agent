@@ -15,6 +15,7 @@
 //!   The stream is closed on every exit path before post-loop validation/events.
 
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -154,6 +155,9 @@ pub struct OpenAiClient {
     options: ClientOptions,
     redactor: Redactor,
     last_started: Mutex<Option<Duration>>,
+    /// `client.close()` makes the httpx client unusable; later calls raise
+    /// `APIConnectionError`, matching the Python SDK.
+    closed: AtomicBool,
 }
 
 impl OpenAiClient {
@@ -177,6 +181,7 @@ impl OpenAiClient {
             options,
             redactor,
             last_started: Mutex::new(last_started),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -244,6 +249,9 @@ impl OpenAiClient {
     /// Non-streaming `chat.completions.create` equivalent. Exactly one logical request chain
     /// is sent; non-2xx responses become the Python SDK's status exception class.
     pub async fn create(&self, request: &ChatRequest) -> Result<ChatResponse, ModelError> {
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(ModelError::api_connection());
+        }
         let body = request.to_body()?;
         self.pace().await;
         let response = self
@@ -278,6 +286,9 @@ impl OpenAiClient {
         events: &dyn EventSink,
         cancel: &CancelToken,
     ) -> Result<AssistantMessage, ModelError> {
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(ModelError::api_connection());
+        }
         let body = request.to_body()?;
         self.pace().await;
         // Like the SDK's `create(stream=True)`, cancellation is not observed until the
@@ -335,27 +346,12 @@ impl OpenAiClient {
                     return Ok(true);
                 }
                 let value = pyjson::loads(&event.data)?;
-                // SDK `__stream__` Assistants special case: `event: thread.*` wraps the data
-                // in `{"data": ..., "event": ...}`; the wrapped chunk has no `choices` and is
-                // skipped. (`sse.event == "error"` inside that branch is unreachable because
-                // the event starts with `thread.`.)
-                if event
-                    .event
-                    .as_deref()
-                    .is_some_and(|name| name.starts_with("thread."))
-                {
-                    return Ok(false);
-                }
-                if let Some(object) = value.as_object() {
-                    if let Some(error) = object.get("error") {
-                        if pyjson::py_truthy(error) {
-                            return Err(ModelError::stream_api_error(error));
-                        }
-                    }
-                }
-                let chunk = Chunk::from_value(&value)?;
-                assembler.apply_chunk(chunk, events, &self.redactor)?;
-                Ok(false)
+                let outcome =
+                    process_stream_event(&event, &value, &mut assembler, events, &self.redactor);
+                // Deep provider extras are parsed by CPython but overflow a small Rust stack
+                // on recursive drop; tear the parsed value down iteratively.
+                pyjson::drop_deep(value);
+                outcome
             })?;
             if stopped {
                 done = true;
@@ -372,8 +368,40 @@ impl OpenAiClient {
 
     pub async fn close(&self) {
         // reqwest's pooled client releases connections when dropped; streams are closed by
-        // their guards. Nothing else to release.
+        // their guards. Mark the client closed so later calls fail like the Python SDK.
+        self.closed.store(true, Ordering::SeqCst);
     }
+}
+
+/// One SSE event after `[DONE]` filtering: thread.* skip, provider error, chunk assembly.
+fn process_stream_event(
+    event: &crate::sse::SseEvent,
+    value: &Value,
+    assembler: &mut StreamAssembler,
+    events: &dyn EventSink,
+    redactor: &Redactor,
+) -> Result<bool, ModelError> {
+    // SDK `__stream__` Assistants special case: `event: thread.*` wraps the data in
+    // `{"data": ..., "event": ...}`; the wrapped chunk has no `choices` and is skipped.
+    // (`sse.event == "error"` inside that branch is unreachable because the event starts
+    // with `thread.`.)
+    if event
+        .event
+        .as_deref()
+        .is_some_and(|name| name.starts_with("thread."))
+    {
+        return Ok(false);
+    }
+    if let Some(object) = value.as_object() {
+        if let Some(error) = object.get("error") {
+            if pyjson::py_truthy(error) {
+                return Err(ModelError::stream_api_error(error));
+            }
+        }
+    }
+    let chunk = Chunk::from_value(value)?;
+    assembler.apply_chunk(chunk, events, redactor)?;
+    Ok(false)
 }
 
 impl ModelClient for OpenAiClient {

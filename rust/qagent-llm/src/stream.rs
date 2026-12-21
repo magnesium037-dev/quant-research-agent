@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 use crate::error::{ModelError, MAX_CONTEXT, MAX_TOOL_ARGUMENTS, MAX_TOOL_CALLS};
 use crate::redact::Redactor;
 use crate::runtime::{CancelToken, Clock};
-use crate::wire::{AssistantMessage, Chunk, ToolCall};
+use crate::wire::{AssistantMessage, Chunk, ToolCall, ToolIndex};
 
 /// Preview emit interval (`time.monotonic() - last_update >= 0.05`).
 pub const PREVIEW_INTERVAL: Duration = Duration::from_millis(50);
@@ -98,14 +98,14 @@ impl EventSink for NoopSink {
 
 #[derive(Debug)]
 struct ToolBuffer {
-    index: Option<i64>,
+    index: ToolIndex,
     id: String,
     name: String,
     arguments: String,
 }
 
 impl ToolBuffer {
-    fn new(index: Option<i64>) -> Self {
+    fn new(index: ToolIndex) -> Self {
         Self {
             index,
             id: String::new(),
@@ -180,7 +180,11 @@ impl StreamAssembler {
             self.reasoning.push_str(&reasoning);
         }
         for part in choice.delta.tool_calls {
-            let slot = match self.tools.iter().position(|tool| tool.index == part.index) {
+            let slot = match self
+                .tools
+                .iter()
+                .position(|tool| tool.index.python_key_eq(&part.index))
+            {
                 Some(position) => position,
                 None => {
                     self.tools.push(ToolBuffer::new(part.index));

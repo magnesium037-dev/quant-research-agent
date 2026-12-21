@@ -138,7 +138,14 @@ impl ModelError {
         };
         let mut err = Self::exception("APIError", message.clone());
         err.provider_message = Some(message);
-        if let Some(object) = error.as_object() {
+        // `safe_model_error` receives `exc.body` = `data["error"]` and drills one more
+        // `body.get("error", body)` level (nested `{"error":{"error":{...}}}` provider
+        // envelopes). Non-dict bodies become `{}` in the pilot projection.
+        let safe = match error.as_object() {
+            Some(object) => object.get("error").unwrap_or(error),
+            None => &Value::Null,
+        };
+        if let Some(object) = safe.as_object() {
             err.error_code = object
                 .get("code")
                 .and_then(Value::as_str)
@@ -147,6 +154,10 @@ impl ModelError {
                 .get("type")
                 .and_then(Value::as_str)
                 .map(str::to_string);
+            // `safe_model_error` reads the message from the drilled-down `error` object.
+            if let Some(message) = object.get("message") {
+                err.provider_message = Some(crate::pyjson::py_str(message));
+            }
         }
         err
     }
@@ -168,6 +179,16 @@ impl ModelError {
         // `_make_status_error_from_response` calls `json.loads(err_text)` on the stripped
         // `response.text`; use the CPython-compatible decoder so NaN/Infinity etc. match.
         let body: Option<Value> = crate::pyjson::loads(trimmed).ok();
+        if let Some(value) = &body {
+            // Python builds `f"Error code: {status} - {body}"` (dict repr); deeply nested
+            // error bodies raise `RecursionError` there instead of overflowing a stack.
+            if !crate::pyjson::depth_within(value, 256) {
+                return Self::exception(
+                    "RecursionError",
+                    "maximum recursion depth exceeded while formatting an error body",
+                );
+            }
+        }
         let err_msg = match &body {
             Some(value) => format!("Error code: {status} - {value}"),
             None if trimmed.is_empty() => format!("Error code: {status}"),
@@ -184,7 +205,13 @@ impl ModelError {
             Some(other) => other.clone(),
             None => Value::String(trimmed.to_string()),
         };
-        if let Some(object) = data.as_object() {
+        // `safe_model_error`: `body` is the SDK's `exc.body` (= `data`), then
+        // `error = body.get("error", body)` drills into a nested error envelope.
+        let safe = match data.as_object() {
+            Some(object) => object.get("error").unwrap_or(&data),
+            None => &Value::Null,
+        };
+        if let Some(object) = safe.as_object() {
             err.error_code = object
                 .get("code")
                 .and_then(Value::as_str)
@@ -195,20 +222,22 @@ impl ModelError {
                 .map(str::to_string);
             if let Some(message) = object.get("message") {
                 // pilot: str(error.get("message", "")).lower()
-                if !message.is_null() {
-                    err.provider_message = Some(crate::pyjson::py_str(message));
-                }
+                err.provider_message = Some(crate::pyjson::py_str(message));
             }
         }
         err.retry_after = retry_after.and_then(|value| {
             // pilot: str(retry_after).replace(".", "", 1).isdigit()
             let numeric = value.replacen('.', "", 1);
-            if !numeric.is_empty() && numeric.bytes().all(|byte| byte.is_ascii_digit()) {
+            if crate::pyjson::python_isdigit(&numeric) {
                 Some(value.to_string())
             } else {
                 None
             }
         });
+        crate::pyjson::drop_deep(data);
+        if let Some(body) = body {
+            crate::pyjson::drop_deep(body);
+        }
         err
     }
 

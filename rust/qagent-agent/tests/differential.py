@@ -423,6 +423,9 @@ def run_python(scenario):
         if options.get("home"):
             home = tempfile.mkdtemp(prefix="qagent-agent-py-")
             store = FakeStoreWithHome(home)
+            if options.get("paper_fixture"):
+                source = Path(options["paper_fixture"])
+                shutil.copytree(source, Path(home), dirs_exist_ok=True)
         for run in scenario.get("runs", []):
             store.with_run(run["id"], run.get("question", ""), run.get("status", "completed"),
                            run.get("result", None))
@@ -1258,7 +1261,100 @@ def scenarios():
         add(label, "测试",
             [resp_raw_arguments("call-0", "get_news", raw_args), resp_sections()])
 
-    return cases# ---------------------------------------------------------------------------
+    # ---- paper mode (real qagent-paper + shared state fixture) & G3 residual ---
+
+    PAPER_SID = "00000000000000000000000000000001"
+    PAPER_HOME = "rust/qagent-agent/tests/fixtures/paper-home"
+    PAPER_DONE = "rust/qagent-agent/tests/fixtures/paper-home-completed"
+
+    def paper_opts(fixture=PAPER_HOME, **extra):
+        value = {"home": True, "paper_fixture": fixture, "paper_session_id": PAPER_SID,
+                 "model": "fake"}
+        value.update(extra)
+        return value
+
+    add("paper_hold_success", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_observe", {}),
+         resp_tool("call-1", "paper_step", {"action": "hold", "decision_summary": "等待下次信号"}),
+         resp_text("等待下次调仓信号，保持观察。")],
+        options=paper_opts())
+    add("paper_execute_success", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_step",
+                   {"action": "execute", "decision_summary": "按固定策略执行"}),
+         resp_text("按固定策略执行，关注回撤扩大与失效条件。")],
+        options=paper_opts())
+    add("paper_numeric_prose_gate", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_step", {"action": "hold", "decision_summary": "等待"}),
+         resp_text("已完成 1 步。")],
+        options=paper_opts())
+    add("paper_citation_gate", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_step", {"action": "hold", "decision_summary": "等待"}),
+         resp_text("参考 [S9] 与 https://fake.test")],
+        options=paper_opts())
+    add("paper_no_step", "请完成一次虚拟盘决策",
+        [resp_text("先观察。")],
+        options=paper_opts())
+    add("paper_repeat_step", "请完成一次虚拟盘决策",
+        [resp_tools([("call-0", "paper_step", {"action": "hold", "decision_summary": "等待"}),
+                     ("call-1", "paper_step", {"action": "execute", "decision_summary": "再次推进"})]),
+         resp_text("已推进一次，保持观察。")],
+        options=paper_opts())
+    add("paper_step_blank", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_step", {"action": "hold", "decision_summary": "\u001c"}),
+         resp_text("等待。")],
+        options=paper_opts())
+    add("paper_unknown_case_id", "请完成一次虚拟盘决策",
+        [resp_tool("call-0", "paper_step",
+                   {"action": "execute", "decision_summary": "执行", "case_ids": ["ABC"]}),
+         resp_text("按策略观察。")],
+        options=paper_opts())
+    add("paper_completed_session", "请完成一次虚拟盘决策",
+        [resp_text("无需推进。")],
+        options=paper_opts(fixture=PAPER_DONE))
+
+    blocked_null = plan_variant(status="data_blocked", action="data_blocked", reason=None)
+    add("plan_blocked_reason_null", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("好的。")],
+        dispatcher={"default": {"result": blocked_null}})
+    blocked_int = plan_variant(status="data_blocked", action="data_blocked", reason=5)
+    add("plan_blocked_reason_int", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("好的。")],
+        dispatcher={"default": {"result": blocked_int}})
+    for label, assumptions_value in [
+        ("plan_fee_assumptions_list", [1]),
+        ("plan_fee_assumptions_null", None),
+        ("plan_fee_assumptions_str", "x"),
+        ("plan_fee_assumptions_missing_bps", {"min_fee": 5}),
+    ]:
+        add(label, "今天买什么",
+            [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+            options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+            dispatcher={"default": {"result": plan_variant(base=ready_plan,
+                                                             fee_assumptions=assumptions_value)}})
+    add("plan_est_cash_bool", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(base=ready_plan,
+                                                         estimated_cash_after=True)}})
+    add("plan_refprice_null", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": row_plan(reference_price=None)}})
+    add("review_data_price_bool", "上次方案怎么样了",
+        [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_text("好的。")],
+        dispatcher={"overrides": {"review_plan": {"result": dict(
+            review_fixture,
+            data=[{"symbol": "510300", "reference_price": True, "latest_price": True,
+                   "price_change": True, "quote_time": "2026-09-25T15:00:00+08:00"}])}}})
+    add("propose_override_none", "测试",
+        [resp_tool("call-0", "propose_memory", {"text": "x"}), resp_text("收到。")],
+        dispatcher={"overrides": {"propose_memory": {"result": None}}})
+    add("plan_override_int", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        dispatcher={"default": {"result": 5}})
+    return cases
+
+# ---------------------------------------------------------------------------
 # Driver / comparison
 # ---------------------------------------------------------------------------
 

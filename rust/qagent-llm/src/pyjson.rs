@@ -200,11 +200,26 @@ fn write_python_string(text: &str, out: &mut String) {
 /// Render one JSON value the way CPython's `json.dumps` would.
 pub fn dumps(value: &Value, options: &DumpOptions) -> Result<String, ModelError> {
     let mut out = String::new();
-    write_value(value, options, &mut out)?;
+    write_value(value, options, &mut out, 0)?;
     Ok(out)
 }
 
-fn write_value(value: &Value, options: &DumpOptions, out: &mut String) -> Result<(), ModelError> {
+/// CPython's `json.dumps` raises `RecursionError` on deeply nested values instead of
+/// overflowing the C stack; keep a matching guard well below a small-thread stack limit.
+const MAX_ENCODE_DEPTH: usize = 800;
+
+fn write_value(
+    value: &Value,
+    options: &DumpOptions,
+    out: &mut String,
+    depth: usize,
+) -> Result<(), ModelError> {
+    if depth > MAX_ENCODE_DEPTH {
+        return Err(ModelError::exception(
+            "RecursionError",
+            "maximum recursion depth exceeded while encoding a JSON object",
+        ));
+    }
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
@@ -227,7 +242,7 @@ fn write_value(value: &Value, options: &DumpOptions, out: &mut String) -> Result
                         out.push(' ');
                     }
                 }
-                write_value(item, options, out)?;
+                write_value(item, options, out, depth + 1)?;
             }
             out.push(']');
         }
@@ -249,7 +264,7 @@ fn write_value(value: &Value, options: &DumpOptions, out: &mut String) -> Result
                 if !options.compact {
                     out.push(' ');
                 }
-                write_value(item, options, out)?;
+                write_value(item, options, out, depth + 1)?;
             }
             out.push('}');
         }
@@ -361,41 +376,231 @@ pub fn py_truthy(value: &Value) -> bool {
     }
 }
 
-/// Parse a base-10 Python `int()` string: ASCII whitespace trim, optional sign, digits with
-/// single underscores between digits. Returns the canonical decimal text (e.g. `+007` -> `7`,
-/// `-0` -> `0`). Used for Pydantic int coercion, `retry:` parsing, and config/usage checks.
+/// Unicode decimal-digit runs `(start, end, first_value)` for `str.isdecimal()` (CPython
+/// 3.12 Unicode 15.0). Each run increments the digit value by one per code point (mod 10).
+const DECIMAL_RUNS: [(u32, u32, u8); 64] = [
+    (48, 57, 0),
+    (1632, 1641, 0),
+    (1776, 1785, 0),
+    (1984, 1993, 0),
+    (2406, 2415, 0),
+    (2534, 2543, 0),
+    (2662, 2671, 0),
+    (2790, 2799, 0),
+    (2918, 2927, 0),
+    (3046, 3055, 0),
+    (3174, 3183, 0),
+    (3302, 3311, 0),
+    (3430, 3439, 0),
+    (3558, 3567, 0),
+    (3664, 3673, 0),
+    (3792, 3801, 0),
+    (3872, 3881, 0),
+    (4160, 4169, 0),
+    (4240, 4249, 0),
+    (6112, 6121, 0),
+    (6160, 6169, 0),
+    (6470, 6479, 0),
+    (6608, 6617, 0),
+    (6784, 6793, 0),
+    (6800, 6809, 0),
+    (6992, 7001, 0),
+    (7088, 7097, 0),
+    (7232, 7241, 0),
+    (7248, 7257, 0),
+    (42528, 42537, 0),
+    (43216, 43225, 0),
+    (43264, 43273, 0),
+    (43472, 43481, 0),
+    (43504, 43513, 0),
+    (43600, 43609, 0),
+    (44016, 44025, 0),
+    (65296, 65305, 0),
+    (66720, 66729, 0),
+    (68912, 68921, 0),
+    (69734, 69743, 0),
+    (69872, 69881, 0),
+    (69942, 69951, 0),
+    (70096, 70105, 0),
+    (70384, 70393, 0),
+    (70736, 70745, 0),
+    (70864, 70873, 0),
+    (71248, 71257, 0),
+    (71360, 71369, 0),
+    (71472, 71481, 0),
+    (71904, 71913, 0),
+    (72016, 72025, 0),
+    (72784, 72793, 0),
+    (73040, 73049, 0),
+    (73120, 73129, 0),
+    (73552, 73561, 0),
+    (92768, 92777, 0),
+    (92864, 92873, 0),
+    (93008, 93017, 0),
+    (120782, 120831, 0),
+    (123200, 123209, 0),
+    (123632, 123641, 0),
+    (124144, 124153, 0),
+    (125264, 125273, 0),
+    (130032, 130041, 0),
+];
+
+/// Ranges where CPython `str.isdigit()` is true (Numeric_Type=Decimal or Digit; includes
+/// superscripts such as `²`, circled digits and fullwidth digits). Used for `Retry-After`.
+const DIGIT_RANGES: [(u32, u32); 83] = [
+    (48, 57),
+    (178, 179),
+    (185, 185),
+    (1632, 1641),
+    (1776, 1785),
+    (1984, 1993),
+    (2406, 2415),
+    (2534, 2543),
+    (2662, 2671),
+    (2790, 2799),
+    (2918, 2927),
+    (3046, 3055),
+    (3174, 3183),
+    (3302, 3311),
+    (3430, 3439),
+    (3558, 3567),
+    (3664, 3673),
+    (3792, 3801),
+    (3872, 3881),
+    (4160, 4169),
+    (4240, 4249),
+    (4969, 4977),
+    (6112, 6121),
+    (6160, 6169),
+    (6470, 6479),
+    (6608, 6618),
+    (6784, 6793),
+    (6800, 6809),
+    (6992, 7001),
+    (7088, 7097),
+    (7232, 7241),
+    (7248, 7257),
+    (8304, 8304),
+    (8308, 8313),
+    (8320, 8329),
+    (9312, 9320),
+    (9332, 9340),
+    (9352, 9360),
+    (9450, 9450),
+    (9461, 9469),
+    (9471, 9471),
+    (10102, 10110),
+    (10112, 10120),
+    (10122, 10130),
+    (42528, 42537),
+    (43216, 43225),
+    (43264, 43273),
+    (43472, 43481),
+    (43504, 43513),
+    (43600, 43609),
+    (44016, 44025),
+    (65296, 65305),
+    (66720, 66729),
+    (68160, 68163),
+    (68912, 68921),
+    (69216, 69224),
+    (69714, 69722),
+    (69734, 69743),
+    (69872, 69881),
+    (69942, 69951),
+    (70096, 70105),
+    (70384, 70393),
+    (70736, 70745),
+    (70864, 70873),
+    (71248, 71257),
+    (71360, 71369),
+    (71472, 71481),
+    (71904, 71913),
+    (72016, 72025),
+    (72784, 72793),
+    (73040, 73049),
+    (73120, 73129),
+    (73552, 73561),
+    (92768, 92777),
+    (92864, 92873),
+    (93008, 93017),
+    (120782, 120831),
+    (123200, 123209),
+    (123632, 123641),
+    (124144, 124153),
+    (125264, 125273),
+    (127232, 127242),
+    (130032, 130041),
+];
+
+/// CPython `str.isdecimal()` value for one character.
+pub(crate) fn python_decimal_digit(ch: char) -> Option<u8> {
+    let code = ch as u32;
+    for (start, end, first) in DECIMAL_RUNS {
+        if (start..=end).contains(&code) {
+            return Some(((first as u32 + (code - start)) % 10) as u8);
+        }
+    }
+    None
+}
+
+/// CPython `str.isdigit()` for one character.
+fn python_digit_char(ch: char) -> bool {
+    let code = ch as u32;
+    DIGIT_RANGES
+        .iter()
+        .any(|(start, end)| (*start..=*end).contains(&code))
+}
+
+/// CPython `str.isdigit()` for a whole string (`Retry-After` validation in the pilot).
+pub fn python_isdigit(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(python_digit_char)
+}
+
+/// Parse a base-10 Python `int()` string: Unicode-whitespace trim (`str.strip()`), optional
+/// sign, Unicode decimal digits (Nd), single underscores between digits. Returns the
+/// canonical ASCII decimal text (e.g. `+007` -> `7`, `-0` -> `0`, `١٢` -> `12`).
+/// Used for Pydantic int coercion, `retry:` parsing, and config/usage checks.
 pub fn parse_python_int(text: &str) -> Option<String> {
-    let trimmed = text.trim_matches(|ch: char| ch.is_ascii_whitespace());
+    // `int()` strips `Py_UNICODE_ISSPACE` characters, which matches Rust `char::is_whitespace`
+    // (unlike `str.isspace()`, U+001C..U+001F are not accepted by `int()`).
+    let trimmed = text.trim_matches(char::is_whitespace);
     if trimmed.is_empty() {
         return None;
     }
-    let (negative, rest) = match trimmed.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    let mut chars = trimmed.chars().peekable();
+    let negative = match chars.peek() {
+        Some('-') => {
+            chars.next();
+            true
+        }
+        Some('+') => {
+            chars.next();
+            false
+        }
+        _ => false,
     };
-    if rest.is_empty() {
-        return None;
-    }
-    let bytes = rest.as_bytes();
     let mut digits = String::new();
     let mut previous_digit = false;
-    for (index, byte) in bytes.iter().enumerate() {
-        if byte.is_ascii_digit() {
-            digits.push(*byte as char);
+    while let Some(ch) = chars.next() {
+        if let Some(digit) = python_decimal_digit(ch) {
+            digits.push((b'0' + digit) as char);
             previous_digit = true;
-        } else if *byte == b'_' {
-            // Underscores only between digits.
-            if !previous_digit
-                || bytes
-                    .get(index + 1)
-                    .is_none_or(|next| !next.is_ascii_digit())
-            {
+        } else if ch == '_' {
+            // Underscores are only valid between two decimal digits.
+            let next_is_digit = chars
+                .peek()
+                .is_some_and(|next| python_decimal_digit(*next).is_some());
+            if !previous_digit || !next_is_digit {
                 return None;
             }
             previous_digit = false;
         } else {
             return None;
         }
+    }
+    if digits.is_empty() {
+        return None;
     }
     let digits = digits.trim_start_matches('0');
     let digits = if digits.is_empty() { "0" } else { digits };
@@ -525,7 +730,11 @@ pub fn unicode_decode_error(raw: &[u8], error: &std::str::Utf8Error) -> ModelErr
                 "'utf-8' codec can't decode {range}: unexpected end of data"
             ))
         }
-        Some(_) => {
+        Some(length) => {
+            // CPython reports the whole consumed sequence: the lead byte plus any valid
+            // continuation bytes before the offending byte (`bytes in position S-E`), or a
+            // single `byte 0xNN in position S` when only the lead byte was consumed.
+            let end = valid_up_to + length.max(1);
             let lead = byte;
             let reason = if lead < 0x80
                 || (0x80..=0xBF).contains(&lead)
@@ -536,8 +745,13 @@ pub fn unicode_decode_error(raw: &[u8], error: &std::str::Utf8Error) -> ModelErr
             } else {
                 "invalid continuation byte"
             };
+            let range = if end - valid_up_to <= 1 {
+                format!("byte 0x{byte:02x} in position {valid_up_to}")
+            } else {
+                format!("bytes in position {valid_up_to}-{}", end - 1)
+            };
             ModelError::unicode_decode_error(format!(
-                "'utf-8' codec can't decode byte 0x{byte:02x} in position {valid_up_to}: {reason}"
+                "'utf-8' codec can't decode {range}: {reason}"
             ))
         }
     }
@@ -581,11 +795,27 @@ fn detect_encoding(bytes: &[u8]) -> &'static str {
     "utf-8"
 }
 
-fn decode_utf16(raw: &[u8], little_endian: bool) -> Result<String, ModelError> {
+/// CPython `utf-16-le`/`utf-16-be` decode with `errors="surrogatepass"` (what
+/// `json.loads(bytes)` uses) and exact `UnicodeDecodeError` text for truncation. `raw` is the
+/// byte slice after an optional BOM; `offset` is the BOM length so reported positions refer to
+/// the original bytes, and `codec` is the endian-specific codec name CPython reports even
+/// when the caller used `decode("utf-16")`. Lone surrogates are accepted by `surrogatepass`;
+/// Rust strings cannot hold them, so they become U+FFFD (documented deviation, same as
+/// `\uD800` escapes).
+fn decode_utf16(
+    raw: &[u8],
+    little_endian: bool,
+    codec: &str,
+    offset: usize,
+) -> Result<String, ModelError> {
+    let truncated = |position: usize, byte: u8| {
+        ModelError::unicode_decode_error(format!(
+            "'{codec}' codec can't decode byte 0x{byte:02x} in position {position}: truncated data"
+        ))
+    };
     if !raw.len().is_multiple_of(2) {
-        return Err(ModelError::unicode_decode_error(
-            "'utf-16' codec can't decode bytes in position 0: truncated data".to_string(),
-        ));
+        let position = offset + raw.len() - 1;
+        return Err(truncated(position, raw[raw.len() - 1]));
     }
     let (pairs, _) = raw.as_chunks::<2>();
     let units: Vec<u16> = pairs
@@ -625,20 +855,44 @@ fn decode_utf16(raw: &[u8], little_endian: bool) -> Result<String, ModelError> {
     Ok(out)
 }
 
-fn decode_utf32(raw: &[u8], little_endian: bool) -> Result<String, ModelError> {
-    if !raw.len().is_multiple_of(4) {
-        return Err(ModelError::unicode_decode_error(
-            "'utf-32' codec can't decode bytes: truncated data".to_string(),
-        ));
+/// CPython `utf-32-le`/`utf-32-be` decode with `errors="surrogatepass"` (what
+/// `json.loads(bytes)` uses): surrogates are accepted (→ U+FFFD here), out-of-range code
+/// points and truncated trailing bytes raise the exact `UnicodeDecodeError` text.
+fn decode_utf32(
+    raw: &[u8],
+    little_endian: bool,
+    codec: &str,
+    offset: usize,
+) -> Result<String, ModelError> {
+    let remainder = raw.len() % 4;
+    if remainder != 0 {
+        let start = offset + raw.len() - remainder;
+        if remainder == 1 {
+            let byte = raw[raw.len() - 1];
+            return Err(ModelError::unicode_decode_error(format!(
+                "'{codec}' codec can't decode byte 0x{byte:02x} in position {start}: truncated data"
+            )));
+        }
+        return Err(ModelError::unicode_decode_error(format!(
+            "'{codec}' codec can't decode bytes in position {start}-{}: truncated data",
+            offset + raw.len() - 1
+        )));
     }
     let mut out = String::new();
     let (chunks, _) = raw.as_chunks::<4>();
-    for chunk in chunks {
+    for (index, chunk) in chunks.iter().enumerate() {
         let value = if little_endian {
             u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
         } else {
             u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
         };
+        if value > 0x10FFFF {
+            let position = offset + index * 4;
+            return Err(ModelError::unicode_decode_error(format!(
+                "'{codec}' codec can't decode bytes in position {position}-{}: code point not in range(0x110000)",
+                position + 3
+            )));
+        }
         match char::from_u32(value) {
             Some(ch) => out.push(ch),
             None => out.push('\u{FFFD}'),
@@ -656,44 +910,53 @@ fn decode_json_bytes(bytes: &[u8]) -> Result<String, ModelError> {
         "utf-8-sig" => decode_utf8_strict(&bytes[3..]),
         "utf-16" => {
             if bytes.starts_with(&[0xFF, 0xFE]) {
-                decode_utf16(&bytes[2..], true)
+                decode_utf16(&bytes[2..], true, "utf-16-le", 2)
             } else if bytes.starts_with(&[0xFE, 0xFF]) {
-                decode_utf16(&bytes[2..], false)
+                decode_utf16(&bytes[2..], false, "utf-16-be", 2)
             } else {
-                decode_utf16(bytes, true)
+                decode_utf16(bytes, true, "utf-16-le", 0)
             }
         }
-        "utf-16-le" => decode_utf16(bytes, true),
-        "utf-16-be" => decode_utf16(bytes, false),
+        "utf-16-le" => decode_utf16(bytes, true, "utf-16-le", 0),
+        "utf-16-be" => decode_utf16(bytes, false, "utf-16-be", 0),
         "utf-32" => {
             if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
-                decode_utf32(&bytes[4..], true)
+                decode_utf32(&bytes[4..], true, "utf-32-le", 4)
             } else if bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
-                decode_utf32(&bytes[4..], false)
+                decode_utf32(&bytes[4..], false, "utf-32-be", 4)
             } else {
-                decode_utf32(bytes, true)
+                decode_utf32(bytes, true, "utf-32-le", 0)
             }
         }
-        "utf-32-le" => decode_utf32(bytes, true),
-        "utf-32-be" => decode_utf32(bytes, false),
+        "utf-32-le" => decode_utf32(bytes, true, "utf-32-le", 0),
+        "utf-32-be" => decode_utf32(bytes, false, "utf-32-be", 0),
         _ => decode_utf8_strict(bytes),
     }
 }
 
-const MAX_JSON_DEPTH: usize = 2997;
+/// CPython's recursion budget is stack-depth dependent: at the frame depth of
+/// `json.loads(bytes)` (httpx `Response.json()`), 2995 nested containers parse and 2996 raise
+/// `RecursionError`; at the shallower frame depth of the SSE decoder and `model_config`'s
+/// `json.loads(str)`, 2997 parse and 2998 raise. Both limits were measured against CPython
+/// 3.12.10 on the reference paths; deeper values are rejected with `RecursionError` before a
+/// `serde_json::Value` is built (the parser runs on a 16 MiB worker stack).
+pub const MAX_JSON_DEPTH_BYTES: usize = 2995;
+pub const MAX_JSON_DEPTH_TEXT: usize = 2997;
 
 struct Parser {
     chars: Vec<char>,
     index: usize,
     depth: usize,
+    max_depth: usize,
 }
 
 impl Parser {
-    fn new(text: &str) -> Self {
+    fn new(text: &str, max_depth: usize) -> Self {
         Self {
             chars: text.chars().collect(),
             index: 0,
             depth: 0,
+            max_depth,
         }
     }
 
@@ -953,7 +1216,7 @@ impl Parser {
 
     fn enter(&mut self, container: &'static str) -> Result<(), ModelError> {
         self.depth += 1;
-        if self.depth > MAX_JSON_DEPTH {
+        if self.depth > self.max_depth {
             return Err(ModelError::exception(
                 "RecursionError",
                 format!(
@@ -1073,13 +1336,13 @@ fn nesting_hint(text: &str) -> usize {
     maximum
 }
 
-fn parse_document(text: &str) -> Result<Value, ModelError> {
+fn parse_document(text: &str, max_depth: usize) -> Result<Value, ModelError> {
     if nesting_hint(text) > 256 {
         let owned = text.to_string();
         let handle = std::thread::Builder::new()
             .name("qagent-json-deep".to_string())
             .stack_size(16 * 1024 * 1024)
-            .spawn(move || parse_document_inner(&owned))
+            .spawn(move || parse_document_inner(&owned, max_depth))
             .map_err(|_| ModelError::exception("RuntimeError", "unable to start JSON parser"))?;
         return handle.join().unwrap_or_else(|_| {
             Err(ModelError::exception(
@@ -1088,11 +1351,11 @@ fn parse_document(text: &str) -> Result<Value, ModelError> {
             ))
         });
     }
-    parse_document_inner(text)
+    parse_document_inner(text, max_depth)
 }
 
-fn parse_document_inner(text: &str) -> Result<Value, ModelError> {
-    let mut parser = Parser::new(text);
+fn parse_document_inner(text: &str, max_depth: usize) -> Result<Value, ModelError> {
+    let mut parser = Parser::new(text, max_depth);
     parser.skip_ws();
     if parser.index >= parser.chars.len() {
         return Err(parser.error(parser.index, "Expecting value"));
@@ -1112,14 +1375,140 @@ pub fn loads(text: &str) -> Result<Value, ModelError> {
             "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)",
         ));
     }
-    parse_document(text)
+    parse_document(text, MAX_JSON_DEPTH_TEXT)
 }
 
 /// Python `json.loads(bytes)`: detect UTF-8/16/32 (BOM and heuristics), strip BOM, then decode
 /// with CPython's `UnicodeDecodeError`/`JSONDecodeError` texts.
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value, ModelError> {
     let text = decode_json_bytes(bytes)?;
-    parse_document(&text)
+    parse_document(&text, MAX_JSON_DEPTH_BYTES)
+}
+
+/// Iteratively drop a JSON value. `serde_json::Value`'s own `Drop` is recursive and overflows
+/// a 1 MiB thread stack for the ~1700-deep objects CPython still parses successfully; callers
+/// holding values parsed from untrusted responses/config use this instead of plain drop.
+pub fn drop_deep(value: Value) {
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Array(mut items) => stack.append(&mut items),
+            Value::Object(mut map) => {
+                for (_, item) in map.iter_mut() {
+                    stack.push(std::mem::replace(item, Value::Null));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether `value` nests no deeper than `limit` containers (iterative, no recursion).
+pub fn depth_within(value: &Value, limit: usize) -> bool {
+    let mut stack: Vec<(&Value, usize)> = vec![(value, 0)];
+    while let Some((current, depth)) = stack.pop() {
+        match current {
+            Value::Array(items) => {
+                if depth >= limit {
+                    return false;
+                }
+                stack.extend(items.iter().map(|item| (item, depth + 1)));
+            }
+            Value::Object(map) => {
+                if depth >= limit {
+                    return false;
+                }
+                stack.extend(map.values().map(|item| (item, depth + 1)));
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Iterative deep clone of a JSON value. `serde_json::Value::clone` recurses and overflows a
+/// small stack on the deepest values CPython still accepts; use this when the value may be
+/// deeply nested (provider extras, message fields).
+pub fn clone_deep(root: &Value) -> Value {
+    enum Frame<'a> {
+        Array {
+            items: &'a [Value],
+            next: usize,
+            out: Vec<Value>,
+        },
+        Object {
+            entries: Vec<(&'a str, &'a Value)>,
+            next: usize,
+            out: Map<String, Value>,
+        },
+    }
+    let mut frames: Vec<Frame> = Vec::new();
+    let mut current: &Value = root;
+    let mut completed: Option<Value> = None;
+    loop {
+        if let Some(value) = completed.take() {
+            match frames.last_mut() {
+                None => return value,
+                Some(Frame::Array { items, next, out }) => {
+                    out.push(value);
+                    if *next < items.len() {
+                        current = &items[*next];
+                        *next += 1;
+                    } else {
+                        let Some(Frame::Array { out, .. }) = frames.pop() else {
+                            unreachable!("array frame");
+                        };
+                        completed = Some(Value::Array(out));
+                    }
+                }
+                Some(Frame::Object { entries, next, out }) => {
+                    let key = entries[*next - 1].0;
+                    out.insert(key.to_string(), value);
+                    if *next < entries.len() {
+                        current = entries[*next].1;
+                        *next += 1;
+                    } else {
+                        let Some(Frame::Object { out, .. }) = frames.pop() else {
+                            unreachable!("object frame");
+                        };
+                        completed = Some(Value::Object(out));
+                    }
+                }
+            }
+            continue;
+        }
+        match current {
+            Value::Array(items) => {
+                if items.is_empty() {
+                    completed = Some(Value::Array(Vec::new()));
+                } else {
+                    let first = &items[0];
+                    frames.push(Frame::Array {
+                        items,
+                        next: 1,
+                        out: Vec::with_capacity(items.len()),
+                    });
+                    current = first;
+                }
+            }
+            Value::Object(map) => {
+                if map.is_empty() {
+                    completed = Some(Value::Object(Map::new()));
+                } else {
+                    let entries: Vec<(&str, &Value)> =
+                        map.iter().map(|(key, item)| (key.as_str(), item)).collect();
+                    let first = entries[0].1;
+                    frames.push(Frame::Object {
+                        entries,
+                        next: 1,
+                        out: Map::with_capacity(map.len()),
+                    });
+                    current = first;
+                }
+            }
+            other => completed = Some(other.clone()),
+        }
+    }
 }
 
 /// Decode an HTTP response body as text the way httpx's `Response.text` does: use the
@@ -1155,7 +1544,7 @@ pub fn decode_response_text(headers: &[(String, String)], body: &[u8]) -> String
             } else {
                 body
             };
-            return decode_utf32(body, little).unwrap_or_default();
+            return decode_utf32(body, little, "utf-32", 0).unwrap_or_default();
         }
         let encoding = match label.as_str() {
             "utf-16" => Some(encoding_rs::UTF_16LE),
@@ -1417,5 +1806,94 @@ mod tests {
         );
         assert!(parse_python_int("1__0").is_none());
         assert!(parse_python_int("_10").is_none());
+    }
+
+    #[test]
+    fn python_int_and_isdigit_match_unicode_semantics() {
+        assert_eq!(parse_python_int("١٢").as_deref(), Some("12"));
+        assert_eq!(parse_python_int("１２").as_deref(), Some("12"));
+        assert_eq!(parse_python_int("\u{00a0}5").as_deref(), Some("5"));
+        assert_eq!(parse_python_int("5\u{3000}").as_deref(), Some("5"));
+        assert_eq!(parse_python_int("١_٢").as_deref(), Some("12"));
+        assert!(parse_python_int("²").is_none());
+        assert!(parse_python_int("\u{1c}5").is_none());
+        assert!(parse_python_int("\u{200b}5").is_none());
+        // Retry-After: CPython `str.isdigit()`.
+        for text in ["²", "¹", "٣", "１２", "①", "1", "15"] {
+            assert!(python_isdigit(text), "{text:?}");
+        }
+        for text in ["", "-1", "+1", "1e2", "½", "1 2", "nan", "x", "1.5"] {
+            assert!(!python_isdigit(text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn utf8_and_utf16_32_decode_errors_match_cpython() {
+        let decode = |raw: &[u8]| loads_bytes(raw).unwrap_err();
+        let text = |raw: &[u8]| decode(raw).visible_text();
+        assert_eq!(
+            text(b"data: \xe2\x82("),
+            "'utf-8' codec can't decode bytes in position 6-7: invalid continuation byte"
+        );
+        assert_eq!(
+            text(b"data: \xf0\x9f\x98\xe4\xb8\xad"),
+            "'utf-8' codec can't decode bytes in position 6-8: invalid continuation byte"
+        );
+        assert_eq!(
+            text(b"data: \xed\xa0\x80"),
+            "'utf-8' codec can't decode byte 0xed in position 6: invalid continuation byte"
+        );
+        assert_eq!(
+            text(b"data: \xc0\xaf"),
+            "'utf-8' codec can't decode byte 0xc0 in position 6: invalid start byte"
+        );
+        // UTF-16/32 truncation names the endian-specific codec and real byte positions.
+        assert_eq!(
+            text(b"{\x00}\x00 \x00x"),
+            "'utf-16-le' codec can't decode byte 0x78 in position 6: truncated data"
+        );
+        assert_eq!(
+            text(b"\x00{\x00}\x00 x"),
+            "'utf-16-be' codec can't decode byte 0x78 in position 6: truncated data"
+        );
+        assert_eq!(
+            text(b"\xff\xfe{\x00}\x00 \x00x"),
+            "'utf-16-le' codec can't decode byte 0x78 in position 8: truncated data"
+        );
+        assert_eq!(
+            text(b"\x00\x00\x00{\x00\x00\x00}\x00"),
+            "'utf-32-be' codec can't decode byte 0x00 in position 8: truncated data"
+        );
+        assert_eq!(
+            text(b"{\x00\x00\x00}\x00\x00\x00 \x00"),
+            "'utf-32-le' codec can't decode bytes in position 8-9: truncated data"
+        );
+        // `json.loads(bytes)` decodes with surrogatepass: lone surrogates parse on to the
+        // JSON decoder instead of raising UnicodeDecodeError.
+        let error = decode(b"\x00\xd8");
+        assert_eq!(error.class(), "JSONDecodeError");
+        let error = decode(b"\x00\x00\xd8\x00");
+        assert_eq!(error.class(), "JSONDecodeError");
+    }
+
+    #[test]
+    fn deep_values_parse_and_drop_iteratively() {
+        // 1700 nested objects: the old recursive drop overflowed llm-driver's 1 MiB stack.
+        for n in [1700usize, 2995] {
+            let deep = format!("{}{}{}", "{\"a\":".repeat(n), "1", "}".repeat(n));
+            let value = loads(&deep).unwrap();
+            assert!(depth_within(&value, 4000));
+            drop_deep(value);
+        }
+        let too_deep = format!("{}{}{}", "{\"a\":".repeat(2998), "1", "}".repeat(2998));
+        assert_eq!(loads(&too_deep).unwrap_err().class(), "RecursionError");
+        let bytes_deep = format!("{}{}{}", "{\"a\":".repeat(2996), "1", "}".repeat(2996));
+        assert_eq!(
+            loads_bytes(bytes_deep.as_bytes()).unwrap_err().class(),
+            "RecursionError"
+        );
+        // `clone_deep` keeps the full value (used for config values).
+        let value = loads("{\"a\":[1,2,{\"b\":true}]}").unwrap();
+        assert_eq!(clone_deep(&value), value);
     }
 }

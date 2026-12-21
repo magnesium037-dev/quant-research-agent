@@ -71,83 +71,104 @@ pub fn parse_when(value: &qagent_paper::Json) -> Option<Stamp> {
 }
 
 fn parse_stamp(text: &str) -> Option<Stamp> {
-    let char_len = text.chars().count();
-    if char_len == 10 {
+    // `_when` has no length limit; `evidence_timestamp` applies the 80-character bound
+    // before calling this.
+    if text.chars().count() == 10 {
         let date = parse_py_date(text).ok()?;
         return Some(end_of_day(date));
-    }
-    if char_len > 80 {
-        return None;
     }
     parse_aware_datetime(text)
 }
 
-/// Python `datetime.fromisoformat` subset used by `_timestamp` / `_when`:
-/// extended/basic calendar and ISO week dates, `T`/space (one char) separator,
-/// extended/basic times, `.`/`,` fractions truncated to microseconds, optional `Z`
-/// (uppercase only), `±HH`, `±HHMM`, `±HH:MM`, `±HHMMSS`, `±HH:MM:SS` and blanks between the
-/// time and offset. Naive timestamps return `None` (the callers reject them).
+/// Python 3.12 `datetime.fromisoformat` subset used by `_timestamp` / `_when`:
+/// extended/basic calendar and ISO-week dates, any single non-digit non-`Z` separator,
+/// extended/basic times (`HH`, `HH:MM`, `HH:MM:SS`, `HHMM`, `HHMMSS`, fractions with `.` or
+/// `,` including an empty fraction, truncated to microseconds), optional `Z`/`z` rules,
+/// `±HH`, `±HHMM`, `±HHMMSS`, `±HH:MM`, `±HH:MM:SS`, a `:FF` fractional 4th segment, offset
+/// fractions, offset components normalised by total seconds (<24h), and at most one space or
+/// tab between the time and the offset/`Z`. Naive timestamps return `None`.
 fn parse_aware_datetime(text: &str) -> Option<Stamp> {
-    // Date prefix: extended/week (10 chars) or basic (8 digits).
+    // Date prefix: extended calendar/week (10 chars), basic calendar (8 digits), or basic
+    // ISO week (8 chars `YYYYWwwD`).
     let (date, date_len) = {
-        let first10 = text.get(0..10);
-        let candidate = first10.and_then(|prefix| {
-            if prefix.as_bytes().get(4) == Some(&b'-') || prefix.as_bytes().get(4) == Some(&b'W') {
+        let extended = text.get(0..10).and_then(|prefix| {
+            if prefix.as_bytes().get(4) == Some(&b'-') {
                 parse_py_date(prefix).ok().map(|date| (date, 10usize))
             } else {
                 None
             }
         });
-        match candidate {
+        match extended {
             Some(found) => found,
             None => {
                 let prefix = text.get(0..8)?;
-                if !prefix.bytes().all(|byte| byte.is_ascii_digit()) {
+                let bytes = prefix.as_bytes();
+                let basic = bytes.iter().all(|byte| byte.is_ascii_digit())
+                    || (bytes[4] == b'W'
+                        && bytes
+                            .iter()
+                            .enumerate()
+                            .all(|(index, byte)| index == 4 || byte.is_ascii_digit()));
+                if !basic {
                     return None;
                 }
                 (parse_py_date(prefix).ok()?, 8usize)
             }
         }
     };
-    // Exactly one separator char between date and time (Python accepts any non-digit char).
     let rest = text.get(date_len..)?;
     let mut chars = rest.chars();
     let separator = chars.next()?;
-    if separator.is_ascii_digit() {
+    // Python accepts any single non-digit separator except `Z`/`z` (and never a digit).
+    if separator.is_ascii_digit() || matches!(separator, 'Z' | 'z') {
         return None;
     }
     let rest = chars.as_str();
     if rest.is_empty() {
         return None;
     }
-    // Offset starts at the first sign or Z/z after the time; blanks may precede it.
-    let offset_index = rest
-        .char_indices()
-        .find(|(_, ch)| matches!(ch, '+' | '-' | 'Z' | 'z'))
-        .map(|(index, _)| index);
-    let (time_text, offset_text) = match offset_index {
-        Some(index) => {
-            let (time_part, offset_part) = rest.split_at(index);
-            (time_part.trim_end_matches([' ', '\t']), offset_part)
-        }
-        None => (rest.trim_end_matches([' ', '\t']), ""),
+    // Offset starts at the first sign after the separator (time never contains a sign).
+    let (time_raw, offset_text) = match rest.find(['+', '-']) {
+        Some(index) => (&rest[..index], Some(&rest[index..])),
+        None => (rest, None),
     };
-    if offset_text.is_empty() || offset_text.chars().any(|ch| ch.is_whitespace()) {
-        return None;
+    // At most one space/tab may separate the time from the offset or trailing `Z`.
+    let mut time_part = time_raw;
+    if let Some(stripped) = time_part.strip_suffix(' ') {
+        time_part = stripped;
+    } else if let Some(stripped) = time_part.strip_suffix('\t') {
+        time_part = stripped;
     }
-    let (hour, minute, second, microsecond) = parse_time_part(time_text)?;
-    let offset_secs = parse_offset_part(offset_text)?;
-    let value = PyDateTime::new(
-        date.year(),
-        date.month() as u8,
-        date.day() as u8,
-        hour,
-        minute,
-        second,
-        microsecond,
-        offset_secs,
-    );
-    Some(Stamp::from_pydatetime(&value))
+    let offset_micros: i64;
+    match offset_text {
+        Some(offset) => {
+            if time_part.ends_with('z') {
+                time_part = &time_part[..time_part.len() - 1];
+            } else if time_part.ends_with('Z') {
+                return None;
+            }
+            offset_micros = parse_offset_micros(offset)?;
+        }
+        None => {
+            // Naive timestamps are rejected by `_timestamp` and return None for `_when`.
+            let stripped = time_part.strip_suffix('Z')?;
+            time_part = stripped
+                .strip_suffix(' ')
+                .or_else(|| stripped.strip_suffix('\t'))
+                .unwrap_or(stripped);
+            offset_micros = 0;
+        }
+    }
+    let (hour, minute, second, microsecond) = parse_time_part(time_part)?;
+    let days = qagent_data::time::date_to_days(date);
+    let local_micros = days * 86_400_000_000
+        + i64::from(hour) * 3_600_000_000
+        + i64::from(minute) * 60_000_000
+        + i64::from(second) * 1_000_000
+        + i64::from(microsecond);
+    Some(Stamp {
+        micros: i128::from(local_micros) - i128::from(offset_micros),
+    })
 }
 
 fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
@@ -164,14 +185,18 @@ fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
     let microsecond = match fraction {
         None => 0,
         Some(digits) => {
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
+            if digits.is_empty() {
+                0
+            } else {
+                if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                let mut padded: String = digits.chars().take(6).collect();
+                while padded.len() < 6 {
+                    padded.push('0');
+                }
+                padded.parse::<u32>().ok()?
             }
-            let mut padded: String = digits.chars().take(6).collect();
-            while padded.len() < 6 {
-                padded.push('0');
-            }
-            padded.parse::<u32>().ok()?
         }
     };
     let (hour, minute, second);
@@ -191,6 +216,11 @@ fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
         } else {
             0
         };
+    } else if clock.len() == 2 && clock.bytes().all(|b| b.is_ascii_digit()) {
+        // `HH` alone is accepted (Python normalises `T10+08:00` to 10:00).
+        hour = clock.parse::<u8>().ok()?;
+        minute = 0;
+        second = 0;
     } else {
         if !matches!(clock.len(), 4 | 6) || !clock.bytes().all(|b| b.is_ascii_digit()) {
             return None;
@@ -209,58 +239,88 @@ fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
     Some((hour, minute, second, microsecond))
 }
 
-fn parse_offset_part(text: &str) -> Option<i32> {
-    if text == "Z" {
-        return Some(0);
+fn fraction_micros(digits: &str) -> Option<i64> {
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
     }
-    let bytes = text.as_bytes();
-    let (sign, rest) = match bytes.first()? {
-        b'+' => (1i32, &text[1..]),
-        b'-' => (-1i32, &text[1..]),
+    let mut padded: String = digits.chars().take(6).collect();
+    while padded.len() < 6 {
+        padded.push('0');
+    }
+    padded.parse::<i64>().ok()
+}
+
+/// `±offset` in microseconds (`±HH`, `±HHMM`, `±HHMMSS`, `±HH:MM[:SS[:FF]]`, fractional
+/// seconds via `.`/`,` or a 4th `:FF` segment, components normalised by total time; Python
+/// requires the absolute offset to stay strictly below 24 hours).
+fn parse_offset_micros(text: &str) -> Option<i64> {
+    let (sign, rest) = match text.as_bytes().first()? {
+        b'+' => (1i64, &text[1..]),
+        b'-' => (-1i64, &text[1..]),
         _ => return None,
     };
-    let (hours, minutes, seconds) = if rest.contains(':') {
-        let parts: Vec<&str> = rest.split(':').collect();
-        if !(2..=3).contains(&parts.len()) {
-            return None;
-        }
-        if parts
-            .iter()
-            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
+    if rest.is_empty() || rest.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        return None;
+    }
+    let (clock, dot_fraction) = match rest.find(['.', ',']) {
+        Some(index) => (&rest[..index], Some(&rest[index + 1..])),
+        None => (rest, None),
+    };
+    if clock.contains(['.', ',']) {
+        return None;
+    }
+    let (hours, minutes, seconds, fraction): (i64, i64, i64, Option<&str>);
+    if clock.contains(':') {
+        let parts: Vec<&str> = clock.split(':').collect();
+        if !(2..=4).contains(&parts.len())
+            || parts
+                .iter()
+                .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
         {
             return None;
         }
-        (
-            parts[0].parse::<i32>().ok()?,
-            parts[1].parse::<i32>().ok()?,
-            if parts.len() == 3 {
-                parts[2].parse::<i32>().ok()?
-            } else {
-                0
-            },
-        )
+        hours = parts[0].parse::<i64>().ok()?;
+        minutes = parts[1].parse::<i64>().ok()?;
+        seconds = if parts.len() >= 3 {
+            parts[2].parse::<i64>().ok()?
+        } else {
+            0
+        };
+        fraction = if parts.len() == 4 {
+            Some(parts[3])
+        } else {
+            dot_fraction
+        };
     } else {
-        if !matches!(rest.len(), 2 | 4 | 6) || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        if !matches!(clock.len(), 2 | 4 | 6) || !clock.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        (
-            rest[0..2].parse::<i32>().ok()?,
-            if rest.len() >= 4 {
-                rest[2..4].parse::<i32>().ok()?
-            } else {
-                0
-            },
-            if rest.len() == 6 {
-                rest[4..6].parse::<i32>().ok()?
-            } else {
-                0
-            },
-        )
+        hours = clock[0..2].parse::<i64>().ok()?;
+        minutes = if clock.len() >= 4 {
+            clock[2..4].parse::<i64>().ok()?
+        } else {
+            0
+        };
+        seconds = if clock.len() == 6 {
+            clock[4..6].parse::<i64>().ok()?
+        } else {
+            0
+        };
+        fraction = dot_fraction;
+    }
+    let frac = match fraction {
+        Some(digits) => fraction_micros(digits)?,
+        None => 0,
     };
-    if hours > 23 || minutes > 59 || seconds > 59 {
+    let total_seconds = hours * 3600 + minutes * 60 + seconds;
+    if !(0..86400).contains(&total_seconds) {
         return None;
     }
-    Some(sign * (hours * 3600 + minutes * 60 + seconds))
+    let micros = total_seconds * 1_000_000 + frac;
+    if micros >= 86_400_000_000 {
+        return None;
+    }
+    Some(sign * micros)
 }
 
 /// Date-only `YYYY-MM-DD` text from an execution day, for `_available` cutoff computation.

@@ -668,6 +668,72 @@ def scenarios(days, fixtures):
         {"op": "load_protocol", "path": "@home/big.json"},
     ]))
 
+    # --- REVIEW-2 boundary cases -------------------------------------------------------
+    # G1/G2: `_when` has no 80-char bound; timestamp grammar edges.
+    long_ts = ["2024-04-01T10:00:00." + "0" * 60 + "+08:00", "2024-04-01T10:00:00." + "1" * 60 + "+08:00"]
+    grammar_reject = ["2024-04-01Z10:00:00+08:00", "20240401Z10:00:00+08:00",
+                      "2024-W01-1Z10:00:00+08:00", "2024-04-01T10:00:00  +08:00",
+                      "2024-04-01T10:00:00  Z", "2024-04-01T10:00:00 \t+08:00"]
+    grammar_accept = ["2024W011T10:00:00+08:00", "2024-04-01T10+08:00",
+                      "2024-04-01T10:00:00.+08:00", "2024-04-01T10:00:00+08:00:00.5",
+                      "2024-04-01T10:00:00+08:60", "2024-04-01T10:00:00+0860",
+                      "2024-04-01T10:00:00+08:00:00:00", "2024-04-01T10:00:00z+08:00",
+                      "2024-04-01T10:00:00\t+08:00", "2024-04-01T10:00:00 Z"]
+    cases.append(case("assess_timestamp_edges", [
+        {"op": "assess", "trajectory": timestamp_traj(form)}
+        for form in grammar_reject + grammar_accept + long_ts
+    ]))
+    ts_edge_ops = []
+    all_edge_forms = grammar_reject + grammar_accept
+    for index, available in enumerate(all_edge_forms):
+        ts_edge_ops.append(create(label="abcdefghijklmnop"[index], sessions=2, sources=[{
+            "id": "m", "title": "资料", "available_at": available, "content": "正文"}]))
+    for index in range(len(all_edge_forms)):
+        ts_edge_ops.append({"op": "search", "episode": "abcdefghijklmnop"[index], "query": "", "limit": 8})
+    cases.append(case("timestamp_grammar_edges", ts_edge_ops))
+    # G5: Python str.split() treats U+001C..U+001F as whitespace.
+    cases.append(case("search_split_whitespace", [
+        create(sessions=2, sources=[{"id": "s1", "title": "ab", "available_at": "2024-04-01T10:00:00+08:00",
+                                     "content": "a b"}]),
+        *[{"op": "search", "query": query, "limit": 8}
+          for query in ["\x1c", "\x1f", "a\x1cb", "\x1c ", " ", "\t", "\u3000", "a b"]],
+    ]))
+    # G6: full Python casefold table (residual Greek/combining/ligature folds).
+    cases.append(case("search_casefold_residual", [
+        create(sessions=2, sources=[
+            {"id": "s1", "title": "beta", "available_at": "2024-04-01T10:00:00+08:00", "content": "beta β"},
+            {"id": "s2", "title": "n", "available_at": "2024-04-01T10:00:00+08:00", "content": "n \u02bcn"},
+            {"id": "s3", "title": "iota", "available_at": "2024-04-01T10:00:00+08:00",
+             "content": "iota \u03b9\u0308\u0301"},
+        ]),
+        *[{"op": "search", "query": query, "limit": 8}
+          for query in ["\u03d0", "\u0149", "\u0390", "\u03b2", "\u02bcn", "\u03b9\u0308\u0301"]],
+    ]))
+    # G7: exported error path containing a single quote (Python repr chooses double quotes).
+    cases.append(case("export_q'uote", [
+        create(sessions=1),
+        {"op": "block_exports"},
+        {"op": "export"},
+    ]))
+    cases.append(case("load_protocol_directory", [
+        {"op": "create", "fixture": "base1", "sessions": 2},
+        {"op": "load_protocol", "path": "@home"},
+    ]))
+    # G3: record_tool preserves non-string call_id JSON values; assess truthiness.
+    call_ids = [None, 0, False, 5, 5.0, "", "call-1", [1], {"a": 1}]
+    cases.append(case("bridge_record_call_id", [
+        create(sessions=1, sources=[]),
+        {"op": "rt_make_context"},
+        *[{"op": "record_tool_raw", "call_id": call_id, "name": "episode_observe",
+           "arguments": {}, "result": {"ok": True}, "cached": False} for call_id in call_ids],
+    ]))
+    tool_traj_ops = []
+    for call_id in call_ids:
+        traj = timestamp_traj("2024-04-01")
+        traj["steps"][0]["tools"][0]["call_id"] = call_id
+        tool_traj_ops.append({"op": "assess", "trajectory": traj})
+    cases.append(case("assess_tool_call_ids", tool_traj_ops))
+
     return {"protocol": "src/qagent/knowledge/expert_protocol.json",
             "fixtures": fixtures, "cases": cases}
 

@@ -5,7 +5,14 @@
     "python",
     "scripts/record_original.py"
   ],
+  "normalizers": {
+    "apprun": "(?:[A-Za-z]:)?[\\\\/][^\\s\"]*?rust-anything-app-run-[^\\\\/\\s\"]+"
+  },
   "timeout_secs": 30,
+  "effects": {
+    "db_reset": "python scripts/app_db_reset.py",
+    "db_dump": "python scripts/app_db_dump.py"
+  },
   "fresh": [
     "rust/qa-seed"
   ],
@@ -58,6 +65,10 @@
     "paper-export-completed",
     "paper-step-execute",
     "paper-step-hold",
-    "paper-step-completed"
+    "paper-step-completed",
+    "backtest-default-fixture",
+    "alloc-rebalance-fixture",
+    "plan-rebalance-fixture",
+    "review-success-fixture"
   ]
 }

@@ -13,10 +13,10 @@ use qagent_paper::Json;
 use serde_json::Value;
 
 use crate::error::{EpisodeError, EpisodeResult};
-use crate::json_ext::{py_str, set_key};
+use crate::json_ext::set_key;
 use crate::runtime::{
-    dispatch_episode, episode_tools, finalize_context, initial_messages, make_context, record_tool,
-    render_run,
+    dispatch_episode, episode_tools, finalize_context, initial_messages, make_context,
+    record_tool_json, render_run,
 };
 
 fn to_json(value: &Value) -> EpisodeResult<Json> {
@@ -88,15 +88,12 @@ pub fn record_tool_value(
     let mut json_context = to_json(context)?;
     let json_arguments = to_json(arguments)?;
     let json_result = to_json(result)?;
-    // `agent.EpisodeBridge::record_tool` passes the model tool-call id as a JSON value;
-    // the Python runtime records it as the string `tool.id`.
-    let call_id_text = match call_id {
-        Value::String(text) => text.clone(),
-        other => py_str(&to_json(other)?),
-    };
-    record_tool(
+    // `agent.EpisodeBridge::record_tool` passes the model tool-call id as a JSON value; the
+    // Python runtime stores `tool.id` verbatim (string, None, number, bool, list, object).
+    let call_id_json = to_json(call_id)?;
+    record_tool_json(
         &mut json_context,
-        &call_id_text,
+        &call_id_json,
         name,
         &json_arguments,
         &json_result,

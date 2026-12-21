@@ -48,6 +48,21 @@ fn env_reset() {
     }
 }
 
+fn copy_dir_all(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(target)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        let destination = target.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir_all(&path, &destination)?;
+        } else {
+            std::fs::copy(&path, &destination)?;
+        }
+    }
+    Ok(())
+}
+
 fn is_iso_utc(text: &str) -> bool {
     // `YYYY-MM-DDTHH:MM:SS[.ffffff]+00:00` (no regex dependency in the driver).
     let bytes = text.as_bytes();
@@ -187,6 +202,13 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
         let _ = std::fs::create_dir_all(&home);
         home_string = home.to_string_lossy().into_owned();
         store = store.with_home(home.clone());
+        if let Some(fixture) = options_value.get("paper_fixture").and_then(Value::as_str) {
+            // Copy the shared paper state into the temp home (`<home>/paper/*.json`).
+            let source = std::path::Path::new(fixture);
+            if let Err(error) = copy_dir_all(source, &home) {
+                eprintln!("driver: copy paper fixture failed: {error}");
+            }
+        }
     }
     if let Some(Value::Array(runs)) = scenario.get("runs") {
         for run in runs {

@@ -25,7 +25,7 @@ use qagent_episode::runner::{
 };
 use qagent_episode::runtime::{
     dispatch_episode, episode_tools, finalize_context, initial_messages, load_protocol,
-    make_context, record_tool, render_run,
+    make_context, record_tool, record_tool_json, render_run,
 };
 use qagent_episode::trajectory::clean;
 use qagent_episode::{
@@ -914,13 +914,17 @@ struct ScriptedBackend {
 }
 
 impl RunnerBackend for ScriptedBackend {
-    fn run_research(&self, request: &RunRequest<'_>) -> EpisodeResult<RunReply> {
+    fn run_research(&self, request: &mut RunRequest<'_>) -> EpisodeResult<RunReply> {
         let call_index = {
             let mut counter = self.call_counter.borrow_mut();
             *counter += 1;
             *counter
         };
         self.calls.borrow_mut().push(object(vec![
+            (
+                "home",
+                Json::Str(request.home.to_string_lossy().to_string()),
+            ),
             ("question", Json::Str(request.question.clone())),
             ("episode_session_id", Json::Str(request.episode_id.clone())),
             ("stream", Json::Bool(request.stream)),
@@ -930,11 +934,8 @@ impl RunnerBackend for ScriptedBackend {
             ),
             ("mode", Json::Str(self.mode.clone())),
         ]));
-        if let Some(callback) = request.on_progress {
-            callback(
-                "tokens",
-                &object(vec![("call", Json::int(call_index as i64))]),
-            );
+        if let Some(callback) = request.on_progress.as_deref_mut() {
+            callback("tokens", serde_json::json!({"call": call_index}));
         }
         if self.mode == "foreign" {
             return Ok(RunReply {
@@ -1534,6 +1535,36 @@ fn run_case(
                         });
                     fields.push(("result".to_string(), outcome(result)));
                 }
+                "record_tool_raw" => {
+                    let call_id = get(op, "call_id").cloned().unwrap_or(Json::Null);
+                    let name = get_str(op, "name").unwrap_or("episode_observe").to_string();
+                    let arguments = get(op, "arguments")
+                        .cloned()
+                        .unwrap_or_else(|| Json::Object(Vec::new()));
+                    let result_value = get(op, "result").cloned().unwrap_or(Json::Null);
+                    let cached = get(op, "cached").map(truthy).unwrap_or(false);
+                    let outcome_value = match state.rt.context.as_mut() {
+                        Some(context) => {
+                            record_tool_json(
+                                context,
+                                &call_id,
+                                &name,
+                                &arguments,
+                                &result_value,
+                                cached,
+                            );
+                            let last = context
+                                .get("tool_log")
+                                .and_then(Json::as_array)
+                                .and_then(|items| items.last())
+                                .cloned()
+                                .unwrap_or(Json::Null);
+                            Ok(last)
+                        }
+                        None => Err(EpisodeError::value("episode context is not initialized")),
+                    };
+                    fields.push(("result".to_string(), outcome(outcome_value)));
+                }
                 "rt_make_context" => {
                     let episode_id = state.episode_id(op, &label);
                     let result = make_context(home, &episode_id, &state.protocol);
@@ -1725,25 +1756,30 @@ fn run_case(
                         client: None,
                     };
                     let calls_after = || -> Json { Json::Array(backend.calls.borrow().clone()) };
-                    let events: RefCell<Vec<Json>> = RefCell::new(Vec::new());
-                    let progress = |kind: &str, payload: &Json| {
-                        events.borrow_mut().push(object(vec![
+                    let events: std::sync::Mutex<Vec<Json>> = std::sync::Mutex::new(Vec::new());
+                    let mut progress = |kind: &str, payload: serde_json::Value| {
+                        let value = Json::from_serde(&payload).unwrap_or(Json::Null);
+                        events.lock().unwrap().push(object(vec![
                             ("kind", Json::Str(kind.to_string())),
-                            ("value", payload.clone()),
+                            ("value", value),
                         ]));
                     };
-                    let on_progress: Option<ProgressCallback<'_>> = Some(&progress);
+                    let on_progress: Option<ProgressCallback<'_>> = Some(&mut progress);
                     match run_episode(home, &episode_id, &options, &backend, on_progress) {
                         Ok(value) => {
                             fields.push(("calls".to_string(), calls_after()));
-                            fields
-                                .push(("events".to_string(), Json::Array(events.borrow().clone())));
+                            fields.push((
+                                "events".to_string(),
+                                Json::Array(events.lock().unwrap().clone()),
+                            ));
                             fields.push(("result".to_string(), outcome(Ok(value))));
                         }
                         Err(error) => {
                             fields.push(("calls".to_string(), calls_after()));
-                            fields
-                                .push(("events".to_string(), Json::Array(events.borrow().clone())));
+                            fields.push((
+                                "events".to_string(),
+                                Json::Array(events.lock().unwrap().clone()),
+                            ));
                             fields.push(("result".to_string(), outcome(Err(error))));
                         }
                     }

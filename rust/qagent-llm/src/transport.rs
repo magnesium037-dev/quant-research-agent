@@ -275,11 +275,12 @@ impl ReqwestTransport {
     ) -> Result<reqwest::Response, TransportError> {
         let mut method = reqwest::Method::POST;
         let mut url = request.url.clone();
+        let mut request_url = request.url.clone();
         let mut headers = request.headers.clone();
         let mut body: Option<Vec<u8>> = Some(request.body.clone());
         let mut redirects = 0usize;
         loop {
-            let mut builder = self.client.request(method.clone(), &url);
+            let mut builder = self.client.request(method.clone(), &request_url);
             for (name, value) in &headers {
                 builder = builder.header(name, value);
             }
@@ -291,11 +292,12 @@ impl ReqwestTransport {
                 .await
                 .map_err(|error| map_unary_reqwest(&error))?;
             let status = response.status().as_u16();
-            let location = response
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_string);
+            // httpx decodes the whole header collection as ascii, then utf-8, then latin-1.
+            let response_headers = collect_headers(response.headers());
+            let location = response_headers
+                .iter()
+                .find(|(name, _)| name == "location")
+                .map(|(_, value)| value.clone());
             let is_redirect = matches!(status, 301 | 302 | 303 | 307 | 308) && location.is_some();
             if !is_redirect {
                 return Ok(response);
@@ -306,15 +308,11 @@ impl ReqwestTransport {
                 // OpenAI wraps httpx.TooManyRedirects in APIConnectionError.
                 return Err(TransportError::connection());
             }
-            let base = url::Url::parse(&url).map_err(|_| TransportError::connection())?;
-            let mut next = base
-                .join(&location)
+            // httpx `_redirect_url`: Location parsing/quoting, `http:/final` host fill-in,
+            // `urljoin` for relative targets, percent-encoded dot segments preserved, and
+            // redirect-URL userinfo never turned into a Basic auth header.
+            let target = crate::endpoint::resolve_redirect(&url, &location)
                 .map_err(|_| TransportError::connection())?;
-            // RFC 7231: keep the previous fragment when Location has none.
-            if base.fragment().is_some() && next.fragment().is_none() {
-                next.set_fragment(base.fragment());
-            }
-            let next_url = next.to_string();
 
             // httpx `_redirect_method`.
             let mut next_method = method.clone();
@@ -328,10 +326,8 @@ impl ReqwestTransport {
                 next_method = reqwest::Method::GET;
             }
             let changed_to_get = next_method != method && next_method == reqwest::Method::GET;
-            let same_origin = same_origin(&base, &next);
-            let https_upgrade = is_https_upgrade(&base, &next);
             let mut next_headers = headers.clone();
-            if !same_origin && !https_upgrade {
+            if !target.same_origin && !target.https_upgrade {
                 // httpx strips Authorization on cross-origin redirects (except direct
                 // http://host:80 → https://host:443 upgrades).
                 next_headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
@@ -347,31 +343,12 @@ impl ReqwestTransport {
 
             drop(response);
             method = next_method;
-            url = next_url;
+            url = target.url;
+            request_url = target.request_url;
             headers = next_headers;
             body = next_body;
         }
     }
-}
-
-fn port_or_default(url: &url::Url) -> Option<u16> {
-    url.port_or_known_default()
-}
-
-fn same_host_and_port(left: &url::Url, right: &url::Url) -> bool {
-    left.host_str() == right.host_str() && port_or_default(left) == port_or_default(right)
-}
-
-fn same_origin(left: &url::Url, right: &url::Url) -> bool {
-    left.scheme() == right.scheme() && same_host_and_port(left, right)
-}
-
-fn is_https_upgrade(from: &url::Url, to: &url::Url) -> bool {
-    from.host_str() == to.host_str()
-        && from.scheme() == "http"
-        && port_or_default(from) == Some(80)
-        && to.scheme() == "https"
-        && port_or_default(to) == Some(443)
 }
 
 impl HttpTransport for ReqwestTransport {
@@ -417,13 +394,38 @@ fn map_unary_reqwest(error: &reqwest::Error) -> TransportError {
     }
 }
 
+/// httpx header decoding: the whole collection is decoded as ascii, falling back to utf-8 and
+/// then iso-8859-1 (so raw `Retry-After: 0xB2` becomes `²` and a raw UTF-8 `Location` works).
+fn header_encoding(headers: &reqwest::header::HeaderMap) -> &'static str {
+    if headers.iter().all(|(_, value)| value.as_bytes().is_ascii()) {
+        return "ascii";
+    }
+    if headers
+        .iter()
+        .all(|(_, value)| std::str::from_utf8(value.as_bytes()).is_ok())
+    {
+        return "utf-8";
+    }
+    "iso-8859-1"
+}
+
+fn decode_header_value(bytes: &[u8], encoding: &str) -> String {
+    match encoding {
+        "iso-8859-1" => bytes.iter().map(|byte| *byte as char).collect(),
+        _ => std::str::from_utf8(bytes)
+            .map(str::to_string)
+            .unwrap_or_else(|_| bytes.iter().map(|byte| *byte as char).collect()),
+    }
+}
+
 fn collect_headers(headers: &reqwest::header::HeaderMap) -> Vec<(String, String)> {
+    let encoding = header_encoding(headers);
     headers
         .iter()
         .map(|(name, value)| {
             (
                 name.as_str().to_ascii_lowercase(),
-                value.to_str().unwrap_or_default().to_string(),
+                decode_header_value(value.as_bytes(), encoding),
             )
         })
         .collect()

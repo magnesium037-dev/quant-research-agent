@@ -1,0 +1,399 @@
+# 组合实验
+
+完整逐日记录见本次 runs show。
+
+```json
+{
+  "holdout_end": "2026-09-30",
+  "holdout_previously_viewed": false,
+  "holdout_start": "2026-09-03",
+  "limitations": [
+    "复权价格上的小数单位组合研究模拟；同一开盘价格按先卖后买顺序撮合。",
+    "未复现整手交易、最低佣金、分红到账、涨跌停排队和市场冲击。",
+    "固定 ETF 池存在选择偏差；当前新闻不进入历史信号。",
+    "留出被查看标记仅覆盖本地实验记录，不能证明其他渠道未查看。"
+  ],
+  "parameters": {
+    "adjust": "hfq",
+    "end": "2026-09-30",
+    "initial_cash": 100000,
+    "lookback": 60,
+    "rebalance": "weekly",
+    "start": "2026-07-01",
+    "symbols": [
+      "510300",
+      "513100",
+      "512480"
+    ],
+    "template": "momentum_rotation",
+    "top_k": 2
+  },
+  "snapshot_id": "be5de1e32b598c2acfcfdf285d1f1238719935d2600c9f0e6da4d0c0646f22f0",
+  "status": "completed",
+  "summary": {
+    "development": {
+      "cash": {
+        "annualized_return": 0.0,
+        "cost": 0.0,
+        "final_equity": 100000,
+        "initial_cash": 100000,
+        "max_drawdown": 0.0,
+        "total_return": 0.0
+      },
+      "cost_sensitivity_bps": {
+        "0": {
+          "equal_weight": {
+            "annualized_return": 0.24496541046114542,
+            "cost": 0.0,
+            "final_equity": 104080.64637221314,
+            "initial_cash": 100000,
+            "max_drawdown": 0.0654362704003657,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.04080646372213148,
+            "turnover": 1.0222269228439451,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.08551439469085786,
+          "strategy": {
+            "annualized_return": 0.9187509521261139,
+            "cost": 0.0,
+            "final_equity": 112632.08584129893,
+            "initial_cash": 100000,
+            "max_drawdown": 0.047221903114307184,
+            "order_count": 20,
+            "partial_days": 0,
+            "total_return": 0.12632085841298935,
+            "turnover": 3.0820807973099695,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "10": {
+          "equal_weight": {
+            "annualized_return": 0.23845483457176797,
+            "cost": 99.56796601414992,
+            "final_equity": 103981.078406199,
+            "initial_cash": 100000,
+            "max_drawdown": 0.06550138287490403,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.0398107840619899,
+            "turnover": 1.0232729399926233,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.08308369077545841,
+          "strategy": {
+            "annualized_return": 0.8869911881600465,
+            "cost": 312.1301197730279,
+            "final_equity": 112289.44748374484,
+            "initial_cash": 100000,
+            "max_drawdown": 0.049151899467089866,
+            "order_count": 20,
+            "partial_days": 0,
+            "total_return": 0.12289447483744831,
+            "turnover": 3.083896655516662,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "5": {
+          "equal_weight": {
+            "annualized_return": 0.24170663435919054,
+            "cost": 49.78398300707496,
+            "final_equity": 104030.86238920607,
+            "initial_cash": 100000,
+            "max_drawdown": 0.06546881044811936,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.04030862389206069,
+            "turnover": 1.0227496639648623,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.08429816283513625,
+          "strategy": {
+            "annualized_return": 0.902808747906013,
+            "cost": 156.1488161988004,
+            "final_equity": 112460.6786727197,
+            "initial_cash": 100000,
+            "max_drawdown": 0.04818714760568388,
+            "order_count": 20,
+            "partial_days": 0,
+            "total_return": 0.12460678672719694,
+            "turnover": 3.0829882888011517,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        }
+      },
+      "end": "2026-09-02",
+      "equal_weight": {
+        "annualized_return": 0.24170663435919054,
+        "cost": 49.78398300707496,
+        "final_equity": 104030.86238920607,
+        "initial_cash": 100000,
+        "max_drawdown": 0.06546881044811936,
+        "order_count": 3,
+        "partial_days": 0,
+        "total_return": 0.04030862389206069,
+        "turnover": 1.0227496639648623,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      },
+      "return_difference": 0.08429816283513625,
+      "start": "2026-07-01",
+      "strategy": {
+        "annualized_return": 0.902808747906013,
+        "cost": 156.1488161988004,
+        "final_equity": 112460.6786727197,
+        "initial_cash": 100000,
+        "max_drawdown": 0.04818714760568388,
+        "order_count": 20,
+        "partial_days": 0,
+        "total_return": 0.12460678672719694,
+        "turnover": 3.0829882888011517,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      }
+    },
+    "full": {
+      "cash": {
+        "annualized_return": 0.0,
+        "cost": 0.0,
+        "final_equity": 100000,
+        "initial_cash": 100000,
+        "max_drawdown": 0.0,
+        "total_return": 0.0
+      },
+      "cost_sensitivity_bps": {
+        "0": {
+          "equal_weight": {
+            "annualized_return": 0.031186448212965276,
+            "cost": 0.0,
+            "final_equity": 100807.55359529039,
+            "initial_cash": 100000,
+            "max_drawdown": 0.0654362704003657,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.00807553595290389,
+            "turnover": 1.0023955134758453,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.1491673468906074,
+          "strategy": {
+            "annualized_return": 0.7464909655087213,
+            "cost": 0.0,
+            "final_equity": 115724.28828435112,
+            "initial_cash": 100000,
+            "max_drawdown": 0.047221903114307184,
+            "order_count": 28,
+            "partial_days": 0,
+            "total_return": 0.1572428828435113,
+            "turnover": 2.9989386410588756,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "10": {
+          "equal_weight": {
+            "annualized_return": 0.027303014754632104,
+            "cost": 99.56796601414992,
+            "final_equity": 100707.98562927624,
+            "initial_cash": 100000,
+            "max_drawdown": 0.06550138287490403,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.00707985629276231,
+            "turnover": 1.0034013184556811,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.14661182665088401,
+          "strategy": {
+            "annualized_return": 0.7261160846807111,
+            "cost": 317.0007630679937,
+            "final_equity": 115369.16829436463,
+            "initial_cash": 100000,
+            "max_drawdown": 0.049151899467089866,
+            "order_count": 28,
+            "partial_days": 0,
+            "total_return": 0.15369168294364632,
+            "turnover": 3.0030416787595264,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "5": {
+          "equal_weight": {
+            "annualized_return": 0.029243379610773463,
+            "cost": 49.78398300707496,
+            "final_equity": 100757.76961228331,
+            "initial_cash": 100000,
+            "max_drawdown": 0.06546881044811936,
+            "order_count": 3,
+            "partial_days": 0,
+            "total_return": 0.0075776961228331,
+            "turnover": 1.0028981637857715,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.14788893004014003,
+          "strategy": {
+            "annualized_return": 0.736277697883482,
+            "cost": 158.56026360215947,
+            "final_equity": 115546.66261629731,
+            "initial_cash": 100000,
+            "max_drawdown": 0.04818714760568388,
+            "order_count": 28,
+            "partial_days": 0,
+            "total_return": 0.15546662616297313,
+            "turnover": 3.000989172790229,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        }
+      },
+      "end": "2026-09-30",
+      "equal_weight": {
+        "annualized_return": 0.029243379610773463,
+        "cost": 49.78398300707496,
+        "final_equity": 100757.76961228331,
+        "initial_cash": 100000,
+        "max_drawdown": 0.06546881044811936,
+        "order_count": 3,
+        "partial_days": 0,
+        "total_return": 0.0075776961228331,
+        "turnover": 1.0028981637857715,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      },
+      "return_difference": 0.14788893004014003,
+      "start": "2026-07-01",
+      "strategy": {
+        "annualized_return": 0.736277697883482,
+        "cost": 158.56026360215947,
+        "final_equity": 115546.66261629731,
+        "initial_cash": 100000,
+        "max_drawdown": 0.04818714760568388,
+        "order_count": 28,
+        "partial_days": 0,
+        "total_return": 0.15546662616297313,
+        "turnover": 3.000989172790229,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      }
+    },
+    "holdout": {
+      "cash": {
+        "annualized_return": 0.0,
+        "cost": 0.0,
+        "final_equity": 100000,
+        "initial_cash": 100000,
+        "max_drawdown": 0.0,
+        "total_return": 0.0
+      },
+      "cost_sensitivity_bps": {
+        "0": {
+          "equal_weight": {
+            "annualized_return": -0.3211433114354737,
+            "cost": 0.0,
+            "final_equity": 96972.60351063986,
+            "initial_cash": 100000,
+            "max_drawdown": 0.03773752249198625,
+            "order_count": 3,
+            "partial_days": 1,
+            "total_return": -0.030273964893601346,
+            "turnover": 1.0037237416219829,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.04159329214245877,
+          "strategy": {
+            "annualized_return": 0.1523719255825905,
+            "cost": 0.0,
+            "final_equity": 101131.93272488574,
+            "initial_cash": 100000,
+            "max_drawdown": 0.010758695408668584,
+            "order_count": 8,
+            "partial_days": 0,
+            "total_return": 0.011319327248857425,
+            "turnover": 1.0204959811740437,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "10": {
+          "equal_weight": {
+            "annualized_return": -0.32968768350383126,
+            "cost": 99.90009990009884,
+            "final_equity": 96875.16966655722,
+            "initial_cash": 100000,
+            "max_drawdown": 0.03773663268790994,
+            "order_count": 3,
+            "partial_days": 1,
+            "total_return": -0.03124830333442774,
+            "turnover": 1.0037308991012437,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.04153587727332697,
+          "strategy": {
+            "annualized_return": 0.13764599877689118,
+            "cost": 103.45250209431774,
+            "final_equity": 101028.75739388993,
+            "initial_cash": 100000,
+            "max_drawdown": 0.010774079638197098,
+            "order_count": 8,
+            "partial_days": 0,
+            "total_return": 0.01028757393889923,
+            "turnover": 1.0213901708833413,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        },
+        "5": {
+          "equal_weight": {
+            "annualized_return": -0.325430086968237,
+            "cost": 49.97501249375213,
+            "final_equity": 96923.86224231069,
+            "initial_cash": 100000,
+            "max_drawdown": 0.03773707759143541,
+            "order_count": 3,
+            "partial_days": 1,
+            "total_return": -0.030761377576893123,
+            "turnover": 1.0037273203488533,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          },
+          "return_difference": 0.04156482163691044,
+          "strategy": {
+            "annualized_return": 0.14498707384585807,
+            "cost": 51.726904301391194,
+            "final_equity": 101080.34440600174,
+            "initial_cash": 100000,
+            "max_drawdown": 0.010766387460669602,
+            "order_count": 8,
+            "partial_days": 0,
+            "total_return": 0.01080344406001732,
+            "turnover": 1.0209428760591452,
+            "turnover_definition": "sum absolute traded notional / mean daily equity"
+          }
+        }
+      },
+      "end": "2026-09-30",
+      "equal_weight": {
+        "annualized_return": -0.325430086968237,
+        "cost": 49.97501249375213,
+        "final_equity": 96923.86224231069,
+        "initial_cash": 100000,
+        "max_drawdown": 0.03773707759143541,
+        "order_count": 3,
+        "partial_days": 1,
+        "total_return": -0.030761377576893123,
+        "turnover": 1.0037273203488533,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      },
+      "return_difference": 0.04156482163691044,
+      "start": "2026-09-03",
+      "strategy": {
+        "annualized_return": 0.14498707384585807,
+        "cost": 51.726904301391194,
+        "final_equity": 101080.34440600174,
+        "initial_cash": 100000,
+        "max_drawdown": 0.010766387460669602,
+        "order_count": 8,
+        "partial_days": 0,
+        "total_return": 0.01080344406001732,
+        "turnover": 1.0209428760591452,
+        "turnover_definition": "sum absolute traded notional / mean daily equity"
+      }
+    }
+  }
+}
+```
+
+
+运行: run-backtest-default | completed | [..]\qhome\reports\run-backtest-default.md

@@ -1741,7 +1741,13 @@ pub async fn run_research_async<'a>(
                                 let Some(reason) = plan_map.get("reason") else {
                                     return Err(key_error("reason"));
                                 };
-                                failures.push(py_str(reason));
+                                // `failures.append(payload["reason"])`: may be a non-string
+                                // value; encoded so action/paper tails raise TypeError later.
+                                if reason.is_string() {
+                                    failures.push(py_str(reason));
+                                } else {
+                                    failures.push(crate::reports::encode_raw_failure(reason));
+                                }
                             }
                             if plan_map.get("snapshot_id").map(truthy).unwrap_or(false) {
                                 let evidence_payload = obj(vec![
