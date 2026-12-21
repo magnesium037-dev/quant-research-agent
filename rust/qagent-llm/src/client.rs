@@ -32,8 +32,8 @@ use crate::runtime::{BoxFuture, CancelToken, Clock, Sleeper, SystemClock, TokioS
 use crate::sse::SseDecoder;
 use crate::stream::{EventSink, StreamAssembler};
 use crate::transport::{
-    ByteStream, HttpRequest, HttpTransport, OpenStream, ReqwestTransport, TransportError,
-    TransportErrorKind, TransportOptions,
+    ByteStream, HttpRequest, HttpTransport, OpenStream, ProxyConfig, ReqwestTransport,
+    TransportError, TransportErrorKind, TransportOptions,
 };
 use crate::wire::{
     AssistantMessage, ChatRequest, ChatResponse, Chunk, StreamRequest, DEFAULT_TIMEOUT_SECS,
@@ -66,6 +66,13 @@ pub struct ClientOptions {
     pub tls_trust_env: bool,
     /// httpx `max_redirects` (default 20).
     pub max_redirects: usize,
+    /// Explicit proxy environment snapshot; `None` reads `HTTP_PROXY`/`HTTPS_PROXY`/
+    /// `ALL_PROXY`/`NO_PROXY` from the process environment (httpx `trust_env` semantics).
+    pub proxy: Option<ProxyConfig>,
+    /// Cancellation timing: `false` (default) observes cancellation immediately while waiting
+    /// for the next chunk (prompt TUI cancel); `true` matches Python, which only checks after
+    /// the next chunk arrives / the read timeout fires (`ReadTimeout`, not `KeyboardInterrupt`).
+    pub cancel_after_chunk: bool,
 }
 
 impl Default for ClientOptions {
@@ -83,6 +90,8 @@ impl Default for ClientOptions {
             ssl_cert_dir: None,
             tls_trust_env: true,
             max_redirects: 20,
+            proxy: None,
+            cancel_after_chunk: false,
         }
     }
 }
@@ -105,6 +114,7 @@ impl fmt::Debug for ClientOptions {
             )
             .field("tls_trust_env", &self.tls_trust_env)
             .field("max_redirects", &self.max_redirects)
+            .field("cancel_after_chunk", &self.cancel_after_chunk)
             .finish()
     }
 }
@@ -120,6 +130,7 @@ impl ClientOptions {
             ssl_cert_dir: self.ssl_cert_dir.clone(),
             tls_trust_env: self.tls_trust_env,
             max_redirects: self.max_redirects,
+            proxy: self.proxy.clone(),
             ..TransportOptions::default()
         }
     }
@@ -243,6 +254,8 @@ impl OpenAiClient {
             ),
             ("Content-Type".to_string(), "application/json".to_string()),
             ("Accept".to_string(), accept.to_string()),
+            // httpx's default; gzip is decoded by reqwest, deflate by the transport.
+            ("Accept-Encoding".to_string(), "gzip, deflate".to_string()),
         ]
     }
 
@@ -323,13 +336,20 @@ impl OpenAiClient {
         let mut decoder = SseDecoder::new();
         let mut assembler = StreamAssembler::new(self.options.clock.clone());
         let mut done = false;
+        let cancel_after_chunk = self.options.cancel_after_chunk;
         'outer: loop {
-            if cancel.is_cancelled() {
+            if !cancel_after_chunk && cancel.is_cancelled() {
                 return Err(ModelError::cancelled());
             }
-            let next = tokio::select! {
-                result = guard.next_chunk() => result,
-                _ = cancel.cancelled() => return Err(ModelError::cancelled()),
+            let next = if cancel_after_chunk {
+                // Python: `for chunk in stream` blocks until the next chunk or the read
+                // timeout; cancellation is checked only after a chunk arrives.
+                guard.next_chunk().await
+            } else {
+                tokio::select! {
+                    result = guard.next_chunk() => result,
+                    _ = cancel.cancelled() => return Err(ModelError::cancelled()),
+                }
             };
             let chunk = match next {
                 Ok(Some(bytes)) => bytes,

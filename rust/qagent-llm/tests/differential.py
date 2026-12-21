@@ -1021,7 +1021,8 @@ def build_cases():
     for n in (1700, 2000, 2990, 2997, 2998, 3000):
         stream_raw("data: " + '{"a":' * n + '1' + '}' * n + "\n\n", [100000])
     for n in (1705, 2000, 2990, 2997, 3050):
-        path = tempfile.mktemp(suffix=".json")
+        # Deterministic fixture paths keep the golden file (which embeds inputs) reproducible.
+        path = str(CONFIG_FIXTURES / f"deep_{n}.json")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write('{"a":' * n + '1' + '}' * n)
         add("config", {"env": {"QAGENT_CONFIG": path}, "home": home})
@@ -1206,7 +1207,9 @@ def build_cases():
         "c_str_model_unicode.json",
     ):
         add("config", {"env": {"QAGENT_CONFIG": str(CONFIG_FIXTURES / name)}, "home": home})
-    home_root = tempfile.mkdtemp(prefix="qagent-home-")
+    # Deterministic fixture directories (see main(): created under tests/fixtures/home) so the
+    # golden rows embedding the source path stay reproducible across runs.
+    home_root = str(FIXTURES / "home")
     for variant, suffix in (
         ("dot", "\\u3\\."),
         ("slashes", "/homes//u5"),
@@ -1220,6 +1223,24 @@ def build_cases():
             handle.write(json.dumps({"apiKey": "sk-home-" + variant, "baseUrl": "https://home.example/v1", "model": "home-model"}))
         add("config", {"env": {"USERPROFILE": home_root + suffix}, "use_env_home": True,
                        "files": {config_file: open(config_file, encoding="utf-8").read()}})
+
+    # ---- N-P3-3 non-string `model` values are sent raw (Python `create(model=7, ...)`)
+    for raw_model in [7, True, 1.5, ["m"], {"a": 1}]:
+        nonstream_case(completion({"role": "assistant", "content": "hi"}), model=raw_model)
+    stream_model_body = sse_bytes(
+        {"id": "c", "choices": [{"index": 0, "delta": {"content": "x"}, "finish_reason": "stop"}]},
+        "[DONE]",
+    )
+    for raw_model in [7, True, 1.5, ["m"], {"a": 1}]:
+        add("stream", {"env": dict(base_env), "model": raw_model,
+                       "messages": [{"role": "user", "content": "x"}], "tools": [],
+                       "sse_hex_chunks": sse_chunks(stream_model_body), "clock_ms": [100000, 100000]})
+    for raw_model in [7, True, ["m"]]:
+        probe_body = json.dumps({"id": "c", "model": "m", "choices": [{"index": 0, "message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [call_obj("capability_probe", "{\"token\":\"ok\"}")]}, "finish_reason": "stop"}]}, ensure_ascii=False)
+        add("probe", {"env": dict(base_env), "model": raw_model, "status": 200, "headers": {},
+                      "body_text": probe_body})
 
     return cases
 

@@ -108,6 +108,10 @@
       "digest": "8658b1aea1e72243b98d7c45d65edb27191cd6d236b9aef6a6d14cf2a8277594",
       "wild": []
     },
+    "memory-delete-seeded-fixture": {
+      "digest": "4af5e53d0e61b17b95ec823d87b0b7c2fb8aa000132de3ce5f3bedb17cec6132",
+      "wild": []
+    },
     "memory-edit-missing": {
       "digest": "6bab97020561f6313d912cc856bfe408ddc47ef43dc25cfceb761a1f9c8f11c1",
       "wild": []
@@ -120,6 +124,10 @@
       "digest": "ca2511b2f016e4322b0e077172e78115169beac2d0de74a8173e109e8e729353",
       "wild": []
     },
+    "memory-export-seeded-fixture": {
+      "digest": "6a4ee66eacd7d4c3f2ecaef30fbc563a5a7d077035e46a96707f04af8ba9b5dd",
+      "wild": []
+    },
     "memory-export-valid-missing": {
       "digest": "3d10d180c8f9c999da3b7214f34fb51dc38eed3d28c298d0fdfdaca0fb2ee5ec",
       "wild": []
@@ -128,12 +136,28 @@
       "digest": "ed25208f2ca8a0657b26b5e67ef2413cb3630cf4256de2aedb6ec16a166183d7",
       "wild": []
     },
+    "memory-list-seeded-fixture": {
+      "digest": "6a7f55fe0c6b56cb1457ef8c942d224da01c3b9350a39722fefc731dca2c53aa",
+      "wild": []
+    },
     "memory-pending-empty": {
       "digest": "f5295fcf8f5ee87fffb1c0bd07e6e7eda6d4edac5701b68bc5725551086d2468",
       "wild": []
     },
+    "memory-pending-seeded-fixture": {
+      "digest": "472f9022d1d49d3ec3178bf61828dfa8b16e0830f675a81b26bfa35164979ce4",
+      "wild": []
+    },
     "memory-state-missing": {
       "digest": "ef50be62ebc334866c7ec808c5e5558d2a4124274616adbd2d74d768f9ea682b",
+      "wild": []
+    },
+    "memory-state-seeded-fixture": {
+      "digest": "b3b66c993b11bd0657bc940fde14931aa7d9ac72b4c4c2df7c2414fda0cbb0e3",
+      "wild": []
+    },
+    "paper-create-default-fixture": {
+      "digest": "85d4025954be9333018b3a4eb8729795a94ac6eab1a5ae8d5382b3cbe0f8c6af",
       "wild": []
     },
     "paper-export-active": {
@@ -208,12 +232,20 @@
       "digest": "ddc2281b4fb1fc1dc24d29991cc2d97feb56196c90488fe27aa94309bdba9fa7",
       "wild": []
     },
+    "runs-list-seeded-fixture": {
+      "digest": "8125e905ae92a1a8c5b5194df6059b4a0a1c396696785c3f79b99e9062e0436d",
+      "wild": []
+    },
     "runs-show-empty-id": {
       "digest": "0dc1273e32d0bd8a1aaa2a892d15fdffdc2f63877ec3f504eb1aacd6314cd9ef",
       "wild": []
     },
     "runs-show-missing": {
       "digest": "0899c92db2a053911a9757b72df36953bb93670f9396eaa6e792b8b4db0d60e1",
+      "wild": []
+    },
+    "runs-show-seeded-fixture": {
+      "digest": "465905702d51f19c7dd0ba766669948d4720601a5c2297b232e6ec6f3be56335",
       "wild": []
     }
   }

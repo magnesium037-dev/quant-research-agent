@@ -353,3 +353,66 @@ impl fmt::Display for ModelError {
 }
 
 impl std::error::Error for ModelError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn list_code_and_type_stay_safe_instead_of_pilot_typeerror() {
+        // REVIEW-2 N-P3-1: the pilot's `error.get("code") in allowed_codes` raises
+        // `TypeError: unhashable type: 'list'` for list/dict code/type values. `qagent-llm`
+        // deliberately keeps the safer infallible projection (no provider body, no crash):
+        // unhashable values are simply not reported.
+        let body = json!({"error": {"message": "rate limit exceeded", "code": ["rate_limit_exceeded"],
+                                    "type": {"x": "rate_limit_error"}}});
+        let error = ModelError::http_status(429, &body.to_string(), None);
+        let safe = error.safe_diagnostic();
+        assert_eq!(safe.exception, "RateLimitError");
+        assert_eq!(safe.http_status, Some(429));
+        assert_eq!(safe.error_code, None);
+        assert_eq!(safe.error_type, None);
+        assert!(safe.mentions.contains(&"rate".to_string()));
+
+        // Hashable non-string values (e.g. int) are also not in the allowed set -> None.
+        let body = json!({"error": {"message": "x", "code": 5, "type": true}});
+        let safe = ModelError::http_status(400, &body.to_string(), None).safe_diagnostic();
+        assert_eq!(safe.error_code, None);
+        assert_eq!(safe.error_type, None);
+    }
+
+    #[test]
+    fn nested_error_envelope_and_retry_after_unicode_match_pilot() {
+        let nested = json!({"error": {"error": {"message": "rate limit exceeded", "code": "rate_limit_exceeded"},
+                                      "type": "upstream_error"}});
+        let safe = ModelError::http_status(429, &nested.to_string(), Some("²")).safe_diagnostic();
+        assert_eq!(safe.error_code.as_deref(), Some("rate_limit_exceeded"));
+        assert_eq!(safe.error_type, None);
+        assert_eq!(safe.retry_after_seconds.as_deref(), Some("²"));
+        assert_eq!(safe.mentions, vec!["rate".to_string()]);
+
+        let stream =
+            ModelError::stream_api_error(&json!({"error": {"message": "rate limit exceeded",
+                                                                     "code": "rate_limit_exceeded"},
+                                                           "type": "upstream_error"}));
+        let safe = stream.safe_diagnostic();
+        assert_eq!(safe.error_code.as_deref(), Some("rate_limit_exceeded"));
+        assert_eq!(safe.error_type, None);
+        assert!(safe.mentions.contains(&"rate".to_string()));
+
+        for (header, expected) in [
+            ("²", Some("²")),
+            ("¹", Some("¹")),
+            ("１２", Some("１２")),
+            ("1..2", None),
+            ("1.5", Some("1.5")),
+            ("½", None),
+            ("nan", None),
+            ("", None),
+        ] {
+            let safe = ModelError::http_status(429, "{}", Some(header)).safe_diagnostic();
+            assert_eq!(safe.retry_after_seconds.as_deref(), expected, "{header:?}");
+        }
+    }
+}

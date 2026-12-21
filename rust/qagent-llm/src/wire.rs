@@ -206,7 +206,12 @@ impl AssistantMessage {
 /// or `probe_tools`). `stream` is never sent by this call shape.
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
+    /// Model as a string (existing callers/readers keep compiling).
     pub model: String,
+    /// Raw configured model value when it is not a string: Python `create(model=7)` /
+    /// `streamed_message(client, 7)` send `"model": 7`, so non-string config values are
+    /// preserved instead of being stringified. `None` sends `model` as a JSON string.
+    pub model_value: Option<Value>,
     pub messages: Vec<Value>,
     pub tools: Option<Vec<Value>>,
     pub tool_choice: Option<Value>,
@@ -219,6 +224,7 @@ impl ChatRequest {
     pub fn new(model: impl Into<String>, messages: Vec<Value>) -> Self {
         Self {
             model: model.into(),
+            model_value: None,
             messages,
             tools: None,
             tool_choice: None,
@@ -226,6 +232,12 @@ impl ChatRequest {
             response_format: None,
             extra_body: None,
         }
+    }
+
+    /// Send a raw JSON value as `"model"` (matches Python's non-string `model` requests).
+    pub fn with_model_value(mut self, model: impl Into<Value>) -> Self {
+        self.model_value = Some(model.into());
+        self
     }
 
     pub fn with_tools(mut self, tools: Vec<Value>) -> Self {
@@ -257,7 +269,12 @@ impl ChatRequest {
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         map.insert("messages".to_string(), Value::Array(self.messages.clone()));
-        map.insert("model".to_string(), Value::String(self.model.clone()));
+        map.insert(
+            "model".to_string(),
+            self.model_value
+                .clone()
+                .unwrap_or_else(|| Value::String(self.model.clone())),
+        );
         if let Some(max_tokens) = self.max_tokens {
             map.insert(
                 "max_tokens".to_string(),
@@ -292,7 +309,10 @@ impl ChatRequest {
 /// `stream_options={"include_usage": true}` by default.
 #[derive(Debug, Clone)]
 pub struct StreamRequest {
+    /// Model as a string (see [`ChatRequest::model`]).
     pub model: String,
+    /// Raw configured model value (see [`ChatRequest::model_value`]).
+    pub model_value: Option<Value>,
     pub messages: Vec<Value>,
     pub tools: Option<Vec<Value>>,
     pub tool_choice: Option<Value>,
@@ -310,6 +330,7 @@ impl StreamRequest {
         stream_options.insert("include_usage".to_string(), Value::Bool(true));
         Self {
             model: model.into(),
+            model_value: None,
             messages,
             tools,
             tool_choice: None,
@@ -318,6 +339,12 @@ impl StreamRequest {
             stream_options: Some(Value::Object(stream_options)),
             extra_body: None,
         }
+    }
+
+    /// Send a raw JSON value as `"model"` (see [`ChatRequest::with_model_value`]).
+    pub fn with_model_value(mut self, model: impl Into<Value>) -> Self {
+        self.model_value = Some(model.into());
+        self
     }
 
     pub fn with_tool_choice(mut self, tool_choice: Value) -> Self {
@@ -339,7 +366,12 @@ impl StreamRequest {
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         map.insert("messages".to_string(), Value::Array(self.messages.clone()));
-        map.insert("model".to_string(), Value::String(self.model.clone()));
+        map.insert(
+            "model".to_string(),
+            self.model_value
+                .clone()
+                .unwrap_or_else(|| Value::String(self.model.clone())),
+        );
         if let Some(max_tokens) = self.max_tokens {
             map.insert(
                 "max_tokens".to_string(),

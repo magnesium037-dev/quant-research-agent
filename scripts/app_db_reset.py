@@ -28,13 +28,20 @@ def main():
     except (OSError, ValueError):
         return
     run_ids = (document.get("store") or {}).get("run_ids") or []
-    if not run_ids or not str(run_ids[0]).startswith("run-review"):
+    if not run_ids:
+        return
+    first = str(run_ids[0])
+    if first.startswith("run-review"):
+        home_name = "review-home"
+    elif first.startswith("run-mem"):
+        home_name = "memory-home"
+    else:
         return
     source = (
         pathlib.Path(__file__).resolve().parents[1]
         / "rust"
         / "qa-app-fixtures"
-        / "review-home"
+        / home_name
         / "research.db"
     )
     home.mkdir(parents=True, exist_ok=True)

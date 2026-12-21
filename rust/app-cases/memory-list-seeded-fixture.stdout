@@ -1,0 +1,29 @@
+[
+  {
+    "id": "mem-01",
+    "text": "接口密钥 llm-secret-key-123456 与 [REDACTED] 不要外泄",
+    "source": "manual",
+    "category": "constraint",
+    "status": "approved",
+    "created_at": "2026-12-18T08:00:00.123456+00:00",
+    "updated_at": "2026-12-18T08:00:00.123456+00:00"
+  },
+  {
+    "id": "mem-02",
+    "text": "项目：回测 2024 年数据，含“引号”、反斜杠 \\ 与\n换行",
+    "source": "cli",
+    "category": "project",
+    "status": "approved",
+    "created_at": "2026-12-18T08:00:01.123456+00:00",
+    "updated_at": "2026-12-18T08:00:01.123456+00:00"
+  },
+  {
+    "id": "mem-03",
+    "text": "方法：先看趋势再定仓位 😀\t制表",
+    "source": "manual",
+    "category": "method",
+    "status": "approved",
+    "created_at": "2026-12-18T08:00:02.123456+00:00",
+    "updated_at": "2026-12-18T08:00:02.123456+00:00"
+  }
+]

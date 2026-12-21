@@ -141,3 +141,111 @@ over loopback/scripted transports; no real model or external network was used.
 - Still not exercised: real provider HTTP/2, live proxy/TLS beyond loopback fixtures, write/pool
   timeouts, deep values inside `message`/`usage` extras that Python's own `json.dumps` in the
   driver would reject.
+
+## REVIEW-2 round 2 (2026-12-21, remaining items)
+
+Scope: `rust/qagent-llm` only, no commit/push; `Cargo.toml` adds `flate2 = "1"` (already in
+the lock via reqwest) and drops reqwest's `deflate` feature (handled manually), plus `Cargo.lock`
+records only that dependency edge. Original Python/other crates/app untouched.
+
+### Verified on this worktree
+
+- `cargo test --offline`: **48 lib + 1 golden + 18 loopback + 5 TLS = 72 passed**, 0 failed.
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `tests/differential.py`: **545/545 matched**; golden `expected.jsonl` 940,951 bytes
+  (SHA-256 `EDA4E139…66009`, stable across two consecutive runs); first 369 lines
+  byte-identical to the previous golden (the 532-case round was not altered; 13 non-string
+  `model` cases appended). Deep-config/home fixtures now use deterministic paths under
+  `tests/fixtures/` (`config/deep_*.json`, `home/…`) instead of `%TEMP%` so the golden
+  (which embeds inputs) is reproducible.
+- `cargo check --offline` in `rust/qagent-agent` (unchanged) still compiles against the new
+  public API.
+- Pre-existing flaky test `loopback_test::streaming_over_real_loopback_handles_split_utf8_and_usage`
+  (real `SystemClock` + 50 ms preview throttle under parallel load) now injects a fixed
+  `SequenceClock`; it asserts the same 3-event sequence deterministically and passed in
+  repeated full runs.
+
+### Fixed this round
+
+- **N-P2-4 `NO_PROXY` semantics (httpx `URLPattern`).** `ReqwestTransport` no longer relies on
+  reqwest's env proxy matcher. New `ProxyConfig` (also injectable via `ClientOptions.proxy` /
+  `TransportOptions.proxy`; `None` reads the environment like httpx `trust_env`) + mount table:
+  `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` (missing `://` gets `http://`), `NO_PROXY` split on
+  commas with httpx's rules (`*` → no proxies at all; bare domain → `*example.com` matching
+  itself and subdomains; `.example.com` → subdomains only; `host:port` keeps the port and
+  matches only that port; IPv4/IPv6/localhost exact; IPv4-looking CIDR `127.0.0.0/8` becomes an
+  exact `127.0.0.0` pattern and therefore does NOT bypass; `scheme://host` patterns supported),
+  sorted by `URLPattern.priority` (port first, longer host, longer scheme); per-hop selection
+  so redirects to another host/scheme re-evaluate proxies; env discovery mirrors Python's
+  `getproxies_environment` (lowercase wins, empty lowercase removes, `REQUEST_METHOD` ignores
+  uppercase `HTTP_PROXY`; registry fallback is intentionally not emulated — documented).
+  Loopback test `no_proxy_matches_httpx_url_pattern_semantics` runs a local HTTP proxy against
+  a closed target port and covers: proxy used by default, `host:port` bypass, other-port not
+  bypassed, CIDR not bypassing, `*`, host-only, whitespace-padded list, `ALL_PROXY`,
+  `HTTPS_PROXY` not used for `http://`.
+- **N-P2-8 TLS.** `SSL_CERT_DIR` now loads OpenSSL hashed entries (`<8hex>.<n>`; PEM or DER,
+  sorted, tolerant of unrelated/corrupt files; the root store is sanitized if any entry is
+  invalid) and trusts them, matching Python `create_default_context(capath=dir)`. Unhashed,
+  missing or file paths still leave built-ins disabled and fail the handshake like Python.
+  `SSL_CERT_FILE=<directory>` now raises `PermissionError` at client construction (was
+  `FileNotFoundError`); other read errors map to `OSError`. Loopback test
+  `tls_cert_dir_hashed_entries_are_trusted_and_cert_file_dir_is_permission_error` covers a
+  `2bf68920.0` hashed CA dir (create over TLS succeeds), unrelated/corrupt entries ignored,
+  `SSL_CERT_FILE=<dir>` → `PermissionError`, missing `SSL_CERT_DIR` fail-closed.
+- **N-P2-9 raw deflate (RFC 1951).** reqwest's `deflate` feature is disabled; the transport
+  decodes `Content-Encoding: deflate` like httpx's `DeflateDecoder` (zlib first, raw deflate
+  fallback) for complete responses (2xx and error bodies) and buffers deflate-encoded streams.
+  `Accept-Encoding` is now sent as `gzip, deflate` (httpx default); gzip continues to be
+  decoded by reqwest. Loopback test `raw_zlib_deflate_and_gzip_bodies_decode_like_httpx`
+  covers raw deflate 200, zlib deflate 200, gzip 200, the `Accept-Encoding` request header,
+  and a raw-deflate 429 error body (code/mentions/Retry-After).
+- **N-P2-10 cancellation timing (opt-in exact mode).** New `ClientOptions.cancel_after_chunk`
+  (default `false` keeps the existing prompt TUI cancel that the existing test
+  `cancel_interrupts_stream_promptly_and_closes` locks in). With `true` the stream loop blocks
+  for the next chunk like Python's `for chunk in stream`, checks cancellation only after a
+  chunk arrives, and therefore reports `ReadTimeout` when the server stalls past the read
+  timeout instead of `KeyboardInterrupt`. Loopback test `cancel_after_chunk_matches_python_timing`
+  verifies both the delayed-chunk `KeyboardInterrupt` and the stalled-stream `ReadTimeout`.
+  qagent-agent can opt in by setting the field; default behaviour is unchanged.
+- **N-P3-3 non-string `model` request body (crate side).** `ChatRequest` / `StreamRequest` keep
+  `model: String` (so existing readers such as `qagent-agent`'s `agent-driver` keep
+  compiling) and gain `model_value: Option<Value>` + `with_model_value(impl Into<Value>)`;
+  `to_json` emits the raw value when set. `probe_tools(client, model: impl Into<Value>)` sends
+  the raw value and derives its display string. `main_loop_request`/`streamed_request` keep
+  `impl Into<String>`; raw callers chain `.with_model_value(...)`. Differential cases cover
+  `model: 7 / true / 1.5 / ["m"] / {"a":1}` for non-stream, stream and probe (13 cases, bodies
+  byte-identical to Python).
+- **N-P3-1 `code`/`type` as list/dict**: kept the infallible, safer `safe_diagnostic`
+  projection (unhashable values report `None` instead of raising `TypeError` in the pilot);
+  unit test `list_code_and_type_stay_safe_instead_of_pilot_typeerror` documents the deliberate
+  difference. Nested-error and `Retry-After` Unicode behaviour covered by
+  `nested_error_envelope_and_retry_after_unicode_match_pilot`.
+
+### Remaining / blocked
+
+- **N-P2-3 items 2 & 5 (`%2e%2e` preserved, literal `\` in request path) — blocked on the HTTP
+  client.** Redirect resolution (endpoint.rs `resolve_redirect`) produces and keeps the httpx
+  targets (`/v1/%2e%2e/final`, `/v1\final`), but `reqwest::Request` only accepts a
+  `url::Url`, and the `url` crate normalizes `%2e%2e` → `..` and `\` → `/` for special
+  schemes before the request is written (verified by loopback: `/v1/%2e%2e/final` → `/final`,
+  `/v1\final` → `/v1/final`). Fixing needs a raw request-target client; the minimal option is
+  a plain-HTTP/1.1 client over `tokio::net::TcpStream` (hyper/http or manual framing) used for
+  hops whose target contains `%2e`/`%2E`/`\`, with rustls for the HTTPS case — not implemented
+  in this budget. `redirect_location_edges_match_httpx` asserts the current rewrite and
+  documents the deviation.
+- **qagent-agent wiring for N-P3-3 (not changed, per scope):** crate-side API is ready; the
+  remaining wiring is to pass the raw configured model value instead of `py_str(&config.model)`
+  at `loop_.rs` (`run_research_async` currently stores `model_owned: Option<String>` and builds
+  `StreamRequest`/`ChatRequest`/`probe_tools` from `&str`). Proposed interface: keep
+  `AgentConfig.model: Option<String>` for display/logging; add `model_value: Option<Value>`
+  sourced from `ModelConfig.model`; build requests as
+  `streamed_request(display, messages, tools).with_model_value(model_value.clone())` and
+  `ChatRequest::new(display, messages).with_model_value(...)`, and call
+  `qagent_llm::probe_tools(client, model_value.clone())` (the qagent-agent wrapper's
+  `model: &str` can stay or gain a `Value` variant). No other crate changes are needed.
+- **Windows registry proxy fallback** is not emulated (`getproxies()` falls back to the
+  registry only when no proxy env vars are present; Python reads it, Rust reads env only).
+- **Cancellation default** remains the prompt TUI behaviour (exact Python timing is opt-in via
+  `cancel_after_chunk`); write/pool timeouts still have no Rust counterpart.
+- **HTTPS raw-path / deflate-compressed SSE**: raw-path fix above; deflate streams are
+  buffered rather than decoded incrementally.

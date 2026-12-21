@@ -1,0 +1,52 @@
+{
+  "parent_run_id": null,
+  "recent_turns": [
+    {
+      "answer": "旧回答",
+      "question": "旧问题",
+      "run_id": "run-old",
+      "status": "completed"
+    },
+    {
+      "answer": "已核验回答",
+      "question": "研究目标",
+      "run_id": "run-mem-valid",
+      "status": "completed"
+    }
+  ],
+  "run_id": "run-mem-valid",
+  "run_status": "completed",
+  "schema_version": 1,
+  "session_id": "run-mem-valid",
+  "state": {
+    "completed": [
+      "已读取 2024 年数据"
+    ],
+    "constraints": [
+      "先核对证据",
+      "密钥 llm-secret-key-123456 不得外泄"
+    ],
+    "decisions": [
+      "保留 510500 观察仓"
+    ],
+    "goal": "核对 510300 轮动证据",
+    "next_steps": [
+      "复跑回测"
+    ],
+    "open_questions": [
+      "是否需要再平衡"
+    ]
+  },
+  "summary": {
+    "compacted_turns": 3,
+    "method": "model",
+    "text": "此前已确认任务范围 feishu-secret-abcdef"
+  },
+  "updated_at": "2026-12-19T08:00:00+00:00",
+  "warnings": [
+    "旧提醒",
+    5,
+    "保留第二条",
+    "含 [REDACTED] 的提醒"
+  ]
+}

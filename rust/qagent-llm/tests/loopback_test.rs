@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use qagent_llm::{
     client_with_transport, CancelToken, ChatRequest, ClientConfig, ClientOptions, EventSink,
-    ManualClock, ModelEvent, NoopSink, RecordingSleeper, Redactor, ScriptedReply,
-    ScriptedTransport, StreamRequest, DEFAULT_TIMEOUT_SECS,
+    ManualClock, ModelEvent, NoopSink, ProxyConfig, RecordingSleeper, Redactor, ScriptedReply,
+    ScriptedTransport, SequenceClock, StreamRequest, DEFAULT_TIMEOUT_SECS,
 };
 use serde_json::{json, Value};
 
@@ -748,7 +748,19 @@ async fn streaming_over_real_loopback_handles_split_utf8_and_usage() {
         }
         false
     });
-    let client = client_for(&server, loopback_options());
+    // Deterministic clock: SystemClock made the 50 ms preview throttle flaky when the 13-byte
+    // TCP writes were delayed under parallel test load (4 events instead of 3). A fixed
+    // monotonic clock keeps the intended event sequence: first preview, final preview, tokens.
+    let mut options = loopback_options();
+    options.clock = Arc::new(SequenceClock::new([
+        Duration::from_millis(100_000),
+        Duration::from_millis(100_000),
+        Duration::from_millis(100_000),
+        Duration::from_millis(100_000),
+        Duration::from_millis(100_000),
+        Duration::from_millis(100_000),
+    ]));
+    let client = client_for(&server, options);
     let recorder = Recorder::default();
     let cancel = CancelToken::new();
     let request = StreamRequest::new("fake", vec![qagent_llm::user_message("测试")], Some(vec![]));
@@ -990,6 +1002,390 @@ async fn injectable_clock_and_sleeper_pace_requests() {
         vec![Duration::from_secs(2), Duration::from_millis(500)]
     );
     assert_eq!(transport.requests().len(), 2);
+}
+
+async fn proxy_case(target: &str, config: ProxyConfig) -> Result<(), String> {
+    let mut options = loopback_options();
+    options.use_proxy = true;
+    options.proxy = Some(config);
+    options.connect_timeout = Duration::from_millis(400);
+    options.read_timeout = Duration::from_millis(400);
+    let client = qagent_llm::client_from_config(
+        ClientConfig::new(target, "fake", KEY, "test").expect("config"),
+        options,
+    )
+    .expect("proxy client");
+    match client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+    {
+        Ok(response) => {
+            assert_eq!(
+                response.first_choice().unwrap().message.content,
+                Some(json!("ok"))
+            );
+            Ok(())
+        }
+        Err(error) => Err(error.class().to_string()),
+    }
+}
+
+fn proxy_config(http: Option<&str>, all: Option<&str>, no_proxy: Option<&str>) -> ProxyConfig {
+    ProxyConfig {
+        http: http.map(str::to_string),
+        https: None,
+        all: all.map(str::to_string),
+        no_proxy: no_proxy.map(str::to_string),
+    }
+}
+
+fn assert_direct_failure(result: Result<(), String>, label: &str) {
+    match result {
+        Err(class) if class == "APIConnectionError" || class == "APITimeoutError" => {}
+        other => panic!("{label}: expected bypass/direct failure, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn no_proxy_matches_httpx_url_pattern_semantics() {
+    let ok_body = br#"{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"#;
+    // A closed ephemeral loopback port: direct connections fail, only the proxy succeeds.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind closed target");
+    let target_port = listener.local_addr().expect("addr").port();
+    drop(listener);
+    let proxy_captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let proxy_captures_handler = proxy_captures.clone();
+    let proxy = TestServer::start(move |request, stream, _| {
+        proxy_captures_handler.lock().unwrap().push(request);
+        respond(
+            stream,
+            200,
+            &[("Content-Type", "application/json")],
+            ok_body,
+        );
+        true
+    });
+    let proxy_url = format!("http://127.0.0.1:{}", proxy.port);
+    let target = format!("http://127.0.0.1:{target_port}/v1");
+
+    // No NO_PROXY: HTTP_PROXY is used (the proxy answers with a valid completion).
+    let before = proxy.requests();
+    assert_eq!(
+        proxy_case(&target, proxy_config(Some(&proxy_url), None, None)).await,
+        Ok(())
+    );
+    assert_eq!(
+        proxy.requests(),
+        before + 1,
+        "proxy must be used without NO_PROXY"
+    );
+    // The proxy receives the absolute-form request target (httpx HTTP proxy behavior).
+    let proxied_path = proxy_captures
+        .lock()
+        .unwrap()
+        .first()
+        .map(|request| request.path.clone())
+        .unwrap_or_default();
+    assert!(
+        proxied_path.starts_with("http://127.0.0.1:"),
+        "proxy target was {:?}",
+        proxied_path
+    );
+
+    // NO_PROXY=127.0.0.1:<port> matches host+port → bypass → direct connection fails.
+    let before = proxy.requests();
+    assert_direct_failure(
+        proxy_case(
+            &target,
+            proxy_config(
+                Some(&proxy_url),
+                None,
+                Some(&format!("127.0.0.1:{target_port}")),
+            ),
+        )
+        .await,
+        "host:port",
+    );
+    assert_eq!(
+        proxy.requests(),
+        before,
+        "host:port bypass must not use the proxy"
+    );
+
+    // NO_PROXY=127.0.0.1:<other port> does not match → proxy used.
+    let before = proxy.requests();
+    assert_eq!(
+        proxy_case(
+            &target,
+            proxy_config(
+                Some(&proxy_url),
+                None,
+                Some(&format!("127.0.0.1:{}", target_port + 1))
+            ),
+        )
+        .await,
+        Ok(())
+    );
+    assert_eq!(proxy.requests(), before + 1);
+
+    // NO_PROXY=127.0.0.0/8 is an IPv4 hostname pattern for `127.0.0.0` only (httpx does NOT
+    // do CIDR matching) → does not bypass → proxy used.
+    let before = proxy.requests();
+    assert_eq!(
+        proxy_case(
+            &target,
+            proxy_config(Some(&proxy_url), None, Some("127.0.0.0/8"))
+        )
+        .await,
+        Ok(())
+    );
+    assert_eq!(proxy.requests(), before + 1, "CIDR must not bypass");
+
+    // NO_PROXY=* ignores every proxy.
+    let before = proxy.requests();
+    assert_direct_failure(
+        proxy_case(&target, proxy_config(Some(&proxy_url), None, Some("*"))).await,
+        "wildcard",
+    );
+    assert_eq!(proxy.requests(), before);
+
+    // Host-only and whitespace-padded entries bypass.
+    for entry in ["127.0.0.1", " localhost , 127.0.0.1 "] {
+        let before = proxy.requests();
+        assert_direct_failure(
+            proxy_case(&target, proxy_config(Some(&proxy_url), None, Some(entry))).await,
+            entry,
+        );
+        assert_eq!(proxy.requests(), before, "{entry} must bypass");
+    }
+
+    // ALL_PROXY applies when no scheme-specific proxy is configured.
+    let before = proxy.requests();
+    assert_eq!(
+        proxy_case(&target, proxy_config(None, Some(&proxy_url), None)).await,
+        Ok(())
+    );
+    assert_eq!(proxy.requests(), before + 1, "ALL_PROXY must be used");
+
+    // HTTPS_PROXY alone is not used for an http:// target.
+    let before = proxy.requests();
+    let https_only = ProxyConfig {
+        https: Some(proxy_url.clone()),
+        ..ProxyConfig::default()
+    };
+    assert_direct_failure(proxy_case(&target, https_only).await, "https-only");
+    assert_eq!(
+        proxy.requests(),
+        before,
+        "HTTPS_PROXY must not proxy http:// targets"
+    );
+}
+
+const RAW_DEFLATE_OK: &[u8] = &[
+    0x15, 0x8d, 0x41, 0x0e, 0x42, 0x21, 0x0c, 0x44, 0xef, 0x32, 0x6b, 0x62, 0x74, 0xcb, 0x55, 0x8c,
+    0x31, 0x08, 0x55, 0x6a, 0x80, 0xfe, 0xfc, 0x76, 0x61, 0x42, 0xb8, 0xbb, 0x65, 0xd5, 0x4c, 0xe7,
+    0x4d, 0xde, 0x04, 0x17, 0x44, 0x64, 0x04, 0xc8, 0xeb, 0x4b, 0xd9, 0x76, 0xa8, 0xc9, 0x2e, 0x59,
+    0xfa, 0xd1, 0xc8, 0x58, 0x86, 0x57, 0xf9, 0xa4, 0x64, 0xe4, 0xe0, 0x2d, 0xa0, 0x4b, 0xa1, 0xe6,
+    0x54, 0xdf, 0xff, 0x2a, 0x9c, 0x49, 0x11, 0xef, 0x13, 0x3c, 0x0a, 0xfd, 0x10, 0xaf, 0x4e, 0x90,
+    0x6a, 0xfa, 0x10, 0xe2, 0xc4, 0x29, 0xcd, 0x2f, 0x92, 0x2a, 0xab, 0xa5, 0x61, 0x7b, 0x23, 0xc3,
+    0x68, 0x6c, 0x4f, 0x65, 0xac, 0x80, 0x37, 0x0f, 0xd6, 0xfa, 0x74, 0x83, 0xba, 0x2b, 0x42, 0x4d,
+    0x0e, 0xac, 0xc7, 0xfa, 0x03,
+];
+// zlib-wrapped + gzip variants of the same completion body.
+const ZLIB_DEFLATE_OK: &[u8] = &[
+    0x78, 0xda, 0x15, 0x8d, 0x41, 0x0e, 0x42, 0x21, 0x0c, 0x44, 0xef, 0x32, 0x6b, 0x62, 0x74, 0xcb,
+    0x55, 0x8c, 0x31, 0x08, 0x55, 0x6a, 0x80, 0xfe, 0xfc, 0x76, 0x61, 0x42, 0xb8, 0xbb, 0x65, 0xd5,
+    0x4c, 0xe7, 0x4d, 0xde, 0x04, 0x17, 0x44, 0x64, 0x04, 0xc8, 0xeb, 0x4b, 0xd9, 0x76, 0xa8, 0xc9,
+    0x2e, 0x59, 0xfa, 0xd1, 0xc8, 0x58, 0x86, 0x57, 0xf9, 0xa4, 0x64, 0xe4, 0xe0, 0x2d, 0xa0, 0x4b,
+    0xa1, 0xe6, 0x54, 0xdf, 0xff, 0x2a, 0x9c, 0x49, 0x11, 0xef, 0x13, 0x3c, 0x0a, 0xfd, 0x10, 0xaf,
+    0x4e, 0x90, 0x6a, 0xfa, 0x10, 0xe2, 0xc4, 0x29, 0xcd, 0x2f, 0x92, 0x2a, 0xab, 0xa5, 0x61, 0x7b,
+    0x23, 0xc3, 0x68, 0x6c, 0x4f, 0x65, 0xac, 0x80, 0x37, 0x0f, 0xd6, 0xfa, 0x74, 0x83, 0xba, 0x2b,
+    0x42, 0x4d, 0x0e, 0xac, 0xc7, 0xfa, 0x03, 0x11, 0x29, 0x33, 0x20,
+];
+const GZIP_OK: &[u8] = &[
+    0x1f, 0x8b, 0x08, 0x00, 0x20, 0x2b, 0x29, 0x6b, 0x02, 0xff, 0x15, 0x8d, 0x41, 0x0e, 0x42, 0x21,
+    0x0c, 0x44, 0xef, 0x32, 0x6b, 0x62, 0x74, 0xcb, 0x55, 0x8c, 0x31, 0x08, 0x55, 0x6a, 0x80, 0xfe,
+    0xfc, 0x76, 0x61, 0x42, 0xb8, 0xbb, 0x65, 0xd5, 0x4c, 0xe7, 0x4d, 0xde, 0x04, 0x17, 0x44, 0x64,
+    0x04, 0xc8, 0xeb, 0x4b, 0xd9, 0x76, 0xa8, 0xc9, 0x2e, 0x59, 0xfa, 0xd1, 0xc8, 0x58, 0x86, 0x57,
+    0xf9, 0xa4, 0x64, 0xe4, 0xe0, 0x2d, 0xa0, 0x4b, 0xa1, 0xe6, 0x54, 0xdf, 0xff, 0x2a, 0x9c, 0x49,
+    0x11, 0xef, 0x13, 0x3c, 0x0a, 0xfd, 0x10, 0xaf, 0x4e, 0x90, 0x6a, 0xfa, 0x10, 0xe2, 0xc4, 0x29,
+    0xcd, 0x2f, 0x92, 0x2a, 0xab, 0xa5, 0x61, 0x7b, 0x23, 0xc3, 0x68, 0x6c, 0x4f, 0x65, 0xac, 0x80,
+    0x37, 0x0f, 0xd6, 0xfa, 0x74, 0x83, 0xba, 0x2b, 0x42, 0x4d, 0x0e, 0xac, 0xc7, 0xfa, 0x03, 0xef,
+    0x2a, 0xec, 0x98, 0x9a, 0x00, 0x00, 0x00,
+];
+const RAW_DEFLATE_ERROR: &[u8] = &[
+    0xab, 0x56, 0x4a, 0x2d, 0x2a, 0xca, 0x2f, 0x52, 0xb2, 0x52, 0xa8, 0x56, 0xca, 0x4d, 0x2d, 0x2e,
+    0x4e, 0x4c, 0x4f, 0x05, 0xb2, 0x95, 0x8a, 0x12, 0x4b, 0x52, 0x15, 0x72, 0x32, 0x73, 0x33, 0x4b,
+    0x14, 0x52, 0x2b, 0x92, 0x53, 0x53, 0x53, 0x52, 0x53, 0x94, 0x74, 0x14, 0x94, 0x4a, 0x2a, 0x0b,
+    0xe0, 0xd2, 0xf1, 0x60, 0xe9, 0x78, 0x88, 0x76, 0xa0, 0x5c, 0x72, 0x7e, 0x0a, 0x86, 0x1c, 0x4c,
+    0x6b, 0x6d, 0x2d, 0x00,
+];
+
+#[tokio::test]
+async fn raw_zlib_deflate_and_gzip_bodies_decode_like_httpx() {
+    for (label, encoding, body) in [
+        ("raw-deflate", "deflate", RAW_DEFLATE_OK),
+        ("zlib-deflate", "deflate", ZLIB_DEFLATE_OK),
+        ("gzip", "gzip", GZIP_OK),
+    ] {
+        let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+        let captures_handler = captures.clone();
+        let server = TestServer::start(move |request, stream, _| {
+            captures_handler.lock().unwrap().push(request);
+            respond(
+                stream,
+                200,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Content-Encoding", encoding),
+                ],
+                body,
+            );
+            false
+        });
+        let client = client_for(&server, loopback_options());
+        let response = client
+            .create(&ChatRequest::new(
+                "fake",
+                vec![qagent_llm::user_message("x")],
+            ))
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {error:?}"));
+        assert_eq!(
+            response.first_choice().unwrap().message.content,
+            Some(json!("hi")),
+            "{label}"
+        );
+        let captured = captures.lock().unwrap().clone();
+        assert_eq!(
+            captured[0].header("accept-encoding"),
+            Some("gzip, deflate"),
+            "{label}"
+        );
+    }
+
+    // Raw-deflate error body: decoded before `response.text`/safe diagnostics.
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            429,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "deflate"),
+                ("Retry-After", "3"),
+            ],
+            RAW_DEFLATE_ERROR,
+        );
+        false
+    });
+    let client = client_for(&server, loopback_options());
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "RateLimitError");
+    let safe = error.safe_diagnostic();
+    assert_eq!(safe.error_code.as_deref(), Some("rate_limit_exceeded"));
+    assert!(safe.mentions.contains(&"rate".to_string()));
+    assert_eq!(safe.retry_after_seconds.as_deref(), Some("3"));
+}
+
+#[tokio::test]
+async fn cancel_after_chunk_matches_python_timing() {
+    let ok_body_chunk = |content: &str, finish: &str| {
+        format!(
+            "data: {}\n\n",
+            json!({"id": "c", "choices": [{"index": 0, "delta": {"content": content}, "finish_reason": finish}]})
+        )
+    };
+    // (a) Headers + first event arrived, then the server stalls before the rest: Python blocks
+    // until the next chunk and then raises KeyboardInterrupt (not promptly).
+    let first = ok_body_chunk("未核验草稿", "null");
+    let rest = format!("{}data: [DONE]\n\n", ok_body_chunk("later", "\"stop\""));
+    let server = TestServer::start(move |_request, stream, _| {
+        let mut head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            first.len() + rest.len()
+        );
+        head.push_str(&first);
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.flush();
+        thread::sleep(Duration::from_millis(450));
+        let _ = stream.write_all(rest.as_bytes());
+        let _ = stream.flush();
+        false
+    });
+    let mut options = loopback_options();
+    options.cancel_after_chunk = true;
+    let client = client_for(&server, options);
+    let cancel = CancelToken::new();
+    let cancel_sink = cancel.clone();
+    let events: Arc<Mutex<Vec<ModelEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let events_sink = events.clone();
+    let sink = move |event: ModelEvent| {
+        if event.kind() == "stream" {
+            cancel_sink.cancel();
+        }
+        events_sink.lock().unwrap().push(event);
+    };
+    let request = StreamRequest::new("fake", vec![qagent_llm::user_message("x")], Some(vec![]));
+    let started = Instant::now();
+    let error = client
+        .streamed_message(&request, &sink, &cancel)
+        .await
+        .unwrap_err();
+    let elapsed = started.elapsed();
+    assert!(
+        error.is_cancelled(),
+        "expected KeyboardInterrupt, got {error:?}"
+    );
+    assert!(
+        elapsed >= Duration::from_millis(350),
+        "cancel_after_chunk must wait for the next chunk, took {elapsed:?}"
+    );
+    assert_eq!(events.lock().unwrap().len(), 1);
+
+    // (b) Same setup but the server never sends more data: Python's read timeout fires first
+    // (ReadTimeout), because cancellation is only checked after a chunk arrives.
+    let server = TestServer::start(move |_request, stream, _| {
+        let first = ok_body_chunk("未核验草稿", "null");
+        let mut head = String::from(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 400\r\nConnection: close\r\n\r\n",
+        );
+        head.push_str(&first);
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.flush();
+        thread::sleep(Duration::from_millis(600));
+        false
+    });
+    let mut options = loopback_options();
+    options.cancel_after_chunk = true;
+    options.read_timeout = Duration::from_millis(120);
+    let client = client_for(&server, options);
+    let cancel = CancelToken::new();
+    let cancel_sink = cancel.clone();
+    let sink = move |event: ModelEvent| {
+        if event.kind() == "stream" {
+            cancel_sink.cancel();
+        }
+    };
+    let started = Instant::now();
+    let error = client
+        .streamed_message(&request, &sink, &cancel)
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "ReadTimeout");
+    assert!(!error.is_cancelled());
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "read timeout fired late"
+    );
 }
 
 #[test]

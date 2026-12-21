@@ -23,7 +23,8 @@
 //! One `post`/`post_stream` call sends the request chain and returns the final response;
 //! errors are classified as timeout, connection, or protocol/read.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
+use std::io::Read as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -157,6 +158,10 @@ pub struct TransportOptions {
     pub tls_trust_env: bool,
     /// httpx `max_redirects` (default 20).
     pub max_redirects: usize,
+    /// Explicit proxy environment snapshot; `None` reads `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/
+    /// `NO_PROXY` (case-insensitive) when `use_proxy` is true. `Some` avoids the environment
+    /// (tests / embedded callers).
+    pub proxy: Option<ProxyConfig>,
 }
 
 impl Default for TransportOptions {
@@ -171,6 +176,7 @@ impl Default for TransportOptions {
             ssl_cert_dir: None,
             tls_trust_env: true,
             max_redirects: 20,
+            proxy: None,
         }
     }
 }
@@ -208,14 +214,442 @@ fn parse_pem_bundle(pem: &str) -> Result<Vec<reqwest::Certificate>, ModelError> 
     Ok(certificates)
 }
 
+/// Explicit httpx-style proxy environment snapshot.
+///
+/// Mirrors `get_environment_proxies()`: `http`/`https` are scheme-specific proxies, `all`
+/// (from `ALL_PROXY`) applies to both, and `no_proxy` is the raw comma-separated list.
+/// A proxy value without `://` gets an `http://` prefix like httpx. `None` in
+/// [`TransportOptions::proxy`] reads these from the process environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProxyConfig {
+    pub http: Option<String>,
+    pub https: Option<String>,
+    pub all: Option<String>,
+    pub no_proxy: Option<String>,
+}
+
+impl ProxyConfig {
+    fn normalized_urls(&self) -> Vec<String> {
+        let mut urls = Vec::new();
+        for value in [&self.http, &self.https, &self.all] {
+            if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
+                let url = if value.contains("://") {
+                    value.to_string()
+                } else {
+                    format!("http://{value}")
+                };
+                if !urls.contains(&url) {
+                    urls.push(url);
+                }
+            }
+        }
+        urls
+    }
+}
+
+/// One entry of httpx's proxy mount table (`URLPattern` + optional proxy URL; `None` proxy
+/// means "bypass, use the direct transport").
+#[derive(Debug, Clone)]
+struct ProxyMount {
+    /// `""` for `all://`, otherwise `http` / `https`.
+    scheme: String,
+    host: Option<HostMatch>,
+    port: Option<u16>,
+    proxy: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+enum HostMatch {
+    /// `example.com` → matches exactly `example.com`.
+    Exact(String),
+    /// `*example.com` → `example.com` or any `<x>.example.com`.
+    SuffixStar(String),
+    /// `*.example.com` → only `<x>.example.com` (not `example.com`).
+    StarDot(String),
+}
+
+impl HostMatch {
+    fn pattern_len(&self) -> usize {
+        match self {
+            Self::Exact(host) => host.len(),
+            Self::SuffixStar(host) => host.len() + 1,
+            Self::StarDot(host) => host.len() + 2,
+        }
+    }
+
+    fn matches(&self, host: &str) -> bool {
+        match self {
+            Self::Exact(domain) => host == domain,
+            Self::SuffixStar(domain) => {
+                host == domain
+                    || (host.len() > domain.len() + 1
+                        && host.ends_with(domain.as_str())
+                        && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
+            }
+            Self::StarDot(domain) => {
+                host.len() > domain.len() + 1
+                    && host.ends_with(domain.as_str())
+                    && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+            }
+        }
+    }
+}
+
+/// Python `ipaddress.IPv4Address(hostname.split("/")[0])` (CIDR `NO_PROXY` entries count as
+/// IPv4 hostnames and therefore become exact-host patterns that never match an IP host).
+fn python_ipv4_hostname(hostname: &str) -> bool {
+    hostname
+        .split('/')
+        .next()
+        .unwrap_or(hostname)
+        .parse::<std::net::Ipv4Addr>()
+        .is_ok()
+}
+
+fn python_ipv6_hostname(hostname: &str) -> bool {
+    hostname
+        .split('/')
+        .next()
+        .unwrap_or(hostname)
+        .parse::<std::net::Ipv6Addr>()
+        .is_ok()
+}
+
+/// Split `[host]:port` / `host:port` / `host` (IPv6 in brackets or bare) for a `NO_PROXY`
+/// entry. A trailing path (`127.0.0.0/8`) is dropped like `URL("all://...")` parsing does.
+fn split_proxy_host(hostport: &str) -> (String, Option<u16>) {
+    let hostport = hostport.split('/').next().unwrap_or(hostport);
+    if let Some(rest) = hostport.strip_prefix('[') {
+        if let Some((host, tail)) = rest.split_once(']') {
+            let port = tail.strip_prefix(':').and_then(|port| port.parse().ok());
+            return (host.to_ascii_lowercase(), port);
+        }
+    }
+    if let Some((host, port)) = hostport.rsplit_once(':') {
+        if !host.contains(':') && !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return (host.to_ascii_lowercase(), port.parse().ok());
+        }
+    }
+    (hostport.to_ascii_lowercase(), None)
+}
+
+fn host_match(host: &str) -> Option<HostMatch> {
+    if host.is_empty() {
+        None
+    } else if let Some(domain) = host.strip_prefix("*.") {
+        Some(HostMatch::StarDot(domain.to_string()))
+    } else if let Some(domain) = host.strip_prefix('*') {
+        Some(HostMatch::SuffixStar(domain.to_string()))
+    } else {
+        Some(HostMatch::Exact(host.to_string()))
+    }
+}
+
+/// Build and sort httpx's mount table from a [`ProxyConfig`]:
+/// `http://` / `https://` / `all://` proxies plus `no_proxy` bypass entries (`*` returns an
+/// empty table, i.e. all proxies are ignored). Patterns sort by port first, then longer host,
+/// then longer scheme — the same priority as `URLPattern`.
+fn build_proxy_mounts(config: &ProxyConfig) -> Vec<ProxyMount> {
+    let mut mounts: Vec<ProxyMount> = Vec::new();
+    if let Some(http) = config.http.as_deref().filter(|value| !value.is_empty()) {
+        mounts.push(ProxyMount {
+            scheme: "http".to_string(),
+            host: None,
+            port: None,
+            proxy: Some(if http.contains("://") {
+                http.to_string()
+            } else {
+                format!("http://{http}")
+            }),
+        });
+    }
+    if let Some(https) = config.https.as_deref().filter(|value| !value.is_empty()) {
+        mounts.push(ProxyMount {
+            scheme: "https".to_string(),
+            host: None,
+            port: None,
+            proxy: Some(if https.contains("://") {
+                https.to_string()
+            } else {
+                format!("http://{https}")
+            }),
+        });
+    }
+    if let Some(all) = config.all.as_deref().filter(|value| !value.is_empty()) {
+        mounts.push(ProxyMount {
+            scheme: String::new(),
+            host: None,
+            port: None,
+            proxy: Some(if all.contains("://") {
+                all.to_string()
+            } else {
+                format!("http://{all}")
+            }),
+        });
+    }
+    let no_proxy = config.no_proxy.clone().unwrap_or_default();
+    for raw in no_proxy.split(',') {
+        let entry = raw.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if entry == "*" {
+            return Vec::new();
+        }
+        let (scheme, hostport) = match entry.split_once("://") {
+            Some((scheme, rest)) => {
+                let scheme = scheme.to_ascii_lowercase();
+                (
+                    if scheme == "all" {
+                        String::new()
+                    } else {
+                        scheme
+                    },
+                    rest.to_string(),
+                )
+            }
+            None => (String::new(), entry.to_string()),
+        };
+        let (host, port) = split_proxy_host(&hostport);
+        // `NO_PROXY=example.com` becomes `all://*example.com` (matches subdomains too);
+        // IPv4/IPv6/localhost entries and explicit `scheme://host` patterns stay exact.
+        let bare_host = !entry.contains("://")
+            && !python_ipv4_hostname(&hostport)
+            && !python_ipv6_hostname(&hostport)
+            && !host.eq_ignore_ascii_case("localhost");
+        let host = if bare_host { format!("*{host}") } else { host };
+        mounts.push(ProxyMount {
+            scheme,
+            host: host_match(&host),
+            port,
+            proxy: None,
+        });
+    }
+    mounts.sort_by_key(|mount| {
+        (
+            if mount.port.is_some() { 0u8 } else { 1u8 },
+            -(mount.host.as_ref().map(HostMatch::pattern_len).unwrap_or(0) as i32),
+            -(mount.scheme.len() as i32),
+        )
+    });
+    mounts
+}
+
+fn target_parts(url: &str) -> Option<(String, String, Option<u16>)> {
+    let parsed = url::Url::parse(url).ok()?;
+    let scheme = parsed.scheme().to_ascii_lowercase();
+    let host = match parsed.host()? {
+        url::Host::Ipv6(address) => address.to_string(),
+        url::Host::Ipv4(address) => address.to_string(),
+        url::Host::Domain(domain) => domain.to_ascii_lowercase(),
+    };
+    Some((scheme, host, parsed.port()))
+}
+
+/// First matching mount wins: `Some(proxy_url)` uses that proxy, `None` goes direct.
+fn select_proxy(url: &str, mounts: &[ProxyMount]) -> Option<String> {
+    let (scheme, host, port) = target_parts(url)?;
+    for mount in mounts {
+        if !mount.scheme.is_empty() && mount.scheme != scheme {
+            continue;
+        }
+        if let Some(pattern) = &mount.host {
+            if !pattern.matches(&host) {
+                continue;
+            }
+        }
+        if let Some(pattern_port) = mount.port {
+            if Some(pattern_port) != port {
+                continue;
+            }
+        }
+        return mount.proxy.clone();
+    }
+    None
+}
+
+/// Python `os.environ` proxy discovery (`urllib.request.getproxies_environment`): lowercase
+/// `*_proxy` variables win over uppercase ones, empty lowercase values remove the entry, and
+/// `REQUEST_METHOD` in the environment makes an uppercase `HTTP_PROXY` ignored (CGI).
+fn read_proxy_env() -> ProxyConfig {
+    let mut collected: Vec<(String, String, String)> = Vec::new();
+    for (name, value) in std::env::vars() {
+        let lower = name.to_ascii_lowercase();
+        if lower.len() > 5 && lower.ends_with("_proxy") {
+            collected.push((name, value, lower[..lower.len() - 6].to_string()));
+        }
+    }
+    let mut proxies: BTreeMap<String, String> = BTreeMap::new();
+    for (_, value, key) in &collected {
+        if !value.is_empty() {
+            proxies.insert(key.clone(), value.clone());
+        }
+    }
+    if std::env::var_os("REQUEST_METHOD").is_some() {
+        proxies.remove("http");
+    }
+    for (name, value, key) in &collected {
+        if name.ends_with("_proxy") {
+            if value.is_empty() {
+                proxies.remove(key);
+            } else {
+                proxies.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    ProxyConfig {
+        http: proxies.get("http").cloned(),
+        https: proxies.get("https").cloned(),
+        all: proxies.get("all").cloned(),
+        no_proxy: proxies.get("no").cloned(),
+    }
+}
+
+/// OpenSSL hashed CA directory file name (`<8 hex>.<digits>`, e.g. `2bf68920.0`).
+fn is_openssl_hash_name(name: &str) -> bool {
+    let mut parts = name.split('.');
+    let (Some(hash), Some(number), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    hash.len() == 8
+        && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && !number.is_empty()
+        && number.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Tolerant PEM/DER certificate parse for hashed CA directories (OpenSSL ignores unparseable
+/// files in `capath`; a bad file does not fail context creation).
+fn parse_certificate_bytes(bytes: &[u8]) -> Vec<reqwest::Certificate> {
+    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+    const END: &str = "-----END CERTIFICATE-----";
+    let mut certificates = Vec::new();
+    let text = String::from_utf8_lossy(bytes);
+    let mut rest = text.as_ref();
+    while let Some(begin) = rest.find(BEGIN) {
+        let after = &rest[begin..];
+        let Some(end) = after.find(END) else {
+            break;
+        };
+        let block = &after[..end + END.len()];
+        if let Ok(certificate) = reqwest::Certificate::from_pem(block.as_bytes()) {
+            certificates.push(certificate);
+        }
+        rest = &after[end + END.len()..];
+    }
+    if certificates.is_empty() {
+        // DER: ASN.1 SEQUENCE (`0x30`) only; junk hash files are ignored like OpenSSL does.
+        if bytes.first() == Some(&0x30) && bytes.len() >= 8 {
+            if let Ok(certificate) = reqwest::Certificate::from_der(bytes) {
+                certificates.push(certificate);
+            }
+        }
+    }
+    certificates
+}
+
+/// Load `<hash>.<n>` certificates from an OpenSSL hashed `SSL_CERT_DIR` (the lookup Python's
+/// `ssl.create_default_context(capath=dir)` performs). Missing/unreadable directories and
+/// directories without hashed files yield no roots (the caller still disables built-ins, so
+/// behaviour stays fail-closed for unhashed/missing dirs as Python's handshake also fails).
+fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    let mut certificates = Vec::new();
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !is_openssl_hash_name(name) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(entry.path()) else {
+            continue;
+        };
+        certificates.extend(parse_certificate_bytes(&bytes));
+    }
+    certificates
+}
+
+struct TlsRoots {
+    replace_builtin: bool,
+    certificates: Vec<reqwest::Certificate>,
+}
+
 /// Production transport built on `reqwest` with rustls. Redirects are followed manually;
-/// no HTTP retry policy is configured.
+/// no HTTP retry policy is configured. Proxy selection implements httpx's `URLPattern` mount
+/// table (`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`), and `Content-Encoding: deflate`
+/// bodies are decoded with httpx's zlib-then-raw fallback.
 pub struct ReqwestTransport {
-    client: reqwest::Client,
+    direct: reqwest::Client,
+    proxy_clients: Vec<(String, reqwest::Client)>,
+    mounts: Vec<ProxyMount>,
     max_redirects: usize,
 }
 
 impl ReqwestTransport {
+    fn build_client(
+        tls: &TlsRoots,
+        options: &TransportOptions,
+        proxy: Option<&str>,
+    ) -> Result<reqwest::Client, ModelError> {
+        let mut builder = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(options.connect_timeout)
+            .read_timeout(options.read_timeout);
+        if let Some(total) = options.total_timeout {
+            builder = builder.timeout(total);
+        }
+        match proxy {
+            Some(url) => {
+                let proxy = reqwest::Proxy::all(url).map_err(|_| {
+                    ModelError::exception("InvalidURL", format!("Invalid proxy URL: {url:?}"))
+                })?;
+                builder = builder.proxy(proxy);
+            }
+            None => {
+                builder = builder.no_proxy();
+            }
+        }
+        if tls.replace_builtin {
+            builder = builder.tls_built_in_root_certs(false);
+        }
+        for certificate in &tls.certificates {
+            builder = builder.add_root_certificate(certificate.clone());
+        }
+        builder
+            .build()
+            .map_err(|error| ssl_error(format!("unable to build TLS client: {error}")))
+    }
+
+    /// OpenSSL ignores unparseable/foreign files in a hashed `capath`; rustls rejects the
+    /// whole root store if any added cert is invalid. If the normal build fails, keep only
+    /// certificates that build successfully on their own.
+    fn sanitize_roots(tls: TlsRoots, options: &TransportOptions) -> TlsRoots {
+        if tls.certificates.is_empty() || Self::build_client(&tls, options, None).is_ok() {
+            return tls;
+        }
+        let mut valid: Vec<reqwest::Certificate> = Vec::new();
+        for certificate in tls.certificates {
+            let mut trial = TlsRoots {
+                replace_builtin: tls.replace_builtin,
+                certificates: valid.clone(),
+            };
+            trial.certificates.push(certificate.clone());
+            if Self::build_client(&trial, options, None).is_ok() {
+                valid.push(certificate);
+            }
+        }
+        TlsRoots {
+            replace_builtin: tls.replace_builtin,
+            certificates: valid,
+        }
+    }
+
     pub fn new(options: TransportOptions) -> Result<Self, ModelError> {
         let env_cert_file = |name: &str| -> Option<String> {
             if options.tls_trust_env {
@@ -235,37 +669,86 @@ impl ReqwestTransport {
             .filter(|value| !value.is_empty())
             .or_else(|| env_cert_file("SSL_CERT_DIR"));
 
-        let mut builder = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(options.connect_timeout)
-            .read_timeout(options.read_timeout);
-        if let Some(total) = options.total_timeout {
-            builder = builder.timeout(total);
-        }
-        if !options.use_proxy {
-            builder = builder.no_proxy();
-        }
-        if let Some(file) = cert_file {
-            let pem = std::fs::read_to_string(&file).map_err(|error| {
-                file_not_found(format!("unable to read SSL_CERT_FILE {file:?}: {error}"))
+        let tls = if let Some(file) = cert_file {
+            // httpx: `ssl.create_default_context(cafile=SSL_CERT_FILE)`; a directory raises
+            // PermissionError on Windows rather than FileNotFoundError.
+            if std::path::Path::new(&file).is_dir() {
+                return Err(ModelError::exception(
+                    "PermissionError",
+                    format!("[Errno 13] Permission denied: {file:?}"),
+                ));
+            }
+            let pem = std::fs::read_to_string(&file).map_err(|error| match error.kind() {
+                std::io::ErrorKind::NotFound => {
+                    file_not_found(format!("unable to read SSL_CERT_FILE {file:?}: {error}"))
+                }
+                std::io::ErrorKind::PermissionDenied => ModelError::exception(
+                    "PermissionError",
+                    format!("[Errno 13] Permission denied: {file:?}"),
+                ),
+                _ => ModelError::exception(
+                    "OSError",
+                    format!("unable to read SSL_CERT_FILE {file:?}: {error}"),
+                ),
             })?;
             let certificates = parse_pem_bundle(&pem)?;
-            builder = builder.tls_built_in_root_certs(false);
-            for certificate in certificates {
-                builder = builder.add_root_certificate(certificate);
+            TlsRoots {
+                replace_builtin: true,
+                certificates,
             }
-        } else if cert_dir.is_some() {
-            // OpenSSL hashed-directory lookup is not implemented; fail closed rather than
-            // silently trusting built-in roots the user meant to replace.
-            builder = builder.tls_built_in_root_certs(false);
+        } else if let Some(dir) = cert_dir {
+            // httpx: `ssl.create_default_context(capath=SSL_CERT_DIR)`; OpenSSL looks up
+            // `<subject_hash>.<n>` files lazily. Built-ins stay disabled either way.
+            TlsRoots {
+                replace_builtin: true,
+                certificates: load_hashed_cert_dir(&dir),
+            }
+        } else {
+            TlsRoots {
+                replace_builtin: false,
+                certificates: Vec::new(),
+            }
+        };
+        let tls = Self::sanitize_roots(tls, &options);
+
+        let proxy_config = if options.use_proxy {
+            match &options.proxy {
+                Some(config) => config.clone(),
+                None => read_proxy_env(),
+            }
+        } else {
+            ProxyConfig::default()
+        };
+        let mounts = build_proxy_mounts(&proxy_config);
+        let direct = Self::build_client(&tls, &options, None)?;
+        let mut proxy_clients: Vec<(String, reqwest::Client)> = Vec::new();
+        for url in proxy_config.normalized_urls() {
+            if proxy_clients.iter().any(|(existing, _)| *existing == url) {
+                continue;
+            }
+            let client = Self::build_client(&tls, &options, Some(&url))?;
+            proxy_clients.push((url, client));
         }
-        let client = builder
-            .build()
-            .map_err(|error| ssl_error(format!("unable to build TLS client: {error}")))?;
         Ok(Self {
-            client,
+            direct,
+            proxy_clients,
+            mounts,
             max_redirects: options.max_redirects,
         })
+    }
+
+    /// Transport for one request URL: the direct client, or the proxy client selected by the
+    /// httpx mount table (`NO_PROXY` bypass included).
+    fn client_for_url(&self, url: &str) -> &reqwest::Client {
+        match select_proxy(url, &self.mounts) {
+            Some(proxy) => self
+                .proxy_clients
+                .iter()
+                .find(|(existing, _)| *existing == proxy)
+                .map(|(_, client)| client)
+                .unwrap_or(&self.direct),
+            None => &self.direct,
+        }
     }
 
     /// Send one request, following httpx-compatible redirects; returns the final response.
@@ -280,7 +763,8 @@ impl ReqwestTransport {
         let mut body: Option<Vec<u8>> = Some(request.body.clone());
         let mut redirects = 0usize;
         loop {
-            let mut builder = self.client.request(method.clone(), &request_url);
+            let client = self.client_for_url(&request_url);
+            let mut builder = client.request(method.clone(), &request_url);
             for (name, value) in &headers {
                 builder = builder.header(name, value);
             }
@@ -358,6 +842,13 @@ impl HttpTransport for ReqwestTransport {
             let status = response.status().as_u16();
             let headers = collect_headers(response.headers());
             let body = read_response_bytes(response, status).await?;
+            // reqwest's deflate feature only handles zlib-wrapped bodies; httpx also accepts
+            // raw RFC 1951 deflate, so deflate is decoded here with the same fallback.
+            let body = if has_content_encoding(&headers, "deflate") {
+                decode_deflate(&body)?
+            } else {
+                body
+            };
             Ok(HttpResponse {
                 status,
                 headers,
@@ -374,12 +865,18 @@ impl HttpTransport for ReqwestTransport {
             let response = self.send_following(&request).await?;
             let status = response.status().as_u16();
             let headers = collect_headers(response.headers());
+            let inner: Box<dyn ByteStream> = Box::new(ReqwestByteStream {
+                response: Some(response),
+            });
+            let stream: Box<dyn ByteStream> = if has_content_encoding(&headers, "deflate") {
+                Box::new(DeflateByteStream { inner, done: false })
+            } else {
+                inner
+            };
             Ok(OpenStream {
                 status,
                 headers,
-                stream: Box::new(ReqwestByteStream {
-                    response: Some(response),
-                }),
+                stream,
             })
         })
     }
@@ -475,6 +972,58 @@ impl ByteStream for ReqwestByteStream {
 
     fn close(&mut self) {
         self.response = None;
+    }
+}
+
+fn has_content_encoding(headers: &[(String, String)], encoding: &str) -> bool {
+    headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("content-encoding")
+            && value
+                .split(',')
+                .any(|part| part.trim().eq_ignore_ascii_case(encoding))
+    })
+}
+
+/// httpx `DeflateDecoder`: zlib-wrapped deflate first, raw RFC 1951 deflate as fallback.
+pub(crate) fn decode_deflate(bytes: &[u8]) -> Result<Vec<u8>, TransportError> {
+    let mut out = Vec::new();
+    let mut zlib = flate2::read::ZlibDecoder::new(bytes);
+    if zlib.read_to_end(&mut out).is_ok() {
+        return Ok(out);
+    }
+    out.clear();
+    let mut raw = flate2::read::DeflateDecoder::new(bytes);
+    raw.read_to_end(&mut out)
+        .map(|_| out)
+        .map_err(|_| TransportError::connection())
+}
+
+/// Buffers a deflate-encoded response stream and yields the decoded bytes (deflate-compressed
+/// SSE is not a real-provider path; gzip still streams through reqwest).
+struct DeflateByteStream {
+    inner: Box<dyn ByteStream>,
+    done: bool,
+}
+
+impl ByteStream for DeflateByteStream {
+    fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Bytes>, TransportError>> {
+        Box::pin(async move {
+            if self.done {
+                return Ok(None);
+            }
+            let mut raw = Vec::new();
+            while let Some(chunk) = self.inner.next_chunk().await? {
+                raw.extend_from_slice(&chunk);
+            }
+            self.done = true;
+            let decoded = decode_deflate(&raw)?;
+            Ok(Some(Bytes::from(decoded)))
+        })
+    }
+
+    fn close(&mut self) {
+        self.done = true;
+        self.inner.close();
     }
 }
 

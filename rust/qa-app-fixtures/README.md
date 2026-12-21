@@ -59,11 +59,20 @@ logically plus the command output:
   masks the per-run temp directory prefix in printed `运行: ... | <path>` lines, leaving the
   `../qhome` suffix, run id and status compared.
 
-The `review` fixture also needs `review-home/research.db` (a copy of the archived plan DB from
-`rust/app/tests/fixtures/plan-commands/review.db`; `.gitignore` un-ignores that one file).
+Seeded homes live beside the fixture documents (each is a tracked copy of the matching test
+fixture; `.gitignore` un-ignores only these paths):
 
-Compared for the four fixture cases: exit code, stdout, stderr, and the full logical SQLite
+- `review-home/research.db` — archived plan DB from
+  `rust/app/tests/fixtures/plan-commands/review.db`, seeded for fixtures whose first
+  `store.run_ids` entry starts with `run-review` (`review`, `runs` seeded cases may use any
+  fixture that triggers the wanted seed).
+- `memory-home/research.db` — seeded runs/memories DB from
+  `rust/app/tests/fixtures/memory-commands/research.db`, seeded for fixtures whose first
+  `store.run_ids` entry starts with `run-mem` (`app/memory-seed.json`).
+
+Compared for the fixture cases: exit code, stdout, stderr, and the full logical SQLite
 rows (`runs`, `snapshots`, `events`, `experiments`, ...). Raw `research.db` bytes and files
 under `../qhome` (for example `reports/<run>.md` bytes, already printed to stdout) are not
 file-compared. Existing 49 cases are unaffected: `app_db_reset.py` is a no-op without
-`app-fixture.json`, and their recorded outputs have no `.effects`.
+`app-fixture.json`, and their recorded outputs have no `.effects`. (`memory delete`'s DB
+row removal is checked through the same logical dump.)

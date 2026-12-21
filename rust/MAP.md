@@ -138,6 +138,15 @@
 - InfoHub: 新增 `POST /api/refresh`、`POST /api/import`、`PATCH /api/settings`；api golden **197/197**（21 个测试函数）；任务消费者/迁移/桌面未做。
 - etflab（另一仓库）: SQLite 后端接通（rusqlite bundled，需 MSVC vcvars + `--release`，debug profile D8050 是 cc 的 -Z7 问题）；`cargo test --release` **16 passed**；Python 已有 `existing-lab.sqlite3` 只读历史/replay 验证通过（372de OK、84efe error）；`code_id()` 改为 Rust 源码指纹，旧 run 需显式 legacy engine；CLI 与 `model_chooser` 仍未实现。
 
+## 更新（2026-12-21 22:20）
+
+- `rust/app-cases`: 新增 8 个 case（`paper-create-default-fixture`、runs list/show 种子、memory list/pending/state/export 种子、memory delete 种子）；总数 **61**，Rust 与 Python 均 61/61、fallback 0/61；原 53 个字节不变；app cargo 53 tests、clippy/fmt 干净，重建后复跑 61/61。`episode create` 未加（app 未接该命令、fixture 需 66-session warmup 历史，且原实现 uuid4/时间随机）。
+- `qagent-llm`: 72 tests（48 lib + golden + 18 loopback + 5 TLS）、差分 **545/545**；修 NO_PROXY host:port/CIDR/* 语义、SSL_CERT_DIR 哈希目录、raw deflate、取消时序可选精确模式、非字符串 model 的 model_value、嵌套 error/Retry-After。仍余：`%2e%2e`/反斜杠原样重定向路径（reqwest/url 归一化，需要自写 raw HTTP）、Windows 注册表代理、默认取消时序、agent 侧非字符串 model 尚未接 model_value；深配置/home fixtures 去随机路径。
+- `qagent-episode-e2e`: 两次子 agent 均因服务 503 中断，未产出代码；真实 `run_research + EpisodeBridge + ScriptedModelClient` 端到端仍未跑，episode REVIEW-2 的 G8/G9 未修。
+- `qagent-data` 第二轮复审 `rust/qagent-data/REVIEW-2.md`（复审 agent 503 前已写完报告）：D1–D18 主体已修（GBK 穷举 24,201 输入 0 差异、allocation/screen 端到端一致）；新发现：research 空对象 `"data":{}` 页、pandas `to_json(double_precision=10)` 舍入/量级、公告/新闻字段类型、D15 日历类型、Sina 日历 malformed payload（61/721 日期差异、122 状态差异）等；不建议现在把 qagent-data 当唯一生产默认。
+- InfoHub: `info-api` 新增 `Worker`（queued→running→succeeded/failed/interrupted 状态机、取消标志、停止恢复、逻辑 job/条目写回）；`cargo test` 通过，单元 9 + api_golden 1(197/197) + media_settings 2 + v1_read 4 + worker 4 + write_routes 5 = 25 个测试函数；真实抓取/抽取/AI handler 未接，`INFO_HUB_STUB_WORKER=1` 占位。
+- etflab: CLI 已实现（手写 argparse 兼容，7 子命令：demo/import/import-csv/replay/history/score/run 基线），18 个 CLI golden 场景通过（stdout/stderr/exit/文件/SQLite 逻辑行/model 请求体）；`model_chooser` 支持回环 HTTP（endpoint 校验、API key、30s、禁重定向、64KiB、payload 逐字节），HTTPS 传输未实现；`cargo test --release` 20 tests 通过。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

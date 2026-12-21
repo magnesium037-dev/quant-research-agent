@@ -600,6 +600,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "encoding_rs",
+ "flate2",
  "reqwest",
  "serde",
  "serde_json",

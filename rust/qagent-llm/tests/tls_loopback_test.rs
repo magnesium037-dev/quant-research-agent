@@ -225,3 +225,47 @@ async fn tls_cert_dir_fails_closed_without_hashed_open_ssl_lookup() {
         .unwrap_err();
     assert_eq!(error.class(), "APIConnectionError");
 }
+
+#[tokio::test]
+async fn tls_cert_dir_hashed_entries_are_trusted_and_cert_file_dir_is_permission_error() {
+    let server = TlsServer::start().await;
+    let dir = std::env::temp_dir().join(format!("qagent-llm-tls-hash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp hash dir");
+    // OpenSSL hashed CA directory: `<subject_hash>.<n>` (2bf68920.0 for the fixture CA).
+    std::fs::copy(CERT_PEM, dir.join("2bf68920.0")).expect("copy ca");
+    // Unrelated files (including a non-hash PEM and a corrupt hash entry) are ignored, as
+    // OpenSSL/Python ignore them during capath lookups.
+    std::fs::copy(CERT_PEM, dir.join("ca.pem")).expect("copy unhashed");
+    std::fs::write(dir.join("deadbeef.0"), b"not a certificate").expect("bad hash file");
+    let dir_text = dir.to_str().expect("utf8 dir");
+    let client = qagent_llm::client_from_config(config(&server), options(None, Some(dir_text)))
+        .expect("tls client with hashed CA dir");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("create over TLS via SSL_CERT_DIR hash entry");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+
+    // `SSL_CERT_FILE=<directory>`: Python `ssl.create_default_context(cafile=dir)` raises
+    // PermissionError at client construction (not FileNotFoundError).
+    let error = qagent_llm::client_from_config(config(&server), options(Some(dir_text), None))
+        .err()
+        .expect("directory as cert file");
+    assert_eq!(error.class(), "PermissionError");
+    assert!(!error.is_value_error());
+
+    // Missing directory / plain file as `SSL_CERT_DIR` stay fail-closed (no trusted roots).
+    let missing = dir.join("missing").to_string_lossy().into_owned();
+    let client = qagent_llm::client_from_config(config(&server), options(None, Some(&missing)))
+        .expect("missing dir construction");
+    let error = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    let _ = std::fs::remove_dir_all(&dir);
+}

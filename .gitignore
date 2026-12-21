@@ -23,3 +23,4 @@ rust/qa-home/
 !rust/qa-seed/research.db
 !rust/app-cases/files/rust/qa-seed/research.db
 !rust/qa-app-fixtures/review-home/research.db
+!rust/qa-app-fixtures/memory-home/research.db

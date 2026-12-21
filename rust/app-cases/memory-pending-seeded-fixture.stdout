@@ -1,0 +1,29 @@
+[
+  {
+    "id": "mem-p1",
+    "text": "待确认：把回撤阈值调到 8%",
+    "source": "agent",
+    "category": "decision",
+    "status": "pending",
+    "created_at": "2026-12-18T08:00:03.123456+00:00",
+    "updated_at": "2026-12-18T08:00:03.123456+00:00"
+  },
+  {
+    "id": "mem-p2",
+    "text": "待确认：增加 510500 观察仓",
+    "source": "agent",
+    "category": "general",
+    "status": "pending",
+    "created_at": "2026-12-18T08:00:04.123456+00:00",
+    "updated_at": "2026-12-18T08:00:04.123456+00:00"
+  },
+  {
+    "id": "mem-p3",
+    "text": "待确认：记录失败实验原因",
+    "source": "agent",
+    "category": "method",
+    "status": "pending",
+    "created_at": "2026-12-18T08:00:05.123456+00:00",
+    "updated_at": "2026-12-18T08:00:05.123456+00:00"
+  }
+]

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "run-mem-empty-object",
+    "question": "空对象结果",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:27.123456+00:00",
+    "updated_at": "2026-12-18T08:00:28.123456+00:00"
+  },
+  {
+    "id": "run-mem-empty-list",
+    "question": "空列表结果",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:25.123456+00:00",
+    "updated_at": "2026-12-18T08:00:26.123456+00:00"
+  },
+  {
+    "id": "run-mem-bad-summary",
+    "question": "坏摘要",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:23.123456+00:00",
+    "updated_at": "2026-12-18T08:00:24.123456+00:00"
+  },
+  {
+    "id": "run-mem-bad-snapshot",
+    "question": "坏快照",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:21.123456+00:00",
+    "updated_at": "2026-12-18T08:00:22.123456+00:00"
+  },
+  {
+    "id": "run-mem-string-result",
+    "question": "字符串结果",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:19.123456+00:00",
+    "updated_at": "2026-12-18T08:00:20.123456+00:00"
+  },
+  {
+    "id": "run-mem-empty-string",
+    "question": "空字符串记忆",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:17.123456+00:00",
+    "updated_at": "2026-12-18T08:00:18.123456+00:00"
+  },
+  {
+    "id": "run-mem-null-memory",
+    "question": "空记忆",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:15.123456+00:00",
+    "updated_at": "2026-12-18T08:00:16.123456+00:00"
+  },
+  {
+    "id": "run-mem-null-result",
+    "question": "运行中的会话",
+    "kind": "research",
+    "status": "running",
+    "created_at": "2026-12-18T08:00:14.123456+00:00",
+    "updated_at": "2026-12-18T08:00:14.123456+00:00"
+  },
+  {
+    "id": "run-mem-legacy",
+    "question": "旧会话没有工作记忆",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:12.123456+00:00",
+    "updated_at": "2026-12-18T08:00:13.123456+00:00"
+  },
+  {
+    "id": "run-mem-valid2",
+    "question": "第二次会话",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:10.123456+00:00",
+    "updated_at": "2026-12-18T08:00:11.123456+00:00"
+  },
+  {
+    "id": "run-mem-valid",
+    "question": "为什么 510300 最近跑输？",
+    "kind": "research",
+    "status": "completed",
+    "created_at": "2026-12-18T08:00:08.123456+00:00",
+    "updated_at": "2026-12-18T08:00:09.123456+00:00"
+  }
+]

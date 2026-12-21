@@ -28,12 +28,18 @@ fn probe_type_error(arguments: &Value) -> ModelError {
 /// require exactly one `capability_probe` call whose arguments parse to `{"token": "ok"}`.
 pub async fn probe_tools<C: ModelClient + ?Sized>(
     client: &C,
-    model: &str,
+    model: impl Into<Value>,
 ) -> Result<(), ModelError> {
+    let model_value: Value = model.into();
+    let model_text = model_value
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| pyjson::py_str(&model_value));
     let request = ChatRequest::new(
-        model,
+        model_text,
         vec![user_message("Call capability_probe with token ok.")],
     )
+    .with_model_value(model_value)
     .with_tools(vec![capability_probe_tool()])
     .with_tool_choice(Value::String("auto".to_string()))
     .with_max_tokens(4096);

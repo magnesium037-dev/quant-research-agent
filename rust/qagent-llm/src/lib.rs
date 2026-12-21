@@ -66,9 +66,9 @@ pub use runtime::{
 pub use sse::{SseDecoder, SseEvent};
 pub use stream::{EventSink, ModelEvent, NoopSink, StreamAssembler, PREVIEW_INTERVAL};
 pub use transport::{
-    ByteStream, HttpRequest, HttpResponse, HttpTransport, OpenStream, ReqwestTransport,
-    ScriptedPart, ScriptedReply, ScriptedTransport, TransportError, TransportErrorKind,
-    TransportOptions,
+    ByteStream, HttpRequest, HttpResponse, HttpTransport, OpenStream, ProxyConfig,
+    ReqwestTransport, ScriptedPart, ScriptedReply, ScriptedTransport, TransportError,
+    TransportErrorKind, TransportOptions,
 };
 pub use wire::{
     capability_probe_tool, system_message, tool_message, usage_dump, user_message,

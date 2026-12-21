@@ -397,11 +397,12 @@ fn clock_from(input: &Value) -> Arc<dyn Clock> {
 }
 
 async fn op_stream(input: &Value) -> Value {
-    let model = input
+    let model_value = input
         .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("fake")
-        .to_string();
+        .cloned()
+        .filter(|value| !value.is_null())
+        .unwrap_or_else(|| Value::String("fake".to_string()));
+    let model = model_value.as_str().unwrap_or("fake").to_string();
     let messages = input
         .get("messages")
         .and_then(Value::as_array)
@@ -459,7 +460,7 @@ async fn op_stream(input: &Value) -> Value {
             sink_cancel.cancel();
         }
     };
-    let request = StreamRequest::new(model, messages, Some(tools));
+    let request = StreamRequest::new("fake", messages, Some(tools)).with_model_value(model_value);
     let outcome = client.streamed_message(&request, &sink, &cancel).await;
     drop(client);
     let mut out = Map::new();
@@ -551,11 +552,12 @@ fn body_headers(input: &Value) -> Vec<(String, String)> {
 }
 
 async fn op_nonstream(input: &Value) -> Value {
-    let model = input
+    let model_value = input
         .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("fake")
-        .to_string();
+        .cloned()
+        .filter(|value| !value.is_null())
+        .unwrap_or_else(|| Value::String("fake".to_string()));
+    let model = model_value.as_str().unwrap_or("fake").to_string();
     let messages = input
         .get("messages")
         .and_then(Value::as_array)
@@ -566,7 +568,7 @@ async fn op_nonstream(input: &Value) -> Value {
     let transport = Arc::new(ScriptedTransport::new([reply]));
     let clock = clock_from(input);
     let client = client_for(input, transport.clone(), clock, &model);
-    let mut request = ChatRequest::new(model, messages);
+    let mut request = ChatRequest::new("fake", messages).with_model_value(model_value);
     if let Some(tools) = input.get("tools").and_then(Value::as_array) {
         request.tools = Some(tools.clone());
     }
@@ -662,17 +664,18 @@ async fn op_nonstream(input: &Value) -> Value {
 }
 
 async fn op_probe(input: &Value) -> Value {
-    let model = input
+    let model_value = input
         .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("fake")
-        .to_string();
+        .cloned()
+        .filter(|value| !value.is_null())
+        .unwrap_or_else(|| Value::String("fake".to_string()));
+    let model = model_value.as_str().unwrap_or("fake").to_string();
     let status = input.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
     let reply = ScriptedReply::status(status, body_headers(input), body_bytes(input));
     let transport = Arc::new(ScriptedTransport::new([reply]));
     let clock = clock_from(input);
     let client = client_for(input, transport.clone(), clock, &model);
-    let outcome = probe_tools(&client, &model).await;
+    let outcome = probe_tools(&client, model_value).await;
     drop(client);
     let mut out = Map::new();
     out.insert("request".to_string(), request_view(&transport));

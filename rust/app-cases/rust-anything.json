@@ -69,6 +69,14 @@
     "backtest-default-fixture",
     "alloc-rebalance-fixture",
     "plan-rebalance-fixture",
-    "review-success-fixture"
+    "review-success-fixture",
+    "paper-create-default-fixture",
+    "runs-list-seeded-fixture",
+    "runs-show-seeded-fixture",
+    "memory-list-seeded-fixture",
+    "memory-pending-seeded-fixture",
+    "memory-state-seeded-fixture",
+    "memory-export-seeded-fixture",
+    "memory-delete-seeded-fixture"
   ]
 }
