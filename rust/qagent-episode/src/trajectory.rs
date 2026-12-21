@@ -16,7 +16,7 @@ use regex::Regex;
 use crate::error::{EpisodeError, EpisodeResult};
 use crate::json_ext::{
     dumps_default, dumps_pretty, is_none, merge_into, obj_owned, object, py_eq, py_float, py_str,
-    set_key, truthy,
+    py_strip, set_key, truthy,
 };
 use crate::time::parse_when;
 
@@ -78,7 +78,7 @@ fn text_value(value: &Json, limit: usize, label: &str) -> EpisodeResult<String> 
             )))
         }
     };
-    let stripped = text.trim();
+    let stripped = py_strip(text);
     if stripped.is_empty() || text.chars().count() > limit {
         return Err(EpisodeError::value(format!(
             "{label}: expected nonempty text up to {limit} characters"
@@ -149,6 +149,7 @@ fn string_equal(left: &Json, right: &str) -> bool {
 }
 
 static NULL: Json = Json::Null;
+static EMPTY_OBJECT: Json = Json::Object(Vec::new());
 
 fn field_or_null<'a>(value: &'a Json, key: &str) -> &'a Json {
     value.get(key).unwrap_or(&NULL)
@@ -174,7 +175,7 @@ fn position(portfolio: Option<&Json>, symbol: &Json) -> (Option<f64>, Option<f64
                         .map(|s| py_eq(s, symbol))
                         .unwrap_or(false)
             })
-            .unwrap_or(&Json::Null),
+            .unwrap_or(&EMPTY_OBJECT),
         Json::Object(_) => match symbol {
             Json::Str(text) => positions.get(text).unwrap_or(&zero),
             _ => &zero,
@@ -182,7 +183,7 @@ fn position(portfolio: Option<&Json>, symbol: &Json) -> (Option<f64>, Option<f64
         _ => &zero,
     };
     let quantity_json = if matches!(row, Json::Object(_)) {
-        field_or_null(row, "quantity")
+        row.get("quantity").unwrap_or(&zero)
     } else {
         row
     };
@@ -577,10 +578,10 @@ fn opportunity_present(value: &Json) -> bool {
     }
     let event = ["event", "trigger", "observation"]
         .iter()
-        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !text.trim().is_empty()));
+        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !py_strip(text).is_empty()));
     let thesis = ["hypothesis", "thesis"]
         .iter()
-        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !text.trim().is_empty()));
+        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !py_strip(text).is_empty()));
     event && thesis
 }
 
@@ -1229,7 +1230,7 @@ pub fn render_episode(trajectory: &Json, review: Option<&Json>) -> EpisodeResult
         String::new(),
         "## 机会发现".to_string(),
         String::new(),
-        json_block(trajectory.get("opportunity").unwrap_or(&Json::Null))?,
+        json_block(trajectory.get("opportunity").unwrap_or(&EMPTY_OBJECT))?,
         String::new(),
         "## 决策当时的调查与执行".to_string(),
         String::new(),

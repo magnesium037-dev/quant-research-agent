@@ -1,11 +1,27 @@
-//! Injectable HTTP transport: a production `reqwest` (rustls) implementation that never
-//! retries and never follows redirects, plus a scripted offline transport for tests and the
-//! differential driver.
+//! Injectable HTTP transport: a production `reqwest` (rustls) implementation plus a scripted
+//! offline transport for tests and the differential driver.
 //!
-//! One `post`/`post_stream` call sends exactly one HTTP request. Errors are classified as
-//! timeout, connection, or protocol/read; the client maps them to the Python-visible
-//! exception classes (`APITimeoutError`/`APIConnectionError` for the initial request,
-//! `ReadTimeout`/`RemoteProtocolError` while iterating a stream).
+//! Production behavior mirrors the OpenAI Python SDK / httpx / ADR-002:
+//! - **TLS roots**: like `httpx.create_ssl_context`, `SSL_CERT_FILE` (when set and non-empty)
+//!   replaces the built-in CA bundle with that PEM file; `SSL_CERT_DIR` (when set without
+//!   `SSL_CERT_FILE`) disables built-in roots (OpenSSL hashed directories are not parsed;
+//!   fail-closed); otherwise the bundled Mozilla roots are used. A missing file raises
+//!   `FileNotFoundError`, an unparseable/empty file `SSLError` at transport construction
+//!   (matching `client_from_env` on the Python side).
+//! - **Redirects**: 301/302/303/307/308 with a `Location` header are followed manually up to
+//!   `max_redirects` (20), matching httpx: 303/302 switch any non-HEAD method to GET with no
+//!   body (301 switches POST to GET); 307/308 keep method/body; `Authorization` is stripped
+//!   on cross-origin redirects except a direct HTTP→HTTPS upgrade of the same host and
+//!   default ports; `Content-Type` is kept; loop overflow / invalid Location become
+//!   `APIConnectionError` at the client layer (OpenAI wraps httpx's `TooManyRedirects` /
+//!   `RemoteProtocolError`).
+//! - **No retry**: one logical request chain (redirect hops only); 429/5xx are never retried.
+//! - **Compression**: gzip/deflate responses are negotiated/decoded when reqwest's
+//!   `gzip`/`deflate` features are enabled (see Cargo.toml), matching httpx's default
+//!   `Accept-Encoding: gzip, deflate`.
+//!
+//! One `post`/`post_stream` call sends the request chain and returns the final response;
+//! errors are classified as timeout, connection, or protocol/read.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -117,7 +133,7 @@ pub trait HttpTransport: Send + Sync {
     ) -> BoxFuture<'_, Result<OpenStream, TransportError>>;
 }
 
-/// Connection and timeout policy for [`ReqwestTransport`].
+/// Connection, timeout, TLS-root, redirect, and proxy policy for [`ReqwestTransport`].
 #[derive(Debug, Clone)]
 pub struct TransportOptions {
     /// `httpx.Timeout(45.0)` connect component.
@@ -126,11 +142,21 @@ pub struct TransportOptions {
     pub read_timeout: Duration,
     /// Optional whole-request deadline. `None` keeps httpx's no-total-deadline semantics.
     pub total_timeout: Option<Duration>,
-    /// Respect environment/system proxies (Python httpx `trust_env=True`). Disabled in
-    /// loopback tests so no ambient proxy is consulted.
+    /// Respect environment/system proxies (Python httpx `trust_env=True`).
     pub use_proxy: bool,
     /// Upper bound for an HTTP error body read while streaming.
     pub max_error_body_bytes: usize,
+    /// Explicit PEM bundle to trust (replaces built-in roots); `None` + `tls_trust_env`
+    /// reads `SSL_CERT_FILE`.
+    pub ssl_cert_file: Option<String>,
+    /// Explicit CA directory; `None` + `tls_trust_env` reads `SSL_CERT_DIR`. Directories with
+    /// OpenSSL hashes are not parsed: setting this (without a cert file) disables built-in
+    /// roots (fail-closed), matching Python's rejection of unhashed directories.
+    pub ssl_cert_dir: Option<String>,
+    /// Read `SSL_CERT_FILE` / `SSL_CERT_DIR` from the environment like httpx `trust_env`.
+    pub tls_trust_env: bool,
+    /// httpx `max_redirects` (default 20).
+    pub max_redirects: usize,
 }
 
 impl Default for TransportOptions {
@@ -141,18 +167,74 @@ impl Default for TransportOptions {
             total_timeout: None,
             use_proxy: true,
             max_error_body_bytes: 4 * 1024 * 1024,
+            ssl_cert_file: None,
+            ssl_cert_dir: None,
+            tls_trust_env: true,
+            max_redirects: 20,
         }
     }
 }
 
-/// Production transport built on `reqwest` with rustls. Redirects are never followed and
-/// no retry policy is configured.
+fn ssl_error(message: impl Into<String>) -> ModelError {
+    ModelError::exception("SSLError", message)
+}
+
+fn file_not_found(message: impl Into<String>) -> ModelError {
+    ModelError::exception("FileNotFoundError", message)
+}
+
+/// Parse a PEM bundle into reqwest root certificates (all `CERTIFICATE` blocks).
+fn parse_pem_bundle(pem: &str) -> Result<Vec<reqwest::Certificate>, ModelError> {
+    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+    const END: &str = "-----END CERTIFICATE-----";
+    let mut certificates = Vec::new();
+    let mut rest = pem;
+    while let Some(begin) = rest.find(BEGIN) {
+        let after = &rest[begin..];
+        let Some(end) = after.find(END) else {
+            return Err(ssl_error("unable to load certificate: missing END marker"));
+        };
+        let block = &after[..end + END.len()];
+        let certificate = reqwest::Certificate::from_pem(block.as_bytes())
+            .map_err(|error| ssl_error(format!("unable to load certificate: {error}")))?;
+        certificates.push(certificate);
+        rest = &after[end + END.len()..];
+    }
+    if certificates.is_empty() {
+        return Err(ssl_error(
+            "unable to load certificate: no CERTIFICATE block",
+        ));
+    }
+    Ok(certificates)
+}
+
+/// Production transport built on `reqwest` with rustls. Redirects are followed manually;
+/// no HTTP retry policy is configured.
 pub struct ReqwestTransport {
     client: reqwest::Client,
+    max_redirects: usize,
 }
 
 impl ReqwestTransport {
     pub fn new(options: TransportOptions) -> Result<Self, ModelError> {
+        let env_cert_file = |name: &str| -> Option<String> {
+            if options.tls_trust_env {
+                std::env::var(name).ok().filter(|value| !value.is_empty())
+            } else {
+                None
+            }
+        };
+        let cert_file = options
+            .ssl_cert_file
+            .clone()
+            .filter(|value| !value.is_empty())
+            .or_else(|| env_cert_file("SSL_CERT_FILE"));
+        let cert_dir = options
+            .ssl_cert_dir
+            .clone()
+            .filter(|value| !value.is_empty())
+            .or_else(|| env_cert_file("SSL_CERT_DIR"));
+
         let mut builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(options.connect_timeout)
@@ -163,33 +245,142 @@ impl ReqwestTransport {
         if !options.use_proxy {
             builder = builder.no_proxy();
         }
-        let client = builder.build().map_err(|_| ModelError::api_connection())?;
-        Ok(Self { client })
+        if let Some(file) = cert_file {
+            let pem = std::fs::read_to_string(&file).map_err(|error| {
+                file_not_found(format!("unable to read SSL_CERT_FILE {file:?}: {error}"))
+            })?;
+            let certificates = parse_pem_bundle(&pem)?;
+            builder = builder.tls_built_in_root_certs(false);
+            for certificate in certificates {
+                builder = builder.add_root_certificate(certificate);
+            }
+        } else if cert_dir.is_some() {
+            // OpenSSL hashed-directory lookup is not implemented; fail closed rather than
+            // silently trusting built-in roots the user meant to replace.
+            builder = builder.tls_built_in_root_certs(false);
+        }
+        let client = builder
+            .build()
+            .map_err(|error| ssl_error(format!("unable to build TLS client: {error}")))?;
+        Ok(Self {
+            client,
+            max_redirects: options.max_redirects,
+        })
     }
 
-    fn build_request(&self, request: &HttpRequest) -> reqwest::RequestBuilder {
-        let mut builder = self.client.post(&request.url);
-        for (name, value) in &request.headers {
-            builder = builder.header(name, value);
+    /// Send one request, following httpx-compatible redirects; returns the final response.
+    async fn send_following(
+        &self,
+        request: &HttpRequest,
+    ) -> Result<reqwest::Response, TransportError> {
+        let mut method = reqwest::Method::POST;
+        let mut url = request.url.clone();
+        let mut headers = request.headers.clone();
+        let mut body: Option<Vec<u8>> = Some(request.body.clone());
+        let mut redirects = 0usize;
+        loop {
+            let mut builder = self.client.request(method.clone(), &url);
+            for (name, value) in &headers {
+                builder = builder.header(name, value);
+            }
+            if let Some(body) = &body {
+                builder = builder.body(body.clone());
+            }
+            let response = builder
+                .send()
+                .await
+                .map_err(|error| map_unary_reqwest(&error))?;
+            let status = response.status().as_u16();
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let is_redirect = matches!(status, 301 | 302 | 303 | 307 | 308) && location.is_some();
+            if !is_redirect {
+                return Ok(response);
+            }
+            let location = location.unwrap_or_default();
+            redirects += 1;
+            if redirects > self.max_redirects {
+                // OpenAI wraps httpx.TooManyRedirects in APIConnectionError.
+                return Err(TransportError::connection());
+            }
+            let base = url::Url::parse(&url).map_err(|_| TransportError::connection())?;
+            let mut next = base
+                .join(&location)
+                .map_err(|_| TransportError::connection())?;
+            // RFC 7231: keep the previous fragment when Location has none.
+            if base.fragment().is_some() && next.fragment().is_none() {
+                next.set_fragment(base.fragment());
+            }
+            let next_url = next.to_string();
+
+            // httpx `_redirect_method`.
+            let mut next_method = method.clone();
+            if status == 303 && method != reqwest::Method::HEAD {
+                next_method = reqwest::Method::GET;
+            }
+            if status == 302 && method != reqwest::Method::HEAD {
+                next_method = reqwest::Method::GET;
+            }
+            if status == 301 && method == reqwest::Method::POST {
+                next_method = reqwest::Method::GET;
+            }
+            let changed_to_get = next_method != method && next_method == reqwest::Method::GET;
+            let same_origin = same_origin(&base, &next);
+            let https_upgrade = is_https_upgrade(&base, &next);
+            let mut next_headers = headers.clone();
+            if !same_origin && !https_upgrade {
+                // httpx strips Authorization on cross-origin redirects (except direct
+                // http://host:80 → https://host:443 upgrades).
+                next_headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
+            }
+            if changed_to_get {
+                next_headers.retain(|(name, _)| {
+                    !name.eq_ignore_ascii_case("content-length")
+                        && !name.eq_ignore_ascii_case("transfer-encoding")
+                });
+            }
+            next_headers.retain(|(name, _)| !name.eq_ignore_ascii_case("cookie"));
+            let next_body = if changed_to_get { None } else { body.clone() };
+
+            drop(response);
+            method = next_method;
+            url = next_url;
+            headers = next_headers;
+            body = next_body;
         }
-        builder.body(request.body.clone())
     }
+}
+
+fn port_or_default(url: &url::Url) -> Option<u16> {
+    url.port_or_known_default()
+}
+
+fn same_host_and_port(left: &url::Url, right: &url::Url) -> bool {
+    left.host_str() == right.host_str() && port_or_default(left) == port_or_default(right)
+}
+
+fn same_origin(left: &url::Url, right: &url::Url) -> bool {
+    left.scheme() == right.scheme() && same_host_and_port(left, right)
+}
+
+fn is_https_upgrade(from: &url::Url, to: &url::Url) -> bool {
+    from.host_str() == to.host_str()
+        && from.scheme() == "http"
+        && port_or_default(from) == Some(80)
+        && to.scheme() == "https"
+        && port_or_default(to) == Some(443)
 }
 
 impl HttpTransport for ReqwestTransport {
     fn post(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, TransportError>> {
         Box::pin(async move {
-            let response = self
-                .build_request(&request)
-                .send()
-                .await
-                .map_err(|error| map_unary_reqwest(&error))?;
+            let response = self.send_following(&request).await?;
             let status = response.status().as_u16();
             let headers = collect_headers(response.headers());
-            let body = match read_response_bytes(response, status).await {
-                Ok(body) => body,
-                Err(error) => return Err(error),
-            };
+            let body = read_response_bytes(response, status).await?;
             Ok(HttpResponse {
                 status,
                 headers,
@@ -203,11 +394,7 @@ impl HttpTransport for ReqwestTransport {
         request: HttpRequest,
     ) -> BoxFuture<'_, Result<OpenStream, TransportError>> {
         Box::pin(async move {
-            let response = self
-                .build_request(&request)
-                .send()
-                .await
-                .map_err(|error| map_unary_reqwest(&error))?;
+            let response = self.send_following(&request).await?;
             let status = response.status().as_u16();
             let headers = collect_headers(response.headers());
             Ok(OpenStream {
@@ -246,19 +433,15 @@ async fn read_response_bytes(
     response: reqwest::Response,
     status: u16,
 ) -> Result<Vec<u8>, TransportError> {
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| map_unary_reqwest(&error))?;
     if (200..300).contains(&status) {
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| map_unary_reqwest(&error))?;
         Ok(bytes.to_vec())
     } else {
         // Error bodies are only used for diagnostics; cap them at 4 MiB (no provider body is
         // ever surfaced to the caller visibly).
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| map_unary_reqwest(&error))?;
         const CAP: usize = 4 * 1024 * 1024;
         let end = bytes.len().min(CAP);
         Ok(bytes[..end].to_vec())

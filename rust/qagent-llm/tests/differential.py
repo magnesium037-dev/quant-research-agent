@@ -56,7 +56,25 @@ def compact(value):
 
 def project(exc):
     visible = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
-    return {"class": type(exc).__name__, "visible": visible, "is_value_error": isinstance(exc, ValueError)}
+    return {"class": type(exc).__name__, "visible": visible, "is_value_error": isinstance(exc, ValueError),
+            "safe": safe_model_error(exc)}
+
+
+def safe_model_error(exc):
+    """Pilot `safe_model_error` projection (provider-body-free diagnosis)."""
+    body = getattr(exc, "body", {})
+    error = body.get("error", body) if isinstance(body, dict) else {}
+    message = str(error.get("message", "")).lower() if isinstance(error, dict) else ""
+    headers = getattr(getattr(exc, "response", None), "headers", {})
+    retry_after = headers.get("retry-after") if headers else None
+    retry_after = retry_after if retry_after is not None and str(retry_after).replace(".", "", 1).isdigit() else None
+    allowed_codes = {"rate_limit_exceeded", "insufficient_quota", "tokens", "requests", "rate_limit_error", "upstream_error"}
+    mentions = [word for word in ("timeout", "context", "token", "tool", "rate", "quota", "upstream", "rpm", "tpm", "daily", "per minute", "per day") if word in message]
+    mentions += [label for text, label in (("超时", "timeout_zh"), ("中断", "interrupted_zh"), ("额度", "quota_zh")) if text in message]
+    return {"exception": type(exc).__name__, "http_status": getattr(exc, "status_code", None),
+            "error_code": error.get("code") if isinstance(error, dict) and error.get("code") in allowed_codes else None,
+            "error_type": error.get("type") if isinstance(error, dict) and error.get("type") in allowed_codes else None,
+            "retry_after_seconds": retry_after, "mentions": mentions}
 
 
 def h(text):
@@ -165,9 +183,10 @@ def request_view(request):
 
 def py_config(inp):
     env = inp.get("env", {})
-    home = inp.get("home", "C:/home/tester")
     out = {}
-    with patch.dict(os.environ, env, clear=True), patch.object(Path, "home", return_value=Path(home)):
+    home_ctx = nullcontext() if inp.get("use_env_home") else patch.object(
+        Path, "home", return_value=Path(inp.get("home", "C:/home/tester")))
+    with patch.dict(os.environ, env, clear=True), home_ctx:
         cfg = None
         try:
             cfg = agent.model_config()
@@ -235,9 +254,12 @@ def py_redact(inp):
     value = inp.get("value")
     out = {}
     with patch.dict(os.environ, env, clear=True):
-        cleaned = agent.clean(value)
-        out["clean"] = cleaned
-        out["encoded"] = agent.encoded(value)
+        try:
+            cleaned = agent.clean(value)
+            out["clean"] = cleaned
+            out["encoded"] = agent.encoded(value)
+        except Exception as exc:
+            return {"error": project(exc)}
         out["previews"] = [
             {"text": item["text"], "final": item.get("final", False),
              "result": agent.stream_preview(item["text"], final=item.get("final", False))}
@@ -278,7 +300,7 @@ def py_stream(inp):
     env.setdefault("LLM_MODEL", "fake")
     env.setdefault("LLM_API_KEY", KEY)
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
-    sse_body = "".join(bytes.fromhex(chunk).decode("utf-8") for chunk in inp["sse_hex_chunks"])
+    sse_body = b"".join(bytes.fromhex(chunk) for chunk in inp["sse_hex_chunks"])
     LOOPBACK.queue(200, {"Content-Type": "text/event-stream"}, sse_body)
     events = []
     cancel = threading.Event()
@@ -327,7 +349,11 @@ def py_nonstream(inp):
     headers = {key: value for key, value in inp.get("headers", {}).items()}
     if "content-type" not in {key.lower() for key in headers}:
         headers["Content-Type"] = "application/json"
-    LOOPBACK.queue(inp.get("status", 200), headers, inp.get("body_text", ""))
+    if inp.get("body_hex") is not None:
+        payload = bytes.fromhex(inp["body_hex"])
+    else:
+        payload = inp.get("body_text", "").encode("utf-8")
+    LOOPBACK.queue(inp.get("status", 200), headers, payload)
     out = {}
     with patch.dict(os.environ, env, clear=True), patch.object(Path, "home", return_value=Path("C:/home/tester")):
         client = agent.client_from_env()
@@ -361,6 +387,36 @@ def py_nonstream(inp):
     return out
 
 
+def py_probe(inp):
+    env = dict(inp.get("env", {}))
+    env["LLM_BASE_URL"] = LOOPBACK.base_url()
+    env.setdefault("LLM_MODEL", "fake")
+    env.setdefault("LLM_API_KEY", KEY)
+    env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
+    headers = {key: value for key, value in inp.get("headers", {}).items()}
+    if "content-type" not in {key.lower() for key in headers}:
+        headers["Content-Type"] = "application/json"
+    if inp.get("body_hex") is not None:
+        payload = bytes.fromhex(inp["body_hex"])
+    else:
+        payload = inp.get("body_text", "").encode("utf-8")
+    LOOPBACK.queue(inp.get("status", 200), headers, payload)
+    out = {}
+    with patch.dict(os.environ, env, clear=True), patch.object(Path, "home", return_value=Path("C:/home/tester")):
+        client = agent.client_from_env()
+        try:
+            agent.probe_tools(client, inp.get("model", "fake"))
+            out["ok"] = True
+            out["error"] = None
+        except Exception as exc:
+            out["ok"] = False
+            out["error"] = project(exc)
+        finally:
+            client.close()
+    out["request"] = request_view(LOOPBACK.take_request())
+    return out
+
+
 PY_OPS = {
     "config": py_config,
     "url": py_url,
@@ -368,6 +424,7 @@ PY_OPS = {
     "sse": py_sse,
     "stream": py_stream,
     "nonstream": py_nonstream,
+    "probe": py_probe,
 }
 
 
@@ -719,6 +776,236 @@ def build_cases():
     ]:
         nonstream_case(payload, status=status, body_text="<html>bad gateway</html>" if payload is None else None,
                        headers={"Retry-After": "2"} if status == 429 else {})
+
+    # ======================================================================
+    # Review follow-up cases (P1/P2): URL, config, JSON, BOM/UTF-16, shapes,
+    # SSE laziness/thread/id/retry, probe_tools, safe diagnostics.
+    # ======================================================================
+
+    # ---- URL port/bracket/whitespace/encoding rules (probe_url_ref.py)
+    for url in [
+        "http://[::1]: 80/v1", "http://[::1]:  /v1", "http://[::1]:+80/v1", "http://[::1]:-0/v1",
+        "https://api.example.org: 443/v1", "https://api.example.org:443 /v1", "https://api.example.org:+443/v1",
+        "http://[::1]:1_0/v1", "http://[::1]:08/v1", "http://[::1]:0/v1", "http://[::1]:65535/v1",
+        "http://[::1]:65536/v1", "http://[::1]:-1/v1", "http://[::1]:/v1",
+        "https://[::1]:80:90/v1",
+        "https://::1]/v1", "http://::1]/v1", "https://[::1/v1", "https://[::1]x/v1",
+        "https://[foo]/v1", "https://[127.0.0.1]/v1", "https://[v1]/v1", "https://[v1.x]/v1",
+        "https://x/v1\n", "https://x/v1\n\t", "https://x/v1 ", " https://x/v1", "  https://x/v1  ",
+        "https://x/v1\t/path", "https://x/v\t1", "https://x/v1\r\n", "\thttps://x/v1",
+        "https://x/v1\x00", "https://x/v1\x1f", "https://x/v1? ", "https://x/v1# ",
+        "https://x/v1?", "https://x/v1#", "https://x/v1?#", "https://x/v1?#x", "https://x?",
+        "https://x/v1/%2e%2e/x", "https://x/v1/%2E%2E/x", "https://x/v1/.%2e/x", "https://x/v1/../v2",
+        "https://x/v1/./v2", "https://x/v1/%2e/x", "https://x/v1/%2f/x", "https://x/v1/%41/x",
+        "http://:@127.0.0.1/v1", "http://@127.0.0.1/v1", "http://127.0.0.1/v1@x", "http://%40@127.0.0.1/v1",
+        "https://x\\v1", "https://x/v1\\v2", "http:\\\\127.0.0.1/v1", "http://127.0.0.1\\v1",
+        "https://x/v1;param", "https://x/v1/", "https://x", "https://x:", "https://x:abc/v1",
+        "https://x:99999/v1", "http://127.0.0.1:18789/v1 ", "http://127.0.0.1:18789/ v1",
+        "http://127.0.0.1:18789/v1%20", "http://127.0.0.1:18789/v1|",
+    ]:
+        add("url", {"base_url": url})
+
+    # ---- config edge cases: empty/null baseUrl alias, non-string values, env home
+    for name in [
+        "c_empty_base.json", "c_null_base.json", "c_int_base.json", "c_bool_base.json",
+        "c_int_key.json", "c_bool_key.json", "c_list_key.json", "c_dict_key.json",
+        "c_int_model.json", "c_bool_model.json", "c_list_model.json", "c_dict_model.json",
+    ]:
+        add("config", {"env": {"QAGENT_CONFIG": str(CONFIG_FIXTURES / name)}, "home": home})
+    add("config", {"env": {"USERPROFILE": ""}, "use_env_home": True})
+    add("config", {"env": {}, "use_env_home": True})
+    add("config", {"env": {"HOMEPATH": "/home/x", "HOMEDRIVE": "Z:"}, "use_env_home": True})
+
+    # ---- redaction: NaN / Infinity are rejected by clean (allow_nan=False)
+    add("redact", {"env": {"LLM_API_KEY": "private-token"}, "value": {"x": float("nan")}, "previews": []})
+    add("redact", {"env": {"LLM_API_KEY": "private-token"}, "value": {"x": float("inf")}, "previews": []})
+    add("redact", {"env": {"LLM_API_KEY": "private-token"}, "value": {"x": float("-inf")}, "previews": []})
+    add("redact", {"env": {"LLM_API_KEY": "private-token"}, "value": {"a": [float("nan")]}, "previews": []})
+
+    # ---- SSE decoder additional cases (id/event empty, retry int, NEL/VT, CR, BOM)
+    for label, raw in [
+        ("id_empty_only", b"id:\n\n"),
+        ("event_empty_only", b"event:\n\n"),
+        ("id_empty_then_data", b"id:\n\ndata: x\n\n"),
+        ("id_empty_data", b"id:\ndata: x\n\n"),
+        ("id_empty_then_id", b"id:\n\nid: 1\ndata: x\n\n"),
+        ("event_empty_data", b"event:\ndata: x\n\n"),
+        ("id_empty_then_event", b"id:\n\nid: 1\n\n"),
+        ("retry_underscore", b"retry: 1_000\n\n"),
+        ("retry_huge", b"retry: 99999999999999999999\n\n"),
+        ("retry_plus", b"retry: +5\n\n"),
+        ("retry_minus", b"retry: -3\n\n"),
+        ("retry_space", b"retry:  10 \n\n"),
+        ("retry_bad_then_good", b"retry: bad\nretry: 7\n\n"),
+        ("retry_good_then_bad", b"retry: 7\nretry: bad\n\n"),
+        ("retry_underscore_bad", b"retry: 1__0\n\n"),
+        ("retry_lead_underscore", b"retry: _10\n\n"),
+        ("id_nul", b"id: a\x00b\ndata: x\n\n"),
+        ("bom_line", b"\xef\xbb\xbfdata: x\n\n"),
+        ("nel_in_data", b"data: a\xc2\x85b\n\n"),
+        ("vt_in_data", b"data: a\xc2\x8bb\n\n"),
+        ("cr_only", b"data: a\rdata: b\r\r"),
+        ("three_blank", b"data: a\n\n\n\ndata: b\n\n"),
+        ("utf8_truncated_two", b"data: \xe2\x82"),
+        ("utf8_truncated_three", b"data: \xe2\x82\xac\xe2"),
+        ("utf8_bad_continuation", b"data: a\xc3\n\n"),
+    ]:
+        add("sse", {"chunks_hex": sse_chunks(raw)})
+    add("sse", {"chunks_hex": sse_chunks(b"data: \xe2\x82", size=1)})
+    add("sse", {"chunks_hex": sse_chunks(b"retry: 1_000\n\n", size=1)})
+
+    # ---- streaming: thread.*, lazy decoding, DONE-before-bad-bytes, id/retry, NaN
+    def stream_raw(body, clock=(100000, 100000), **extra):
+        inp = {"env": dict(base_env), "model": "fake", "messages": [{"role": "user", "content": "x"}],
+               "tools": [], "sse_hex_chunks": sse_chunks(body), "clock_ms": list(clock)}
+        inp.update(extra)
+        add("stream", inp)
+
+    def chunk_event(delta, finish=None, **extra):
+        return json.dumps({"id": "c", "choices": [{"index": 0, "delta": delta, "finish_reason": finish}], **extra}, ensure_ascii=False)
+
+    DONE = "data: [DONE]\n\n"
+    ok_chunk = chunk_event({"content": "x"}, "stop")
+    stream_raw("event: thread.message\ndata: " + ok_chunk + "\n\n" + DONE, [100000])
+    stream_raw("event: thread.error\ndata: " + json.dumps({"error": {"message": "boom", "type": "upstream_error", "code": "upstream_error"}}) + "\n\n" + DONE, [100000])
+    stream_raw("event: error\ndata: " + json.dumps({"error": {"message": "boom", "type": "upstream_error", "code": "upstream_error"}}) + "\n\n" + DONE, [100000])
+    stream_raw("event: thread.message\ndata: " + json.dumps({"error": {"message": "boom"}}) + "\n\n" + DONE, [100000])
+    stream_raw("event: thread.message\ndata: {bad\n\n" + DONE, [100000])
+    stream_raw(("data: " + ok_chunk + "\n\n" + DONE).encode("utf-8") + b"data: {\xff}\n\n", [100000, 100000])
+    stream_raw(("data: " + ok_chunk + "\n\n").encode("utf-8") + b"data: \xff\n\n", [100000, 100000])
+    stream_raw(("data: " + ok_chunk + "\n\n").encode("utf-8") + b"data: \xff", [100000, 100000])
+    stream_raw(("data: " + ok_chunk + "\n\n").encode("utf-8") + b"data: {\xff}\n\n", [100000, 100000])
+    stream_raw("id:\n\ndata: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+    stream_raw("event:\n\ndata: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+    stream_raw("id:\n\n" + "data: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+    stream_raw("retry: 1_000\n\n" + "data: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+    stream_raw("retry: 99999999999999999999\n\n" + "data: " + ok_chunk + "\n\n" + DONE, [100000, 100000])
+    stream_raw("data: NaN\n\n" + DONE, [100000])
+    stream_raw("data: " + chunk_event({"content": "a"}, "stop", x=float("nan")) + "\n\n" + DONE, [100000, 100000])
+    stream_raw("data: " + json.dumps({"id": "c", "error": None, "choices": [{"index": 0, "delta": {"content": "x"}, "finish_reason": "stop"}]}) + "\n\n" + DONE, [100000, 100000])
+    stream_raw(DONE, [100000])
+
+    # ---- non-stream: malformed JSON, deep nesting, BOM/UTF-16/invalid bytes, charset
+    for text in [
+        "{", "[1", '{"a":1', "  ", "tru", "01", "1.", "1e", '{"a":"\n"}', '{"a":"\\u12"}',
+        '{"a":"\\ud800"}', '{"a":NaN}', "[1,2}", "[1,]", '{"a":1,}', "{} x", "not json",
+        "{not json}", "[1,]", '"abc', "", "null", "[]",
+        json.dumps({"a": float("nan")}), json.dumps({"a": float("inf")}),
+    ]:
+        nonstream_case(None, body_text=text)
+    nonstream_case(None, body_text="[" * 2000 + "]" * 2000)
+    nonstream_case(None, body_text="[" * 3000 + "]" * 3000)
+    ok_payload = {"id": "c1", "object": "chat.completion", "created": 1, "model": "m1",
+                  "choices": [{"index": 0, "message": {"role": "assistant", "content": "hi"}, "finish_reason": "stop"}]}
+    ok_raw = json.dumps(ok_payload, ensure_ascii=False)
+    for label, raw_bytes in [
+        ("bom_utf8", b"\xef\xbb\xbf" + ok_raw.encode("utf-8")),
+        ("utf16le_bom", b"\xff\xfe" + ok_raw.encode("utf-16-le")),
+        ("utf16be_bom", b"\xfe\xff" + ok_raw.encode("utf-16-be")),
+        ("utf32le_bom", b"\xff\xfe\x00\x00" + ok_raw.encode("utf-32-le")),
+        ("utf16le_nobom", ok_raw.encode("utf-16-le")),
+        ("utf16be_nobom", ok_raw.encode("utf-16-be")),
+        ("utf8_double_bom", b"\xef\xbb\xbf\xef\xbb\xbf" + ok_raw.encode("utf-8")),
+        ("invalid_utf8", b'{"id":"\xff"}'),
+        ("invalid_utf8_mid", b'{"id":"a\xc3b"}'),
+    ]:
+        add("nonstream", {"env": dict(base_env), "model": "fake",
+                          "messages": [{"role": "user", "content": "x"}],
+                          "status": 200, "headers": {}, "body_hex": raw_bytes.hex()})
+    gbk_err = json.dumps({"error": {"message": "超时 额度 rate limit", "type": "upstream_error", "code": "upstream_error"}}, ensure_ascii=False).encode("gbk")
+    add("nonstream", {"env": dict(base_env), "model": "fake", "messages": [{"role": "user", "content": "x"}],
+                      "status": 400, "headers": {"Content-Type": "application/json; charset=gbk"}, "body_hex": gbk_err.hex()})
+    nonstream_case({"error": {"message": 123, "type": "upstream_error", "code": "upstream_error"}}, status=429,
+                   headers={"Retry-After": "1..2"})
+    nonstream_case(None, status=400, body_text="{")
+    nonstream_case(None, status=400, body_text="[1,2]")
+
+    # ---- non-stream shapes (non-array tool_calls / choices / non-string fields / usage)
+    def call_obj(name, arguments):
+        return {"id": "t1", "type": "function", "function": {"name": name, "arguments": arguments}}
+
+    for label, tc in [
+        ("dict", {"a": 1}), ("dict0", {"0": call_obj("capability_probe", "{\"token\":\"ok\"}")}),
+        ("str3", "abc"), ("str1", "a"), ("str0", ""), ("int5", 5), ("int0", 0), ("true", True),
+        ("false", False), ("list0", []), ("null", None), ("list_int", [5]), ("list_str", ["a"]),
+        ("list_obj", [{}]), ("fn_null", [{"id": "t1", "type": "function", "function": None}]),
+        ("fn_str", [{"id": "t1", "type": "function", "function": "x"}]),
+        ("fn_empty", [{"id": "t1", "type": "function", "function": {}}]),
+        ("fn_ok", [call_obj("capability_probe", "{\"token\":\"ok\"}")]),
+    ]:
+        nonstream_case(completion({"role": "assistant", "content": "hi", "tool_calls": tc}))
+    for label, message in [
+        ("content_int", {"role": "assistant", "content": 5}),
+        ("content_bool", {"role": "assistant", "content": True}),
+        ("content_list", {"role": "assistant", "content": []}),
+        ("content_dict", {"role": "assistant", "content": {"a": 1}}),
+        ("content_zero", {"role": "assistant", "content": 0}),
+        ("reasoning_int", {"role": "assistant", "content": "hi", "reasoning_content": 5}),
+        ("reasoning_list", {"role": "assistant", "content": "hi", "reasoning_content": []}),
+        ("reasoning_bool", {"role": "assistant", "content": "hi", "reasoning_content": True}),
+        ("id_int", {"role": "assistant", "content": None, "tool_calls": [{"id": 5, "type": "function", "function": {"name": "capability_probe", "arguments": "{\"token\":\"ok\"}"}}]}),
+        ("id_bool", {"role": "assistant", "content": None, "tool_calls": [{"id": True, "type": "function", "function": {"name": "capability_probe", "arguments": "{\"token\":\"ok\"}"}}]}),
+        ("arg_int", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", 5)]}),
+        ("arg_none", {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "capability_probe", "arguments": None}}]}),
+        ("name_int", {"role": "assistant", "content": None, "tool_calls": [call_obj(5, "{}")]}),
+    ]:
+        nonstream_case(completion(message))
+    for label, model in [("model_int", 5), ("model_bool", True), ("model_list", []), ("model_null", None)]:
+        nonstream_case(completion({"role": "assistant", "content": "hi"}, model=model))
+    for label, usage in [
+        ("nested_str", {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "completion_tokens_details": {"reasoning_tokens": "2"}}),
+        ("top_str", {"prompt_tokens": "1", "completion_tokens": 2, "total_tokens": 3}),
+        ("nested_extra", {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3, "prompt_tokens_details": {"cached_tokens": "5", "zzz": 1}}),
+        ("float", {"prompt_tokens": 1.5, "completion_tokens": 2, "total_tokens": 3}),
+        ("dict_usage", {"a": 1}),
+        ("nan_usage", {"prompt_tokens": float("nan"), "completion_tokens": 1, "total_tokens": 2}),
+        ("inf_usage", {"prompt_tokens": 1, "completion_tokens": float("inf"), "total_tokens": 2}),
+    ]:
+        nonstream_case(completion({"role": "assistant", "content": "hi"}, usage=usage))
+    for label, choices in [
+        ("int5", 5), ("int0", 0), ("true", True), ("false", False),
+        ("dict0", {"0": {"index": 0, "message": {"role": "assistant", "content": "hi"}, "finish_reason": "stop"}}),
+        ("dicta", {"a": 1}), ("dict_empty", {}), ("str3", "abc"), ("str0", ""), ("null", None),
+    ]:
+        nonstream_case({"id": "x", "model": "m", "choices": choices})
+    for label, message in [("int5", 5), ("str", "x"), ("list", []), ("null", None), ("empty", {})]:
+        nonstream_case({"id": "x", "model": "m", "choices": [{"index": 0, "message": message, "finish_reason": "stop"}]})
+
+    # ---- probe_tools cases via loopback (exact request body + Python failure classes)
+    def probe_case(message, label, status=200):
+        body = json.dumps({"id": "c", "model": "m", "choices": [{"index": 0, "message": message, "finish_reason": "stop"}]}, ensure_ascii=False)
+        add("probe", {"env": dict(base_env), "model": "m", "status": status, "headers": {}, "body_text": body})
+
+    for label, message in [
+        ("dict", {"role": "assistant", "content": "ok", "tool_calls": {"a": 1}}),
+        ("dict0", {"role": "assistant", "content": None, "tool_calls": {"0": call_obj("capability_probe", "{\"token\":\"ok\"}")}}),
+        ("str1", {"role": "assistant", "content": None, "tool_calls": "a"}),
+        ("str3", {"role": "assistant", "content": None, "tool_calls": "abc"}),
+        ("int5", {"role": "assistant", "content": None, "tool_calls": 5}),
+        ("true", {"role": "assistant", "content": None, "tool_calls": True}),
+        ("list0", {"role": "assistant", "content": None, "tool_calls": []}),
+        ("null", {"role": "assistant", "content": None, "tool_calls": None}),
+        ("list_int", {"role": "assistant", "content": None, "tool_calls": [5]}),
+        ("list_none", {"role": "assistant", "content": None, "tool_calls": [None]}),
+        ("list_str", {"role": "assistant", "content": None, "tool_calls": ["a"]}),
+        ("fn_null", {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "function": None}]}),
+        ("fn_str", {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "function": "x"}]}),
+        ("fn_empty", {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "function": {}}]}),
+        ("name_int", {"role": "assistant", "content": None, "tool_calls": [call_obj(5, "{\"token\":\"ok\"}")]}),
+        ("args_int", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", 5)]}),
+        ("args_none", {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "function": {"name": "capability_probe", "arguments": None}}]}),
+        ("args_badjson", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", "{")]}),
+        ("args_ok", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", "{\"token\":\"ok\"}")]}),
+        ("args_extra", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", "{\"token\":\"ok\",\"x\":1}")]}),
+        ("two_calls", {"role": "assistant", "content": None, "tool_calls": [call_obj("capability_probe", "{\"token\":\"ok\"}"), call_obj("capability_probe", "{\"token\":\"ok\"}")]}),
+        ("other_name", {"role": "assistant", "content": None, "tool_calls": [call_obj("other", "{\"token\":\"ok\"}")]}),
+        ("id_missing", {"role": "assistant", "content": None, "tool_calls": [{"function": {"name": "capability_probe", "arguments": "{\"token\":\"ok\"}"}}]}),
+        ("tc_missing", {"role": "assistant", "content": "ok"}),
+        ("msg_missing", None),
+    ]:
+        probe_case(message, label)
+    add("probe", {"env": dict(base_env), "model": "m", "status": 400, "headers": {},
+                  "body_text": json.dumps({"error": {"message": "bad", "type": "invalid_request_error"}})})
     return cases
 
 
@@ -737,7 +1024,7 @@ def run_rust(cases, rust_bin):
         raise SystemExit(f"llm-driver failed ({completed.returncode}): {completed.stderr[-2000:]}")
     outputs = {}
     order = []
-    for line in completed.stdout.splitlines():
+    for line in completed.stdout.split("\n"):
         if not line.strip():
             continue
         row = json.loads(line)
@@ -753,6 +1040,15 @@ def main():
     parser.add_argument("--rust-bin", default=str(RUST_BIN))
     args = parser.parse_args()
 
+    # The Python reference constructs real OpenAI SDK clients; httpx parses the host's proxy
+    # environment into URL patterns, and an entry such as NO_PROXY="[::1]" makes every client
+    # construction raise InvalidURL before the URL under test is examined. Keep the comparison
+    # deterministic and independent of the machine's network configuration.
+    for name in [key for key in os.environ if key.lower() in (
+        "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+    )]:
+        del os.environ[name]
+
     CONFIG_FIXTURES.mkdir(parents=True, exist_ok=True)
     (CONFIG_FIXTURES / "reasonix_a.json").write_text(
         json.dumps({"apiKey": "sk-file-key-1234567890", "baseUrl": "https://file.example/v1", "model": "from-file"}),
@@ -763,6 +1059,28 @@ def main():
     (CONFIG_FIXTURES / "invalid.json").write_text("{not json", encoding="utf-8")
     (CONFIG_FIXTURES / "list.json").write_text("[]", encoding="utf-8")
     (CONFIG_FIXTURES / "unknown_only.json").write_text('{"other": 1}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_empty_base.json").write_text(
+        '{"apiKey":"k","baseUrl":"","base_url":"https://alias.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_null_base.json").write_text(
+        '{"apiKey":"k","baseUrl":null,"base_url":"https://alias.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_int_base.json").write_text('{"apiKey":"k","baseUrl":123}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_bool_base.json").write_text('{"apiKey":"k","baseUrl":true}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_int_key.json").write_text(
+        '{"apiKey":123,"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_bool_key.json").write_text(
+        '{"apiKey":true,"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_list_key.json").write_text(
+        '{"apiKey":["k"],"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_dict_key.json").write_text(
+        '{"apiKey":{"a":1},"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_int_model.json").write_text(
+        '{"apiKey":"k","model":7,"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_bool_model.json").write_text(
+        '{"apiKey":"k","model":true,"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_list_model.json").write_text(
+        '{"apiKey":"k","model":["m"],"baseUrl":"https://api.example/v1"}', encoding="utf-8")
+    (CONFIG_FIXTURES / "c_dict_model.json").write_text(
+        '{"apiKey":"k","model":{"a":1},"baseUrl":"https://api.example/v1"}', encoding="utf-8")
 
     LOOPBACK = Loopback()
     cases = build_cases()

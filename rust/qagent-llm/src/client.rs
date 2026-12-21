@@ -1,5 +1,18 @@
 //! OpenAI-compatible client: request creation, SSE streaming driver, cancellation, and
 //! close semantics. Direct port of the transport core of `agent.py` with no SDK wrapper.
+//!
+//! Behavior aligned with the Python original after review:
+//! - non-streaming 2xx bodies decode like `json.loads(bytes)` (UTF-8/UTF-16/UTF-32 BOMs and
+//!   heuristics, `NaN`/`Infinity` accepted; invalid bytes raise `UnicodeDecodeError`);
+//! - non-2xx error text decodes with the `Content-Type` charset (httpx `response.text`) so
+//!   provider `message` keywords/codes for `safe_diagnostic` are preserved (e.g. GBK bodies);
+//! - streaming SSE is decoded lazily; `[DONE]` stops before later bytes; `thread.*` events
+//!   are parsed then skipped (the SDK's Assistants wrapper yields a chunk without `choices`);
+//!   mid-stream read timeout → `ReadTimeout`, other read errors → `RemoteProtocolError`;
+//! - 45 s connect/read-idle timeouts, no retries, redirects followed by the transport;
+//! - cancellation is observed per SSE event and while waiting for the next chunk (prompt
+//!   cancellation is the safe default; Python only checks after the next chunk arrives).
+//!   The stream is closed on every exit path before post-loop validation/events.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -26,7 +39,8 @@ use crate::wire::{
 };
 
 /// Client construction options. Defaults match `OpenAI(timeout=45.0, max_retries=0)`:
-/// 45 s connect and 45 s read-idle timeout, no total deadline, proxy env respected, no retry.
+/// 45 s connect and 45 s read-idle timeout, no total deadline, no retry, TLS roots from
+/// `SSL_CERT_FILE`/`SSL_CERT_DIR` then bundled Mozilla roots, redirects followed (max 20).
 #[derive(Clone)]
 pub struct ClientOptions {
     pub connect_timeout: Duration,
@@ -38,9 +52,19 @@ pub struct ClientOptions {
     pub min_request_interval: Option<Duration>,
     pub clock: Arc<dyn Clock>,
     pub sleeper: Arc<dyn Sleeper>,
-    /// Override preview/clean secrets; default uses the client's effective API key plus
-    /// `FEISHU_APP_SECRET` from the environment (like `model_config`'s `setdefault`).
+    /// Override preview/clean secrets; default uses `ClientConfig.redact_api_key` (env
+    /// `LLM_API_KEY` if present, else the config key like `model_config`'s `setdefault`)
+    /// plus `FEISHU_APP_SECRET` from the environment.
     pub redactor: Option<Redactor>,
+    /// Explicit CA bundle (replaces built-ins); `None` reads `SSL_CERT_FILE` when
+    /// `tls_trust_env` is true.
+    pub ssl_cert_file: Option<String>,
+    /// Explicit CA directory; unsupported OpenSSL hash lookup → built-ins disabled.
+    pub ssl_cert_dir: Option<String>,
+    /// Read `SSL_CERT_FILE` / `SSL_CERT_DIR` from the environment.
+    pub tls_trust_env: bool,
+    /// httpx `max_redirects` (default 20).
+    pub max_redirects: usize,
 }
 
 impl Default for ClientOptions {
@@ -54,6 +78,10 @@ impl Default for ClientOptions {
             clock: Arc::new(SystemClock),
             sleeper: Arc::new(TokioSleeper),
             redactor: None,
+            ssl_cert_file: None,
+            ssl_cert_dir: None,
+            tls_trust_env: true,
+            max_redirects: 20,
         }
     }
 }
@@ -66,6 +94,16 @@ impl fmt::Debug for ClientOptions {
             .field("total_timeout", &self.total_timeout)
             .field("use_proxy", &self.use_proxy)
             .field("min_request_interval", &self.min_request_interval)
+            .field(
+                "ssl_cert_file",
+                &self.ssl_cert_file.as_ref().map(|_| "<path>"),
+            )
+            .field(
+                "ssl_cert_dir",
+                &self.ssl_cert_dir.as_ref().map(|_| "<path>"),
+            )
+            .field("tls_trust_env", &self.tls_trust_env)
+            .field("max_redirects", &self.max_redirects)
             .finish()
     }
 }
@@ -77,8 +115,16 @@ impl ClientOptions {
             read_timeout: self.read_timeout,
             total_timeout: self.total_timeout,
             use_proxy: self.use_proxy,
+            ssl_cert_file: self.ssl_cert_file.clone(),
+            ssl_cert_dir: self.ssl_cert_dir.clone(),
+            tls_trust_env: self.tls_trust_env,
+            max_redirects: self.max_redirects,
             ..TransportOptions::default()
         }
+    }
+
+    fn max_error_body_bytes(&self) -> usize {
+        TransportOptions::default().max_error_body_bytes
     }
 }
 
@@ -117,7 +163,7 @@ impl OpenAiClient {
         options: ClientOptions,
     ) -> Self {
         let redactor = options.redactor.clone().unwrap_or_else(|| Redactor {
-            llm_api_key: config.api_key.clone(),
+            llm_api_key: config.redact_api_key.clone(),
             feishu_app_secret: std::env::var("FEISHU_APP_SECRET").unwrap_or_default(),
         });
         let last_started = if options.min_request_interval.is_some() {
@@ -134,7 +180,8 @@ impl OpenAiClient {
         }
     }
 
-    /// Build a client with the production reqwest/rustls transport using `options` timeouts.
+    /// Build a client with the production reqwest/rustls transport using `options` timeouts,
+    /// TLS roots, and redirect policy.
     pub fn with_default_transport(
         config: ClientConfig,
         options: ClientOptions,
@@ -194,8 +241,8 @@ impl OpenAiClient {
         ]
     }
 
-    /// Non-streaming `chat.completions.create` equivalent. Exactly one HTTP request is sent;
-    /// non-2xx responses become the Python SDK's status exception class.
+    /// Non-streaming `chat.completions.create` equivalent. Exactly one logical request chain
+    /// is sent; non-2xx responses become the Python SDK's status exception class.
     pub async fn create(&self, request: &ChatRequest) -> Result<ChatResponse, ModelError> {
         let body = request.to_body()?;
         self.pace().await;
@@ -210,20 +257,21 @@ impl OpenAiClient {
             .map_err(map_unary_transport)?;
         if !(200..300).contains(&response.status) {
             let retry_after = header_value(&response.headers, "retry-after");
-            let text = String::from_utf8_lossy(&response.body);
+            let text = pyjson::decode_response_text(&response.headers, &response.body);
             return Err(ModelError::http_status(
                 response.status,
                 &text,
                 retry_after.as_deref(),
             ));
         }
-        let text = String::from_utf8_lossy(&response.body);
-        let value = pyjson::loads(&text)?;
+        // `response.json()` = `json.loads(self.content)`: BOM/UTF-16/32 aware, NaN accepted.
+        let value = pyjson::loads_bytes(&response.body)?;
         Ok(ChatResponse::new(value))
     }
 
     /// Streaming `streamed_message`: one POST with `stream=true`, then SSE decoding and the
-    /// exact assembly/cancel/close/budget behavior of the Python original.
+    /// exact assembly/cancel/close/budget behavior of the Python original plus the SDK's
+    /// `thread.*` special case and lazy event decoding.
     pub async fn streamed_message(
         &self,
         request: &StreamRequest,
@@ -238,7 +286,6 @@ impl OpenAiClient {
             .transport
             .post_stream(HttpRequest {
                 url: self.config.endpoint.clone(),
-                // The Python SDK sends Accept: application/json for stream=True too.
                 headers: self.auth_headers("application/json"),
                 body,
             })
@@ -254,7 +301,7 @@ impl OpenAiClient {
             let body = read_error_body(&mut guard, self.options.max_error_body_bytes()).await?;
             guard.close();
             let retry_after = header_value(&headers, "retry-after");
-            let text = String::from_utf8_lossy(&body);
+            let text = pyjson::decode_response_text(&headers, &body);
             return Err(ModelError::http_status(
                 status,
                 &text,
@@ -278,15 +325,27 @@ impl OpenAiClient {
                 Ok(None) => break,
                 Err(error) => return Err(map_stream_transport(error)),
             };
-            for event in decoder.feed(&chunk)? {
+            // Lazy, event-at-a-time decoding: an event before a bad line in the same socket
+            // chunk is processed first; [DONE] stops before later bytes are decoded.
+            let stopped = decoder.feed_until(&chunk, |event| {
                 if cancel.is_cancelled() {
                     return Err(ModelError::cancelled());
                 }
                 if event.data.starts_with("[DONE]") {
-                    done = true;
-                    break 'outer;
+                    return Ok(true);
                 }
                 let value = pyjson::loads(&event.data)?;
+                // SDK `__stream__` Assistants special case: `event: thread.*` wraps the data
+                // in `{"data": ..., "event": ...}`; the wrapped chunk has no `choices` and is
+                // skipped. (`sse.event == "error"` inside that branch is unreachable because
+                // the event starts with `thread.`.)
+                if event
+                    .event
+                    .as_deref()
+                    .is_some_and(|name| name.starts_with("thread."))
+                {
+                    return Ok(false);
+                }
                 if let Some(object) = value.as_object() {
                     if let Some(error) = object.get("error") {
                         if pyjson::py_truthy(error) {
@@ -296,6 +355,11 @@ impl OpenAiClient {
                 }
                 let chunk = Chunk::from_value(&value)?;
                 assembler.apply_chunk(chunk, events, &self.redactor)?;
+                Ok(false)
+            })?;
+            if stopped {
+                done = true;
+                break 'outer;
             }
         }
         if !done {
@@ -354,12 +418,6 @@ pub fn client_with_transport(
     options: ClientOptions,
 ) -> OpenAiClient {
     OpenAiClient::new(config, transport, options)
-}
-
-impl ClientOptions {
-    fn max_error_body_bytes(&self) -> usize {
-        TransportOptions::default().max_error_body_bytes
-    }
 }
 
 fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
@@ -466,11 +524,10 @@ pub fn streamed_request(
     StreamRequest::new(model, messages, Some(tools))
 }
 
-/// Expose whether a request body would include `extra_body` streaming extras (pilot).
+/// Empty `extra_body` map for pilot callers.
 pub fn empty_extra_body() -> serde_json::Map<String, Value> {
     serde_json::Map::new()
 }
 
-// Re-exported for tests that need a concrete ModelConfig parameter type.
 #[allow(dead_code)]
 fn _config_type_anchor(_config: &ModelConfig, _source: &dyn ConfigSource) {}

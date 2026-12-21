@@ -37,6 +37,7 @@ fn normalize(value: Json, home: &str) -> Json {
     match value {
         Json::Str(text) => {
             let replaced = text
+                .replace(&home.replace('\\', "\\\\"), "<HOME>")
                 .replace(home, "<HOME>")
                 .replace(&home.replace('\\', "/"), "<HOME>");
             Json::Str(normalize_ids(&replaced))

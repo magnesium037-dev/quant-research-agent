@@ -7,6 +7,18 @@
 //! `model`, and `baseUrl`/`base_url`; `source` records `"environment"` or the config path.
 //! Defaults are `https://api.deepseek.com` and `deepseek-flash`; the two Reasonix model
 //! aliases map to `deepseek-flash`.
+//!
+//! Python truthiness/value rules are preserved: an empty `baseUrl` falls back to `base_url`;
+//! non-string values are kept raw (`baseUrl: 123` stays an int and `client_from_env` raises
+//! `AttributeError`; `apiKey: 123`/`true`/`["k"]` are stringified for the HTTP header with
+//! `str()`; `model: 7` stays 7; unhashable `model` lists/dicts raise `TypeError` from the
+//! alias lookup). Nothing is mutated in `std::env`; `ModelConfig::redactor` emulates the
+//! original `os.environ.setdefault("LLM_API_KEY", ...)` for redaction decisions.
+//!
+//! Home resolution mirrors `Path.home()`/`ntpath.expanduser`: on Windows `USERPROFILE` if the
+//! variable exists (even when empty → relative `.reasonix/config.json`), otherwise
+//! `HOMEDRIVE` + `HOMEPATH`; on Unix `HOME`. Forward slashes are normalized the way
+//! `WindowsPath` does for the default config path.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,8 +39,6 @@ pub const MODEL_ALIASES: [(&str, &str); 2] = [
 ];
 
 /// Inputs `model_config` reads: environment variables, the home directory, and file text.
-/// Tests and the differential driver inject [`MemoryConfigSource`]; production uses
-/// [`SystemConfigSource`].
 pub trait ConfigSource {
     fn env(&self, name: &str) -> Option<String>;
     fn home_dir(&self) -> Option<PathBuf>;
@@ -53,20 +63,31 @@ impl ConfigSource for SystemConfigSource {
     }
 }
 
+/// `WindowsPath` normalization for a home prefix: forward slashes → backslashes on Windows.
+pub fn normalize_home_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if text.contains('/') {
+            return PathBuf::from(text.replace('/', "\\"));
+        }
+    }
+    path
+}
+
 /// `Path.home()` / `os.path.expanduser("~")` on Windows and Unix.
 pub fn system_home_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
+        // ntpath.expanduser: USERPROFILE wins when the variable is present, even if empty.
         if let Some(value) = std::env::var_os("USERPROFILE") {
-            if !value.is_empty() {
-                return Some(PathBuf::from(value));
-            }
+            return Some(normalize_home_path(PathBuf::from(value)));
         }
         if let Some(home_path) = std::env::var_os("HOMEPATH") {
             let drive = std::env::var_os("HOMEDRIVE").unwrap_or_default();
             let mut full = PathBuf::from(drive);
             full.push(home_path);
-            return Some(full);
+            return Some(normalize_home_path(full));
         }
         None
     }
@@ -107,7 +128,7 @@ impl MemoryConfigSource {
     }
 
     pub fn with_home(mut self, home: impl Into<PathBuf>) -> Self {
-        self.home = Some(home.into());
+        self.home = Some(normalize_home_path(home.into()));
         self
     }
 
@@ -136,30 +157,52 @@ impl ConfigSource for MemoryConfigSource {
     }
 }
 
-/// Resolved model settings (`model_config()` return value). Debug never prints the key.
-#[derive(Clone, PartialEq, Eq)]
+/// Resolved model settings (`model_config()` return value). Values keep their JSON types;
+/// Debug never prints the key.
+#[derive(Clone, PartialEq)]
 pub struct ModelConfig {
-    pub base_url: String,
-    pub model: String,
-    /// `None` when neither env nor config provided one; `Some("")` when explicitly empty.
-    pub api_key: Option<String>,
+    pub base_url: Value,
+    pub model: Value,
+    /// `None` when neither env nor config provided one; raw JSON value otherwise (a config
+    /// int/list is kept as-is and stringified with Python `str()` for the HTTP header).
+    pub api_key: Option<Value>,
     /// `"environment"` or the config file path.
     pub source: String,
 }
 
+fn env_value(source: &dyn ConfigSource, name: &str) -> Option<Value> {
+    source.env(name).map(Value::String)
+}
+
 impl ModelConfig {
-    pub fn api_key(&self) -> Option<&str> {
-        self.api_key.as_deref().filter(|value| !value.is_empty())
+    /// The API key as Python's f-string `Bearer {key}` would render it (truthy string).
+    pub fn api_key_string(&self) -> Option<String> {
+        let value = self.api_key.as_ref()?;
+        if pyjson::py_truthy(value) {
+            Some(pyjson::py_str(value))
+        } else {
+            None
+        }
     }
 
-    /// Mirrors `os.environ.setdefault("LLM_API_KEY", str(values["api_key"]))` without
-    /// mutating process globals: redactors should include this key when it came from a file.
+    /// API key for redaction: emulates the process env after `model_config`'s
+    /// `os.environ.setdefault("LLM_API_KEY", str(key))`: an existing (even empty) env value
+    /// wins; otherwise a truthy config key is stringified; `FEISHU_APP_SECRET` comes from env.
     pub fn redactor(&self) -> crate::redact::Redactor {
-        let mut redactor = crate::redact::Redactor::from_env();
-        if let Some(key) = self.api_key() {
-            redactor = redactor.with_api_key(key);
-        }
-        redactor
+        self.redactor_with(&|name| std::env::var(name).ok())
+    }
+
+    /// Redactor using an explicit environment lookup (tests / differential driver).
+    pub fn redactor_with(
+        &self,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> crate::redact::Redactor {
+        let feishu = lookup("FEISHU_APP_SECRET").unwrap_or_default();
+        let llm_key = match lookup("LLM_API_KEY") {
+            Some(existing) => existing,
+            None => self.api_key_string().unwrap_or_default(),
+        };
+        crate::redact::Redactor::new(llm_key, feishu)
     }
 }
 
@@ -170,33 +213,49 @@ impl fmt::Debug for ModelConfig {
             .field("model", &self.model)
             .field(
                 "api_key",
-                &self.api_key.as_ref().map(|_| "[REDACTED]".to_string()),
+                &self
+                    .api_key
+                    .as_ref()
+                    .map(|_| "[REDACTED]".to_string())
+                    .unwrap_or_else(|| "None".to_string()),
             )
             .field("source", &self.source)
             .finish()
     }
 }
 
-fn config_string(map: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    match map.get(key) {
-        Some(Value::String(text)) => Some(text.clone()),
-        _ => None,
-    }
-}
-
-fn or_value(current: Option<String>, fallback: Option<String>) -> Option<String> {
-    if current.as_deref().is_some_and(|value| !value.is_empty()) {
+fn or_truthy(current: Option<Value>, fallback: Option<Value>) -> Option<Value> {
+    if current.as_ref().is_some_and(pyjson::py_truthy) {
         current
     } else {
         fallback
     }
 }
 
+fn alias_model(model: Value) -> Result<Value, ModelError> {
+    match &model {
+        Value::String(text) => {
+            let mapped = MODEL_ALIASES
+                .iter()
+                .find(|(alias, _)| *alias == text.as_str())
+                .map(|(_, target)| (*target).to_string())
+                .unwrap_or_else(|| text.clone());
+            Ok(Value::String(mapped))
+        }
+        // `MODEL_ALIASES.get(model, model)`: unhashable list/dict -> TypeError.
+        Value::Array(_) | Value::Object(_) => Err(ModelError::exception(
+            "TypeError",
+            "unhashable type: 'list'/'dict'",
+        )),
+        other => Ok(other.clone()),
+    }
+}
+
 /// Direct port of `model_config()`.
 pub fn model_config(source: &dyn ConfigSource) -> Result<ModelConfig, ModelError> {
-    let mut base_url = source.env("LLM_BASE_URL");
-    let mut model = source.env("LLM_MODEL");
-    let mut api_key = source.env("LLM_API_KEY");
+    let mut base_url = env_value(source, "LLM_BASE_URL");
+    let mut model = env_value(source, "LLM_MODEL");
+    let mut api_key = env_value(source, "LLM_API_KEY");
     let mut origin = "environment".to_string();
 
     // Python computes the default path unconditionally (Path.home() is called even when the
@@ -214,24 +273,30 @@ pub fn model_config(source: &dyn ConfigSource) -> Result<ModelConfig, ModelError
 
     let all_set = [&base_url, &model, &api_key]
         .iter()
-        .all(|value| value.as_deref().is_some_and(|text| !text.is_empty()));
+        .all(|value| value.as_ref().is_some_and(pyjson::py_truthy));
     if !all_set {
-        // OSError / ValueError(json) / TypeError are swallowed by the original; a non-object
-        // config root raises AttributeError from `.get` and is not caught.
+        // OSError / ValueError(json, including BOM) / TypeError are swallowed by the
+        // original; a non-object config root raises AttributeError from `.get`.
         if let Ok(text) = source.read_text(&config_path) {
-            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+            if let Ok(value) = pyjson::loads(&text) {
                 match value.as_object() {
                     Some(config) => {
-                        api_key = or_value(api_key, config_string(config, "apiKey"));
-                        model = or_value(model, config_string(config, "model"));
-                        base_url = or_value(
-                            base_url,
-                            config_string(config, "baseUrl")
-                                .or_else(|| config_string(config, "base_url")),
-                        );
+                        api_key = or_truthy(api_key, config.get("apiKey").cloned());
+                        model = or_truthy(model, config.get("model").cloned());
+                        // `values["base_url"] or config.get("baseUrl") or config.get("base_url")`
+                        let file_base = config
+                            .get("baseUrl")
+                            .filter(|value| pyjson::py_truthy(value))
+                            .or_else(|| {
+                                config
+                                    .get("base_url")
+                                    .filter(|value| pyjson::py_truthy(value))
+                            })
+                            .cloned();
+                        base_url = or_truthy(base_url, file_base);
                         let any_value = [&base_url, &model, &api_key]
                             .iter()
-                            .any(|value| value.as_deref().is_some_and(|text| !text.is_empty()));
+                            .any(|value| value.as_ref().is_some_and(pyjson::py_truthy));
                         if any_value {
                             origin = config_path_text.clone();
                         }
@@ -251,16 +316,12 @@ pub fn model_config(source: &dyn ConfigSource) -> Result<ModelConfig, ModelError
     }
 
     let base_url = base_url
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+        .filter(pyjson::py_truthy)
+        .unwrap_or_else(|| Value::String(DEFAULT_BASE_URL.to_string()));
     let model = model
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_MODEL.to_string());
-    let model = MODEL_ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == model)
-        .map(|(_, target)| (*target).to_string())
-        .unwrap_or(model);
+        .filter(pyjson::py_truthy)
+        .unwrap_or_else(|| Value::String(DEFAULT_MODEL.to_string()));
+    let model = alias_model(model)?;
     Ok(ModelConfig {
         base_url,
         model,
@@ -270,14 +331,19 @@ pub fn model_config(source: &dyn ConfigSource) -> Result<ModelConfig, ModelError
 }
 
 /// Validated configuration for [`crate::client::OpenAiClient`].
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct ClientConfig {
-    /// Raw `LLM_BASE_URL` as given (the SDK stores it after trailing-slash normalization).
+    /// Raw `LLM_BASE_URL` string as given.
     pub base_url: String,
-    /// Full `chat/completions` endpoint.
+    /// Full `chat/completions` endpoint after httpx URL normalization.
     pub endpoint: String,
-    pub model: String,
+    /// Raw configured model value (usually a string; non-strings preserved).
+    pub model: Value,
+    /// API key string as sent in `Authorization` (`str()` of the configured value).
     pub api_key: String,
+    /// Key used for `stream_preview` redaction (env `LLM_API_KEY` wins over a config key, as
+    /// in Python after `os.environ.setdefault`).
+    pub redact_api_key: String,
     pub source: String,
 }
 
@@ -290,11 +356,13 @@ impl ClientConfig {
     ) -> Result<Self, ModelError> {
         let base_url = base_url.into();
         let endpoint = chat_completions_endpoint(&base_url)?;
+        let api_key = api_key.into();
         Ok(Self {
             base_url,
             endpoint,
-            model: model.into(),
-            api_key: api_key.into(),
+            model: Value::String(model.into()),
+            redact_api_key: api_key.clone(),
+            api_key,
             source: source.into(),
         })
     }
@@ -312,18 +380,17 @@ impl fmt::Debug for ClientConfig {
     }
 }
 
-/// Port of `client_from_env` up to (and including) URL validation: resolves config, checks
-/// for missing values, and builds the endpoint. No network or client object is created.
+/// Port of `client_from_env` up to (and including) URL validation and endpoint construction.
 pub fn resolve_client_config(source: &dyn ConfigSource) -> Result<ClientConfig, ModelError> {
     let config = model_config(source)?;
     let mut missing: Vec<&str> = Vec::new();
-    if config.base_url.is_empty() {
+    if !pyjson::py_truthy(&config.base_url) {
         missing.push("LLM_BASE_URL");
     }
-    if config.model.is_empty() {
+    if !pyjson::py_truthy(&config.model) {
         missing.push("LLM_MODEL");
     }
-    if config.api_key().is_none() {
+    if !config.api_key.as_ref().is_some_and(pyjson::py_truthy) {
         missing.push("LLM_API_KEY");
     }
     if !missing.is_empty() {
@@ -332,12 +399,35 @@ pub fn resolve_client_config(source: &dyn ConfigSource) -> Result<ClientConfig, 
             missing.join(", ")
         )));
     }
-    let endpoint = chat_completions_endpoint(&config.base_url)?;
+    // `urlsplit(config["base_url"])`: a non-string base_url raises AttributeError before any
+    // URL rule is checked (observed for `baseUrl: 123` / `true`).
+    let Some(base_url) = config
+        .base_url
+        .as_str()
+        .filter(|_| !pyjson::is_nan_value(&config.base_url))
+    else {
+        return Err(ModelError::exception(
+            "AttributeError",
+            format!(
+                "'{}' object has no attribute 'decode'",
+                pyjson::py_type_name(&config.base_url)
+            ),
+        ));
+    };
+    let endpoint = chat_completions_endpoint(base_url)?;
+    let api_key = config.api_key_string().unwrap_or_default();
+    // Python after model_config: env LLM_API_KEY (possibly "") if present, else the config
+    // key stringified by os.environ.setdefault.
+    let redact_api_key = match source.env("LLM_API_KEY") {
+        Some(existing) => existing,
+        None => api_key.clone(),
+    };
     Ok(ClientConfig {
-        base_url: config.base_url,
+        base_url: base_url.to_string(),
         endpoint,
         model: config.model,
-        api_key: config.api_key.unwrap_or_default(),
+        api_key,
+        redact_api_key,
         source: config.source,
     })
 }
@@ -346,6 +436,10 @@ pub fn resolve_client_config(source: &dyn ConfigSource) -> Result<ClientConfig, 
 mod tests {
     use super::*;
 
+    fn text(value: &Value) -> &str {
+        value.as_str().expect("string value")
+    }
+
     #[test]
     fn environment_wins_and_defaults_apply() {
         let source = MemoryConfigSource::new()
@@ -353,16 +447,16 @@ mod tests {
             .with_env("LLM_API_KEY", "sk-env")
             .with_env("LLM_MODEL", "deepseek-v4-flash");
         let config = model_config(&source).unwrap();
-        assert_eq!(config.base_url, DEFAULT_BASE_URL);
-        assert_eq!(config.model, "deepseek-flash");
-        assert_eq!(config.api_key.as_deref(), Some("sk-env"));
+        assert_eq!(text(&config.base_url), DEFAULT_BASE_URL);
+        assert_eq!(text(&config.model), "deepseek-flash");
+        assert_eq!(config.api_key_string().as_deref(), Some("sk-env"));
         assert_eq!(config.source, "environment");
         assert_eq!(config.redactor().llm_api_key, "sk-env");
     }
 
     #[test]
     fn reasonix_config_fills_missing_fields_and_records_source() {
-        let path = PathBuf::from("/home/tester")
+        let path = normalize_home_path(PathBuf::from("/home/tester"))
             .join(".reasonix")
             .join("config.json");
         let path_text = path.to_string_lossy().into_owned();
@@ -373,11 +467,14 @@ mod tests {
                 r#"{"apiKey":"sk-file","model":"deepseek-v4-flash-vision-exp","baseUrl":"https://file.example/v1"}"#,
             );
         let config = model_config(&source).unwrap();
-        assert_eq!(config.base_url, "https://file.example/v1");
-        assert_eq!(config.model, "deepseek-flash");
-        assert_eq!(config.api_key.as_deref(), Some("sk-file"));
+        assert_eq!(text(&config.base_url), "https://file.example/v1");
+        assert_eq!(text(&config.model), "deepseek-flash");
+        assert_eq!(config.api_key_string().as_deref(), Some("sk-file"));
         assert_eq!(config.source, path_text);
-        assert_eq!(config.redactor().llm_api_key, "sk-file");
+        assert_eq!(
+            config.redactor_with(&|name| source.env(name)).llm_api_key,
+            "sk-file"
+        );
     }
 
     #[test]
@@ -391,8 +488,8 @@ mod tests {
                 r#"{"apiKey":"k","base_url":"http://127.0.0.1:18789/v1"}"#,
             );
         let config = model_config(&source).unwrap();
-        assert_eq!(config.base_url, "http://127.0.0.1:18789/v1");
-        assert_eq!(config.model, "custom");
+        assert_eq!(text(&config.base_url), "http://127.0.0.1:18789/v1");
+        assert_eq!(text(&config.model), "custom");
         assert_eq!(config.source, "/tmp/cfg.json");
         let client = resolve_client_config(&source).unwrap();
         assert_eq!(
@@ -414,8 +511,79 @@ mod tests {
     }
 
     #[test]
+    fn empty_base_url_falls_back_to_alias_and_non_strings_keep_python_semantics() {
+        let source = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c1.json")
+            .with_file(
+                "/tmp/c1.json",
+                r#"{"apiKey":"k","baseUrl":"","base_url":"https://alias.example/v1"}"#,
+            );
+        assert_eq!(
+            text(&model_config(&source).unwrap().base_url),
+            "https://alias.example/v1"
+        );
+        let null_alias = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c2.json")
+            .with_file(
+                "/tmp/c2.json",
+                r#"{"apiKey":"k","baseUrl":null,"base_url":"https://alias.example/v1"}"#,
+            );
+        assert_eq!(
+            text(&model_config(&null_alias).unwrap().base_url),
+            "https://alias.example/v1"
+        );
+        let int_key = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c3.json")
+            .with_file(
+                "/tmp/c3.json",
+                r#"{"apiKey":123,"baseUrl":"https://api.example/v1"}"#,
+            );
+        let config = model_config(&int_key).unwrap();
+        assert_eq!(config.api_key, Some(Value::from(123)));
+        assert_eq!(config.api_key_string().as_deref(), Some("123"));
+        let client = resolve_client_config(&int_key).unwrap();
+        assert_eq!(client.api_key, "123");
+        let list_key = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c4.json")
+            .with_file(
+                "/tmp/c4.json",
+                r#"{"apiKey":["k"],"baseUrl":"https://api.example/v1"}"#,
+            );
+        assert_eq!(resolve_client_config(&list_key).unwrap().api_key, "['k']");
+        let bool_key = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c5.json")
+            .with_file(
+                "/tmp/c5.json",
+                r#"{"apiKey":true,"baseUrl":"https://api.example/v1"}"#,
+            );
+        assert_eq!(resolve_client_config(&bool_key).unwrap().api_key, "True");
+        let int_url = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c6.json")
+            .with_file("/tmp/c6.json", r#"{"apiKey":"k","baseUrl":123}"#);
+        assert_eq!(model_config(&int_url).unwrap().base_url, Value::from(123));
+        assert_eq!(
+            resolve_client_config(&int_url).unwrap_err().class(),
+            "AttributeError"
+        );
+        let int_model = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c7.json")
+            .with_file(
+                "/tmp/c7.json",
+                r#"{"apiKey":"k","model":7,"baseUrl":"https://api.example/v1"}"#,
+            );
+        assert_eq!(model_config(&int_model).unwrap().model, Value::from(7));
+        let list_model = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c8.json")
+            .with_file(
+                "/tmp/c8.json",
+                r#"{"apiKey":"k","model":["m"],"baseUrl":"https://api.example/v1"}"#,
+            );
+        assert_eq!(model_config(&list_model).unwrap_err().class(), "TypeError");
+    }
+
+    #[test]
     fn invalid_config_json_is_ignored_but_non_object_root_raises_attribute_error() {
-        let path = PathBuf::from("/home/tester")
+        let path = normalize_home_path(PathBuf::from("/home/tester"))
             .join(".reasonix")
             .join("config.json");
         let path_text = path.to_string_lossy().into_owned();
@@ -430,5 +598,22 @@ mod tests {
         let error = model_config(&list).unwrap_err();
         assert_eq!(error.class(), "AttributeError");
         assert_eq!(error.visible_text(), "AttributeError");
+    }
+
+    #[test]
+    fn redactor_key_matches_setdefault_semantics() {
+        let file_key = MemoryConfigSource::new()
+            .with_env("QAGENT_CONFIG", "/tmp/c.json")
+            .with_file("/tmp/c.json", r#"{"apiKey":"sk-file"}"#);
+        let config = model_config(&file_key).unwrap();
+        assert_eq!(config.redactor().llm_api_key, "sk-file");
+        let empty_env = MemoryConfigSource::new()
+            .with_env("LLM_API_KEY", "")
+            .with_env("QAGENT_CONFIG", "/tmp/c.json")
+            .with_file("/tmp/c.json", r#"{"apiKey":"sk-file"}"#);
+        let config = model_config(&empty_env).unwrap();
+        let redactor = config.redactor_with(&|name| empty_env.env(name));
+        assert_eq!(redactor.llm_api_key, "");
+        assert_eq!(config.api_key_string().as_deref(), Some("sk-file"));
     }
 }

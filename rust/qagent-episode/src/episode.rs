@@ -23,7 +23,7 @@ use qagent_paper::Json;
 use crate::error::{EpisodeError, EpisodeResult};
 use crate::json_ext::{
     array_mut, dumps_default, merge_into, obj_owned, object, pop_key, py_eq, py_float, py_str,
-    set_key, truthy,
+    py_strip, set_key, truthy,
 };
 use crate::persist::{
     digest, episode_folder, episode_path, load_state, persist_state, with_episode_lock,
@@ -152,7 +152,7 @@ pub fn opportunity_value(value: Option<&Json>) -> EpisodeResult<Json> {
     }
     let event = ["event", "trigger", "observation"]
         .iter()
-        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !text.trim().is_empty()));
+        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !py_strip(text).is_empty()));
     if !event {
         return Err(EpisodeError::value(
             "Opportunity requires an event, trigger or observation",
@@ -160,7 +160,7 @@ pub fn opportunity_value(value: Option<&Json>) -> EpisodeResult<Json> {
     }
     let thesis = ["hypothesis", "thesis"]
         .iter()
-        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !text.trim().is_empty()));
+        .any(|key| matches!(value.get(key), Some(Json::Str(text)) if !py_strip(text).is_empty()));
     if !thesis {
         return Err(EpisodeError::value(
             "Opportunity requires a hypothesis or thesis",
@@ -204,7 +204,7 @@ pub fn source_snapshot(sources: &Json) -> EpisodeResult<Vec<Json>> {
             _ => return Err(EpisodeError::value("Evidence needs unique IDs and titles")),
         };
         let title_ok = matches!(row.get("title"), Some(Json::Str(_)));
-        if source_id.trim().is_empty()
+        if py_strip(&source_id).is_empty()
             || source_id.chars().count() > 150
             || seen.contains(&source_id)
             || !title_ok
@@ -247,29 +247,49 @@ pub fn source_snapshot(sources: &Json) -> EpisodeResult<Vec<Json>> {
     Ok(result)
 }
 
-fn default_sources_path() -> Option<std::path::PathBuf> {
-    if let Ok(path) = std::env::var("QAGENT_EPISODE_SOURCES") {
-        return Some(std::path::PathBuf::from(path));
-    }
+/// Fixed resource lookup for knowledge files (`episode_pilot_sources.json`,
+/// `expert_protocol.json`). No environment override: the original always reads the
+/// package's `knowledge/` file. Candidates: the repository source tree (development),
+/// then packaged resources next to the binary (`resources/qagent/knowledge`,
+/// `resources/knowledge`, `knowledge`, and the parent `resources` directory for
+/// `target/debug`-style layouts).
+pub fn resource_path(file_name: &str) -> Option<std::path::PathBuf> {
     let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let candidate = manifest
-        .join("..")
-        .join("..")
-        .join("src")
-        .join("qagent")
-        .join("knowledge")
-        .join("episode_pilot_sources.json");
-    if candidate.exists() {
-        return Some(candidate);
+    let mut candidates = vec![
+        manifest
+            .join("..")
+            .join("..")
+            .join("src")
+            .join("qagent")
+            .join("knowledge")
+            .join(file_name),
+        std::path::PathBuf::from("src")
+            .join("qagent")
+            .join("knowledge")
+            .join(file_name),
+    ];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(
+                dir.join("resources")
+                    .join("qagent")
+                    .join("knowledge")
+                    .join(file_name),
+            );
+            candidates.push(dir.join("resources").join("knowledge").join(file_name));
+            candidates.push(dir.join("knowledge").join(file_name));
+            if let Some(parent) = dir.parent() {
+                candidates.push(
+                    parent
+                        .join("resources")
+                        .join("qagent")
+                        .join("knowledge")
+                        .join(file_name),
+                );
+            }
+        }
     }
-    let relative = std::path::PathBuf::from("src")
-        .join("qagent")
-        .join("knowledge")
-        .join("episode_pilot_sources.json");
-    if relative.exists() {
-        return Some(relative);
-    }
-    None
+    candidates.into_iter().find(|candidate| candidate.exists())
 }
 
 /// Load the default evidence archive (`knowledge/episode_pilot_sources.json`).
@@ -279,7 +299,7 @@ pub fn load_default_sources() -> EpisodeResult<Vec<Json>> {
             "Episode evidence archive unavailable; explicitly pass sources=[] for synthetic tests",
         )
     };
-    let path = default_sources_path().ok_or_else(unavailable)?;
+    let path = resource_path("episode_pilot_sources.json").ok_or_else(unavailable)?;
     let metadata = std::fs::metadata(&path).map_err(|_| unavailable())?;
     if metadata.len() > 2_000_000 {
         return Err(EpisodeError::value("Evidence archive exceeds size limit"));
@@ -993,8 +1013,29 @@ pub fn analyze_episode(
     ]))
 }
 
-fn casefold(text: &str) -> String {
-    text.to_lowercase()
+/// Python `str.casefold()` for the common Unicode folds used by evidence search
+/// (`ß/ẞ → ss`, final sigma, micro sign, long s, Latin ligatures; ordinary letters via
+/// lowercase). The full Unicode CaseFolding table is not embedded.
+pub fn casefold(text: &str) -> String {
+    let lowered = text.to_lowercase();
+    let mut out = String::with_capacity(lowered.len());
+    for ch in lowered.chars() {
+        match ch {
+            'ß' => out.push_str("ss"),
+            'ς' => out.push('σ'),
+            'µ' => out.push('μ'),
+            'ſ' => out.push('s'),
+            'ﬀ' => out.push_str("ff"),
+            'ﬁ' => out.push_str("fi"),
+            'ﬂ' => out.push_str("fl"),
+            'ﬃ' => out.push_str("ffi"),
+            'ﬄ' => out.push_str("ffl"),
+            'ﬅ' | 'ﬆ' => out.push_str("st"),
+            'և' => out.push_str("եւ"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// `search_episode_evidence(home, episode_id, query="", limit=3)`.
@@ -1095,7 +1136,7 @@ fn validate_episode_decision(state: &Json, decision: &Json) -> EpisodeResult<Jso
     };
     match result.get("reasoning_summary") {
         Some(Json::Str(text)) => {
-            let trimmed = text.trim();
+            let trimmed = py_strip(text);
             if trimmed.is_empty() || trimmed.chars().count() > 3000 {
                 return Err(EpisodeError::value(
                     "A bounded decision rationale is required",
@@ -2154,6 +2195,7 @@ pub fn create_episode(
     let clock: Arc<dyn Clock> = options
         .clock
         .clone()
+        .or_else(|| options.provider.and_then(|provider| provider.clock()))
         .unwrap_or_else(|| Arc::new(SystemClock));
     let today = clock.now_utc().to_offset(MARKET_OFFSET);
     let today_date =

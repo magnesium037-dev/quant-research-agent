@@ -5,12 +5,23 @@
 //! Request bodies reproduce the Python SDK's on-wire key order for the call shapes used by
 //! `agent.py` (`messages`, `model`, `max_tokens`, `response_format`, [`stream`,
 //! `stream_options`], `tool_choice`, `tools`, then `extra_body` keys). Parsing is lenient
-//! about unknown fields (no `deny_unknown_fields`); `reasoning_content` is read from the
-//! exact non-standard field name and never aliased to `reasoning`, matching the original.
+//! about unknown fields; values keep their JSON types (`content`/`reasoning_content`/tool
+//! `id`/`name`/`arguments`/`model` can be non-strings, matching Pydantic's loose `construct`
+//! mode), and `reasoning_content` is read from the exact non-standard field name (never
+//! aliased to `reasoning`).
+//!
+//! Python access semantics are exposed explicitly for the loop/probe:
+//! - [`ResponseMessage::loop_tool_calls`]: `requested = message.tool_calls or []` and the
+//!   per-call attribute accesses `t.id`, `t.function.name`, `t.function.arguments`
+//!   (`AttributeError` / `TypeError` for truthy non-arrays and missing functions);
+//! - [`ResponseMessage::probe_call`]: `len(calls) != 1` → probe `ValueError`;
+//!   `calls[0]` by array/dict/str rules (`KeyError` / `AttributeError` / `TypeError`), then
+//!   `calls[0].function.name` / `.arguments`.
+//! - [`ChatResponse::first_choice`]: `choices[0]` failure classes for non-array choices.
 
 use serde_json::{Map, Number, Value};
 
-use crate::error::ModelError;
+use crate::error::{ModelError, PROBE_FAILED_MESSAGE};
 use crate::pyjson;
 
 /// Default request timeout / read-idle timeout in `agent.client_from_env` (`timeout=45.0`).
@@ -20,18 +31,12 @@ pub const MAX_RETRIES: u32 = 0;
 /// Main-loop streaming request parameters (`streamed_message`).
 pub const STREAM_MAX_TOKENS: u32 = 8192;
 
-fn string_field(map: &Map<String, Value>, key: &str) -> Option<String> {
-    match map.get(key) {
-        Some(Value::String(text)) => Some(text.clone()),
-        _ => None,
-    }
+fn py_probe_failed() -> ModelError {
+    ModelError::value_error(PROBE_FAILED_MESSAGE)
 }
 
-fn integer_field(map: &Map<String, Value>, key: &str) -> Option<i64> {
-    match map.get(key) {
-        Some(Value::Number(number)) => number.as_i64(),
-        _ => None,
-    }
+fn optional_value(value: Option<&Value>) -> Option<Value> {
+    value.filter(|item| !item.is_null()).cloned()
 }
 
 pub fn system_message(content: impl Into<String>) -> Value {
@@ -59,14 +64,15 @@ pub fn tool_message(tool_call_id: impl Into<String>, content: impl Into<String>)
     Value::Object(map)
 }
 
-/// One tool call in a response or assistant message. The Python SDK constructs missing
-/// fields as `None`, so `id`/`name`/`arguments` stay optional; `function_present` lets
-/// `probe_tools` reproduce an `AttributeError` when a tool call has no `function` object.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// One tool call in a response or assistant message. Python's loose construction keeps
+/// missing fields as `None` and non-string values raw; `function_present` records whether a
+/// `function` object exists (a missing/null/non-object `function` raises `AttributeError`
+/// when the loop or probe reads `.name`/`.arguments`).
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ToolCall {
-    pub id: Option<String>,
-    pub name: Option<String>,
-    pub arguments: Option<String>,
+    pub id: Option<Value>,
+    pub name: Option<Value>,
+    pub arguments: Option<Value>,
     pub function_present: bool,
 }
 
@@ -77,35 +83,38 @@ impl ToolCall {
         arguments: impl Into<String>,
     ) -> Self {
         Self {
-            id: Some(id.into()),
-            name: Some(name.into()),
-            arguments: Some(arguments.into()),
+            id: Some(Value::String(id.into())),
+            name: Some(Value::String(name.into())),
+            arguments: Some(Value::String(arguments.into())),
             function_present: true,
         }
     }
 
+    pub fn id_str(&self) -> Option<&str> {
+        self.id.as_ref().and_then(Value::as_str)
+    }
+
+    pub fn name_str(&self) -> Option<&str> {
+        self.name.as_ref().and_then(Value::as_str)
+    }
+
+    pub fn arguments_str(&self) -> Option<&str> {
+        self.arguments.as_ref().and_then(Value::as_str)
+    }
+
     /// `{"id": ..., "type": "function", "function": {"name": ..., "arguments": ...}}`
-    /// (insertion order from `agent.py:861-862`).
+    /// (insertion order from `agent.py:861-862`); raw non-string values are preserved.
     pub fn to_assistant_value(&self) -> Value {
-        let mut function = Map::new();
-        function.insert(
-            "name".to_string(),
-            self.name.clone().map(Value::String).unwrap_or(Value::Null),
-        );
-        function.insert(
-            "arguments".to_string(),
-            self.arguments
-                .clone()
-                .map(Value::String)
-                .unwrap_or(Value::Null),
-        );
         let mut map = Map::new();
-        map.insert(
-            "id".to_string(),
-            self.id.clone().map(Value::String).unwrap_or(Value::Null),
-        );
+        map.insert("id".to_string(), self.id.clone().unwrap_or(Value::Null));
         map.insert("type".to_string(), Value::String("function".to_string()));
         if self.function_present {
+            let mut function = Map::new();
+            function.insert("name".to_string(), self.name.clone().unwrap_or(Value::Null));
+            function.insert(
+                "arguments".to_string(),
+                self.arguments.clone().unwrap_or(Value::Null),
+            );
             map.insert("function".to_string(), Value::Object(function));
         } else {
             map.insert("function".to_string(), Value::Null);
@@ -116,22 +125,13 @@ impl ToolCall {
     /// Streaming output shape for comparisons/tests.
     pub fn to_stream_view(&self) -> Value {
         let mut function = Map::new();
-        function.insert(
-            "name".to_string(),
-            self.name.clone().map(Value::String).unwrap_or(Value::Null),
-        );
+        function.insert("name".to_string(), self.name.clone().unwrap_or(Value::Null));
         function.insert(
             "arguments".to_string(),
-            self.arguments
-                .clone()
-                .map(Value::String)
-                .unwrap_or(Value::Null),
+            self.arguments.clone().unwrap_or(Value::Null),
         );
         let mut map = Map::new();
-        map.insert(
-            "id".to_string(),
-            self.id.clone().map(Value::String).unwrap_or(Value::Null),
-        );
+        map.insert("id".to_string(), self.id.clone().unwrap_or(Value::Null));
         map.insert("function".to_string(), Value::Object(function));
         Value::Object(map)
     }
@@ -139,29 +139,40 @@ impl ToolCall {
 
 /// Assembled assistant message (`SimpleNamespace(content, reasoning_content, tool_calls)` in
 /// the original plus fields the pilot audits: `usage` and the last observed `model`).
+///
+/// For streaming, `content` is always a string and empty reasoning is `None`. For
+/// non-streaming, raw JSON values are preserved (`content: 5`, `reasoning_content: []`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssistantMessage {
-    pub content: String,
-    /// `None` when the provider returned no reasoning (streaming: empty string -> `None`).
-    pub reasoning_content: Option<String>,
+    pub content: Value,
+    pub reasoning_content: Option<Value>,
     pub tool_calls: Vec<ToolCall>,
-    /// `usage.model_dump(exclude_none=True)` when the provider sent usage.
     pub usage: Option<Value>,
-    pub model: Option<String>,
+    pub model: Option<Value>,
 }
 
 impl AssistantMessage {
+    /// `answer = message.content or ""` (truthiness, not just `None`).
+    pub fn answer_text(&self) -> String {
+        if pyjson::py_truthy(&self.content) {
+            pyjson::py_str(&self.content)
+        } else {
+            String::new()
+        }
+    }
+
     /// The assistant message appended to `messages` when the round requested tools:
-    /// `role`, `content` (always a string), `tool_calls`, and `reasoning_content` only when
-    /// present (`None` omits the key, an empty string keeps it -- matching the non-stream
-    /// vs stream edge in `agent.py:861-864`). Returns `None` for a final plain reply.
+    /// `role`, `content` (always a string for streams; raw for non-streams with non-string
+    /// values), `tool_calls`, and `reasoning_content` only when present (`None` omits the
+    /// key, an empty string keeps it -- matching the non-stream vs stream edge in
+    /// `agent.py:861-864`). Returns `None` for a final plain reply.
     pub fn assistant_context_message(&self) -> Option<Value> {
         if self.tool_calls.is_empty() {
             return None;
         }
         let mut map = Map::new();
         map.insert("role".to_string(), Value::String("assistant".to_string()));
-        map.insert("content".to_string(), Value::String(self.content.clone()));
+        map.insert("content".to_string(), self.content.clone());
         map.insert(
             "tool_calls".to_string(),
             Value::Array(
@@ -172,10 +183,7 @@ impl AssistantMessage {
             ),
         );
         if let Some(reasoning) = &self.reasoning_content {
-            map.insert(
-                "reasoning_content".to_string(),
-                Value::String(reasoning.clone()),
-            );
+            map.insert("reasoning_content".to_string(), reasoning.clone());
         }
         Some(Value::Object(map))
     }
@@ -260,7 +268,8 @@ impl ChatRequest {
         Value::Object(map)
     }
 
-    /// Compact UTF-8 JSON exactly as httpx sends it (`ensure_ascii=False`, `,`/`:`).
+    /// Compact UTF-8 JSON exactly as httpx sends it (`ensure_ascii=False`, `,`/`:`,
+    /// `allow_nan=False`).
     pub fn to_body(&self) -> Result<Vec<u8>, ModelError> {
         Ok(pyjson::dumps(&self.to_json(), &pyjson::DumpOptions::compact())?.into_bytes())
     }
@@ -354,34 +363,176 @@ impl StreamRequest {
 #[derive(Debug, Clone)]
 pub struct Choice {
     pub index: Option<i64>,
-    pub finish_reason: Option<String>,
+    /// Raw `finish_reason` (`None` when missing/null; non-string values preserved).
+    pub finish_reason: Option<Value>,
     pub message: ResponseMessage,
 }
 
+/// Parsed `message` of `choices[0]`, keeping raw JSON types and the raw `tool_calls` value
+/// so Python's access/error semantics can be reproduced.
 #[derive(Debug, Clone, Default)]
 pub struct ResponseMessage {
-    pub role: Option<String>,
-    pub content: Option<String>,
-    pub reasoning_content: Option<String>,
-    pub tool_calls: Vec<ToolCall>,
+    /// `message.content`: `None` for missing/null; otherwise the raw JSON value (string,
+    /// number, bool, list, dict, ...).
+    pub content: Option<Value>,
+    /// `getattr(message, "reasoning_content", None)`: `None` for missing/null; raw otherwise.
+    pub reasoning_content: Option<Value>,
+    /// `message.tool_calls` raw value (missing → `Null`; falsey and truthy non-arrays kept).
+    pub tool_calls_raw: Value,
     pub raw: Value,
 }
 
+impl ResponseMessage {
+    /// `requested = message.tool_calls or []`, then the per-item attribute accesses used by
+    /// `run_research`'s assistant-message construction:
+    ///
+    /// - falsey `tool_calls` (including `null`, `0`, `false`, `""`, `[]`, `{}`) → empty list;
+    /// - array: each element must be a mapping (`t.id`) and carry a `function` mapping
+    ///   (`t.function.name` / `.arguments`), otherwise `AttributeError`: non-string values
+    ///   are preserved;
+    /// - non-empty dict/string: iteration yields keys/characters (strings) → `AttributeError`;
+    /// - number/bool truthy: not iterable → `TypeError`.
+    pub fn loop_tool_calls(&self) -> Result<Vec<ToolCall>, ModelError> {
+        let raw = &self.tool_calls_raw;
+        if !pyjson::py_truthy(raw) {
+            return Ok(Vec::new());
+        }
+        match raw {
+            Value::Array(items) => {
+                let mut calls = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(map) = item.as_object() else {
+                        return Err(ModelError::exception(
+                            "AttributeError",
+                            format!(
+                                "'{}' object has no attribute 'id'",
+                                pyjson::py_type_name(item)
+                            ),
+                        ));
+                    };
+                    let function = map.get("function").and_then(Value::as_object);
+                    let Some(function) = function else {
+                        return Err(ModelError::exception(
+                            "AttributeError",
+                            "'NoneType' object has no attribute 'name'",
+                        ));
+                    };
+                    calls.push(ToolCall {
+                        id: optional_value(map.get("id")),
+                        name: optional_value(function.get("name")),
+                        arguments: optional_value(function.get("arguments")),
+                        function_present: true,
+                    });
+                }
+                Ok(calls)
+            }
+            Value::Object(_) | Value::String(_) => {
+                if pyjson::is_nan_value(raw) {
+                    // iteration over a float: `for t in nan or []` -> TypeError
+                    return Err(ModelError::exception(
+                        "TypeError",
+                        "'float' object is not iterable",
+                    ));
+                }
+                Err(ModelError::exception(
+                    "AttributeError",
+                    "'str' object has no attribute 'id'",
+                ))
+            }
+            Value::Number(_) | Value::Bool(_) => {
+                Err(ModelError::exception("TypeError", "object is not iterable"))
+            }
+            Value::Null => Ok(Vec::new()),
+        }
+    }
+
+    /// `probe_tools`'s access sequence:
+    /// `calls = message.tool_calls or []; len(calls) != 1` → probe `ValueError`;
+    /// `calls[0]` by Python subscript rules (`KeyError` for non-empty dict, first character
+    /// for a 1-char string, `AttributeError` for non-mapping element); then
+    /// `calls[0].function.name` and `.arguments` (missing/non-object function →
+    /// `AttributeError`). Returns `(name, arguments)` raw values.
+    pub fn probe_call(&self) -> Result<(Option<Value>, Option<Value>), ModelError> {
+        let raw = &self.tool_calls_raw;
+        if !pyjson::py_truthy(raw) {
+            return Err(py_probe_failed());
+        }
+        if pyjson::is_nan_value(raw) {
+            return Err(ModelError::exception(
+                "TypeError",
+                "object of type 'float' has no len()",
+            ));
+        }
+        let length = match raw {
+            Value::Array(items) => items.len(),
+            Value::Object(map) => map.len(),
+            Value::String(text) => text.chars().count(),
+            other => {
+                return Err(ModelError::exception(
+                    "TypeError",
+                    format!(
+                        "object of type '{}' has no len()",
+                        pyjson::py_type_name(other)
+                    ),
+                ));
+            }
+        };
+        if length != 1 {
+            return Err(py_probe_failed());
+        }
+        let first: Value = match raw {
+            Value::Array(items) => items[0].clone(),
+            Value::Object(_) => {
+                return Err(ModelError::exception("KeyError", "0"));
+            }
+            Value::String(text) => Value::String(text.chars().next().unwrap().to_string()),
+            _ => unreachable!("length 1 implies array/object/string"),
+        };
+        let Some(map) = first.as_object() else {
+            return Err(ModelError::exception(
+                "AttributeError",
+                format!(
+                    "'{}' object has no attribute 'function'",
+                    pyjson::py_type_name(&first)
+                ),
+            ));
+        };
+        let Some(function) = map.get("function").and_then(Value::as_object) else {
+            return Err(ModelError::exception(
+                "AttributeError",
+                "'NoneType' object has no attribute 'name'",
+            ));
+        };
+        Ok((
+            optional_value(function.get("name")),
+            optional_value(function.get("arguments")),
+        ))
+    }
+}
+
 impl Choice {
-    /// `message.content`, `reasoning_content`, `tool_calls`, plus usage/model for the
-    /// assistant message. `content` becomes `""` when the provider returned null.
+    /// `message.content`, `reasoning_content`, `tool_calls` (validated through
+    /// [`ResponseMessage::loop_tool_calls`]), plus usage/model for the assistant message.
+    /// `content` becomes `""` when the provider returned null/missing; non-string values are
+    /// preserved raw (so the loop sees the same `AttributeError`/`TypeError` classes as
+    /// Python when a truthy non-array `tool_calls` or a missing `function` is present).
     pub fn into_assistant_message(
         self,
         usage: Option<Value>,
-        model: Option<String>,
-    ) -> AssistantMessage {
-        AssistantMessage {
-            content: self.message.content.unwrap_or_default(),
-            reasoning_content: self.message.reasoning_content,
-            tool_calls: self.message.tool_calls,
+        model: Option<Value>,
+    ) -> Result<AssistantMessage, ModelError> {
+        let tool_calls = self.message.loop_tool_calls()?;
+        Ok(AssistantMessage {
+            content: self
+                .message
+                .content
+                .clone()
+                .unwrap_or_else(|| Value::String(String::new())),
+            reasoning_content: self.message.reasoning_content.clone(),
+            tool_calls,
             usage,
             model,
-        }
+        })
     }
 }
 
@@ -392,21 +543,34 @@ pub struct ChatResponse {
     pub raw: Value,
 }
 
+/// Coerce a Pydantic integer field (`CompletionUsage`/detail fields): string integers are
+/// converted to JSON integers during `model_dump`; everything else is kept raw.
+fn coerce_int_field(value: &Value) -> Value {
+    if let Value::String(text) = value {
+        if let Some(canonical) = pyjson::parse_python_int(text) {
+            return pyjson::integer_value(&canonical);
+        }
+    }
+    value.clone()
+}
+
 impl ChatResponse {
     pub fn new(raw: Value) -> Self {
         Self { raw }
     }
 
-    /// Response `model` string when present (pilot provenance).
-    pub fn model(&self) -> Option<String> {
+    /// `getattr(response, "model", None)`: missing/null → `None`; raw otherwise.
+    pub fn model(&self) -> Option<Value> {
         self.raw
             .as_object()
-            .and_then(|map| string_field(map, "model"))
+            .and_then(|map| map.get("model"))
+            .filter(|value| !value.is_null())
+            .cloned()
     }
 
     /// `getattr(response, "usage", None)` then `usage.model_dump(exclude_none=True)`:
-    /// missing/null (or falsey) -> `None`; object -> canonical dump; truthy non-object ->
-    /// `AttributeError` (`.model_dump` missing), matching the SDK's loose construction.
+    /// missing/null (or falsey) -> `None`; object -> canonical dump with declared field
+    /// order, extras, and Pydantic int-string coercion; truthy non-object -> `AttributeError`.
     pub fn usage_dump(&self) -> Result<Option<Value>, ModelError> {
         let Some(map) = self.raw.as_object() else {
             return Ok(None);
@@ -425,8 +589,13 @@ impl ChatResponse {
         }
     }
 
-    /// `response.choices[0]`, reproducing the Python failure classes for absent/empty
-    /// `choices` and non-object response bodies.
+    /// `response.choices[0]`, reproducing Python failure classes:
+    /// - non-object body → `AttributeError`;
+    /// - missing/null choices → `TypeError`;  non-array number/bool → `TypeError`;
+    /// - dict → `KeyError` (`choices[0]` on a dict with string keys);
+    /// - empty string → `IndexError`; non-empty string → first char → `AttributeError`;
+    /// - empty array → `IndexError`; non-object element → `AttributeError`;
+    /// - missing/non-object `message` → `AttributeError`.
     pub fn first_choice(&self) -> Result<Choice, ModelError> {
         let map = self.raw.as_object().ok_or_else(|| {
             ModelError::exception(
@@ -458,13 +627,7 @@ impl ChatResponse {
                     "'str' object has no attribute 'message'",
                 ));
             }
-            Some(Value::Object(object)) => {
-                if object.contains_key("0") {
-                    return Err(ModelError::exception(
-                        "AttributeError",
-                        "'dict' object has no attribute 'message'",
-                    ));
-                }
+            Some(Value::Object(_)) => {
                 return Err(ModelError::exception("KeyError", "0"));
             }
             Some(other) => {
@@ -511,51 +674,32 @@ impl ChatResponse {
             }
         };
         let finish_reason = match choice_map.get("finish_reason") {
-            Some(Value::String(text)) => Some(text.clone()),
-            Some(other) if pyjson::py_truthy(other) => Some(pyjson::canonical(other)),
-            _ => None,
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.clone()),
         };
         Ok(Choice {
-            index: integer_field(choice_map, "index"),
+            index: match choice_map.get("index") {
+                Some(Value::Number(number)) => number.as_i64(),
+                _ => None,
+            },
             finish_reason,
             message,
         })
     }
 }
 
-fn parse_tool_call(value: &Value) -> ToolCall {
-    let Some(map) = value.as_object() else {
-        return ToolCall::default();
-    };
-    let id = string_field(map, "id");
-    let function = map.get("function").and_then(Value::as_object);
-    ToolCall {
-        id,
-        name: function.and_then(|function| string_field(function, "name")),
-        arguments: function.and_then(|function| string_field(function, "arguments")),
-        function_present: function.is_some(),
-    }
-}
-
 fn parse_message(map: &Map<String, Value>) -> ResponseMessage {
-    let tool_calls = match map.get("tool_calls") {
-        Some(Value::Array(items)) => items.iter().map(parse_tool_call).collect(),
-        _ => Vec::new(),
-    };
     ResponseMessage {
-        role: string_field(map, "role"),
-        content: string_field(map, "content"),
-        reasoning_content: string_field(map, "reasoning_content"),
-        tool_calls,
+        content: optional_value(map.get("content")),
+        reasoning_content: optional_value(map.get("reasoning_content")),
+        tool_calls_raw: map.get("tool_calls").cloned().unwrap_or(Value::Null),
         raw: Value::Object(map.clone()),
     }
 }
 
-/// Canonical `Usage.model_dump(exclude_none=True)` ordering from the OpenAI Python SDK:
-/// top level `completion_tokens`, `prompt_tokens`, `total_tokens`,
-/// `completion_tokens_details`, `prompt_tokens_details`, then extra keys in input order;
-/// nested detail objects follow their declared field order and then extras. `None` fields
-/// are omitted; zero/empty values are kept.
+/// Canonical `Usage.model_dump(exclude_none=True)` ordering from the OpenAI Python SDK.
+/// Declared int fields coerce numeric strings (Pydantic serialization), `None` fields are
+/// omitted, and extra keys follow in input order. `NaN`/`Infinity` numbers pass through.
 pub fn usage_dump(raw: &Map<String, Value>) -> Value {
     const TOP_FIELDS: [&str; 5] = [
         "completion_tokens",
@@ -571,24 +715,45 @@ pub fn usage_dump(raw: &Map<String, Value>) -> Value {
         "rejected_prediction_tokens",
     ];
     const PROMPT_DETAIL_FIELDS: [&str; 3] = ["audio_tokens", "cache_write_tokens", "cached_tokens"];
-
     fn ordered(
         raw: &Map<String, Value>,
         declared: &[&str],
-        nested: &dyn Fn(&str, &Map<String, Value>) -> Value,
+        int_fields: &[&str],
+        completion_fields: &[&str],
+        prompt_fields: &[&str],
     ) -> Map<String, Value> {
         let mut out = Map::new();
         for key in declared {
-            if let Some(value) = raw.get(*key) {
-                if value.is_null() {
-                    continue;
-                }
-                let value = match value {
-                    Value::Object(inner) => nested(key, inner),
-                    other => other.clone(),
-                };
-                out.insert((*key).to_string(), value);
+            let Some(value) = raw.get(*key) else {
+                continue;
+            };
+            if value.is_null() {
+                continue;
             }
+            let value = match value {
+                Value::Object(inner) => {
+                    let fields: &[&str] = match *key {
+                        "completion_tokens_details" => completion_fields,
+                        "prompt_tokens_details" => prompt_fields,
+                        _ => &[],
+                    };
+                    Value::Object(ordered(
+                        inner,
+                        fields,
+                        fields,
+                        completion_fields,
+                        prompt_fields,
+                    ))
+                }
+                other => {
+                    if int_fields.contains(key) {
+                        coerce_int_field(other)
+                    } else {
+                        other.clone()
+                    }
+                }
+            };
+            out.insert((*key).to_string(), value);
         }
         for (key, value) in raw {
             if declared.contains(&key.as_str()) || value.is_null() {
@@ -599,33 +764,61 @@ pub fn usage_dump(raw: &Map<String, Value>) -> Value {
         out
     }
 
-    let details = |key: &str, inner: &Map<String, Value>| -> Value {
-        let fields: &[&str] = match key {
-            "completion_tokens_details" => &COMPLETION_DETAIL_FIELDS,
-            "prompt_tokens_details" => &PROMPT_DETAIL_FIELDS,
-            _ => &[],
-        };
-        Value::Object(ordered(inner, fields, &|_, inner| {
-            Value::Object(inner.clone())
-        }))
-    };
-    Value::Object(ordered(raw, &TOP_FIELDS, &details))
+    let mut out = Map::new();
+    // Top level: 3 int fields, then the two detail objects, then extras.
+    for key in ["completion_tokens", "prompt_tokens", "total_tokens"] {
+        if let Some(value) = raw.get(key) {
+            if !value.is_null() {
+                out.insert(key.to_string(), coerce_int_field(value));
+            }
+        }
+    }
+    for key in ["completion_tokens_details", "prompt_tokens_details"] {
+        if let Some(value) = raw.get(key) {
+            if value.is_null() {
+                continue;
+            }
+            let fields: &[&str] = if key == "completion_tokens_details" {
+                &COMPLETION_DETAIL_FIELDS
+            } else {
+                &PROMPT_DETAIL_FIELDS
+            };
+            let rendered = match value {
+                Value::Object(inner) => Value::Object(ordered(
+                    inner,
+                    fields,
+                    fields,
+                    &COMPLETION_DETAIL_FIELDS,
+                    &PROMPT_DETAIL_FIELDS,
+                )),
+                other => other.clone(),
+            };
+            out.insert(key.to_string(), rendered);
+        }
+    }
+    for (key, value) in raw {
+        if TOP_FIELDS.contains(&key.as_str()) || value.is_null() {
+            continue;
+        }
+        out.insert(key.clone(), value.clone());
+    }
+    Value::Object(out)
 }
 
 /// One streaming chunk after cancel/error/`[DONE]` handling.
 #[derive(Debug, Clone)]
 pub struct Chunk {
-    /// First choice; `None` when `choices` is absent/null/empty (the original skips it).
+    /// First choice; `None` when `choices` is absent/null/falsey/empty.
     pub choice: Option<ChunkChoice>,
     /// Canonical usage when `chunk.usage` is truthy (even an empty object).
     pub usage: Option<Value>,
-    pub model: Option<String>,
+    pub model: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
 pub struct ChunkChoice {
     pub delta: Delta,
-    /// Last non-null `finish_reason` (the original keeps the last truthy value).
+    /// Last truthy `finish_reason` (Python `choice.finish_reason or finish`).
     pub finish_reason: Option<Value>,
 }
 
@@ -660,12 +853,26 @@ fn attribute_error(object: &Value, attribute: &str) -> ModelError {
     )
 }
 
+fn type_error_not_subscriptable(value: &Value) -> ModelError {
+    ModelError::exception(
+        "TypeError",
+        format!(
+            "'{}' object is not subscriptable",
+            pyjson::py_type_name(value)
+        ),
+    )
+}
+
 fn optional_string_append(
     value: Option<&Value>,
     field: &str,
 ) -> Result<Option<String>, ModelError> {
     match value {
         None | Some(Value::Null) => Ok(None),
+        Some(other) if pyjson::is_nan_value(other) => Err(ModelError::exception(
+            "TypeError",
+            format!("unsupported operand for '{field}'"),
+        )),
         Some(Value::String(text)) => Ok(Some(text.clone())),
         Some(other) if pyjson::py_truthy(other) => Err(ModelError::exception(
             "TypeError",
@@ -677,8 +884,15 @@ fn optional_string_append(
 
 impl Chunk {
     /// Construct a chunk like the SDK's loose `construct_type` and report the failure class
-    /// the original `streamed_message` would hit for malformed shapes (e.g. a missing/null
-    /// `delta` raises `AttributeError` before any preview is emitted).
+    /// the original `streamed_message` would hit for malformed shapes:
+    /// - non-object chunk → `AttributeError` (`chunk.choices`);
+    /// - `choices` null/missing/falsey → skip; number/bool → `TypeError`; dict → `KeyError`;
+    ///   non-empty string → first char → `AttributeError`; array element non-object →
+    ///   `AttributeError`; missing/null/non-object `delta` → `AttributeError`;
+    /// - truthy non-array `delta.tool_calls`: number/bool → `TypeError` (not iterable),
+    ///   dict/string → `AttributeError`; non-object parts → `AttributeError`;
+    /// - truthy non-string `content`/`reasoning_content`/`id`/`name`/`arguments` →
+    ///   `TypeError` (concatenation), falsey non-strings treated as empty.
     pub fn from_value(data: &Value) -> Result<Self, ModelError> {
         let Some(map) = data.as_object() else {
             return Err(attribute_error(data, "choices"));
@@ -691,62 +905,97 @@ impl Chunk {
             }
             Some(_) => None,
         };
-        let model = string_field(map, "model");
-        let choice = match map.get("choices") {
-            None | Some(Value::Null) => None,
-            Some(Value::Array(items)) => {
-                let Some(first) = items.first() else {
+        let model = optional_value(map.get("model"));
+        let choices_raw = map.get("choices").unwrap_or(&Value::Null);
+        if !pyjson::py_truthy(choices_raw) {
+            return Ok(Self {
+                choice: None,
+                usage,
+                model,
+            });
+        }
+        let first: &Value = match choices_raw {
+            Value::Array(items) => match items.first() {
+                Some(first) => first,
+                None => {
                     return Ok(Self {
                         choice: None,
                         usage,
                         model,
                     });
-                };
-                let Some(choice_map) = first.as_object() else {
-                    return Err(attribute_error(first, "delta"));
-                };
-                let delta_value = match choice_map.get("delta") {
-                    Some(value) => value,
-                    None => &Value::Null,
-                };
-                let Some(delta_map) = delta_value.as_object() else {
-                    return Err(attribute_error(delta_value, "content"));
-                };
-                let content = optional_string_append(delta_map.get("content"), "content")?;
-                let reasoning_content = optional_string_append(
-                    delta_map.get("reasoning_content"),
-                    "reasoning_content",
-                )?;
-                let tool_calls = match delta_map.get("tool_calls") {
-                    None | Some(Value::Null) => Vec::new(),
-                    Some(Value::Array(parts)) => {
-                        let mut parsed = Vec::with_capacity(parts.len());
-                        for part in parts {
-                            parsed.push(parse_tool_delta(part)?);
-                        }
-                        parsed
-                    }
-                    Some(other) if !pyjson::py_truthy(other) => Vec::new(),
-                    Some(other) => return Err(attribute_error(other, "index")),
-                };
-                let finish_reason = match choice_map.get("finish_reason") {
-                    Some(value) if pyjson::py_truthy(value) => Some(value.clone()),
-                    _ => None,
-                };
-                Some(ChunkChoice {
-                    delta: Delta {
-                        content,
-                        reasoning_content,
-                        tool_calls,
-                    },
-                    finish_reason,
-                })
+                }
+            },
+            Value::Object(_) => return Err(ModelError::exception("KeyError", "0")),
+            Value::String(text) => {
+                if pyjson::is_nan_value(choices_raw) {
+                    return Err(type_error_not_subscriptable(choices_raw));
+                }
+                // Non-empty string: choices[0] is a one-char str; `.delta` fails.
+                let _ = text;
+                return Err(ModelError::exception(
+                    "AttributeError",
+                    "'str' object has no attribute 'delta'",
+                ));
             }
-            Some(other) if !pyjson::py_truthy(other) => None,
-            Some(other) => return Err(attribute_error(other, "delta")),
+            other => return Err(type_error_not_subscriptable(other)),
+        };
+        let Some(choice_map) = first.as_object() else {
+            return Err(attribute_error(first, "delta"));
+        };
+        let delta_value = match choice_map.get("delta") {
+            Some(value) => value,
+            None => &Value::Null,
+        };
+        let Some(delta_map) = delta_value.as_object() else {
+            return Err(attribute_error(delta_value, "content"));
+        };
+        let content = optional_string_append(delta_map.get("content"), "content")?;
+        let reasoning_content =
+            optional_string_append(delta_map.get("reasoning_content"), "reasoning_content")?;
+        let tool_calls = match delta_map.get("tool_calls") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(parts)) => {
+                let mut parsed = Vec::with_capacity(parts.len());
+                for part in parts {
+                    parsed.push(parse_tool_delta(part)?);
+                }
+                parsed
+            }
+            Some(other) if !pyjson::py_truthy(other) => Vec::new(),
+            Some(other @ (Value::Object(_) | Value::String(_))) => {
+                if pyjson::is_nan_value(other) {
+                    return Err(ModelError::exception(
+                        "TypeError",
+                        "'float' object is not iterable",
+                    ));
+                }
+                // Iterating a dict yields keys (str), a string yields chars (str): `part.index`
+                // raises AttributeError.
+                return Err(ModelError::exception(
+                    "AttributeError",
+                    "'str' object has no attribute 'index'",
+                ));
+            }
+            Some(other) => {
+                return Err(ModelError::exception(
+                    "TypeError",
+                    format!("'{}' object is not iterable", pyjson::py_type_name(other)),
+                ));
+            }
+        };
+        let finish_reason = match choice_map.get("finish_reason") {
+            Some(value) if pyjson::py_truthy(value) => Some(value.clone()),
+            _ => None,
         };
         Ok(Self {
-            choice,
+            choice: Some(ChunkChoice {
+                delta: Delta {
+                    content,
+                    reasoning_content,
+                    tool_calls,
+                },
+                finish_reason,
+            }),
             usage,
             model,
         })
@@ -845,8 +1094,8 @@ mod tests {
     #[test]
     fn assistant_context_message_roundtrips_reasoning_content() {
         let message = AssistantMessage {
-            content: String::new(),
-            reasoning_content: Some("先查工具。".to_string()),
+            content: Value::String(String::new()),
+            reasoning_content: Some(Value::String("先查工具。".to_string())),
             tool_calls: vec![ToolCall::new("t1", "get_news", "{\"keyword\":\"\"}")],
             usage: None,
             model: None,
@@ -868,13 +1117,13 @@ mod tests {
     }
 
     #[test]
-    fn usage_dump_follows_sdk_field_order_and_keeps_extras() {
+    fn usage_dump_follows_sdk_field_order_and_coerces_int_strings() {
         let raw: Map<String, Value> = serde_json::from_value(json!({
-            "prompt_tokens": 1,
+            "prompt_tokens": "1",
             "completion_tokens": 2,
             "total_tokens": 3,
             "prompt_cache_hit_tokens": 7,
-            "completion_tokens_details": {"reasoning_tokens": 5, "audio_tokens": null, "x": 1},
+            "completion_tokens_details": {"reasoning_tokens": "2", "audio_tokens": null, "x": 1},
             "extra_usage": {"y": 2},
             "prompt_tokens_details": null,
         }))
@@ -882,8 +1131,14 @@ mod tests {
         let dumped = usage_dump(&raw);
         assert_eq!(
             pyjson::dumps(&dumped, &pyjson::DumpOptions::compact()).unwrap(),
-            r#"{"completion_tokens":2,"prompt_tokens":1,"total_tokens":3,"completion_tokens_details":{"reasoning_tokens":5,"x":1},"prompt_cache_hit_tokens":7,"extra_usage":{"y":2}}"#
+            r#"{"completion_tokens":2,"prompt_tokens":1,"total_tokens":3,"completion_tokens_details":{"reasoning_tokens":2,"x":1},"prompt_cache_hit_tokens":7,"extra_usage":{"y":2}}"#
         );
+        let nested_str = serde_json::from_value(
+            json!({"prompt_tokens": 1.5, "completion_tokens": 2, "total_tokens": 3}),
+        )
+        .unwrap();
+        let usage_obj = usage_dump(&nested_str);
+        assert_eq!(usage_obj["prompt_tokens"], 1.5);
     }
 
     #[test]
@@ -899,16 +1154,89 @@ mod tests {
         assert_eq!(error.class(), "AttributeError");
         let no_choices = Chunk::from_value(&json!({"id": "c"})).unwrap();
         assert!(no_choices.choice.is_none());
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": 5}))
+                .unwrap_err()
+                .class(),
+            "TypeError"
+        );
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": true}))
+                .unwrap_err()
+                .class(),
+            "TypeError"
+        );
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": {"0": {}}}))
+                .unwrap_err()
+                .class(),
+            "KeyError"
+        );
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": "abc"}))
+                .unwrap_err()
+                .class(),
+            "AttributeError"
+        );
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": [{"delta": {"tool_calls": 5}}]}))
+                .unwrap_err()
+                .class(),
+            "TypeError"
+        );
+        assert_eq!(
+            Chunk::from_value(&json!({"choices": [{"delta": {"tool_calls": {"a": 1}}}]}))
+                .unwrap_err()
+                .class(),
+            "AttributeError"
+        );
+        let fa = Chunk::from_value(&json!({"choices": [{"delta": {"content": "a", "reasoning": "alt"}, "finish_reason": "stop"}], "x": "NaN"})).unwrap();
+        assert!(fa.choice.is_some());
     }
 
     #[test]
-    fn nonstream_response_failure_classes() {
+    fn nonstream_response_failure_classes_and_raw_values() {
         let response = ChatResponse::new(json!({"id": "x"}));
         assert_eq!(response.first_choice().unwrap_err().class(), "TypeError");
         let empty = ChatResponse::new(json!({"choices": []}));
         assert_eq!(empty.first_choice().unwrap_err().class(), "IndexError");
         let list = ChatResponse::new(json!([]));
         assert_eq!(list.first_choice().unwrap_err().class(), "AttributeError");
+        assert_eq!(
+            ChatResponse::new(json!({"choices": 5}))
+                .first_choice()
+                .unwrap_err()
+                .class(),
+            "TypeError"
+        );
+        assert_eq!(
+            ChatResponse::new(json!({"choices": true}))
+                .first_choice()
+                .unwrap_err()
+                .class(),
+            "TypeError"
+        );
+        assert_eq!(
+            ChatResponse::new(json!({"choices": {"0": {"message": {"content": "x"}}}}))
+                .first_choice()
+                .unwrap_err()
+                .class(),
+            "KeyError"
+        );
+        assert_eq!(
+            ChatResponse::new(json!({"choices": "abc"}))
+                .first_choice()
+                .unwrap_err()
+                .class(),
+            "AttributeError"
+        );
+        assert_eq!(
+            ChatResponse::new(json!({"choices": ""}))
+                .first_choice()
+                .unwrap_err()
+                .class(),
+            "IndexError"
+        );
         let choice = ChatResponse::new(json!({
             "model": "m",
             "choices": [{"index": 0, "message": {"role": "assistant", "content": "hi", "reasoning_content": "r", "tool_calls": [
@@ -920,15 +1248,55 @@ mod tests {
         let message = choice
             .first_choice()
             .unwrap()
-            .into_assistant_message(usage, choice.model());
+            .into_assistant_message(usage, choice.model())
+            .unwrap();
         assert_eq!(message.content, "hi");
-        assert_eq!(message.reasoning_content.as_deref(), Some("r"));
-        assert_eq!(message.tool_calls[0].name.as_deref(), Some("f"));
-        assert_eq!(message.model.as_deref(), Some("m"));
+        assert_eq!(message.reasoning_content, Some(json!("r")));
+        assert_eq!(message.tool_calls[0].name_str(), Some("f"));
+        assert_eq!(message.model, Some(json!("m")));
         let context = message.assistant_context_message().unwrap();
         assert_eq!(
             pyjson::dumps(&context, &pyjson::DumpOptions::compact()).unwrap(),
             r#"{"role":"assistant","content":"hi","tool_calls":[{"id":"t1","type":"function","function":{"name":"f","arguments":"{}"}}],"reasoning_content":"r"}"#
         );
+    }
+
+    #[test]
+    fn non_array_tool_calls_and_raw_fields_match_python() {
+        for (raw, expected) in [
+            (json!({"a": 1}), "AttributeError"),
+            (json!("abc"), "AttributeError"),
+            (json!(5), "TypeError"),
+            (json!(true), "TypeError"),
+            (json!([5]), "AttributeError"),
+            (json!([{"id": "t1", "function": null}]), "AttributeError"),
+        ] {
+            let message = ResponseMessage {
+                tool_calls_raw: raw.clone(),
+                ..Default::default()
+            };
+            assert_eq!(
+                message.loop_tool_calls().unwrap_err().class(),
+                expected,
+                "{raw}"
+            );
+        }
+        let empty = ResponseMessage {
+            tool_calls_raw: json!([]),
+            ..Default::default()
+        };
+        assert!(empty.loop_tool_calls().unwrap().is_empty());
+        let raw_message = ChatResponse::new(json!({
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": 5, "reasoning_content": [], "tool_calls": [{"id": 5, "function": {"name": "capability_probe", "arguments": 7}}]}, "finish_reason": "stop"}],
+            "model": true,
+        }));
+        let choice = raw_message.first_choice().unwrap();
+        assert_eq!(choice.message.content, Some(json!(5)));
+        assert_eq!(choice.message.reasoning_content, Some(json!([])));
+        let calls = choice.message.loop_tool_calls().unwrap();
+        assert_eq!(calls[0].id, Some(json!(5)));
+        assert_eq!(calls[0].name, Some(json!("capability_probe")));
+        assert_eq!(calls[0].arguments, Some(json!(7)));
+        assert_eq!(raw_message.model(), Some(json!(true)));
     }
 }

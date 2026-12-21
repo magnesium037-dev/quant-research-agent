@@ -155,14 +155,26 @@ def _method(name, positions, names, json_result):
     return call
 
 def validate_decision(decision, *, symbols, evidence_ids, metric_refs, portfolio=None):
+    """Validate a public decision against references actually seen this round.
+
+    Financial numbers in the explanation are allowed.  Only the bounded target
+    weight is an instruction; quantity, price, cash and fills belong to the
+    deterministic simulator and cannot be supplied in this object.
+    """
     return _native.validate_decision(decision, symbols=symbols, evidence_ids=evidence_ids, metric_refs=metric_refs, portfolio=portfolio)
 
 
 def assess_episode(trajectory, review=None):
+    """Assess computable coverage, never investment quality or human approval.
+
+    A losing episode may pass these structural checks.  A profitable episode
+    without an actual entry, management, exit and review cannot pass them.
+    """
     return _native.assess_episode(trajectory, review)
 
 
 def render_episode(trajectory, review=None):
+    """Render decisions in historical order, with ex-post outcomes kept last."""
     return _native.render_episode(trajectory, review)
 
 __all__ = ['validate_decision', 'assess_episode', 'render_episode']

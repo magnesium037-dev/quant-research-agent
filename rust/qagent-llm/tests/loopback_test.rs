@@ -17,7 +17,7 @@ use qagent_llm::{
     ManualClock, ModelEvent, RecordingSleeper, Redactor, ScriptedReply, ScriptedTransport,
     StreamRequest, DEFAULT_TIMEOUT_SECS,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 
 const KEY: &str = "sk-loopback-key-1234567890";
 
@@ -240,10 +240,14 @@ async fn nonstream_roundtrip_over_real_loopback() {
     let message = response
         .first_choice()
         .unwrap()
-        .into_assistant_message(Some(usage), response.model());
+        .into_assistant_message(Some(usage), response.model())
+        .unwrap();
     assert_eq!(message.content, "hi");
-    assert_eq!(message.reasoning_content.as_deref(), Some("think"));
-    assert_eq!(message.tool_calls[0].name.as_deref(), Some("get_news"));
+    assert_eq!(
+        message.reasoning_content.as_ref().and_then(Value::as_str),
+        Some("think")
+    );
+    assert_eq!(message.tool_calls[0].name_str(), Some("get_news"));
     let context = message.assistant_context_message().unwrap();
     assert_eq!(context["reasoning_content"], "think");
 
@@ -345,15 +349,148 @@ async fn rate_limit_safe_diagnostic_never_returns_provider_body() {
 }
 
 #[tokio::test]
-async fn redirects_are_not_followed() {
-    let server = TestServer::start(|_request, stream, _| {
+async fn redirects_follow_httpx_semantics() {
+    let ok_body = br#"{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"#;
+    // Same-origin 307: POST + body + Authorization are preserved.
+    let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let captures_handler = captures.clone();
+    let same = TestServer::start(move |request, stream, index| {
+        captures_handler.lock().unwrap().push(request);
+        if index == 1 {
+            respond(
+                stream,
+                307,
+                &[("Location", "/final"), ("Content-Type", "text/plain")],
+                b"moved",
+            );
+        } else {
+            respond(
+                stream,
+                200,
+                &[("Content-Type", "application/json")],
+                ok_body,
+            );
+        }
+        index < 2
+    });
+    let client = client_for(&same, loopback_options());
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("ok"))
+    );
+    let recorded = captures.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].method, "POST");
+    assert_eq!(recorded[0].path, "/v1/chat/completions");
+    assert_eq!(recorded[1].method, "POST");
+    assert_eq!(recorded[1].path, "/final");
+    assert_eq!(recorded[1].body, recorded[0].body);
+    assert_eq!(
+        recorded[1].header("authorization"),
+        Some(format!("Bearer {KEY}").as_str())
+    );
+    assert_eq!(recorded[1].header("content-type"), Some("application/json"));
+
+    // Same-origin 302: POST becomes GET without body; Content-Type/Accept stay.
+    let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let captures_handler = captures.clone();
+    let same_get = TestServer::start(move |request, stream, index| {
+        captures_handler.lock().unwrap().push(request);
+        if index == 1 {
+            respond(stream, 302, &[("Location", "/final")], b"moved");
+        } else {
+            respond(
+                stream,
+                200,
+                &[("Content-Type", "application/json")],
+                ok_body,
+            );
+        }
+        index < 2
+    });
+    let client = client_for(&same_get, loopback_options());
+    client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap();
+    let recorded = captures.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[1].method, "GET");
+    assert_eq!(recorded[1].path, "/final");
+    assert_eq!(recorded[1].body, "");
+    assert_eq!(recorded[1].header("content-type"), Some("application/json"));
+    assert_eq!(recorded[1].header("accept"), Some("application/json"));
+    assert_eq!(
+        recorded[1].header("authorization"),
+        Some(format!("Bearer {KEY}").as_str())
+    );
+
+    // Cross-origin 302: Authorization is stripped, method becomes GET.
+    let target_captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let target_handler = target_captures.clone();
+    let target = TestServer::start(move |request, stream, _| {
+        target_handler.lock().unwrap().push(request);
         respond(
             stream,
-            302,
-            &[("Location", "/elsewhere"), ("Content-Type", "text/plain")],
-            b"moved",
+            200,
+            &[("Content-Type", "application/json")],
+            ok_body,
         );
         false
+    });
+    let target_url = target.base_url().replace("/v1", "/final");
+    let source = TestServer::start(move |_request, stream, _| {
+        respond(stream, 302, &[("Location", target_url.as_str())], b"moved");
+        false
+    });
+    let client = client_for(&source, loopback_options());
+    client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap();
+    let recorded = target_captures.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].method, "GET");
+    assert_eq!(recorded[0].path, "/final");
+    assert_eq!(recorded[0].header("authorization"), None);
+    assert_eq!(recorded[0].header("content-type"), Some("application/json"));
+    assert_eq!(recorded[0].body, "");
+
+    // 300 is not a followed redirect (httpx only follows 301/302/303/307/308).
+    let not_redirect = TestServer::start(|_request, stream, _| {
+        respond(stream, 300, &[("Location", "/final")], b"choice");
+        false
+    });
+    let client = client_for(&not_redirect, loopback_options());
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIStatusError");
+    assert_eq!(not_redirect.requests(), 1);
+}
+
+#[tokio::test]
+async fn redirect_loop_maps_to_api_connection_error_after_twenty_hops() {
+    let server = TestServer::start(|_request, stream, _| {
+        respond(stream, 302, &[("Location", "/loop")], b"loop");
+        true
     });
     let client = client_for(&server, loopback_options());
     let error = client
@@ -363,9 +500,9 @@ async fn redirects_are_not_followed() {
         ))
         .await
         .unwrap_err();
-    assert_eq!(error.class(), "APIStatusError");
-    assert_eq!(error.visible_text(), "APIStatusError");
-    assert_eq!(server.requests(), 1, "redirect must not be followed");
+    assert_eq!(error.class(), "APIConnectionError");
+    // POST + 20 followed GETs; the 21st redirect response raises before another request.
+    assert_eq!(server.requests(), 21);
 }
 
 #[tokio::test]
@@ -472,15 +609,18 @@ async fn streaming_over_real_loopback_handles_split_utf8_and_usage() {
         .await
         .expect("stream");
     assert_eq!(message.content, "");
-    assert_eq!(message.reasoning_content.as_deref(), Some("先查工具。"));
-    assert_eq!(message.tool_calls.len(), 1);
-    assert_eq!(message.tool_calls[0].id.as_deref(), Some("t1"));
-    assert_eq!(message.tool_calls[0].name.as_deref(), Some("get_news"));
     assert_eq!(
-        message.tool_calls[0].arguments.as_deref(),
+        message.reasoning_content.as_ref().and_then(Value::as_str),
+        Some("先查工具。")
+    );
+    assert_eq!(message.tool_calls.len(), 1);
+    assert_eq!(message.tool_calls[0].id_str(), Some("t1"));
+    assert_eq!(message.tool_calls[0].name_str(), Some("get_news"));
+    assert_eq!(
+        message.tool_calls[0].arguments_str(),
         Some("{\"keyword\":\"中文\"}")
     );
-    assert_eq!(message.model.as_deref(), Some("m1"));
+    assert_eq!(message.model.as_ref().and_then(Value::as_str), Some("m1"));
     let events = recorder.take();
     assert_eq!(events.len(), 3, "preview + final preview + tokens");
     assert_eq!(events[0].kind(), "stream");

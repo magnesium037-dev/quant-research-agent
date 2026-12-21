@@ -1,0 +1,227 @@
+//! TLS private-CA integration tests over a local `tokio-rustls` HTTP server.
+//!
+//! Mirrors `httpx.create_ssl_context` behavior verified against the Python original:
+//! - `SSL_CERT_FILE` (or explicit `ClientOptions.ssl_cert_file`) replaces the built-in roots
+//!   and trusts the self-signed test CA for both non-streaming and streaming requests;
+//! - without the CA the TLS handshake fails → `APIConnectionError`;
+//! - a missing CA file → `FileNotFoundError` at client construction; invalid PEM → `SSLError`;
+//! - `SSL_CERT_DIR` (without a cert file) fails closed (OpenSSL hashed directories are not
+//!   parsed) → `APIConnectionError`.
+//!
+//! The fixtures under `tests/fixtures/tls/` are synthetic self-signed test certificates for
+//! `127.0.0.1` (no real service/key). No external network is used.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use qagent_llm::{ChatRequest, ClientConfig, ClientOptions, Redactor, StreamRequest};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::TlsAcceptor;
+
+const CERT_DER: &[u8] = include_bytes!("fixtures/tls/cert.der");
+const KEY_DER: &[u8] = include_bytes!("fixtures/tls/key.der");
+const CERT_PEM: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/ca.pem");
+const KEY: &str = "sk-tls-key-1234567890";
+
+struct TlsServer {
+    port: u16,
+    handle: tokio::task::JoinHandle<()>,
+    requests: Arc<AtomicUsize>,
+}
+
+impl TlsServer {
+    async fn start() -> Self {
+        let cert = CertificateDer::from(CERT_DER.to_vec());
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(KEY_DER.to_vec()));
+        #[expect(
+            deprecated,
+            reason = "the crate enables only the ring provider; the post-quantum provider needs aws-lc-rs"
+        )]
+        let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+        let config = ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(tokio_rustls::rustls::ALL_VERSIONS)
+            .expect("protocol versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .expect("server config");
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let requests = Arc::new(AtomicUsize::new(0));
+        let counter = requests.clone();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let acceptor = acceptor.clone();
+                let counter = counter.clone();
+                tokio::spawn(async move {
+                    let Ok(mut tls) = acceptor.accept(stream).await else {
+                        return;
+                    };
+                    let mut buffer = Vec::new();
+                    let mut temp = [0u8; 4096];
+                    let header_end = loop {
+                        if let Some(index) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break index + 4;
+                        }
+                        match tls.read(&mut temp).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(read) => buffer.extend_from_slice(&temp[..read]),
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+                    let length = head
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            if name.eq_ignore_ascii_case("content-length") {
+                                value.trim().parse::<usize>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    let mut body = buffer[header_end..].to_vec();
+                    while body.len() < length {
+                        match tls.read(&mut temp).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(read) => body.extend_from_slice(&temp[..read]),
+                        }
+                    }
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    let request_text = String::from_utf8_lossy(&body);
+                    let (content_type, payload): (&str, String) = if request_text
+                        .contains("\"stream\":true")
+                    {
+                        (
+                            "text/event-stream",
+                            "data: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string(),
+                        )
+                    } else {
+                        (
+                            "application/json",
+                            r#"{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}"#.to_string(),
+                        )
+                    };
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                        payload.len()
+                    );
+                    let _ = tls.write_all(response.as_bytes()).await;
+                    let _ = tls.flush().await;
+                });
+            }
+        });
+        Self {
+            port,
+            handle,
+            requests,
+        }
+    }
+
+    fn base_url(&self) -> String {
+        format!("https://127.0.0.1:{}/v1", self.port)
+    }
+}
+
+impl Drop for TlsServer {
+    fn drop(&mut self) {
+        self.handle.abort();
+    }
+}
+
+fn options(cert_file: Option<&str>, cert_dir: Option<&str>) -> ClientOptions {
+    ClientOptions {
+        connect_timeout: Duration::from_secs(3),
+        read_timeout: Duration::from_secs(3),
+        use_proxy: false,
+        redactor: Some(Redactor::new(KEY, "")),
+        ssl_cert_file: cert_file.map(str::to_string),
+        ssl_cert_dir: cert_dir.map(str::to_string),
+        tls_trust_env: false,
+        ..ClientOptions::default()
+    }
+}
+
+fn config(server: &TlsServer) -> ClientConfig {
+    ClientConfig::new(server.base_url(), "m", KEY, "test").expect("config")
+}
+
+#[tokio::test]
+async fn tls_cert_file_trusts_private_ca_for_create_and_stream() {
+    let server = TlsServer::start().await;
+    let client = qagent_llm::client_from_config(config(&server), options(Some(CERT_PEM), None))
+        .expect("tls client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("create over TLS");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    let events = qagent_llm::NoopSink;
+    let request = StreamRequest::new("m", vec![qagent_llm::user_message("x")], Some(vec![]));
+    let message = client
+        .streamed_message(&request, &events, &qagent_llm::CancelToken::new())
+        .await
+        .expect("stream over TLS");
+    assert_eq!(message.content, "hi");
+    assert_eq!(server.requests.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn tls_without_cert_file_fails_with_api_connection_error() {
+    let server = TlsServer::start().await;
+    let client = qagent_llm::client_from_config(config(&server), options(None, None))
+        .expect("client construction does not connect");
+    let error = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    assert_eq!(error.visible_text(), "APIConnectionError");
+    assert!(!error.is_value_error());
+}
+
+#[tokio::test]
+async fn tls_cert_file_missing_or_invalid_fails_at_client_construction() {
+    let server = TlsServer::start().await;
+    let missing = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/nope.pem");
+    let error = qagent_llm::client_from_config(config(&server), options(Some(missing), None))
+        .err()
+        .expect("missing cert file");
+    assert_eq!(error.class(), "FileNotFoundError");
+    assert!(!error.is_value_error());
+
+    let invalid = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/tls/invalid.pem"
+    );
+    let error = qagent_llm::client_from_config(config(&server), options(Some(invalid), None))
+        .err()
+        .expect("invalid cert file");
+    assert_eq!(error.class(), "SSLError");
+    assert!(!error.is_value_error());
+}
+
+#[tokio::test]
+async fn tls_cert_dir_fails_closed_without_hashed_open_ssl_lookup() {
+    let server = TlsServer::start().await;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls");
+    // Python: client_from_env succeeds; the unhashed directory does not trust the cert →
+    // request fails with APIConnectionError. This port fails closed identically.
+    let client = qagent_llm::client_from_config(config(&server), options(None, Some(dir)))
+        .expect("client construction");
+    let error = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+}

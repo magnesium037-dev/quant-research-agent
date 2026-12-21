@@ -118,6 +118,13 @@ pub trait EpisodeDataProvider: Send + Sync {
         end: &str,
         adjust: &str,
     ) -> EpisodeResult<HistoryInput>;
+
+    /// Clock used by the provider (production adapters return their injected clock so
+    /// `create_episode` can default `_today()`/`created_at` to the same source when no
+    /// explicit `options.clock` is supplied).
+    fn clock(&self) -> Option<Arc<dyn Clock>> {
+        None
+    }
 }
 
 /// Production adapter over `qagent_data::DataClient`.
@@ -133,6 +140,10 @@ impl DataClientProvider {
 }
 
 impl EpisodeDataProvider for DataClientProvider {
+    fn clock(&self) -> Option<Arc<dyn Clock>> {
+        Some(self.clock.clone())
+    }
+
     fn get_calendar(&self) -> EpisodeResult<Vec<Date>> {
         let calendar = self.client.get_calendar()?;
         Ok(calendar.dates().to_vec())

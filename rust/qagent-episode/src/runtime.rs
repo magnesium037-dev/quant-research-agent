@@ -546,7 +546,14 @@ pub fn make_context(home: &Path, episode_id: &str, protocol: &Json) -> EpisodeRe
     };
     Ok(object(vec![
         ("episode_id", Json::Str(episode_id.to_string())),
-        ("home", Json::Str(home.to_string_lossy().to_string())),
+        (
+            "home",
+            Json::Str(
+                qagent_paper::persist::resolve_path(home)
+                    .to_string_lossy()
+                    .to_string(),
+            ),
+        ),
         ("initial", initial),
         ("as_of", as_of),
         ("phase", Json::Str(phase.to_string())),
@@ -1020,7 +1027,10 @@ pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeRes
                     let facts_truthy = source.get("facts").map(truthy).unwrap_or(false);
                     let mut archive = obj_owned(entries);
                     if !facts_truthy {
-                        let content = source.get("content").cloned().unwrap_or_else(empty_object);
+                        let content = source
+                            .get("content")
+                            .cloned()
+                            .unwrap_or_else(|| Json::Str(String::new()));
                         set_key(&mut archive, "content", content);
                     }
                     cited.push((identity.to_string(), archive));
@@ -1112,7 +1122,7 @@ pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeRes
         ),
     ]);
     let text = dumps_default(&projected).map_err(EpisodeError::value)?;
-    if text.len() > 110_000 {
+    if text.chars().count() > 110_000 {
         return Err(EpisodeError::value(
             "完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘",
         ));
@@ -1234,12 +1244,34 @@ pub fn render_run(
 
 /// Read the versioned study protocol JSON (`expert_protocol.json`) for `make_context`.
 pub fn load_protocol(path: &Path) -> EpisodeResult<Json> {
-    let metadata =
-        std::fs::metadata(path).map_err(|_| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
-    if metadata.len() > 32_000 {
+    use std::io::Read;
+    const MAXIMUM: usize = 32_000;
+    let mut file = std::fs::File::open(path)
+        .map_err(|error| crate::persist::python_os_error(&error, Some(path), None))?;
+    let mut raw = Vec::new();
+    file.by_ref()
+        .take((MAXIMUM + 1) as u64)
+        .read_to_end(&mut raw)
+        .map_err(|error| crate::persist::python_os_error(&error, Some(path), None))?;
+    if raw.len() > MAXIMUM {
         return Err(EpisodeError::value("研究资料超过大小上限"));
     }
-    let text = std::fs::read_to_string(path)
-        .map_err(|_| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
-    Json::parse(&text).map_err(|_| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))
+    let text =
+        String::from_utf8(raw).map_err(|_| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
+    let value =
+        Json::parse(&text).map_err(|_| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
+    let valid_version = matches!(value, Json::Object(_))
+        && matches!(value.get("schema_version"), Some(Json::Int(digits)) if digits == "1");
+    if !valid_version {
+        return Err(EpisodeError::value("研究资料版本无效"));
+    }
+    Ok(value)
+}
+
+/// Locate and load the packaged default protocol (`expert_protocol.json`) using the same
+/// fixed search path as the default evidence archive (see [`crate::episode::resource_path`]).
+pub fn load_default_protocol() -> EpisodeResult<Json> {
+    let path = crate::episode::resource_path("expert_protocol.json")
+        .ok_or_else(|| EpisodeError::value("研究资料不是有效 UTF-8 JSON"))?;
+    load_protocol(&path)
 }

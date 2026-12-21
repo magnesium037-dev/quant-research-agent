@@ -337,6 +337,7 @@ fn error(message: String) -> PyErr {
         "KeyError" => key_error(text),
         "IndexError" => e::PyIndexError::new_err(text),
         "OverflowError" => e::PyOverflowError::new_err(text),
+        "RecursionError" => e::PyRecursionError::new_err(text),
         "ZeroDivisionError" => e::PyZeroDivisionError::new_err(text),
         "AttributeError" => e::PyAttributeError::new_err(text),
         "RuntimeError" => e::PyRuntimeError::new_err(text),

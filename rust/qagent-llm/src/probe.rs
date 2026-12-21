@@ -1,15 +1,27 @@
 //! `probe_tools`: one non-streaming tool call to verify the configured model can invoke a
-//! tool. Direct port of `agent.probe_tools`.
+//! tool. Direct port of `agent.probe_tools`, including Python's access-order failure classes
+//! for malformed responses (`KeyError`/`AttributeError`/`TypeError`/`JSONDecodeError`).
 
 use serde_json::Value;
 
 use crate::client::ModelClient;
-use crate::error::ModelError;
+use crate::error::{ModelError, PROBE_FAILED_MESSAGE};
 use crate::pyjson;
 use crate::wire::{capability_probe_tool, user_message, ChatRequest};
 
 fn probe_failed() -> ModelError {
-    ModelError::value_error("模型未通过工具调用能力检查")
+    ModelError::value_error(PROBE_FAILED_MESSAGE)
+}
+
+fn probe_type_error(arguments: &Value) -> ModelError {
+    // json.loads(non-str): TypeError("the JSON object must be str, bytes or bytearray, ...")
+    ModelError::exception(
+        "TypeError",
+        format!(
+            "the JSON object must be str, bytes or bytearray, not {}",
+            pyjson::py_type_name(arguments)
+        ),
+    )
 }
 
 /// Send one `capability_probe` request with `tool_choice="auto"`, `max_tokens=4096`, and
@@ -27,31 +39,23 @@ pub async fn probe_tools<C: ModelClient + ?Sized>(
     .with_max_tokens(4096);
     let response = client.create(&request).await?;
     let choice = response.first_choice()?;
-    let calls = &choice.message.tool_calls;
-    if calls.len() != 1 {
+    let (name, arguments) = choice.message.probe_call()?;
+    let name_matches = matches!(&name, Some(Value::String(text)) if text == "capability_probe");
+    if !name_matches {
         return Err(probe_failed());
     }
-    let call = &calls[0];
-    if !call.function_present {
-        return Err(ModelError::exception(
-            "AttributeError",
-            "'NoneType' object has no attribute 'name'",
-        ));
-    }
-    if call.name.as_deref() != Some("capability_probe") {
-        return Err(probe_failed());
-    }
-    let Some(arguments) = call.arguments.as_deref() else {
-        return Err(ModelError::exception(
-            "TypeError",
-            "the JSON object must be str, bytes or bytearray, not NoneType",
-        ));
+    let Some(arguments) = arguments else {
+        return Err(probe_type_error(&Value::Null));
     };
-    let parsed = pyjson::loads(arguments)?;
+    let Some(text) = arguments.as_str() else {
+        return Err(probe_type_error(&arguments));
+    };
+    let parsed = pyjson::loads(text)?;
     let matches = parsed
         .as_object()
         .map(|map| {
-            map.len() == 1 && matches!(map.get("token"), Some(Value::String(text)) if text == "ok")
+            map.len() == 1
+                && matches!(map.get("token"), Some(Value::String(token)) if token == "ok")
         })
         .unwrap_or(false);
     if !matches {
@@ -116,11 +120,15 @@ mod tests {
         )
     }
 
+    fn call(name: &str, arguments: Value) -> Value {
+        json!({"id": "call-1", "type": "function", "function": {"name": name, "arguments": arguments}})
+    }
+
     #[tokio::test]
     async fn probe_accepts_only_one_valid_capability_call() {
         let client = FakeClient::new(vec![Ok(response(
             json!({"role": "assistant", "content": null, "tool_calls": [
-                {"id": "call-1", "type": "function", "function": {"name": "capability_probe", "arguments": "{\"token\":\"ok\"}"}}
+                call("capability_probe", Value::String("{\"token\":\"ok\"}".into()))
             ]}),
             "tool_calls",
         ))]);
@@ -153,42 +161,107 @@ mod tests {
             ),
             response(
                 json!({"role": "assistant", "content": null, "tool_calls": [
-                    {"id": "t", "type": "function", "function": {"name": "capability_probe", "arguments": "{\"token\":\"no\"}"}}
+                    call("capability_probe", Value::String("{\"token\":\"no\"}".into()))
                 ]}),
                 "tool_calls",
             ),
             response(
                 json!({"role": "assistant", "content": null, "tool_calls": [
-                    {"id": "t", "type": "function", "function": {"name": "other", "arguments": "{\"token\":\"ok\"}"}}
+                    call("other", Value::String("{\"token\":\"ok\"}".into()))
+                ]}),
+                "tool_calls",
+            ),
+            response(
+                json!({"role": "assistant", "content": null, "tool_calls": [
+                    call("capability_probe", Value::String("{\"token\":\"ok\",\"x\":1}".into()))
+                ]}),
+                "tool_calls",
+            ),
+            response(
+                json!({"role": "assistant", "content": null, "tool_calls": [
+                    call("capability_probe", Value::String("{\"token\":\"ok\"}".into())),
+                    call("capability_probe", Value::String("{\"token\":\"ok\"}".into())),
                 ]}),
                 "tool_calls",
             ),
         ] {
             let client = FakeClient::new(vec![Ok(response)]);
             let error = probe_tools(&client, "m").await.unwrap_err();
-            assert_eq!(error.visible_text(), "模型未通过工具调用能力检查");
+            assert_eq!(error.visible_text(), PROBE_FAILED_MESSAGE);
         }
     }
 
     #[tokio::test]
     async fn probe_exposes_python_failure_classes_for_malformed_responses() {
-        let missing_choices = FakeClient::new(vec![Ok(ChatResponse::new(json!({"id": "x"})))]);
-        assert_eq!(
-            probe_tools(&missing_choices, "m")
-                .await
-                .unwrap_err()
-                .class(),
-            "TypeError"
-        );
-        let invalid_json = FakeClient::new(vec![Ok(response(
+        let cases: Vec<(Value, &str)> = vec![
+            (json!({"id": "x"}), "TypeError"), // missing choices
+            (json!({"choices": [{"message": null}]}), "AttributeError"),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": {"a": 1}}}]}),
+                "KeyError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": "a"}}]}),
+                "AttributeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": "abc"}}]}),
+                "ValueError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": 5}}]}),
+                "TypeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": true}}]}),
+                "TypeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [5]}}]}),
+                "AttributeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [{"id": "t1", "function": null}]}}]}),
+                "AttributeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [{"id": "t1", "function": "x"}]}}]}),
+                "AttributeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [{"id": "t1", "function": {}}]}}]}),
+                "ValueError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [call("capability_probe", json!(5))]}}]}),
+                "TypeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [call("capability_probe", Value::Null)]}}]}),
+                "TypeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [call("capability_probe", Value::String("{".into()))]}}]}),
+                "JSONDecodeError",
+            ),
+            (
+                json!({"choices": [{"message": {"role": "assistant", "content": "ok", "tool_calls": [call("capability_probe", json!(5))]}}]}),
+                "TypeError",
+            ),
+        ];
+        for (payload, expected) in cases {
+            let client = FakeClient::new(vec![Ok(ChatResponse::new(payload.clone()))]);
+            let error = probe_tools(&client, "m").await.unwrap_err();
+            assert_eq!(error.class(), expected, "payload {payload}");
+        }
+        // id missing is fine (probe never reads id).
+        let id_missing = FakeClient::new(vec![Ok(response(
             json!({"role": "assistant", "content": null, "tool_calls": [
-                {"id": "t", "type": "function", "function": {"name": "capability_probe", "arguments": "{"}}
+                {"function": {"name": "capability_probe", "arguments": "{\"token\":\"ok\"}"}}
             ]}),
             "tool_calls",
         ))]);
-        let error = probe_tools(&invalid_json, "m").await.unwrap_err();
-        assert_eq!(error.class(), "JSONDecodeError");
-        assert!(error.is_value_error());
+        probe_tools(&id_missing, "m").await.unwrap();
         let _ = ClientConfig::new("http://127.0.0.1:1/v1", "m", "k", "test").unwrap();
     }
 }

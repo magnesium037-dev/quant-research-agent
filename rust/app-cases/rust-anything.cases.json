@@ -4,6 +4,66 @@
     "runtime": "python Python 3.12.10"
   },
   "cases": {
+    "ask-empty-question": {
+      "digest": "80b20fac4795b214a9fed64d5cbd26d5b2b5b598764405a226f873a54065e4ac",
+      "wild": []
+    },
+    "ask-invalid-portfolio-cash": {
+      "digest": "a4c7956f7f91a88d46b1c1910d6975e5d11de4d69bf8d73bedf9e1057734bb4f",
+      "wild": []
+    },
+    "ask-invalid-portfolio-json": {
+      "digest": "05996526fa64be0b7e850d44ea69dde07842a40720c48d10f8a714c290d2f008",
+      "wild": []
+    },
+    "chat-help-exit": {
+      "digest": "b45c9dfcbf1a14ff41269499d7ab76290bc1fc24ea064b89dbbe212b3144c7f3",
+      "wild": []
+    },
+    "chat-invalid-portfolio": {
+      "digest": "42c11591d4bbf2d1a4d76e9df5419ad19c7ecbbcd5da4dcd00c04b01d1b40dd6",
+      "wild": []
+    },
+    "chat-session-commands": {
+      "digest": "e2e2f79fc306b6c06cb95b8d62fcd271c4accf852e4e047072ef179e994c318e",
+      "wild": []
+    },
+    "doctor-api-key-only": {
+      "digest": "9cdc7dfd492a85922e7d6f0a3cea78e648357b10b5bd3f2a61d9f8cec707ca73",
+      "wild": []
+    },
+    "doctor-config-file": {
+      "digest": "ff3681c1546f26ab3f746755fe28b5ba8b244b7068ae3d51cecb7a18334068d5",
+      "wild": []
+    },
+    "doctor-config-invalid": {
+      "digest": "07d955d855b86b0d86ed43d9de178ddb464348642d13721c19be3738d009013c",
+      "wild": []
+    },
+    "doctor-env-complete": {
+      "digest": "270b0725848ec3e8c6a80090a9465f91327ec63f6bb7b215bb43b03e815eb5e2",
+      "wild": []
+    },
+    "doctor-missing-config": {
+      "digest": "0c336484649e87ae540cfb1e9cff4115f0ce2e416f9b4310cb0ee7061b7c5a92",
+      "wild": []
+    },
+    "doctor-model-only": {
+      "digest": "66e89bd6ddc0e9949f0f93ecdcf6d1013445205fac87108be98c970616d7aa5c",
+      "wild": []
+    },
+    "episode-assess-missing": {
+      "digest": "18981828983f268eec1ea37ca448ad679d6b018b50620d6f0c2b47f58dcf7dbb",
+      "wild": []
+    },
+    "episode-assess-valid-missing": {
+      "digest": "3994f6d6919cee151d5971f9e4d744ebb9625b4024b5f8c30865782b20f28119",
+      "wild": []
+    },
+    "episode-export-missing": {
+      "digest": "f3391a0f46e4422bac39c81b4a6dc883162b50d1078dd409af82c48d99f224df",
+      "wild": []
+    },
     "episode-status-missing": {
       "digest": "90d81e68c93b35346f339b79d84cfa44044139fe75d2d9c8bcc140c5ab703a3a",
       "wild": []
@@ -16,8 +76,20 @@
       "digest": "8658b1aea1e72243b98d7c45d65edb27191cd6d236b9aef6a6d14cf2a8277594",
       "wild": []
     },
+    "memory-edit-missing": {
+      "digest": "6bab97020561f6313d912cc856bfe408ddc47ef43dc25cfceb761a1f9c8f11c1",
+      "wild": []
+    },
+    "memory-export-empty-id": {
+      "digest": "eef7e06fef560aa0360b8df5a633aed8936f9075e447927d83eadf2cfb37c40a",
+      "wild": []
+    },
     "memory-export-invalid-id": {
       "digest": "ca2511b2f016e4322b0e077172e78115169beac2d0de74a8173e109e8e729353",
+      "wild": []
+    },
+    "memory-export-valid-missing": {
+      "digest": "3d10d180c8f9c999da3b7214f34fb51dc38eed3d28c298d0fdfdaca0fb2ee5ec",
       "wild": []
     },
     "memory-list-empty": {
@@ -32,6 +104,14 @@
       "digest": "ef50be62ebc334866c7ec808c5e5558d2a4124274616adbd2d74d768f9ea682b",
       "wild": []
     },
+    "paper-export-limit-zero": {
+      "digest": "430787e05d6e05aa334a42b4867e984828413cc4f27356723bf18da0885dde92",
+      "wild": []
+    },
+    "paper-export-missing": {
+      "digest": "9a7055d2c59ad6d3cd38b22bf12039f70ba11b5386ca0e49b75b96355108a995",
+      "wild": []
+    },
     "paper-list-empty": {
       "digest": "c56a85953682d5cc52c1763d41c5bd28144bceaca0bdc1a16e98d60b1533262c",
       "wild": []
@@ -40,8 +120,16 @@
       "digest": "a932d02583208f50fb220de17bdae7b5b2cc4e311fe55c0069f448cefc232814",
       "wild": []
     },
+    "paper-status-valid-missing": {
+      "digest": "37b4916760ddc0d0bfc4373bab4724153ef491cbce4d17365f4d5af5a47294c4",
+      "wild": []
+    },
     "runs-list-empty": {
       "digest": "ddc2281b4fb1fc1dc24d29991cc2d97feb56196c90488fe27aa94309bdba9fa7",
+      "wild": []
+    },
+    "runs-show-empty-id": {
+      "digest": "0dc1273e32d0bd8a1aaa2a892d15fdffdc2f63877ec3f504eb1aacd6314cd9ef",
       "wild": []
     },
     "runs-show-missing": {

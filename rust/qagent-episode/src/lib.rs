@@ -27,11 +27,11 @@ pub use bridge::{
     make_context_value, record_tool_value, render_run_value, review_mode,
 };
 pub use episode::{
-    analyze_episode, attach_episode_audit, create_episode, decide_episode, episode_as_of,
+    analyze_episode, attach_episode_audit, casefold, create_episode, decide_episode, episode_as_of,
     episode_trajectory, observe_episode, opportunity_value, read_state, read_state_text,
-    review_episode, save_episode_review, search_episode_evidence, set_episode_opportunity,
-    snapshot_digest, source_snapshot, CreateOptions, DecideOptions, SourcesInput, ACTIONS, COLUMNS,
-    FEE_BPS, LIMITATIONS, VERSION,
+    resource_path, review_episode, save_episode_review, search_episode_evidence,
+    set_episode_opportunity, snapshot_digest, source_snapshot, CreateOptions, DecideOptions,
+    SourcesInput, ACTIONS, COLUMNS, FEE_BPS, LIMITATIONS, VERSION,
 };
 pub use error::{EpisodeError, EpisodeResult};
 pub use json_ext::{py_eq, py_str, PyJson};
@@ -41,11 +41,14 @@ pub use provider::{
     ProviderCall,
 };
 pub use qagent_paper::Json;
-pub use runner::{export_episode, run_episode, RunOptions, RunReply, RunRequest, RunnerBackend};
+pub use runner::{
+    export_episode, run_episode, ClientSlot, ProgressCallback, RunOptions, RunReply, RunRequest,
+    RunnerBackend,
+};
 pub use runtime::{
-    dispatch_episode, episode_tools, finalize_context, initial_messages, load_protocol,
-    make_context, record_tool, render_run, review_projection, PROMPT_VERSION, PROTOCOL_ID,
-    QUESTION, REVIEW_QUESTION,
+    dispatch_episode, episode_tools, finalize_context, initial_messages, load_default_protocol,
+    load_protocol, make_context, record_tool, render_run, review_projection, PROMPT_VERSION,
+    PROTOCOL_ID, QUESTION, REVIEW_QUESTION,
 };
 pub use trajectory::{
     assess_episode, clean, encoded, render_episode, validate_decision, THESIS_STATES,

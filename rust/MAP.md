@@ -109,6 +109,17 @@
 - InfoHub: `info-api` 新增 state/feedback 写路由，api golden **85/85** 请求；其余写路由/任务/桌面未做。
 - etflab-core 未变，size 阻塞未决；trajectory 仍未 wire。
 
+## 更新（2026-12-21 19:25）
+
+- `rust/app-cases`: 新增 22 个稳定离线 case（doctor/chat --plain/ask 参数错误/runs/memory/episode/paper 缺失 ID 等），保留原 11 个字节不变；Rust 与 Python replay 均 **33/33、fallback 0/33**。cargo test 53 passed（42 lib + 11 integration）。
+- `qagent-llm`: REVIEW P1 修复后 60 tests（42 lib + golden + 13 loopback + 4 TLS）全过，clippy/fmt 干净；差分扩到 **368/368**（URL 规则、SSL_CERT_FILE/私有 CA、重定向、畸形 JSON、UTF-16/BOM、非数组 tool_calls、SSE 坏字节等）。另修了中断留下的 4 处 clippy 与测试 deprecation。`rust/qagent-llm/FIX-NOTES.md` 记录差异与限制。
+- `qagent-agent`: 适配 new llm API（ToolCall/AssistantMessage 原始 Value、loop_tool_calls、assistant_context_message、reasoning Value）；cargo 36 tests（32 lib + golden 76 例 + 3 SQLite 集成）通过；未重跑 REVIEW-2 的探针，G1/G5 等待复审确认。
+- `qagent-episode`: 按 REVIEW 修复 F1–F10（110k 字符上限、时间戳、移除 QAGENT_EPISODE_SOURCES 默认替换、导出错误类、缺失字段、casefold、RunOptions 透传）；12 tests、差分 306/306、166 断言；仍未接 create/run。
+- `trajectory`: REVIEW-2 的 N1/N2/N9 修复（ISO 16,830 例 0 差异、refresh 覆盖保护、深嵌套 RecursionError）；**gate passed，338/338，held-out 110**；剩余非 JSON 类型 N4–N8 记录为边界；可进入独立复审/接线评估。
+- `qagent-agent` 第二次复审 `REVIEW-2.md` 仍列出 G1–G6 残余（tool_calls 形状、畸形计划字段、缺失 alternatives、资产路径、JSON 文案等）；其中 G1/G6 根因在 llm，已随 llm 修复，需重跑复审确认。
+- InfoHub: `info-api` 新增 subscriptions/topics 写路由，api golden **125/125**；任务队列/其余写路由/桌面未做。
+- etflab-core 未变（1012/1012 diff、仅有 size 阻断）；`expert` bridge gate 阻塞待用户决定。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

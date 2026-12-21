@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from qagent import agent, episode, episode_runner, episode_runtime, trajectory  # noqa: E402
+from qagent import agent, episode, episode_runner, episode_runtime, expert, trajectory  # noqa: E402
 
 FIXTURES = HERE / "fixtures" / "scenarios.json"
 GOLDEN = HERE / "golden" / "scenarios.expected.jsonl"
@@ -566,6 +566,48 @@ def run_python_case(case, fixtures, protocol_path, home):
                     line["report"] = Path(paths["report"]).read_text(encoding="utf-8")
                     line["assessment"] = Path(paths["assessment"]).read_text(encoding="utf-8")
                 line["result"] = result
+            elif kind == "block_exports":
+                def block():
+                    home.mkdir(parents=True, exist_ok=True)
+                    (home / "episode_exports").write_bytes(b"block")
+                    return {"ok": True}
+                line["result"] = call_outcome(block)
+            elif kind == "assess":
+                traj = step.get("trajectory")
+                line["result"] = call_outcome(lambda: trajectory.assess_episode(traj))
+            elif kind == "render":
+                traj = step.get("trajectory")
+                line["result"] = call_outcome(lambda: trajectory.render_episode(traj))
+            elif kind == "validate":
+                decision = step.get("decision")
+                symbols = set(step.get("symbols", []))
+                evidence_ids = set(step.get("evidence_ids", []))
+                metric_refs = set(step.get("metric_refs", []))
+                portfolio = step.get("portfolio")
+                line["result"] = call_outcome(lambda: trajectory.validate_decision(
+                    decision, symbols=symbols, evidence_ids=evidence_ids,
+                    metric_refs=metric_refs, portfolio=portfolio))
+            elif kind == "projection":
+                traj = step.get("trajectory")
+                program = step.get("program_result", {})
+                line["result"] = call_outcome(lambda: episode_runtime.review_projection(traj, program))
+            elif kind == "load_protocol":
+                path_value = step.get("path")
+                if path_value is None:
+                    path = expert.PROTOCOL_PATH
+                elif path_value.startswith("@home/"):
+                    path = home / path_value[6:]
+                elif path_value == "@home":
+                    path = home
+                else:
+                    path = Path(path_value)
+                line["result"] = call_outcome(lambda: expert._read_json(path, 32_000))
+            elif kind == "write_file":
+                path = home / step.get("name", "file")
+                def write_file():
+                    path.write_text(step.get("text", ""), encoding="utf-8")
+                    return {"ok": True}
+                line["result"] = call_outcome(write_file)
             elif kind == "rt_make_context":
                 eid = st.episode_id(step, label)
                 def make():
@@ -636,10 +678,16 @@ def run_python_case(case, fixtures, protocol_path, home):
                 mode = step.get("mode", "normal")
                 actions = [tuple(item) for item in step.get("actions", [])]
                 calls = []
+                events = []
+                def emit(kind, value):
+                    events.append({"kind": kind, "value": value})
                 def fake_research(question, store, **kwargs):
                     calls.append({"question": question, "episode_session_id": kwargs.get("episode_session_id"),
-                                  "stream": kwargs.get("stream"), "mode": mode})
+                                  "stream": kwargs.get("stream"), "model": kwargs.get("model"), "mode": mode})
                     call_index = len(calls)
+                    progress = kwargs.get("on_progress")
+                    if progress:
+                        progress("tokens", {"call": call_index})
                     reply = run_scripted_backend(st, eid, question, kwargs, mode, actions, call_index)
                     if reply["status"] == "completed" and question == episode_runner.QUESTION and mode == "normal":
                         st.last_as_of[label] = episode.observe_episode(home, eid)["as_of"]
@@ -647,10 +695,13 @@ def run_python_case(case, fixtures, protocol_path, home):
                 with patch("qagent.agent.run_research", side_effect=fake_research):
                     result = call_outcome(lambda: episode_runner.run_episode(
                         SimpleNamespace(home=home), eid, steps=step.get("steps", 60),
+                        model=step.get("model"),
+                        on_progress=emit,
                         include_review=step.get("include_review", True),
                         continue_after_partial=step.get("continue_after_partial", False),
                         stream=step.get("stream", False)))
                 line["calls"] = calls
+                line["events"] = events
                 line["result"] = result
             else:
                 line["result"] = {"kind": "error", "error": {"class": "ValueError", "message": f"unknown op {kind}"}}
@@ -683,7 +734,8 @@ def run_rust(scenarios_path, workdir, rust_bin):
 def normalize(value, home):
     home_text = str(home)
     if isinstance(value, str):
-        text = value.replace(home_text, "<HOME>").replace(home_text.replace("\\", "/"), "<HOME>")
+        text = (value.replace(home_text.replace("\\", "\\\\"), "<HOME>")
+                .replace(home_text, "<HOME>").replace(home_text.replace("\\", "/"), "<HOME>"))
         return UUID_RE.sub("<ID>", text)
     if isinstance(value, list):
         return [normalize(item, home) for item in value]
@@ -930,6 +982,8 @@ def assertions(python_lines):
     partial = value("runner_partial", 1)
     check(partial["generated_steps"] == 1 and partial["status"] == "partial" and partial["errors"], "partial batch keeps trade")
     check(len(by["runner_partial"][1]["calls"]) == 1 and partial["runs"][0]["phase"] == "decision", "partial stops batch")
+    check(by["runner_partial"][1]["calls"][0]["model"] == "synthetic-model", "F10 model passthrough")
+    check([event["kind"] for event in by["runner_partial"][1]["events"]] == ["tokens", "episode_decision"], "F10 on_progress passthrough")
     check(json.loads(by["runner_partial"][2]["text"])["steps"][0]["fills"], "partial trade persisted")
     foreign = value("runner_foreign", 1)
     check(foreign["generated_steps"] == 0 and foreign["status"] == "partial", "foreign run not counted")
@@ -950,6 +1004,41 @@ def assertions(python_lines):
     check(assessment["countable_model_episode"] is False and assessment["domain_quality_review"]["status"] == "pending_human", "not automatically countable")
     check([run["phase"] for run in lifecycle_run["runs"]] == ["decision"] * 6 + ["review"], "runner runs include review")
     check(value("runner_lifecycle", 2)["public_review"]["review"] is not None, "runner review persisted")
+    # reviewer boundary cases
+    check(value("review_projection_utf8", 0)["projection"].startswith("complete decisions"), "F1 49k-char Chinese projection succeeds")
+    check("分段审阅" in error("review_projection_utf8", 1)["message"], "F1 over 110k chars refused")
+    check("snapshot_id" in value("source_timestamp_forms", 4) and value("source_timestamp_forms", 9)["source_ids"] == [], "F2 uppercase Z accepted but after close")
+    for index in (0, 1, 2):
+        check("ISO date or timezone-aware" in error("source_timestamp_forms", index)["message"], "F2 rejected form")
+    check(value("source_timestamp_forms", 8)["source_ids"] == ["m"], "F2 space-before-offset accepted")
+    for index in (0, 1, 2):
+        check(value("assess_timestamp_forms", index)["checks"]["time_isolated"] is False, "F2 assess rejects timestamp form")
+    for index in (3, 4, 5):
+        check(value("assess_timestamp_forms", index)["checks"]["time_isolated"] is True, "F2 assess accepts timestamp form")
+    pos_a = value("trajectory_list_positions", 0)
+    check(pos_a["checks"]["decisions_valid"] is False and any("no position to manage" in gap for gap in pos_a["gaps"]), "F5 list positions missing symbol")
+    pos_b = value("trajectory_list_positions", 1)
+    check(pos_b["checks"]["decisions_valid"] is False and any("no position to manage" in gap for gap in pos_b["gaps"]), "F5 dict row missing quantity")
+    pos_c = value("trajectory_list_positions", 2)
+    check(pos_c["checks"]["final_position_flat"] is True, "F5 list missing symbol is flat")
+    check("## 机会发现\n\n{}\n" in value("render_missing_opportunity", 0), "F6 render missing opportunity default")
+    cited = value("projection_missing_content", 0)["trajectory"]["cited_sources"]["cit"]
+    check(cited["content"] == "", "F7 missing content defaults to empty string")
+    for index in range(4):
+        error("control_whitespace", index)
+    check("event, trigger or observation" in error("control_whitespace", 4)["message"], "F8 control whitespace opportunity")
+    check(value("search_casefold", 1)["source_ids"] == ["s1"] and value("search_casefold", 2)["source_ids"] == ["s1"], "F9 casefold Straße")
+    check(value("export_blocked", 1)["ok"] is True, "F4 block file created")
+    blocked = error("export_blocked", 2)
+    check(blocked["class"] == "FileExistsError" and "episode_exports" in blocked["message"], "F4 export blocked error class")
+    env_ignored = value("default_archive_env_ignore", 1)
+    check(env_ignored["source_ids"] == value("default_archive", 1)["source_ids"] and "envonly" not in json.dumps(env_ignored), "F3 env ignored")
+    check("envonly" not in by["default_archive_env_ignore"][2]["text"], "F3 env not in snapshot")
+    check(value("load_protocol_forms", 0)["schema_version"] == 1, "F10 protocol valid")
+    check(error("load_protocol_forms", 1)["class"] == "FileNotFoundError", "F10 protocol missing class")
+    check(error("load_protocol_forms", 3)["message"] == "研究资料不是有效 UTF-8 JSON", "F10 protocol malformed")
+    check(error("load_protocol_forms", 5)["message"] == "研究资料版本无效", "F10 protocol schema")
+    check(error("load_protocol_forms", 7)["message"] == "研究资料超过大小上限", "F10 protocol size")
     return checked
 
 
@@ -1002,6 +1091,9 @@ def main():
     if workdir.exists():
         shutil.rmtree(workdir)
     workdir.mkdir(parents=True)
+    env_file = workdir / "envonly.json"
+    env_file.write_bytes(json.dumps({"sources": [{"id": "envonly", "title": "env", "available_at": "2024-01-01", "content": "env"}]}, ensure_ascii=False).encode("utf-8"))
+    os.environ["QAGENT_EPISODE_SOURCES"] = str(env_file)
     py_work = workdir / "python"
     rs_work = workdir / "rust"
     py_work.mkdir()

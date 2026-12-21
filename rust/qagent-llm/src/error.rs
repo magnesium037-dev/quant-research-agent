@@ -13,6 +13,8 @@ use std::fmt;
 pub const MAX_TOOL_CALLS: usize = 24;
 pub const MAX_CONTEXT: usize = 160_000;
 pub const MAX_TOOL_ARGUMENTS: usize = 16_000;
+/// Exact `probe_tools` failure text.
+pub const PROBE_FAILED_MESSAGE: &str = "模型未通过工具调用能力检查";
 
 /// Allowed `error.code` / `error.type` values for the pilot's safe diagnostic projection.
 const SAFE_ERROR_CODES: [&str; 6] = [
@@ -163,7 +165,9 @@ impl ModelError {
             _ => "APIStatusError",
         };
         let trimmed = body_text.trim();
-        let body: Option<Value> = serde_json::from_str(trimmed).ok();
+        // `_make_status_error_from_response` calls `json.loads(err_text)` on the stripped
+        // `response.text`; use the CPython-compatible decoder so NaN/Infinity etc. match.
+        let body: Option<Value> = crate::pyjson::loads(trimmed).ok();
         let err_msg = match &body {
             Some(value) => format!("Error code: {status} - {value}"),
             None if trimmed.is_empty() => format!("Error code: {status}"),
@@ -189,12 +193,16 @@ impl ModelError {
                 .get("type")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            if let Some(message) = object.get("message").and_then(Value::as_str) {
-                err.provider_message = Some(message.to_string());
+            if let Some(message) = object.get("message") {
+                // pilot: str(error.get("message", "")).lower()
+                if !message.is_null() {
+                    err.provider_message = Some(crate::pyjson::py_str(message));
+                }
             }
         }
         err.retry_after = retry_after.and_then(|value| {
-            let numeric = value.replace('.', "");
+            // pilot: str(retry_after).replace(".", "", 1).isdigit()
+            let numeric = value.replacen('.', "", 1);
             if !numeric.is_empty() && numeric.bytes().all(|byte| byte.is_ascii_digit()) {
                 Some(value.to_string())
             } else {

@@ -5,6 +5,63 @@ differential/golden and offline tests. NOT a rust-anything bridged unit and no u
 claimed. NOT wired into `rust/app`; `rust/MAP.md` untouched (lead integrates); no commits/pushes.**
 No PyO3 and no Python runtime in the crate; original Python and other crates untouched.
 
+## 复审（REVIEW.md）修复 — 2026-12-20 22:15
+
+已按 `REVIEW.md` 的 F1–F10 修复并重验；下方“Verification numbers”为**初次交付**数字，
+文末“复审后数字”为当前数字。
+
+- **F1**：`review_projection` 110,000 上限改为 Python 字符数（`text.chars().count()`），
+  中文长决策（48k 汉字 / 145k 字节）成功，>110k 字符仍拒。
+- **F2**：`src/time.rs` 改为自实现的 Python `datetime.fromisoformat` 子集（5 种原差异
+  形态：`...z` 拒、`... +08:00` 收、`dateZ`/`date+offset` 拒；`+08`/`+0800`/
+  `+08:00:00`、逗号小数、>6 位小数截断、basic/week date、空格分隔、`Z` 仅大写、naive
+  拒）。24 形态探针对照 + `source_timestamp_forms` / `assess_timestamp_forms` 差分。
+- **F3**：删除 Rust 独有 `QAGENT_EPISODE_SOURCES`；默认资料包与协议文件固定按
+  `resource_path` 查找（源码树 → 可执行文件旁 `resources/qagent/knowledge`、
+  `resources/knowledge`、`knowledge` 及父级 `resources`）。`default_archive_env_ignore`
+  差分（两语言都在该变量存在时运行）。
+- **F4**：export 失败路径改为 Python `OSError` 子类与原文：`create_dir_all`/原子写
+  `std::io::Error` 映射 `FileExistsError`/`PermissionError`/`FileNotFoundError`/`OSError`，
+  `[WinError N]`/`[Errno N]` + repr 风格路径（Windows 反斜杠转义）、`os.replace` 双路径；
+  `export_blocked` 差分（`episode_exports` 为普通文件）一致。
+- **F5**：`trajectory::position` 对 list 未命中、dict 行缺 `quantity` 返回 `(Some(0.0), None)`；
+  缺 symbol 的 list 持仓 `final_position_flat` 为 True；`trajectory_list_positions` 差分。
+- **F6**：`render_episode` 缺 `opportunity` 输出 `{}`；`render_missing_opportunity` 差分。
+- **F7**：`review_projection` 引用来源无 `content` 且 `facts` 假时默认 `""`；
+  `projection_missing_content` 差分。
+- **F8**：新增 `py_strip`（Python `str.isspace()` 集合：Unicode 空白 + U+001C..U+001F），
+  用于 `validate_decision` 文本/`opportunity` 事件与假设；`control_whitespace` 差分。
+- **F9**：新增 `episode::casefold`（常用折叠：`ß/ẞ→ss`、`ς→σ`、`µ→μ`、`ſ→s`、Latin
+  连字，普通字符走小写）；`search_casefold` 差分（`Straße`/`STRASSE`/`ss`）。完整
+  Unicode CaseFolding 表仍未内嵌（known-limit）。
+- **F10**：
+  1. Runner 透传：`RunOptions` 增 `model: Option<String>`、`client: Option<ClientSlot>`
+     （`Arc<dyn Any + Send + Sync>` 不透明客户端槽，backend 下转）；`RunRequest<'a>`
+     增 `model`、`client`、`on_progress: Option<ProgressCallback<'a>>` 并转发到每次
+     `run_research`（含 review 轮）；runner 仍在 `episode_decision` 调用同一回调。
+     单测断言 `model/client/on_progress` 透传与事件顺序；差分 `runner_partial`
+     断言 model 与 `tokens`/`episode_decision` 事件。
+     **兼容性**：`RunOptions`/`RunRequest` 新增字段（`RunOptions` 有 `Default`；
+     `RunRequest<'a>` 新增生命周期参数），直接构造 `RunRequest` 或穷举 `RunOptions`
+     字面量的外部代码需加 `<'_>`/`..Default::default()`；app 当前只用
+     `status/export/trajectory/assess`，未受影响。`RunReply`/`run_episode`/`export_episode`
+     签名未变。
+  2. `DataClientProvider::clock` 现通过 `EpisodeDataProvider::clock()` 供
+     `create_episode` 在未显式传 `options.clock` 时默认使用（`_today()`/`created_at` 与
+     provider 同源）；`FixtureProvider` 默认 `None`。
+  3. 资源路径：移除环境变量，固定多候选 `resource_path`（开发树 + 安装态可执行文件旁）；
+     新增 `load_default_protocol()`；打包要求把 `episode_pilot_sources.json` 与
+     `expert_protocol.json` 放到 `resources/qagent/knowledge/`（或 `knowledge/`）随二进制。
+  4. `load_protocol` 对齐 `expert._read_json(..., 32_000)`：缺文件 `FileNotFoundError`
+     Python 原文、>32k `研究资料超过大小上限`、非 UTF-8/无效 JSON `研究资料不是有效
+     UTF-8 JSON`、非 dict 或 `schema_version` 非 int 1 `研究资料版本无效`；
+     `load_protocol_forms` 差分 + 单测。`make_context` 将 `home` 解析为绝对路径写入
+     context。`bridge::record_tool_value` 的 `call_id` 改为 `&serde_json::Value`
+     （与 `agent.EpisodeBridge` 一致，字符串化存账）。
+  5. 仍未接线范围不变：app 只接 `status/export/assess`；`create/run`、真实
+     `agent.run_research` 循环、`EpisodeBridge` 真实运行、`DataClientProvider` 真实取数
+     未在此轮验证；`bridge::*` 仍未在真实 agent 循环中运行。
+
 ## Files
 
 - `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`
@@ -115,9 +172,10 @@ parse_py_date, format_date, date_to_days, days_to_date}`. The Python `_decimal`,
 - `_source_snapshot`: archive load/size (2 MB), `{"sources":...}` unwrap, `source_id` vs `id`
   fallback and append position, unique IDs/titles/150-char bound, timestamp validation,
   facts→content join (`"\n".join(str(statement))`), content 50 000 bound, final 2 MB default-dump
-  bound. `DefaultArchive` resolves `QAGENT_EPISODE_SOURCES`, then
-  `<manifest>/../../src/qagent/knowledge/episode_pilot_sources.json`, then the same relative
-  path from cwd.
+  bound. `DefaultArchive` uses fixed `resource_path("episode_pilot_sources.json")`
+  (`<manifest>/../../src/qagent/knowledge/...`, cwd `src/qagent/knowledge/...`, then packaged
+  `resources[/qagent]/knowledge/...` / `knowledge/...` next to the executable; no environment
+  override — see the REVIEW fix section).
 - Arithmetic: `Decimal(str(value))` (bool/non-finite rejected), exact 28-digit context for
   `_execute`/`_mark`/`_account_view`/`_metrics`/baselines; Python exponent-preserving
   account strings (`0E-12` etc.); sell-before-buy; `min(delta, cash/price/(1+FEE))`;
@@ -262,14 +320,14 @@ needs no Python.
   attempts; a crafted file with a recomputed digest but broken account/snapshot shapes returns
   `"Episode unavailable or invalid"` where Python might raise later `KeyError`/`TypeError`
   (same invalid outcome for normal tampering, tested).
-- **Casefold**: query tokenization uses Rust `to_lowercase` rather than full Unicode
-  `casefold` (`ß` → `ss` etc.); ASCII/Chinese query behavior is matched.
-- **Timestamp parser**: covers `YYYY-MM-DD` date-only (end of day +08:00), extended date/time
-  with `T`/space, fractional seconds ≤6 digits, `Z`, `±HH:MM`/`±HHMM`; obscure Python
-  `fromisoformat` forms (basic dates/times, week dates with time, comma fractions, offsets with
-  seconds, `±HH`) are rejected/limited by the shared `qagent_data::time::PyDateTime::from_iso`
-  subset, and naive strings are rejected as required. The default-archive timestamps
-  (`...Z`, dates) are covered.
+- **Casefold**: `episode::casefold` now folds `ß/ẞ→ss`, final sigma, micro sign, long s and
+  Latin ligatures after lowercasing; the full Unicode CaseFolding table is still not embedded
+  (remaining special folds are a known limit).
+- **Timestamp parser**: now an in-crate Python `datetime.fromisoformat` subset covering the
+  24-form probe (`+08`/`+0800`/`+08:00:00`, comma fractions, >6-digit truncation, basic and
+  ISO-week dates, `T`/space, blanks before offsets, uppercase `Z` only, `±HH`..`±HH:MM:SS`),
+  with naive strings rejected; obscure forms (offset fractional seconds, unusual separators)
+  remain outside the subset. The default-archive timestamps (`...Z`, dates) are covered.
 - **Failed atomic replace**: `os.replace` failure (simulated in `test_episode.py`) is not in
   the differential (no portable way to inject rename failure through the CLI); `atomic_replace`
   cleans its temp file on failure and the prior state is untouched by construction. State
@@ -296,3 +354,41 @@ Next step (lead): wire `qagent-agent`'s `EpisodeBridge` to `bridge::*` (with `pr
 + `arbitrary_precision` serde_json), adapt `agent.run_research` to `RunnerBackend` and
 `DataClientProvider` in the app, register this unit in `rust/MAP.md` with the numbers above,
 and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
+
+## 复审后数字（2026-12-20 22:18）与剩余项
+
+- `cargo test --offline`：**12 passed, 0 failed, 0 ignored** — lib 5（含新增 24 形态
+  `python_fromisoformat_forms_match_probe`）、`tests/episode_test.rs` 6（新增
+  `reviewer_boundaries_and_protocol_validation`，并在 runner 测试断言
+  `model/client/on_progress` 透传与事件）、`tests/golden.rs` 1（306 行离线回放，
+  ~9.8 s）。
+- `cargo clippy --offline --all-targets -- -D warnings`：**clean**；`cargo fmt -- --check`：
+  **clean**。
+- `tests/differential.py`：**46 场景 / 306 ops；306/306 一致，0 mismatch；166 条场景
+  断言通过；golden 306 行，5,148,477 bytes，stale 0，matches True**。新增/更新：
+  `review_projection_utf8`、`source_timestamp_forms`、`assess_timestamp_forms`、
+  `trajectory_list_positions`、`render_missing_opportunity`、`projection_missing_content`、
+  `control_whitespace`、`search_casefold`、`export_blocked`、`default_archive_env_ignore`、
+  `load_protocol_forms`、`runner_partial`（model + events）。差分进程设置了
+  `QAGENT_EPISODE_SOURCES=<envonly>` 以证明两语言都忽略它。
+- 原 Python 测试未改、未重跑（上轮基线 31+7 通过；本轮仅改 Rust/差分/fixture/golden）。
+- **剩余/未覆盖**：
+
+  - F9 仍非完整 Unicode casefold（无完整 CaseFolding 表）：`ß/ẞ`、`ς`、`µ`、`ſ`、Latin
+    连字之外的特殊折叠（如某些亚美尼亚/格鲁吉亚/切罗基字符、CJK 兼容）未覆盖；`search`
+    的普通大小写与测试的 `Straße` 已覆盖。属已知限制，差分的 `search_casefold` 只覆盖
+    上述映射。
+  - F4：`episode_exports` 为普通文件 → `FileExistsError` 已差分/单测；只读目录 →
+    `PermissionError`、`os.replace` 失败双路径文案未在差分覆盖（仅代码路径实现，未注入
+    失败）；Unix 文案用 `[Errno N]` 分支未在 Windows 实跑。
+  - F2：24 形态探针已覆盖；极端 `fromisoformat` 形态（ordinal 日期、offset 小数秒、
+    多字节分隔符等）未穷举；`_when` 非字符串/长度 >80 行为保持（>80 返回 None/拒绝）。
+  - F10：`bridge::*` 与 `EpisodeBridge` 仍未在真实 `qagent-agent` 循环运行（只由
+    `qagent-agent` 的 `preserve_order`+`arbitrary_precision` 配置与类型签名核对）；
+    `RunOptions.client` 是不透明 `Arc<dyn Any>`，`qagent-agent` 适配器需下转
+    `Arc<dyn ModelClient>` 或改用自身持有；`app` 仍未接 `create/run`；`DataClientProvider`
+    真实取数/日历错误未验证；安装态资源路径只实现候选搜索，未构建安装包验证。
+  - 既有“未覆盖”清单中的其余项仍有效：锁超时/跨进程、`os.replace` 状态注入、50MB/2MB/32KB
+    磁盘满边界、malformed-rehashed 状态的 panic 面（本轮未改 `_load`/`baseline` 的
+    `index-1`/`index-61` 越界风险；仅正常状态路径有测试）、超大整数 `py_eq`、真实模型/
+    SSE/工具缓存、未跑全量原 Python 测试。

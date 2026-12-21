@@ -1,0 +1,14 @@
+┌─ qagent 研究会话 ───────────────────────────────────────┐
+│ 输入问题，或输入 /help 查看会话命令。                    │
+└──────────────────────────────────────────────────────────┘
+模型：deepseek-flash | 配置来源：environment
+/context 查看上轮初始上下文；/thinking off 隐藏推理。推理在每次模型请求完成后显示。
+qagent [new]> 尚未提供持仓。示例：/portfolio {"cash":10000,"positions":[]}
+qagent [new]> 暂无历史会话。
+qagent [new]> []
+qagent [new]> 尚无请求；首轮发送后可查看。
+qagent [new]> 新会话尚无摘要或状态；发送问题后会建立。
+qagent [new]> 未知命令，输入 /help 查看可用命令。
+qagent [new]> 推理显示已关闭。
+qagent [new]> 已切换到新会话。
+qagent [new]> 

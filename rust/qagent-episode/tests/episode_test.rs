@@ -23,7 +23,10 @@ use qagent_episode::runtime::{
     dispatch_episode, finalize_context, initial_messages, load_protocol, make_context, record_tool,
     render_run, review_projection, QUESTION, REVIEW_QUESTION,
 };
-use qagent_episode::{analyze_episode, search_episode_evidence, set_episode_opportunity};
+use qagent_episode::{
+    analyze_episode, assess_episode, casefold, opportunity_value, render_episode,
+    search_episode_evidence, set_episode_opportunity, validate_decision,
+};
 use qagent_paper::Json;
 
 fn g<'a>(value: &'a Json, key: &str) -> &'a Json {
@@ -870,6 +873,7 @@ fn review_projection_bounds_and_independence() {
 struct TestBackend {
     calls: RefCell<Vec<(String, String, bool)>>,
     behavior: &'static str,
+    seen: RefCell<Vec<String>>,
 }
 
 impl RunnerBackend for TestBackend {
@@ -879,6 +883,15 @@ impl RunnerBackend for TestBackend {
             request.episode_id.clone(),
             request.stream,
         ));
+        self.seen.borrow_mut().push(format!(
+            "model={:?};client={};progress={}",
+            request.model,
+            request.client.is_some(),
+            request.on_progress.is_some()
+        ));
+        if let Some(callback) = request.on_progress {
+            callback("tokens", &object(vec![("backend", Json::Bool(true))]));
+        }
         if self.behavior == "foreign" {
             return Ok(RunReply {
                 run_id: "own".to_string(),
@@ -951,6 +964,7 @@ fn runner_partial_foreign_review_and_budget() {
         let backend = TestBackend {
             calls: RefCell::new(Vec::new()),
             behavior: "partial",
+            seen: RefCell::new(Vec::new()),
         };
         let error = run_episode(
             Path::new("unused-home"),
@@ -969,6 +983,7 @@ fn runner_partial_foreign_review_and_budget() {
     let foreign = TestBackend {
         calls: RefCell::new(Vec::new()),
         behavior: "foreign",
+        seen: RefCell::new(Vec::new()),
     };
     let batch = run_episode(
         &home,
@@ -994,20 +1009,24 @@ fn runner_partial_foreign_review_and_budget() {
     let partial = TestBackend {
         calls: RefCell::new(Vec::new()),
         behavior: "partial",
+        seen: RefCell::new(Vec::new()),
     };
-    let batch = run_episode(
-        &home,
-        &id,
-        &RunOptions {
-            steps: 60,
-            include_review: true,
-            stream: true,
-            ..Default::default()
-        },
-        &partial,
-        None,
-    )
-    .unwrap();
+    let events: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let progress = |kind: &str, _payload: &Json| events.borrow_mut().push(kind.to_string());
+    let options = RunOptions {
+        steps: 60,
+        include_review: true,
+        stream: true,
+        model: Some("synthetic-model".to_string()),
+        client: Some(Arc::new(7u8)),
+        ..Default::default()
+    };
+    let batch = run_episode(&home, &id, &options, &partial, Some(&progress)).unwrap();
+    assert_eq!(
+        partial.seen.borrow().as_slice(),
+        ["model=Some(\"synthetic-model\");client=true;progress=true"]
+    );
+    assert_eq!(events.borrow().as_slice(), ["tokens", "episode_decision"]);
     assert_eq!(num(g(&batch, "generated_steps")), 1.0);
     assert_eq!(text(g(&batch, "status")), "partial");
     assert_eq!(partial.calls.borrow().len(), 1);
@@ -1033,6 +1052,7 @@ fn runner_partial_foreign_review_and_budget() {
     let review_backend = TestBackend {
         calls: RefCell::new(Vec::new()),
         behavior: "review",
+        seen: RefCell::new(Vec::new()),
     };
     let batch = run_episode(
         &home2,
@@ -1063,4 +1083,495 @@ fn runner_partial_foreign_review_and_budget() {
     let _ = std::fs::remove_dir_all(&home);
     let _ = std::fs::remove_dir_all(&home2);
     let _ = QUESTION;
+}
+
+fn valid_trajectory_step(
+    portfolio_before: Json,
+    action: &str,
+    symbol: &str,
+    symbols: Vec<String>,
+) -> Json {
+    let ref_id = "metric:510300:2024-04-01:return_20d";
+    let mut decision = object(vec![
+        ("action", Json::Str(action.to_string())),
+        ("symbol", Json::Str(symbol.to_string())),
+        ("target_weight", Json::Float(0.0)),
+        ("reasoning_summary", Json::Str("理由".to_string())),
+        ("hypothesis", Json::Str("假设".to_string())),
+        (
+            "evidence_ids",
+            Json::Array(vec![Json::Str("m".to_string())]),
+        ),
+        (
+            "metric_refs",
+            Json::Array(vec![Json::Str(ref_id.to_string())]),
+        ),
+        (
+            "alternatives",
+            Json::Array(vec![
+                object(vec![
+                    ("action", Json::Str("buy".to_string())),
+                    ("reason", Json::Str("买".to_string())),
+                ]),
+                object(vec![
+                    ("action", Json::Str("hold".to_string())),
+                    ("reason", Json::Str("持".to_string())),
+                ]),
+                object(vec![
+                    ("action", Json::Str("wait".to_string())),
+                    ("reason", Json::Str("等".to_string())),
+                ]),
+            ]),
+        ),
+        (
+            "risk_plan",
+            object(vec![
+                ("invalidation", Json::Str("反证".to_string())),
+                (
+                    "exit_conditions",
+                    Json::Array(vec![Json::Str("退出".to_string())]),
+                ),
+                (
+                    "review_triggers",
+                    Json::Array(vec![Json::Str("重查".to_string())]),
+                ),
+            ]),
+        ),
+        (
+            "management",
+            object(vec![
+                ("what_changed", Json::Str("变化".to_string())),
+                ("prior_thesis_status", Json::Str("new".to_string())),
+                ("why_action_now", Json::Str("现在".to_string())),
+            ]),
+        ),
+        ("uncertainties", Json::Array(Vec::new())),
+    ]);
+    if action == "sell" {
+        set_key(&mut decision, "target_weight", Json::Float(0.0));
+    }
+    object(vec![
+        ("episode_id", Json::Str("e".repeat(32))),
+        ("sample_origin", Json::Str("synthetic_test".to_string())),
+        (
+            "opportunity",
+            object(vec![
+                ("trigger", Json::Str("事件".to_string())),
+                ("hypothesis", Json::Str("假设".to_string())),
+            ]),
+        ),
+        (
+            "symbols",
+            Json::Array(symbols.into_iter().map(Json::Str).collect()),
+        ),
+        (
+            "steps",
+            Json::Array(vec![object(vec![
+                ("step_id", Json::Str("s1".to_string())),
+                ("as_of", Json::Str("2024-04-01".to_string())),
+                ("execution_date", Json::Str("2024-04-02".to_string())),
+                ("decision", decision),
+                ("portfolio_before", portfolio_before),
+                (
+                    "portfolio_after",
+                    object(vec![("positions", Json::Object(Vec::new()))]),
+                ),
+                (
+                    "fills",
+                    Json::Array(vec![object(vec![
+                        ("symbol", Json::Str(symbol.to_string())),
+                        ("side", Json::Str("buy".to_string())),
+                        ("quantity", Json::float(1.0)),
+                        ("price", Json::float(10.0)),
+                    ])]),
+                ),
+                (
+                    "tools",
+                    Json::Array(vec![object(vec![
+                        ("call_id", Json::Str("c1".to_string())),
+                        ("name", Json::Str("episode_analyze".to_string())),
+                        ("status", Json::Str("success".to_string())),
+                        ("as_of", Json::Str("2024-04-01".to_string())),
+                        (
+                            "result",
+                            object(vec![
+                                ("source_id", Json::Str("m".to_string())),
+                                (
+                                    "metric_refs",
+                                    Json::Array(vec![Json::Str(ref_id.to_string())]),
+                                ),
+                                ("metrics", object(vec![("return_20d", Json::float(1.0))])),
+                            ]),
+                        ),
+                    ])]),
+                ),
+                (
+                    "evidence",
+                    Json::Array(vec![object(vec![
+                        ("source_id", Json::Str("m".to_string())),
+                        ("title", Json::Str("资料".to_string())),
+                        ("available_at", Json::Str("2024-04-01".to_string())),
+                        (
+                            "facts",
+                            Json::Array(vec![object(vec![(
+                                "statement",
+                                Json::Str("事实".to_string()),
+                            )])]),
+                        ),
+                    ])]),
+                ),
+                (
+                    "metrics",
+                    object(vec![(
+                        ref_id,
+                        object(vec![
+                            ("value", Json::float(1.0)),
+                            ("as_of", Json::Str("2024-04-01".to_string())),
+                        ]),
+                    )]),
+                ),
+                (
+                    "generation",
+                    object(vec![
+                        ("run_id", Json::Str("r".to_string())),
+                        ("model", Json::Str("m".to_string())),
+                    ]),
+                ),
+            ])]),
+        ),
+        (
+            "result",
+            object(vec![("status", Json::Str("active".to_string()))]),
+        ),
+        ("program_result", Json::Null),
+        ("review", Json::Null),
+    ])
+}
+
+#[test]
+fn reviewer_boundaries_and_protocol_validation() {
+    // F1: characters, not bytes, bound the review projection.
+    let step_with_reasoning = |reasoning: String| {
+        object(vec![
+            ("episode_id", Json::Str("e".repeat(32))),
+            ("sample_origin", Json::Str("synthetic_test".to_string())),
+            (
+                "steps",
+                Json::Array(vec![object(vec![
+                    ("step_id", Json::Str("s1".to_string())),
+                    ("as_of", Json::Str("2024-04-01".to_string())),
+                    (
+                        "decision",
+                        object(vec![
+                            ("reasoning_summary", Json::Str(reasoning)),
+                            ("evidence_ids", Json::Array(Vec::new())),
+                            ("metric_refs", Json::Array(Vec::new())),
+                        ]),
+                    ),
+                    ("metrics", Json::Object(Vec::new())),
+                    ("evidence", Json::Array(Vec::new())),
+                ])]),
+            ),
+        ])
+    };
+    let projected = review_projection(
+        &step_with_reasoning("决策依据".repeat(12_000)),
+        &object(vec![("counterfactuals", Json::Array(Vec::new()))]),
+    )
+    .unwrap();
+    let projected_step = &arr(g(g(&projected, "trajectory"), "steps"))[0];
+    assert_eq!(
+        g(g(projected_step, "decision"), "reasoning_summary")
+            .as_str()
+            .unwrap()
+            .chars()
+            .count(),
+        48_000
+    );
+    let error = review_projection(
+        &step_with_reasoning("决策依据".repeat(30_000)),
+        &object(vec![("counterfactuals", Json::Array(Vec::new()))]),
+    )
+    .unwrap_err();
+    assert!(error.message().contains("分段审阅"));
+    // F6/F7: external-trajectory defaults.
+    let rendered = render_episode(
+        &object(vec![
+            ("episode_id", Json::Str("e".repeat(32))),
+            ("sample_origin", Json::Str("synthetic_test".to_string())),
+            ("steps", Json::Array(Vec::new())),
+        ]),
+        None,
+    )
+    .unwrap();
+    assert!(rendered.contains("## 机会发现\n\n{}\n"));
+    let projected = review_projection(
+        &object(vec![
+            ("episode_id", Json::Str("e".repeat(32))),
+            (
+                "steps",
+                Json::Array(vec![object(vec![
+                    ("step_id", Json::Str("s1".to_string())),
+                    ("as_of", Json::Str("2024-04-01".to_string())),
+                    (
+                        "decision",
+                        object(vec![
+                            (
+                                "evidence_ids",
+                                Json::Array(vec![Json::Str("cit".to_string())]),
+                            ),
+                            ("metric_refs", Json::Array(Vec::new())),
+                        ]),
+                    ),
+                    ("metrics", Json::Object(Vec::new())),
+                    (
+                        "evidence",
+                        Json::Array(vec![object(vec![
+                            ("source_id", Json::Str("cit".to_string())),
+                            ("title", Json::Str("t".to_string())),
+                            ("available_at", Json::Str("2024-04-01".to_string())),
+                            ("url", Json::Str("u".to_string())),
+                        ])]),
+                    ),
+                ])]),
+            ),
+        ]),
+        &object(vec![("counterfactuals", Json::Array(Vec::new()))]),
+    )
+    .unwrap();
+    assert_eq!(
+        text(g(
+            g(g(g(&projected, "trajectory"), "cited_sources"), "cit"),
+            "content"
+        )),
+        ""
+    );
+
+    // F5: list positions / dict rows missing quantity count as zero.
+    let a = valid_trajectory_step(
+        object(vec![
+            (
+                "positions",
+                Json::Array(vec![object(vec![
+                    ("symbol", Json::Str("510300".to_string())),
+                    ("quantity", Json::int(100)),
+                ])]),
+            ),
+            ("actual_weights", object(vec![("510300", Json::float(0.5))])),
+        ]),
+        "sell",
+        "159915",
+        vec!["510300".to_string(), "159915".to_string()],
+    );
+    let assessed = assess_episode(&a, None).unwrap();
+    assert_eq!(
+        g(g(&assessed, "checks"), "decisions_valid").as_bool(),
+        Some(false)
+    );
+    assert!(g(&assessed, "gaps")
+        .dumps()
+        .contains("no position to manage"));
+    let b = valid_trajectory_step(
+        object(vec![
+            (
+                "positions",
+                object(vec![(
+                    "510300",
+                    object(vec![
+                        ("symbol", Json::Str("510300".to_string())),
+                        ("weight", Json::float(0.5)),
+                    ]),
+                )]),
+            ),
+            ("actual_weights", object(vec![("510300", Json::float(0.5))])),
+        ]),
+        "sell",
+        "510300",
+        vec!["510300".to_string()],
+    );
+    let assessed = assess_episode(&b, None).unwrap();
+    assert_eq!(
+        g(g(&assessed, "checks"), "decisions_valid").as_bool(),
+        Some(false)
+    );
+    let c = valid_trajectory_step(
+        object(vec![(
+            "positions",
+            Json::Array(vec![object(vec![
+                ("symbol", Json::Str("510300".to_string())),
+                ("quantity", Json::int(100)),
+            ])]),
+        )]),
+        "sell",
+        "510300",
+        vec!["510300".to_string(), "159915".to_string()],
+    );
+    let portfolio_step = &arr(g(&c, "steps"))[0];
+    assert!(portfolio_step.get("portfolio_before").is_some());
+    assert_eq!(
+        g(
+            g(&assess_episode(&c, None).unwrap(), "checks"),
+            "final_position_flat"
+        )
+        .as_bool(),
+        Some(true)
+    );
+
+    // F8: Python str.strip control whitespace vs Rust trim.
+    let mut ctrl = object(vec![
+        ("action", Json::Str("wait".to_string())),
+        ("symbol", Json::Str("510300".to_string())),
+        ("target_weight", Json::Null),
+        ("reasoning_summary", Json::Str("\u{1c}".to_string())),
+        ("hypothesis", Json::Str("h".to_string())),
+        ("evidence_ids", Json::Array(Vec::new())),
+        ("metric_refs", Json::Array(Vec::new())),
+        (
+            "alternatives",
+            Json::Array(vec![
+                object(vec![
+                    ("action", Json::Str("buy".to_string())),
+                    ("reason", Json::Str("买".to_string())),
+                ]),
+                object(vec![
+                    ("action", Json::Str("hold".to_string())),
+                    ("reason", Json::Str("持".to_string())),
+                ]),
+                object(vec![
+                    ("action", Json::Str("wait".to_string())),
+                    ("reason", Json::Str("等".to_string())),
+                ]),
+            ]),
+        ),
+        (
+            "risk_plan",
+            object(vec![
+                ("invalidation", Json::Str("反".to_string())),
+                ("exit_conditions", Json::Str("退".to_string())),
+                ("review_triggers", Json::Str("查".to_string())),
+            ]),
+        ),
+        (
+            "management",
+            object(vec![
+                ("what_changed", Json::Str("变".to_string())),
+                ("prior_thesis_status", Json::Str("new".to_string())),
+                ("why_action_now", Json::Str("现".to_string())),
+            ]),
+        ),
+        ("uncertainties", Json::Array(Vec::new())),
+    ]);
+    let symbols: std::collections::HashSet<String> = ["510300".to_string()].into_iter().collect();
+    let empty: std::collections::HashSet<String> = std::collections::HashSet::new();
+    assert!(validate_decision(&ctrl, &symbols, &empty, &empty, None)
+        .unwrap_err()
+        .message()
+        .contains("reasoning_summary"));
+    set_key(
+        &mut ctrl,
+        "reasoning_summary",
+        Json::Str("理由".to_string()),
+    );
+    set_key(&mut ctrl, "hypothesis", Json::Str("\u{1c}".to_string()));
+    assert!(validate_decision(&ctrl, &symbols, &empty, &empty, None)
+        .unwrap_err()
+        .message()
+        .contains("hypothesis"));
+    assert!(opportunity_value(Some(&object(vec![
+        ("event", Json::Str("\u{1c}".to_string())),
+        ("hypothesis", Json::Str("h".to_string()))
+    ])))
+    .is_err());
+    assert!(opportunity_value(Some(&object(vec![
+        ("event", Json::Str("\u{85}".to_string())),
+        ("hypothesis", Json::Str("h".to_string()))
+    ])))
+    .is_err());
+
+    // F9: common casefold folds.
+    assert_eq!(casefold("Straße"), "strasse");
+    assert_eq!(casefold("STRASSE"), "strasse");
+    let home = temp_home("casefold");
+    let symbols_arr = ["510300"];
+    let created = create(
+        &home,
+        frames(&symbols_arr),
+        &symbols_arr,
+        2,
+        vec![object(vec![
+            ("id", Json::Str("s1".to_string())),
+            ("title", Json::Str("Straße".to_string())),
+            (
+                "available_at",
+                Json::Str("2024-04-01T10:00:00+08:00".to_string()),
+            ),
+            ("content", Json::Str("die Straße ist lang".to_string())),
+        ])],
+    );
+    let id = text(g(&created, "episode_id"));
+    assert_eq!(
+        text(
+            &arr(g(
+                &search_episode_evidence(&home, id, "STRASSE", 8).unwrap(),
+                "source_ids"
+            ))[0]
+        ),
+        "s1"
+    );
+    assert_eq!(
+        text(
+            &arr(g(
+                &search_episode_evidence(&home, id, "ss", 8).unwrap(),
+                "source_ids"
+            ))[0]
+        ),
+        "s1"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+
+    // F4: export blocked by a regular file maps to FileExistsError with Python-style text.
+    let home = temp_home("export-blocked");
+    let created = create(&home, frames(&symbols_arr), &symbols_arr, 1, Vec::new());
+    let id = text(g(&created, "episode_id"));
+    std::fs::write(home.join("episode_exports"), b"block").unwrap();
+    let error = export_episode(&home, id).unwrap_err();
+    assert_eq!(error.class_name(), "FileExistsError");
+    assert!(
+        error.message().contains("episode_exports"),
+        "{}",
+        error.message()
+    );
+    assert!(
+        error.message().starts_with("[WinError 183]") || error.message().starts_with("[Errno 17]"),
+        "{}",
+        error.message()
+    );
+    std::fs::remove_file(home.join("episode_exports")).unwrap();
+    export_episode(&home, id).unwrap();
+
+    // F10.4: protocol loading mirrors expert._read_json (missing/malformed/version/size).
+    let missing = load_protocol(&home.join("missing.json")).unwrap_err();
+    assert_eq!(missing.class_name(), "FileNotFoundError");
+    std::fs::write(home.join("bad.json"), "{bad").unwrap();
+    assert_eq!(
+        load_protocol(&home.join("bad.json")).unwrap_err().message(),
+        "研究资料不是有效 UTF-8 JSON"
+    );
+    std::fs::write(home.join("schema.json"), r#"{"schema_version": 2}"#).unwrap();
+    assert_eq!(
+        load_protocol(&home.join("schema.json"))
+            .unwrap_err()
+            .message(),
+        "研究资料版本无效"
+    );
+    std::fs::write(
+        home.join("big.json"),
+        format!(r#"{{"schema_version": 1, "x": "{}"}}"#, "y".repeat(33_000)),
+    )
+    .unwrap();
+    assert_eq!(
+        load_protocol(&home.join("big.json")).unwrap_err().message(),
+        "研究资料超过大小上限"
+    );
+    let _ = std::fs::remove_dir_all(&home);
 }

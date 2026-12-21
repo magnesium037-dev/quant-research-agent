@@ -62,6 +62,58 @@ pub fn hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Format a Rust `std::io::Error` like the native Python exception `OSError` subclass would
+/// render (`[WinError N] message: 'path'` / `[Errno N] message: 'path'`), with the Python
+/// class name (`FileExistsError`, `PermissionError`, `FileNotFoundError`, else `OSError`).
+pub fn python_os_error(
+    error: &std::io::Error,
+    path: Option<&Path>,
+    target: Option<&Path>,
+) -> EpisodeError {
+    let class = match error.kind() {
+        std::io::ErrorKind::AlreadyExists => "FileExistsError",
+        std::io::ErrorKind::PermissionDenied => "PermissionError",
+        std::io::ErrorKind::NotFound => "FileNotFoundError",
+        _ => "OSError",
+    };
+    let message = match error.raw_os_error() {
+        Some(code) if class == "FileNotFoundError" => {
+            format!("[Errno {code}] No such file or directory")
+        }
+        Some(code) => {
+            let text = error.to_string();
+            let suffix = format!(" (os error {code})");
+            let text = text.strip_suffix(&suffix).unwrap_or(&text);
+            if cfg!(windows) {
+                format!("[WinError {code}] {text}")
+            } else {
+                format!("[Errno {code}] {text}")
+            }
+        }
+        None => error.to_string(),
+    };
+    // Python OSError renders `filename` through `repr`-like quoting (backslashes doubled
+    // on Windows).
+    let quote = |value: &Path| {
+        format!(
+            "'{}'",
+            value
+                .display()
+                .to_string()
+                .replace('\\', "\\\\")
+                .replace('\'', "\\'")
+        )
+    };
+    let message = match (path, target) {
+        (Some(path), Some(target)) => {
+            format!("{message}: {} -> {}", quote(path), quote(target))
+        }
+        (Some(path), None) => format!("{message}: {}", quote(path)),
+        _ => message,
+    };
+    EpisodeError::new(class, message)
+}
+
 fn is_symlink(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .map(|meta| meta.file_type().is_symlink())

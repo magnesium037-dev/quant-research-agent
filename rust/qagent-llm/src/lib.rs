@@ -43,14 +43,21 @@ pub use client::{
     streamed_request, ClientOptions, ModelClient, OpenAiClient,
 };
 pub use config::{
-    model_config, resolve_client_config, system_home_dir, ClientConfig, ConfigSource,
-    MemoryConfigSource, ModelConfig, SystemConfigSource, DEFAULT_BASE_URL, DEFAULT_MODEL,
-    MODEL_ALIASES,
+    model_config, normalize_home_path, resolve_client_config, system_home_dir, ClientConfig,
+    ConfigSource, MemoryConfigSource, ModelConfig, SystemConfigSource, DEFAULT_BASE_URL,
+    DEFAULT_MODEL, MODEL_ALIASES,
 };
 pub use endpoint::{chat_completions_endpoint, validate_base_url, PORT_MESSAGE, URL_RULE_MESSAGE};
-pub use error::{ModelError, SafeDiagnostic, MAX_CONTEXT, MAX_TOOL_ARGUMENTS, MAX_TOOL_CALLS};
+pub use error::{
+    ModelError, SafeDiagnostic, MAX_CONTEXT, MAX_TOOL_ARGUMENTS, MAX_TOOL_CALLS,
+    PROBE_FAILED_MESSAGE,
+};
 pub use probe::probe_tools;
-pub use pyjson::{canonical, dumps, format_python_float, loads, DumpOptions};
+pub use pyjson::{
+    canonical, decode_response_text, decode_utf8_strict, dumps, format_python_float,
+    format_python_str_float, integer_value, loads, loads_bytes, parse_python_int, py_str,
+    py_truthy, py_type_name, DumpOptions,
+};
 pub use redact::{clean, encoded, stream_preview, Redactor};
 pub use runtime::{
     BoxFuture, CancelToken, Clock, FixedClock, ManualClock, NoopSleeper, RecordingSleeper,

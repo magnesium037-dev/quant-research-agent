@@ -1,15 +1,17 @@
 //! Offline differential driver: reads JSONL cases from stdin, writes Python-compatible
 //! canonical JSON result lines to stdout. Used by `tests/differential.py` and
-//! `tests/golden.rs`; the transport is always the scripted offline double, so no network
-//! (beyond loopback on the Python side) is used.
+//! `tests/golden.rs`; the transport is always the scripted offline double, so no network is
+//! used. Inputs are parsed with the crate's CPython-compatible JSON decoder (so NaN etc. can
+//! be passed); outputs are canonical JSON with `allow_nan=True`.
 
 use std::sync::{Arc, Mutex};
 
 use qagent_llm::{
-    canonical, chat_completions_endpoint, client_with_transport, model_config,
-    resolve_client_config, CancelToken, ChatRequest, ClientConfig, ClientOptions, Clock,
-    DumpOptions, HttpTransport, MemoryConfigSource, ModelEvent, NoopSleeper, Redactor,
-    ScriptedReply, ScriptedTransport, SequenceClock, StreamRequest, SystemClock,
+    canonical, chat_completions_endpoint, client_with_transport, loads, model_config,
+    normalize_home_path, probe_tools, py_str, py_truthy, resolve_client_config, CancelToken,
+    ChatRequest, ClientConfig, ClientOptions, Clock, DumpOptions, MemoryConfigSource, ModelError,
+    ModelEvent, NoopSleeper, Redactor, SafeDiagnostic, ScriptedReply, ScriptedTransport,
+    SequenceClock, StreamRequest, SystemClock,
 };
 use serde_json::{Map, Value};
 
@@ -26,7 +28,45 @@ fn hex_decode(text: &str) -> Vec<u8> {
     out
 }
 
-fn project_error(error: &qagent_llm::ModelError) -> Value {
+fn safe_value(diagnostic: SafeDiagnostic) -> Value {
+    let mut map = Map::new();
+    map.insert("exception".to_string(), Value::String(diagnostic.exception));
+    map.insert(
+        "http_status".to_string(),
+        diagnostic
+            .http_status
+            .map(Value::from)
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "error_code".to_string(),
+        diagnostic
+            .error_code
+            .map(Value::String)
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "error_type".to_string(),
+        diagnostic
+            .error_type
+            .map(Value::String)
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "retry_after_seconds".to_string(),
+        diagnostic
+            .retry_after_seconds
+            .map(Value::String)
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "mentions".to_string(),
+        Value::Array(diagnostic.mentions.into_iter().map(Value::String).collect()),
+    );
+    Value::Object(map)
+}
+
+fn project_error(error: &ModelError) -> Value {
     let mut map = Map::new();
     map.insert(
         "class".to_string(),
@@ -37,6 +77,7 @@ fn project_error(error: &qagent_llm::ModelError) -> Value {
         "is_value_error".to_string(),
         Value::Bool(error.is_value_error()),
     );
+    map.insert("safe".to_string(), safe_value(error.safe_diagnostic()));
     Value::Object(map)
 }
 
@@ -57,8 +98,21 @@ fn env_map(input: &Value) -> std::collections::BTreeMap<String, String> {
 
 fn source_from_input(input: &Value) -> MemoryConfigSource {
     let mut source = MemoryConfigSource::new().with_env_map(env_map(input));
-    if let Some(home) = input.get("home").and_then(Value::as_str) {
-        source = source.with_home(home);
+    if input
+        .get("use_env_home")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        // Reproduce ntpath.expanduser on the scripted environment: USERPROFILE when present
+        // (even empty), else HOMEDRIVE + HOMEPATH, else no home (RuntimeError).
+        if let Some(profile) = source.env.get("USERPROFILE").cloned() {
+            source = source.with_home(profile);
+        } else if let Some(home_path) = source.env.get("HOMEPATH").cloned() {
+            let drive = source.env.get("HOMEDRIVE").cloned().unwrap_or_default();
+            source = source.with_home(format!("{drive}{home_path}"));
+        }
+    } else if let Some(home) = input.get("home").and_then(Value::as_str) {
+        source = source.with_home(normalize_home_path(home.into()));
     }
     if let Some(files) = input.get("files").and_then(Value::as_object) {
         for (path, text) in files {
@@ -71,24 +125,18 @@ fn source_from_input(input: &Value) -> MemoryConfigSource {
 }
 
 fn op_config(input: &Value) -> Value {
-    let source = source_from_input(input);
+    let mut source = source_from_input(input);
+    let first = model_config(&source);
     let mut out = Map::new();
-    match model_config(&source) {
+    match &first {
         Ok(config) => {
             let mut map = Map::new();
             map.insert("ok".to_string(), Value::Bool(true));
-            map.insert(
-                "base_url".to_string(),
-                Value::String(config.base_url.clone()),
-            );
-            map.insert("model".to_string(), Value::String(config.model.clone()));
+            map.insert("base_url".to_string(), config.base_url.clone());
+            map.insert("model".to_string(), config.model.clone());
             map.insert(
                 "api_key".to_string(),
-                config
-                    .api_key
-                    .clone()
-                    .map(Value::String)
-                    .unwrap_or(Value::Null),
+                config.api_key.clone().unwrap_or(Value::Null),
             );
             map.insert("source".to_string(), Value::String(config.source.clone()));
             out.insert("config".to_string(), Value::Object(map));
@@ -96,8 +144,17 @@ fn op_config(input: &Value) -> Value {
         Err(error) => {
             let mut map = Map::new();
             map.insert("ok".to_string(), Value::Bool(false));
-            map.insert("error".to_string(), project_error(&error));
+            map.insert("error".to_string(), project_error(error));
             out.insert("config".to_string(), Value::Object(map));
+        }
+    }
+    // Emulate Python's `os.environ.setdefault("LLM_API_KEY", str(values["api_key"]))` before
+    // `client_from_env` calls `model_config()` a second time.
+    if let Ok(config) = &first {
+        if let Some(key) = &config.api_key {
+            if py_truthy(key) && !source.env.contains_key("LLM_API_KEY") {
+                source.env.insert("LLM_API_KEY".to_string(), py_str(key));
+            }
         }
     }
     match resolve_client_config(&source) {
@@ -106,9 +163,14 @@ fn op_config(input: &Value) -> Value {
             map.insert("ok".to_string(), Value::Bool(true));
             map.insert("base_url".to_string(), Value::String(config.base_url));
             map.insert("endpoint".to_string(), Value::String(config.endpoint));
-            map.insert("model".to_string(), Value::String(config.model));
+            // Python's client output reports the first model_config() call's model/source.
+            let (model, origin) = match &first {
+                Ok(first_config) => (first_config.model.clone(), first_config.source.clone()),
+                Err(_) => (config.model.clone(), config.source.clone()),
+            };
+            map.insert("model".to_string(), model);
             map.insert("api_key".to_string(), Value::String(config.api_key));
-            map.insert("source".to_string(), Value::String(config.source));
+            map.insert("source".to_string(), Value::String(origin));
             map.insert(
                 "max_retries".to_string(),
                 Value::from(qagent_llm::MAX_RETRIES),
@@ -164,13 +226,19 @@ fn op_redact(input: &Value) -> Value {
     match redactor.clean(&value) {
         Ok(cleaned) => {
             out.insert("clean".to_string(), cleaned);
-            out.insert(
-                "encoded".to_string(),
-                Value::String(redactor.encoded(&value).expect("encoded")),
-            );
+            match redactor.encoded(&value) {
+                Ok(encoded) => {
+                    out.insert("encoded".to_string(), Value::String(encoded));
+                }
+                Err(error) => {
+                    out.insert("error".to_string(), project_error(&error));
+                    return Value::Object(out);
+                }
+            }
         }
         Err(error) => {
             out.insert("error".to_string(), project_error(&error));
+            return Value::Object(out);
         }
     }
     let previews = input
@@ -212,7 +280,7 @@ fn op_sse(input: &Value) -> Value {
         .unwrap_or_default();
     let mut decoder = SseDecoder::new();
     let mut events = Vec::new();
-    let mut failure: Option<qagent_llm::ModelError> = None;
+    let mut failure: Option<ModelError> = None;
     'outer: for chunk in &chunks {
         match decoder.feed(chunk) {
             Ok(mut produced) => events.append(&mut produced),
@@ -256,7 +324,7 @@ fn op_sse(input: &Value) -> Value {
                         );
                         map.insert(
                             "retry".to_string(),
-                            event.retry.map(Value::from).unwrap_or(Value::Null),
+                            event.retry.clone().unwrap_or(Value::Null),
                         );
                         Value::Object(map)
                     })
@@ -295,32 +363,26 @@ fn request_view(transport: &ScriptedTransport) -> Value {
     Value::Object(map)
 }
 
-fn build_options(_input: &Value, clock: Arc<dyn Clock>, redactor: Redactor) -> ClientOptions {
-    ClientOptions {
-        clock,
-        sleeper: Arc::new(NoopSleeper),
-        use_proxy: false,
-        redactor: Some(redactor),
-        ..ClientOptions::default()
-    }
-}
-
 fn client_for(
     input: &Value,
-    transport: Arc<dyn HttpTransport>,
+    transport: Arc<dyn qagent_llm::HttpTransport>,
     clock: Arc<dyn Clock>,
-) -> Option<qagent_llm::OpenAiClient> {
+    model: &str,
+) -> qagent_llm::OpenAiClient {
     let env = env_map(input);
     let api_key = env.get("LLM_API_KEY").cloned().unwrap_or_default();
     let feishu = env.get("FEISHU_APP_SECRET").cloned().unwrap_or_default();
-    let model = input.get("model").and_then(Value::as_str).unwrap_or("fake");
-    let config = ClientConfig::new("http://127.0.0.1:18789/v1", model, api_key, "test").ok()?;
-    let options = build_options(
-        input,
+    let config = ClientConfig::new("http://127.0.0.1:18789/v1", model, api_key.clone(), "test")
+        .expect("scripted client config");
+    let options = ClientOptions {
         clock,
-        Redactor::new(env.get("LLM_API_KEY").cloned().unwrap_or_default(), feishu),
-    );
-    Some(client_with_transport(config, transport, options))
+        sleeper: Arc::new(NoopSleeper),
+        use_proxy: false,
+        tls_trust_env: false,
+        redactor: Some(Redactor::new(api_key, feishu)),
+        ..ClientOptions::default()
+    };
+    client_with_transport(config, transport, options)
 }
 
 fn clock_from(input: &Value) -> Arc<dyn Clock> {
@@ -367,14 +429,7 @@ async fn op_stream(input: &Value) -> Value {
         env.get("FEISHU_APP_SECRET").cloned().unwrap_or_default(),
     );
     let clock = clock_from(input);
-    let Some(client) = client_for(input, transport.clone(), clock) else {
-        let mut out = Map::new();
-        out.insert(
-            "setup_error".to_string(),
-            Value::String("bad client config".to_string()),
-        );
-        return Value::Object(out);
-    };
+    let client = client_for(input, transport.clone(), clock, &model);
     let cancel = CancelToken::new();
     let cancel_on_first = input
         .get("cancel_on_first_stream_event")
@@ -387,8 +442,15 @@ async fn op_stream(input: &Value) -> Value {
     let sink = move |event: ModelEvent| {
         let kind = event.kind().to_string();
         let value = event.value();
-        let cleaned = sink_redactor.clean(&value).expect("clean event");
-        let payload = qagent_llm::dumps(&cleaned, &DumpOptions::compact()).expect("dumps event");
+        let payload = match sink_redactor.clean(&value) {
+            Ok(cleaned) => qagent_llm::dumps(&cleaned, &DumpOptions::compact_python())
+                .unwrap_or_else(|_| "null".to_string()),
+            Err(_error) => qagent_llm::dumps(
+                &Value::String("clean-error".to_string()),
+                &DumpOptions::compact_python(),
+            )
+            .unwrap_or_else(|_| "null".to_string()),
+        };
         events_sink
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
@@ -421,13 +483,10 @@ async fn op_stream(input: &Value) -> Value {
     match outcome {
         Ok(message) => {
             let mut result = Map::new();
-            result.insert("content".to_string(), Value::String(message.content));
+            result.insert("content".to_string(), message.content);
             result.insert(
                 "reasoning_content".to_string(),
-                message
-                    .reasoning_content
-                    .map(Value::String)
-                    .unwrap_or(Value::Null),
+                message.reasoning_content.unwrap_or(Value::Null),
             );
             result.insert(
                 "tool_calls".to_string(),
@@ -437,20 +496,14 @@ async fn op_stream(input: &Value) -> Value {
                         .iter()
                         .map(|call| {
                             let mut map = Map::new();
-                            map.insert(
-                                "id".to_string(),
-                                call.id.clone().map(Value::String).unwrap_or(Value::Null),
-                            );
+                            map.insert("id".to_string(), call.id.clone().unwrap_or(Value::Null));
                             map.insert(
                                 "name".to_string(),
-                                call.name.clone().map(Value::String).unwrap_or(Value::Null),
+                                call.name.clone().unwrap_or(Value::Null),
                             );
                             map.insert(
                                 "arguments".to_string(),
-                                call.arguments
-                                    .clone()
-                                    .map(Value::String)
-                                    .unwrap_or(Value::Null),
+                                call.arguments.clone().unwrap_or(Value::Null),
                             );
                             Value::Object(map)
                         })
@@ -468,24 +521,20 @@ async fn op_stream(input: &Value) -> Value {
     Value::Object(out)
 }
 
-async fn op_nonstream(input: &Value) -> Value {
-    let model = input
-        .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("fake")
-        .to_string();
-    let messages = input
-        .get("messages")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let status = input.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
-    let body_text = input
+fn body_bytes(input: &Value) -> Vec<u8> {
+    if let Some(hex) = input.get("body_hex").and_then(Value::as_str) {
+        return hex_decode(hex);
+    }
+    input
         .get("body_text")
         .and_then(Value::as_str)
         .unwrap_or("")
-        .to_string();
-    let headers: Vec<(String, String)> = input
+        .as_bytes()
+        .to_vec()
+}
+
+fn body_headers(input: &Value) -> Vec<(String, String)> {
+    input
         .get("headers")
         .and_then(Value::as_object)
         .map(|object| {
@@ -498,18 +547,25 @@ async fn op_nonstream(input: &Value) -> Value {
                 })
                 .collect()
         })
+        .unwrap_or_default()
+}
+
+async fn op_nonstream(input: &Value) -> Value {
+    let model = input
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("fake")
+        .to_string();
+    let messages = input
+        .get("messages")
+        .and_then(Value::as_array)
+        .cloned()
         .unwrap_or_default();
-    let reply = ScriptedReply::status(status, headers, body_text.into_bytes());
+    let status = input.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
+    let reply = ScriptedReply::status(status, body_headers(input), body_bytes(input));
     let transport = Arc::new(ScriptedTransport::new([reply]));
     let clock = clock_from(input);
-    let Some(client) = client_for(input, transport.clone(), clock) else {
-        let mut out = Map::new();
-        out.insert(
-            "setup_error".to_string(),
-            Value::String("bad client config".to_string()),
-        );
-        return Value::Object(out);
-    };
+    let client = client_for(input, transport.clone(), clock, &model);
     let mut request = ChatRequest::new(model, messages);
     if let Some(tools) = input.get("tools").and_then(Value::as_array) {
         request.tools = Some(tools.clone());
@@ -532,104 +588,101 @@ async fn op_nonstream(input: &Value) -> Value {
     let mut out = Map::new();
     out.insert("request".to_string(), request_view(&transport));
     match outcome {
-        Ok(response) => match response.usage_dump() {
-            Err(error) => {
-                out.insert("result".to_string(), Value::Null);
-                out.insert("error".to_string(), project_error(&error));
-            }
-            Ok(usage) => match response.first_choice() {
+        Ok(response) => {
+            let usage = match response.usage_dump() {
+                Ok(usage) => usage,
                 Err(error) => {
                     out.insert("result".to_string(), Value::Null);
                     out.insert("error".to_string(), project_error(&error));
+                    return Value::Object(out);
                 }
-                Ok(choice) => {
-                    if choice
-                        .message
-                        .tool_calls
+            };
+            let choice = match response.first_choice() {
+                Ok(choice) => choice,
+                Err(error) => {
+                    out.insert("result".to_string(), Value::Null);
+                    out.insert("error".to_string(), project_error(&error));
+                    return Value::Object(out);
+                }
+            };
+            let message = choice.message;
+            let content = message.content.clone().unwrap_or(Value::Null);
+            let reasoning = message.reasoning_content.clone().unwrap_or(Value::Null);
+            let calls = match message.loop_tool_calls() {
+                Ok(calls) => calls,
+                Err(error) => {
+                    out.insert("result".to_string(), Value::Null);
+                    out.insert("error".to_string(), project_error(&error));
+                    return Value::Object(out);
+                }
+            };
+            let usage_json = usage
+                .as_ref()
+                .map(|value| {
+                    qagent_llm::dumps(value, &DumpOptions::compact_python())
+                        .unwrap_or_else(|_| "null".to_string())
+                })
+                .map(Value::String)
+                .unwrap_or(Value::Null);
+            let mut result = Map::new();
+            result.insert("content".to_string(), content);
+            result.insert("reasoning_content".to_string(), reasoning);
+            result.insert(
+                "tool_calls".to_string(),
+                Value::Array(
+                    calls
                         .iter()
-                        .any(|call| !call.function_present)
-                    {
-                        let error = qagent_llm::ModelError::exception(
-                            "AttributeError",
-                            "'NoneType' object has no attribute 'name'",
-                        );
-                        out.insert("result".to_string(), Value::Null);
-                        out.insert("error".to_string(), project_error(&error));
-                    } else {
-                        let usage_json = usage
-                            .as_ref()
-                            .map(|value| {
-                                qagent_llm::dumps(value, &DumpOptions::compact()).expect("usage")
-                            })
-                            .map(Value::String)
-                            .unwrap_or(Value::Null);
-                        let mut result = Map::new();
-                        result.insert(
-                            "content".to_string(),
-                            choice
-                                .message
-                                .content
-                                .clone()
-                                .map(Value::String)
-                                .unwrap_or(Value::Null),
-                        );
-                        result.insert(
-                            "reasoning_content".to_string(),
-                            choice
-                                .message
-                                .reasoning_content
-                                .clone()
-                                .map(Value::String)
-                                .unwrap_or(Value::Null),
-                        );
-                        result.insert(
-                            "tool_calls".to_string(),
-                            Value::Array(
-                                choice
-                                    .message
-                                    .tool_calls
-                                    .iter()
-                                    .map(|call| {
-                                        let mut map = Map::new();
-                                        map.insert(
-                                            "id".to_string(),
-                                            call.id
-                                                .clone()
-                                                .map(Value::String)
-                                                .unwrap_or(Value::Null),
-                                        );
-                                        map.insert(
-                                            "name".to_string(),
-                                            call.name
-                                                .clone()
-                                                .map(Value::String)
-                                                .unwrap_or(Value::Null),
-                                        );
-                                        map.insert(
-                                            "arguments".to_string(),
-                                            call.arguments
-                                                .clone()
-                                                .map(Value::String)
-                                                .unwrap_or(Value::Null),
-                                        );
-                                        Value::Object(map)
-                                    })
-                                    .collect(),
-                            ),
-                        );
-                        result.insert("usage_json".to_string(), usage_json);
-                        result.insert(
-                            "model".to_string(),
-                            response.model().map(Value::String).unwrap_or(Value::Null),
-                        );
-                        out.insert("result".to_string(), Value::Object(result));
-                        out.insert("error".to_string(), Value::Null);
-                    }
-                }
-            },
-        },
+                        .map(|call| {
+                            let mut map = Map::new();
+                            map.insert("id".to_string(), call.id.clone().unwrap_or(Value::Null));
+                            map.insert(
+                                "name".to_string(),
+                                call.name.clone().unwrap_or(Value::Null),
+                            );
+                            map.insert(
+                                "arguments".to_string(),
+                                call.arguments.clone().unwrap_or(Value::Null),
+                            );
+                            Value::Object(map)
+                        })
+                        .collect(),
+                ),
+            );
+            result.insert("usage_json".to_string(), usage_json);
+            result.insert("model".to_string(), response.model().unwrap_or(Value::Null));
+            out.insert("result".to_string(), Value::Object(result));
+            out.insert("error".to_string(), Value::Null);
+        }
         Err(error) => {
             out.insert("result".to_string(), Value::Null);
+            out.insert("error".to_string(), project_error(&error));
+        }
+    }
+    Value::Object(out)
+}
+
+async fn op_probe(input: &Value) -> Value {
+    let model = input
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("fake")
+        .to_string();
+    let status = input.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
+    let reply = ScriptedReply::status(status, body_headers(input), body_bytes(input));
+    let transport = Arc::new(ScriptedTransport::new([reply]));
+    let clock = clock_from(input);
+    let client = client_for(input, transport.clone(), clock, &model);
+    let outcome = probe_tools(&client, &model).await;
+    drop(client);
+    let mut out = Map::new();
+    out.insert("request".to_string(), request_view(&transport));
+    match outcome {
+        Ok(()) => {
+            out.insert("ok".to_string(), Value::Bool(true));
+            out.insert("error".to_string(), Value::Null);
+        }
+        Err(error) => {
+            out.insert("ok".to_string(), Value::Bool(false));
             out.insert("error".to_string(), project_error(&error));
         }
     }
@@ -646,6 +699,7 @@ async fn run_case(case: &Value) -> Value {
         "sse" => op_sse(&input),
         "stream" => op_stream(&input).await,
         "nonstream" => op_nonstream(&input).await,
+        "probe" => op_probe(&input).await,
         other => {
             let mut map = Map::new();
             map.insert(
@@ -659,13 +713,13 @@ async fn run_case(case: &Value) -> Value {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let mut text = String::new();
     use std::io::Read as _;
+    let mut text = String::new();
     std::io::stdin()
         .read_to_string(&mut text)
         .expect("read stdin");
-    for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let case: Value = serde_json::from_str(line).expect("case json");
+    for line in text.split('\n').filter(|line| !line.trim().is_empty()) {
+        let case: Value = loads(line).expect("case json");
         let id = case
             .get("id")
             .and_then(Value::as_str)

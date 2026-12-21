@@ -61,6 +61,17 @@ pub fn truthy(value: &Json) -> bool {
     value.truthy()
 }
 
+/// Python `str.isspace()`: Unicode whitespace plus the information separators
+/// U+001C..U+001F that Rust's `char::is_whitespace` does not classify as whitespace.
+pub fn py_isspace(ch: char) -> bool {
+    ch.is_whitespace() || matches!(ch, '\u{001c}'..='\u{001f}')
+}
+
+/// Python `str.strip()`.
+pub fn py_strip(text: &str) -> &str {
+    text.trim_matches(py_isspace)
+}
+
 pub fn is_none(value: &Json) -> bool {
     matches!(value, Json::Null)
 }

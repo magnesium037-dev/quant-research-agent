@@ -476,7 +476,7 @@ def scenarios(days, fixtures):
     # Runner: scripted model advances a partial batch, foreign run not counted, no step.
     cases.append(case("runner_partial", [
         create(fixture="integration", sessions=2, sources=integration_sources),
-        {"op": "run", "steps": 60, "mode": "partial", "actions": [["buy", .2]],
+        {"op": "run", "steps": 60, "mode": "partial", "actions": [["buy", .2]], "model": "synthetic-model",
          "include_review": False},
         {"op": "state"},
     ]))
@@ -512,6 +512,160 @@ def scenarios(days, fixtures):
         {"op": "rt_call", "name": "episode_decide", "arguments": {"decision": short_decision()}},
         {"op": "rt_call", "name": "episode_search", "arguments": {"query": ""}},
         {"op": "rt_flags"},
+    ]))
+
+    # --- reviewer (REVIEW.md) boundary cases -----------------------------------------
+    # F1: review_projection bound is Python characters, not UTF-8 bytes.
+    def projection_traj(reasoning=None, evidence=None):
+        decision = {"evidence_ids": [], "metric_refs": []}
+        if reasoning is not None:
+            decision["reasoning_summary"] = reasoning
+        step = {"step_id": "s1", "as_of": "2024-04-01", "decision": decision,
+                "metrics": {}, "evidence": evidence or []}
+        return {"episode_id": "e" * 32, "sample_origin": "synthetic_test",
+                "steps": [step], "result": {"status": "completed"}, "program_result": None}
+
+    cases.append(case("review_projection_utf8", [
+        {"op": "projection", "trajectory": projection_traj("决策依据" * 12000), "program_result": {"counterfactuals": []}},
+        {"op": "projection", "trajectory": projection_traj("决策依据" * 30000), "program_result": {"counterfactuals": []}},
+        {"op": "projection", "trajectory": projection_traj("x" * 109_500), "program_result": {"counterfactuals": []}},
+        {"op": "projection", "trajectory": projection_traj("x" * 110_500), "program_result": {"counterfactuals": []}},
+    ]))
+    # F2: timestamp forms (evidence availability + trajectory clocks).
+    ts_forms = ["2024-04-01T10:00:00z", "2024-04-01Z", "2024-04-01+08:00",
+                "2024-04-01 10:00:00 +08:00", "2024-04-01T10:00:00Z"]
+    ts_ops = []
+    for index, available in enumerate(ts_forms):
+        label = "abcdef"[index]
+        ts_ops.append(create(label=label, sessions=2, sources=[{
+            "id": "m", "title": "资料", "available_at": available, "content": "正文"}]))
+    for index in range(len(ts_forms)):
+        ts_ops.append({"op": "search", "episode": "abcdef"[index], "query": "", "limit": 8})
+    cases.append(case("source_timestamp_forms", ts_ops))
+
+    def full_decision(action="buy", symbol="510300", weight=0.2, evidence=(), metrics=()):
+        return {
+            "action": action, "symbol": symbol, "target_weight": weight,
+            "reasoning_summary": "理由", "hypothesis": "假设",
+            "evidence_ids": list(evidence), "metric_refs": list(metrics),
+            "alternatives": [{"action": "buy", "reason": "买"}, {"action": "hold", "reason": "持"},
+                             {"action": "wait", "reason": "等"}],
+            "risk_plan": {"invalidation": "反证", "exit_conditions": ["退出"], "review_triggers": ["重查"]},
+            "management": {"what_changed": "变化", "prior_thesis_status": "new", "why_action_now": "现在"},
+            "uncertainties": [],
+        }
+
+    def timestamp_traj(form):
+        ref = "metric:510300:2024-04-01:return_20d"
+        metric_map = {ref: {"value": 1.0, "as_of": form}}
+        decision = full_decision(evidence=["m"], metrics=[ref])
+        return {
+            "episode_id": "e" * 32, "sample_origin": "synthetic_test",
+            "opportunity": {"trigger": "事件", "hypothesis": "假设"},
+            "steps": [{
+                "step_id": "s1", "as_of": form, "execution_date": "2024-04-02",
+                "decision": decision,
+                "portfolio_before": {"positions": {"510300": 0.0}},
+                "portfolio_after": {"positions": {"510300": 1.0}},
+                "fills": [{"symbol": "510300", "side": "buy", "quantity": 1.0, "price": 10.0}],
+                "tools": [{"call_id": "c1", "name": "episode_analyze", "status": "success",
+                           "as_of": form,
+                           "result": {"source_id": "m", "metric_refs": [ref],
+                                      "metrics": {"return_20d": 1.0}}}],
+                "evidence": [{"source_id": "m", "title": "资料", "available_at": form,
+                              "facts": [{"statement": "事实"}]}],
+                "metrics": metric_map,
+                "generation": {"run_id": "r", "model": "m"},
+            }],
+            "result": {"status": "active"},
+            "program_result": None, "review": None,
+        }
+
+    cases.append(case("assess_timestamp_forms", [
+        {"op": "assess", "trajectory": timestamp_traj(form)} for form in ts_forms
+    ] + [
+        {"op": "assess", "trajectory": timestamp_traj("2024-04-01")},
+    ]))
+    # F5: list positions and dict rows missing quantity.
+    def position_traj(portfolio_before, action, symbol, symbols):
+        base = timestamp_traj("2024-04-01")
+        base["steps"][0]["portfolio_before"] = portfolio_before
+        base["steps"][0]["decision"] = full_decision(action, symbol, 0, evidence=["m"], metrics=[])
+        base["symbols"] = symbols
+        base["steps"][0]["portfolio_after"] = {"positions": []}
+        return base
+
+    cases.append(case("trajectory_list_positions", [
+        {"op": "assess", "trajectory": position_traj(
+            {"positions": [{"symbol": "510300", "quantity": 100}], "actual_weights": {"510300": 0.5}},
+            "sell", "159915", ["510300", "159915"])},
+        {"op": "assess", "trajectory": position_traj(
+            {"positions": {"510300": {"symbol": "510300", "weight": 0.5}}},
+            "sell", "510300", ["510300"])},
+        {"op": "assess", "trajectory": position_traj(
+            {"positions": [{"symbol": "510300", "quantity": 100}]},
+            "sell", "510300", ["510300", "159915"])},
+    ]))
+    # F6/F7: render defaults and projection evidence defaults.
+    cases.append(case("render_missing_opportunity", [
+        {"op": "render", "trajectory": {"episode_id": "e" * 32, "sample_origin": "synthetic_test", "steps": []}},
+    ]))
+    cases.append(case("projection_missing_content", [
+        {"op": "projection",
+         "trajectory": {"episode_id": "e" * 32, "steps": [{
+             "step_id": "s1", "as_of": "2024-04-01",
+             "decision": {"evidence_ids": ["cit"], "metric_refs": []},
+             "metrics": {}, "evidence": [{"source_id": "cit", "title": "t", "available_at": "2024-04-01", "url": "u"}]}]},
+         "program_result": {"counterfactuals": []}},
+    ]))
+    # F8: Python str.strip control whitespace + opportunity event.
+    ctrl = full_decision()
+    ctrl["reasoning_summary"] = "\x1c"
+    ctrl2 = full_decision()
+    ctrl2["hypothesis"] = "\x1c"
+    ctrl3 = full_decision()
+    ctrl3["hypothesis"] = "\u0085"
+    ctrl4 = full_decision()
+    ctrl4["reasoning_summary"] = "\u00a0"
+    validate_base = {"symbols": ["510300"], "evidence_ids": [], "metric_refs": [],
+                     "portfolio": {"positions": {"510300": 0}}}
+    cases.append(case("control_whitespace", [
+        {"op": "validate", "decision": ctrl, **validate_base},
+        {"op": "validate", "decision": ctrl2, **validate_base},
+        {"op": "validate", "decision": ctrl3, **validate_base},
+        {"op": "validate", "decision": ctrl4, **validate_base},
+        {"op": "create", "fixture": "base1", "sessions": 2, "sources": [],
+         "opportunity": {"event": "\x1c", "hypothesis": "h"}},
+    ]))
+    # F9: casefold search.
+    cases.append(case("search_casefold", [
+        create(sessions=2, sources=[{"id": "s1", "title": "Straße", "available_at": "2024-04-01T10:00:00+08:00",
+                                     "content": "die Straße ist lang"}]),
+        {"op": "search", "query": "STRASSE", "limit": 8},
+        {"op": "search", "query": "ss", "limit": 8},
+    ]))
+    # F4: export blocked by a regular file at episode_exports.
+    cases.append(case("export_blocked", [
+        create(sessions=1),
+        {"op": "block_exports"},
+        {"op": "export"},
+    ]))
+    # F3: default archive ignores the Rust-only env variable (differential sets it for both).
+    cases.append(case("default_archive_env_ignore", [
+        create(sessions=6, sources=None),
+        {"op": "search", "query": "", "limit": 8},
+        {"op": "state"},
+    ]))
+    # F10: protocol read/validation and bad inputs.
+    cases.append(case("load_protocol_forms", [
+        {"op": "load_protocol"},
+        {"op": "load_protocol", "path": "@home/missing.json"},
+        {"op": "write_file", "name": "bad.json", "text": "{bad"},
+        {"op": "load_protocol", "path": "@home/bad.json"},
+        {"op": "write_file", "name": "schema.json", "text": "{\"schema_version\": 2}"},
+        {"op": "load_protocol", "path": "@home/schema.json"},
+        {"op": "write_file", "name": "big.json", "text": "{\"schema_version\": 1, \"x\": \"" + "y" * 33000 + "\"}"},
+        {"op": "load_protocol", "path": "@home/big.json"},
     ]))
 
     return {"protocol": "src/qagent/knowledge/expert_protocol.json",

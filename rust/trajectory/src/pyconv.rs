@@ -8,6 +8,31 @@ use pyo3::types::{
     PyString, PyTuple,
 };
 use serde_json::{Map, Value, json};
+use std::cell::Cell;
+
+thread_local! {
+    static DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+const MAX_DEPTH: usize = 1040;
+struct DepthGuard;
+impl DepthGuard {
+    fn enter() -> Result<Self, String> {
+        DEPTH.with(|d| {
+            let n = d.get() + 1;
+            if n > MAX_DEPTH {
+                Err("RecursionError: maximum recursion depth exceeded".to_string())
+            } else {
+                d.set(n);
+                Ok(DepthGuard)
+            }
+        })
+    }
+}
+impl Drop for DepthGuard {
+    fn drop(&mut self) {
+        DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
 
 fn type_error(obj: &Bound<'_, PyAny>) -> String {
     let name = obj
@@ -269,6 +294,7 @@ fn instance_fields<'py>(obj: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, P
 
 /// A Python object as a JSON value.
 pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
+    let _guard = DepthGuard::enter()?;
     if obj.is_none() {
         return Ok(Value::Null);
     }
@@ -806,6 +832,14 @@ pub fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
 }
 
 fn to_py_with(py: Python<'_>, v: &Value, hashable: bool) -> PyResult<Py<PyAny>> {
+    let _guard = match DepthGuard::enter() {
+        Ok(g) => g,
+        Err(_) => {
+            return Err(pyo3::exceptions::PyRecursionError::new_err(
+                "maximum recursion depth exceeded",
+            ));
+        }
+    };
     let list = |items: &[Value]| -> PyResult<Vec<Py<PyAny>>> {
         items.iter().map(|x| to_py_with(py, x, false)).collect()
     };
@@ -1060,6 +1094,14 @@ fn entry(py: Python<'_>, key: &str, inner: &Value, hashable: bool) -> PyResult<P
 /// `to_py` for a value the caller is done with: each part is freed as soon as it is converted,
 /// while it is still in the cache, instead of in a separate pass over the whole tree.
 pub fn into_py(py: Python<'_>, v: Value) -> PyResult<Py<PyAny>> {
+    let _guard = match DepthGuard::enter() {
+        Ok(g) => g,
+        Err(_) => {
+            return Err(pyo3::exceptions::PyRecursionError::new_err(
+                "maximum recursion depth exceeded",
+            ));
+        }
+    };
     Ok(match v {
         Value::Array(items) => {
             let items: PyResult<Vec<Py<PyAny>>> =

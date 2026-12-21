@@ -5,9 +5,12 @@
 //! ported agent loop (question, bound episode id and the stream flag are the observable
 //! request; the reply carries the run id, status and executed episode steps).
 
+use std::any::Any;
+use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use qagent_paper::persist::{atomic_replace, resolve_path};
+use qagent_paper::persist::resolve_path;
 use qagent_paper::Json;
 
 use crate::episode::episode_trajectory;
@@ -16,13 +19,49 @@ use crate::json_ext::{dumps_pretty, obj_owned, object, py_eq, truthy};
 use crate::runtime::{QUESTION, REVIEW_QUESTION};
 use crate::trajectory::{assess_episode, clean, render_episode};
 
-/// The observable `run_research` request for an episode run.
-#[derive(Clone, Debug)]
-pub struct RunRequest {
+/// Opaque client slot passed through to the agent adapter (e.g. an `Arc<dyn ModelClient>`
+/// owned by the app; `qagent-episode` does not depend on the LLM crate). Downcast in the
+/// backend, mirroring Python's `client=` keyword.
+pub type ClientSlot = Arc<dyn Any + Send + Sync>;
+
+/// The observable `run_research` request for an episode run. `model`, `client` and
+/// `on_progress` are the Python keyword passthroughs; `home` is the resolved store home.
+pub struct RunRequest<'a> {
     pub home: PathBuf,
     pub episode_id: String,
     pub question: String,
     pub stream: bool,
+    pub model: Option<String>,
+    pub client: Option<ClientSlot>,
+    pub on_progress: Option<ProgressCallback<'a>>,
+}
+
+impl Clone for RunRequest<'_> {
+    fn clone(&self) -> Self {
+        Self {
+            home: self.home.clone(),
+            episode_id: self.episode_id.clone(),
+            question: self.question.clone(),
+            stream: self.stream,
+            model: self.model.clone(),
+            client: self.client.clone(),
+            on_progress: self.on_progress,
+        }
+    }
+}
+
+impl fmt::Debug for RunRequest<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RunRequest")
+            .field("home", &self.home)
+            .field("episode_id", &self.episode_id)
+            .field("question", &self.question)
+            .field("stream", &self.stream)
+            .field("model", &self.model)
+            .field("client", &self.client.as_ref().map(|_| "<client>"))
+            .field("on_progress", &self.on_progress.map(|_| "<callback>"))
+            .finish()
+    }
 }
 
 /// The part of `agent.run_research`'s result the batch consumes.
@@ -35,7 +74,7 @@ pub struct RunReply {
 
 /// Adapter for the bounded agent loop (`agent.run_research`).
 pub trait RunnerBackend {
-    fn run_research(&self, request: &RunRequest) -> EpisodeResult<RunReply>;
+    fn run_research(&self, request: &RunRequest<'_>) -> EpisodeResult<RunReply>;
 }
 
 /// Progress callback: `(kind, payload)` (e.g. `("episode_decision", {...})`).
@@ -48,6 +87,11 @@ pub struct RunOptions {
     pub include_review: bool,
     pub continue_after_partial: bool,
     pub stream: bool,
+    /// Passed through as `run_research(..., model=...)`.
+    pub model: Option<String>,
+    /// Opaque client passed through as `run_research(..., client=...)`; the backend
+    /// downcasts it (or owns its client and ignores this slot).
+    pub client: Option<ClientSlot>,
 }
 
 impl Default for RunOptions {
@@ -57,6 +101,8 @@ impl Default for RunOptions {
             include_review: true,
             continue_after_partial: false,
             stream: false,
+            model: None,
+            client: None,
         }
     }
 }
@@ -111,6 +157,9 @@ pub fn run_episode(
             episode_id: episode_id.to_string(),
             question: QUESTION.to_string(),
             stream: options.stream,
+            model: options.model.clone(),
+            client: options.client.clone(),
+            on_progress,
         };
         let result = backend.run_research(&request)?;
         let own_rows = own_last_steps(&result);
@@ -159,6 +208,9 @@ pub fn run_episode(
             episode_id: episode_id.to_string(),
             question: REVIEW_QUESTION.to_string(),
             stream: options.stream,
+            model: options.model.clone(),
+            client: options.client.clone(),
+            on_progress,
         };
         let result = backend.run_research(&request)?;
         runs.push(object(vec![
@@ -198,8 +250,32 @@ pub fn run_episode(
 }
 
 fn write_export(path: &Path, text: &str) -> EpisodeResult<()> {
-    atomic_replace(path, text.as_bytes(), ".memory-")?;
-    Ok(())
+    // `memory._atomic_write`: a same-directory `.memory-*.tmp` file (text mode, `\n`),
+    // then `os.replace`; failures keep the native Python OSError class/message.
+    use std::io::Write;
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let serial = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = dir.join(format!(".memory-{}-{serial}.tmp", std::process::id()));
+    let result = (|| -> EpisodeResult<()> {
+        let mut handle = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|error| crate::persist::python_os_error(&error, Some(&temporary), None))?;
+        handle
+            .write_all(text.as_bytes())
+            .map_err(|error| crate::persist::python_os_error(&error, Some(&temporary), None))?;
+        drop(handle);
+        std::fs::rename(&temporary, path).map_err(|error| {
+            crate::persist::python_os_error(&error, Some(&temporary), Some(path))
+        })?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 /// `export_episode(home, episode_id)`: clean the trajectory and write the trajectory JSON,
@@ -209,7 +285,7 @@ pub fn export_episode(home: &Path, episode_id: &str) -> EpisodeResult<Json> {
     let trajectory = clean(&trajectory)?;
     let folder = resolve_path(home).join("episode_exports");
     std::fs::create_dir_all(&folder)
-        .map_err(|error| qagent_paper::PaperError::os_error(error.to_string()))?;
+        .map_err(|error| crate::persist::python_os_error(&error, Some(&folder), None))?;
     let trajectory_path = folder.join(format!("{episode_id}.json"));
     let report_path = folder.join(format!("{episode_id}.md"));
     let assessment_path = folder.join(format!("{episode_id}-assessment.json"));

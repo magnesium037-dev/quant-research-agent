@@ -7,6 +7,10 @@
 //! distinctions (int vs float vs subclasses, exact containers, hashability, surrogate strings).
 #![forbid(unsafe_code)]
 #![expect(
+    clippy::needless_return,
+    reason = "parser helpers mirror the CPython returns"
+)]
+#![expect(
     clippy::possible_missing_else,
     reason = "compacted blocks mirror the source"
 )]
@@ -15,6 +19,7 @@
     reason = "control flow mirrors the Python source"
 )]
 use serde_json::{Map, Number, Value};
+use std::cell::Cell;
 #[rustfmt::skip]
 const ACTIONS: [&str; 6] = ["buy", "increase", "reduce", "sell", "hold", "wait"];
 #[rustfmt::skip]
@@ -54,7 +59,24 @@ fn sole<'a>(m: &'a Map<String, Value>, key: &str) -> Option<&'a Value> { (m.len(
 #[rustfmt::skip]
 fn obj_marker(m: &Map<String, Value>, key: &str) -> Option<Value> { sole(m, key).cloned() }
 #[rustfmt::skip]
-fn from_value(v: &Value) -> P { match v { Value::Null => P::Null, Value::Bool(b) => P::Bool(*b), Value::Number(n) => { if n.is_f64() {
+
+thread_local! {
+    static IN_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static OUT_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static DEEP_FLAG: Cell<bool> = const { Cell::new(false) };
+}
+#[rustfmt::skip]
+fn recursion_err() -> PyErr { PyErr { kind: "RecursionError", msg: "maximum recursion depth exceeded".to_string() } }
+#[rustfmt::skip]
+fn take_deep() -> bool { DEEP_FLAG.with(|f| f.replace(false)) }
+#[rustfmt::skip]
+fn from_value(v: &Value) -> P { let over = IN_DEPTH.with(|d| { let n = d.get() + 1; d.set(n); n > 1040 }); if over { DEEP_FLAG.with(|f| f.set(true)); IN_DEPTH.with(|d| d.set(d.get().saturating_sub(1))); return P::Other("deep".to_string()); } let out = from_value_inner(v); IN_DEPTH.with(|d| d.set(d.get().saturating_sub(1))); out }
+#[rustfmt::skip]
+fn to_value(v: &P) -> Value { let over = OUT_DEPTH.with(|d| { let n = d.get() + 1; d.set(n); n > 1040 }); if over { DEEP_FLAG.with(|f| f.set(true)); OUT_DEPTH.with(|d| d.set(d.get().saturating_sub(1))); return Value::Null; } let out = to_value_inner(v); OUT_DEPTH.with(|d| d.set(d.get().saturating_sub(1))); out }
+#[rustfmt::skip]
+fn deep_clone(v: &P, depth: usize) -> Result<P, PyErr> { if depth > 495 { return Err(recursion_err()); } match v { P::List(x) => Ok(P::List(x.iter().map(|e| deep_clone(e, depth + 1)).collect::<Result<Vec<_>, _>>()?)), P::Tuple(x) => Ok(P::Tuple(x.iter().map(|e| deep_clone(e, depth + 2)).collect::<Result<Vec<_>, _>>()?)), P::Set(x) => Ok(P::Set(x.iter().map(|e| deep_clone(e, depth + 1)).collect::<Result<Vec<_>, _>>()?)), P::Frozen(x) => Ok(P::Frozen(x.iter().map(|e| deep_clone(e, depth + 1)).collect::<Result<Vec<_>, _>>()?)), P::Dict(m) => Ok(P::Dict(m.iter().map(|(k, vv)| Ok((deep_clone(k, depth + 1)?, deep_clone(vv, depth + 1)?))).collect::<Result<Vec<_>, PyErr>>()?)), other => Ok(other.clone()) } }
+#[rustfmt::skip]
+fn from_value_inner(v: &Value) -> P { match v { Value::Null => P::Null, Value::Bool(b) => P::Bool(*b), Value::Number(n) => { if n.is_f64() {
 P::Float(n.as_f64().unwrap_or(f64::NAN)) } else if let Some(i) = n.as_i64() { P::Int(i) } else { P::Big(n.to_string()) } } Value::String(s) => P::Str(ps(s)),
 Value::Array(items) => P::List(items.iter().map(from_value).collect()), Value::Object(m) => { if let Some(Value::String(s)) = sole(m, "$num") { match s.as_str() {
 "NaN" => return P::Float(f64::NAN), "Infinity" => return P::Float(f64::INFINITY), "-Infinity" => return P::Float(f64::NEG_INFINITY), "-0" => return P::Float(-0.0),
@@ -109,7 +131,7 @@ let a = ks[0].as_deref(); let b = ks[1].as_deref(); return (a == Some("$object")
 #[rustfmt::skip]
 fn pstr_to_string_k(k: &P) -> Option<String> { if let P::Str(s) = k { pstr_to_string(s) } else { None } }
 #[rustfmt::skip]
-fn to_value(v: &P) -> Value { match v { P::Null => Value::Null, P::Bool(b) => Value::Bool(*b), P::Int(i) => Value::Number(Number::from(*i)),
+fn to_value_inner(v: &P) -> Value { match v { P::Null => Value::Null, P::Bool(b) => Value::Bool(*b), P::Int(i) => Value::Number(Number::from(*i)),
 P::Big(s) => marker("$int", Value::String(s.clone())), P::IntSub(i) => marker("$intsub", Value::Number(Number::from(*i))),
 P::BigSub(s) => marker("$intsub", Value::String(s.clone())), P::Float(f) => float_value(*f), P::FloatSub(f) => { let mut m = Map::new();
 m.insert("$floatsub".to_string(), Value::String(float_str(*f))); Value::Object(m) } P::Dec(s) => marker("$decimal", Value::String(s.clone())), P::Frac(n, d) => marker(
@@ -428,7 +450,7 @@ Err(e) if e.caught() => None, Err(e) => return Err(e), }, }; Ok((quantity, weigh
 fn positions_dict(v: &P) -> &[(P, P)] { if let P::Dict(m) = v { m } else { &[] } }
 #[rustfmt::skip]
 fn validate_decision_py( decision: &P, symbols: &P, evidence_ids: &P, metric_refs: &P, portfolio: &P, ) -> Result<P, PyErr> {
-check_object(decision, &DECISION_KEYS, &[], "decision")?; let P::Dict(mut result) = decision.clone() else {
+check_object(decision, &DECISION_KEYS, &[], "decision")?; let P::Dict(mut result) = deep_clone(decision, 0)? else {
 return Err(PyErr::value("decision: unknown or missing fields")); }; let action = get_or(decision, "action", P::Null); let symbol = get_or(decision, "symbol", P::Null);
 if !tuple_has(&ACTIONS, &action) || !py_contains(symbols, &symbol)? { return Err(PyErr::value("decision: unknown action or symbol")); }
 let raw_weight = get_or(decision, "target_weight", P::Null); let weight: Option<f64> = if matches!(raw_weight, P::Null) { if !tuple_has(&["hold", "wait"], &action) {
@@ -623,51 +645,24 @@ fn days_in_month(y: i64, m: i64) -> i64 { match m { 1 | 3 | 5 | 7 | 8 | 10 | 12 
 #[rustfmt::skip]
 fn monday_of_week1(year: i64) -> i64 { let jan4 = days_from_civil(year, 1, 4); jan4 - (iso_weekday(jan4) - 1) }
 #[rustfmt::skip]
-fn is_dig(u: u32) -> bool { (0x30..=0x39).contains(&u) }
+fn is_digit(b: u8) -> bool { b.is_ascii_digit() }
 #[rustfmt::skip]
-fn dig(u: &[u32], i: &mut usize, n: usize) -> Option<i64> { if *i + n > u.len() { return None; } let mut v = 0i64; for k in 0..n { let c = u[*i + k]; if !is_dig(c) {
-return None; } v = v * 10 + i64::from(c - 0x30); } *i += n; Some(v) }
+fn parse_digits(b: &[u8], p: &mut usize, n: usize) -> Option<i64> { let mut v = 0i64; for k in 0..n { let c = *b.get(*p + k).unwrap_or(&0); if !is_digit(c) { return None; } v = v * 10 + i64::from(c - b'0'); } *p += n; Some(v) }
 #[rustfmt::skip]
-fn take2(u: &[u32], i: &mut usize) -> Option<i64> { dig(u, i, 2) }
+fn find_iso_separator(b: &[u8]) -> isize { let len = b.len(); if len == 7 { return 7; } if b[4] == b'-' { if b[5] == b'W' { if len < 8 { return -1; } if len > 8 && b[8] == b'-' { if len == 9 { return -1; } if len > 10 && is_digit(b[10]) { return 8; } return 10; } else { return 8; } } else { return 10; } } else if b[4] == b'W' { let mut idx = 7usize; while idx < len && is_digit(b[idx]) { idx += 1; } if idx < 9 { return idx as isize; } if idx.is_multiple_of(2) { return 7; } return 8; } else { return 8; } }
 #[rustfmt::skip]
-fn frac_digits(u: &[u32], i: &mut usize) -> (i64, usize) { let mut n = 0usize; let mut digits = [0i64; 6]; while *i < u.len() && is_dig(u[*i]) { if n < 6 {
-digits[n] = i64::from(u[*i] - 0x30); } n += 1; *i += 1; } let mut us = 0i64; for (k, d) in digits.iter().enumerate() { us = us * 10 + if k < n { *d } else { 0 }; }
-(us, n) }
+fn iso_to_ymd(iso_year: i64, iso_week: i64, iso_day: i64) -> Option<(i64, i64, i64)> { if !(1..=9999).contains(&iso_year) { return None; } if iso_week <= 0 || iso_week >= 53 { let mut oor = true; if iso_week == 53 { let first = iso_weekday(days_from_civil(iso_year, 1, 1)); if first == 4 || (first == 3 && leap(iso_year)) { oor = false; } } if oor { return None; } } if iso_day <= 0 || iso_day >= 8 { return None; } let target = monday_of_week1(iso_year) + (iso_week - 1) * 7 + (iso_day - 1); let (y, m, d) = civil_from_days(target); if !(1..=9999).contains(&y) || !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) { return None; } Some((y, m, d)) }
 #[rustfmt::skip]
-fn parse_offset(u: &[u32], mut i: usize) -> Option<(i64, usize)> { let sign = if u[i] == b'-' as u32 { -1i64 } else { 1i64 }; i += 1;
-let mut total = take2(u, &mut i)? * 3600; let mut frac = 0i64; let mut seen_sec = false; if i < u.len() && u[i] == b':' as u32 { i += 1; total += take2(u, &mut i)? * 60;
-if i < u.len() && u[i] == b':' as u32 { i += 1; total += take2(u, &mut i)?; seen_sec = true; } } else if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) {
-total += take2(u, &mut i)? * 60; if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) { total += take2(u, &mut i)?; seen_sec = true; } }
-if i < u.len() && matches!(u[i], 0x2e | 0x2c | 0x3a) && (seen_sec || u[i] != 0x3a) { i += 1; let (us, n) = frac_digits(u, &mut i); if n == 0 { return None; } frac = us; }
-let off = sign * (total * 1_000_000 + frac); if off <= -86_400_000_000 || off >= 86_400_000_000 { return None; } Some((off, i)) }
+fn parse_iso_date(b: &[u8], len: usize) -> Option<(i64, i64, i64)> { let mut p = 0usize; let year = parse_digits(b, &mut p, 4)?; let uses = b.get(p) == Some(&b'-'); if uses { p += 1; } if b.get(p) == Some(&b'W') { p += 1; let week = parse_digits(b, &mut p, 2)?; let iso_day = if p < len { if uses { if b.get(p) != Some(&b'-') { return None; } p += 1; } parse_digits(b, &mut p, 1)? } else { 1 }; return iso_to_ymd(year, week, iso_day); } let month = parse_digits(b, &mut p, 2)?; if uses { if b.get(p) != Some(&b'-') { return None; } p += 1; } let day = parse_digits(b, &mut p, 2)?; if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || day < 1 || day > days_in_month(year, month) { return None; } Some((year, month, day)) }
 #[rustfmt::skip]
-fn parse_iso(u: &PStr) -> Option<Iso> { let mut i = 0usize; let mut year = dig(u, &mut i, 4)?; if year == 0 { return None; }
-let extended = i < u.len() && u[i] == b'-' as u32; if extended { i += 1; } let (month, day); if i < u.len() && u[i] == b'W' as u32 { i += 1; let week = take2(u, &mut i)?;
-let mut wd = 1i64; if extended { if i < u.len() && u[i] == b'-' as u32 { i += 1; if i >= u.len() || !(0x31..=0x37).contains(&u[i]) { return None; }
-wd = i64::from(u[i] - 0x30); i += 1; } } else if i < u.len() && is_dig(u[i]) { if !(0x31..=0x37).contains(&u[i]) { return None; } wd = i64::from(u[i] - 0x30); i += 1; }
-let monday1 = monday_of_week1(year); let dec28 = days_from_civil(year, 12, 28); let weeks = (dec28 - monday1) / 7 + 1; if week < 1 || week > weeks { return None; }
-let target = monday1 + (week - 1) * 7 + (wd - 1); if target < monday1 || target >= monday1 + 7 * weeks || iso_weekday(target) != wd { return None; }
-if target < days_from_civil(1, 1, 1) || target > days_from_civil(9999, 12, 31) { return None; } let (y, m, d) = civil_from_days(target); year = y; month = m; day = d;
-} else { let m = take2(u, &mut i)?; if extended { if i >= u.len() || u[i] != b'-' as u32 { return None; } i += 1; } let d = take2(u, &mut i)?;
-if !(1..=12).contains(&m) || d < 1 || d > days_in_month(year, m) { return None; } month = m; day = d; } let days = days_from_civil(year, month, day); if i == u.len() {
-return Some(Iso { year, month, day, local_us: days * 86_400_000_000, offset_us: None, }); }
-    i += 1; // the date/time separator is any single character
-if i >= u.len() { return None; } let hour = take2(u, &mut i)?; let mut minute = 0i64; let mut second = 0i64; let mut usec = 0i64; if i < u.len() && u[i] == b':' as u32 {
-i += 1; minute = take2(u, &mut i)?; if i < u.len() && u[i] == b':' as u32 { i += 1; second = take2(u, &mut i)?; if i < u.len() && matches!(u[i], 0x2e | 0x2c | 0x3a) {
-i += 1; let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
-let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else { if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) {
-minute = take2(u, &mut i)?; if i + 2 <= u.len() && is_dig(u[i]) && is_dig(u[i + 1]) { second = take2(u, &mut i)?; if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
-let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
-let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } else if i < u.len() && matches!(u[i], 0x2e | 0x2c) { i += 1;
-let (us, n) = frac_digits(u, &mut i); if n == 0 && i == u.len() { return None; } usec = us; } } if hour > 23 || minute > 59 || second > 59 { return None; }
-let mut offset_us = None; if i < u.len() { if u[i] == b'Z' as u32 { i += 1; offset_us = Some(0); } else if u[i] == b'+' as u32 || u[i] == b'-' as u32 {
-let (off, ni) = parse_offset(u, i)?; i = ni; offset_us = Some(off); } else { return None; } if i != u.len() { return None; } }
-let local_us = days * 86_400_000_000 + (hour * 3600 + minute * 60 + second) * 1_000_000 + usec; Some(Iso { year, month, day, local_us, offset_us, }) }
+fn parse_hh(b: &[u8], start: usize, end: usize) -> Option<(i64, i64, i64, i64, i32)> { let mut p = start; let mut vals = [0i64; 3]; let mut has_sep = true; for i in 0..3 { let v = parse_digits(b, &mut p, 2)?; vals[i] = v; let c = if p < b.len() { let c = b[p]; p += 1; c } else { 0u8 }; if i == 0 { has_sep = c == b':'; } if p >= end { return Some((vals[0], vals[1], vals[2], 0, if c != 0 { 1 } else { 0 })); } if has_sep && c == b':' { continue; } if c == b'.' || c == b',' { break; } if !has_sep { p -= 1; } else { return None; } } let len_remains = end.saturating_sub(p); let to_parse = len_remains.min(6); let raw = parse_digits(b, &mut p, to_parse)?; let mut us = raw; if to_parse < 6 { if to_parse == 0 { us = 0; } else { let corr = [100000i64, 10000, 1000, 100, 10]; us *= corr[to_parse - 1]; } } while p < b.len() && is_digit(b[p]) { p += 1; } let rv = if b.get(p).copied().unwrap_or(0) != 0 { 1 } else { 0 }; Some((vals[0], vals[1], vals[2], us, rv)) }
 #[rustfmt::skip]
-fn when(value: Option<&P>) -> Option<i64> { let Some(P::Str(s)) = value else { return None; }; if s.len() == 10 { let p = parse_iso(s)?;
-let days = days_from_civil(p.year, p.month, p.day); let end = days * 86_400_000_000 + (23 * 3600 + 59 * 60 + 59) * 1_000_000 + 999_999;
-return Some(end - 8 * 3600 * 1_000_000); } let mut replaced: PStr = Vec::with_capacity(s.len() + 4); for &u in s { if u == b'Z' as u32 { replaced.extend(ps("+00:00"));
-} else { replaced.push(u); } } let p = parse_iso(&replaced)?; Some(p.local_us - p.offset_us?) }
+fn parse_iso_time(b: &[u8], start: usize) -> Option<(i64, i64, i64, i64, Option<i64>)> { let full = b.len(); let mut tz = full; for (j, &c) in b.iter().enumerate().skip(start) { if matches!(c, b'Z' | b'+' | b'-') { tz = j; break; } } let (h, mi, s, us, rv) = parse_hh(b, start, tz)?; if tz == full { if rv == 1 { return None; } return Some((h, mi, s, us, None)); } if b[tz] == b'Z' { if tz + 1 != full { return None; } return Some((h, mi, s, us, Some(0))); } let sign = if b[tz] == b'-' { -1i64 } else { 1i64 }; let (th, tm, ts, tus, rv2) = parse_hh(b, tz + 1, full)?; if rv2 != 0 { return None; } let toff = sign * (th * 3600 + tm * 60 + ts); let off = toff * 1_000_000 + sign * tus; if off <= -86_400_000_000 || off >= 86_400_000_000 { return None; } Some((h, mi, s, us, Some(off))) }
+#[rustfmt::skip]
+fn parse_iso_units(units: &PStr) -> Option<Iso> { if units.len() < 7 { return None; } let mut u = units.to_vec(); let sur = |c: u32| (c >> 10) == 54 || (c >> 10) == 55; for &pos in &[7usize, 8, 10] { if pos < u.len() && sur(u[pos]) { u[pos] = b'T' as u32; break; } } if u.iter().any(|&c| sur(c)) { return None; } let text: String = u.iter().filter_map(|&c| char::from_u32(c)).collect(); let b = text.as_bytes(); let sep = find_iso_separator(b); if sep < 0 { return None; } let dlen = sep as usize; let (y, m, d) = parse_iso_date(b, dlen)?; let mut local = days_from_civil(y, m, d) * 86_400_000_000; let mut offset = None; if b.len() > dlen { let mut p = dlen; let lead = b[p]; p += if lead.is_ascii() { 1 } else { match lead & 0xf0 { 0xe0 => 3, 0xf0 => 4, _ => 2 } }; if p > b.len() { return None; } let (h, mi, s, us, off) = parse_iso_time(b, p)?; if h > 23 || mi > 59 || s > 59 || us > 999_999 { return None; } local += (h * 3600 + mi * 60 + s) * 1_000_000 + us; offset = off; } Some(Iso { year: y, month: m, day: d, local_us: local, offset_us: offset }) }
+#[rustfmt::skip]
+fn when(value: Option<&P>) -> Option<i64> { let Some(P::Str(s)) = value else { return None; }; if s.len() == 10 { let p = parse_iso_units(s)?; let days = days_from_civil(p.year, p.month, p.day); let end = days * 86_400_000_000 + (23 * 3600 + 59 * 60 + 59) * 1_000_000 + 999_999; return Some(end - 8 * 3600 * 1_000_000); } let mut replaced: PStr = Vec::with_capacity(s.len() + 4); for &u in s { if u == b'Z' as u32 { replaced.extend(ps("+00:00")); } else { replaced.push(u); } } let p = parse_iso_units(&replaced)?; Some(p.local_us - p.offset_us?) }
+
 // ---- Python json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) ----
 #[rustfmt::skip]
 fn push_ascii(out: &mut PStr, s: &str) { out.extend(ps(s)); }
@@ -681,7 +676,7 @@ P::Int(i) | P::IntSub(i) => Ok(ps(&i.to_string())), P::Big(s) | P::BigSub(s) => 
 return Err(PyErr::value(format!( "Out of range float values are not JSON compliant: {}", float_str(*f) ))); } Ok(ps(&python_float_repr(*f))) }
 other => Err(PyErr::type_(format!( "keys must be str, int, float, bool or None, not {}", short_type(other) ))), } }
 #[rustfmt::skip]
-fn json_write(v: &P, level: usize, out: &mut PStr) -> Result<(), PyErr> { match v { P::Null => push_ascii(out, "null"),
+fn json_write(v: &P, level: usize, out: &mut PStr) -> Result<(), PyErr> { if level > 991 { return Err(recursion_err()); } match v { P::Null => push_ascii(out, "null"),
 P::Bool(b) => push_ascii(out, if *b { "true" } else { "false" }), P::Int(i) | P::IntSub(i) => push_ascii(out, &i.to_string()),
 P::Big(s) | P::BigSub(s) => push_ascii(out, s), P::Float(f) | P::FloatSub(f) => { if !f.is_finite() { return Err(PyErr::value(format!(
 "Out of range float values are not JSON compliant: {}", float_str(*f) ))); } push_ascii(out, &python_float_repr(*f)); } P::Str(s) => json_escape_units(s, out),
@@ -762,21 +757,13 @@ out.extend(line.iter().copied()); } let mut trimmed = py_rstrip(&out); trimmed.p
 ///
 /// `portfolio` defaults to `None` in the source.
 #[rustfmt::skip]
-pub fn validate_decision( decision: Value, symbols: Value, evidence_ids: Value, metric_refs: Value, portfolio: Option<Value>, ) -> Result<Value, String> {
-let d = from_value(&decision); let s = from_value(&symbols); let e = from_value(&evidence_ids); let m = from_value(&metric_refs);
-let p = portfolio.map(|v| from_value(&v)).unwrap_or(P::Null); let out = validate_decision_py(&d, &s, &e, &m, &p).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
-/// Port of `assess_episode` (`src/qagent/trajectory.py:230`).
-///
-/// `review` defaults to `None` in the source.
+fn finish(res: Result<P, PyErr>) -> Result<Value, String> { if take_deep() { return Err(recursion_err().into_string()); } match res { Ok(out) => { let v = to_value(&out); if take_deep() { Err(recursion_err().into_string()) } else { Ok(v) } } Err(e) => { if take_deep() { Err(recursion_err().into_string()) } else { Err(e.into_string()) } } } }
 #[rustfmt::skip]
-pub fn assess_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v));
-let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); let out = assess_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
-/// Port of `render_episode` (`src/qagent/trajectory.py:389`).
-///
-/// `review` defaults to `None` in the source.
+pub fn validate_decision(decision: Value, symbols: Value, evidence_ids: Value, metric_refs: Value, portfolio: Option<Value>) -> Result<Value, String> { let d = from_value(&decision); let s = from_value(&symbols); let e = from_value(&evidence_ids); let m = from_value(&metric_refs); let p = portfolio.map(|v| from_value(&v)).unwrap_or(P::Null); if take_deep() { return Err(recursion_err().into_string()); } finish(validate_decision_py(&d, &s, &e, &m, &p)) }
 #[rustfmt::skip]
-pub fn render_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v));
-let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); let out = render_episode_py(&t, r_ref).map_err(PyErr::into_string)?; Ok(to_value(&out)) }
+pub fn assess_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v)); if take_deep() { return Err(recursion_err().into_string()); } let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); finish(assess_episode_py(&t, r_ref)) }
+#[rustfmt::skip]
+pub fn render_episode(trajectory: Value, review: Option<Value>) -> Result<Value, String> { let t = from_value(&trajectory); let r = review.map(|v| from_value(&v)); if take_deep() { return Err(recursion_err().into_string()); } let r_ref = r.as_ref().filter(|v| !matches!(v, P::Null)); finish(render_episode_py(&t, r_ref)) }
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests {
@@ -797,4 +784,25 @@ let json = json_dumps(&P::Dict(vec![( P::Str(ps("a")), P::Dict(vec![ (P::Int(1),
 .unwrap(); assert_eq!( pstr_to_string(&json).unwrap(), "{\n  \"a\": {\n    \"1\": \"c\",\n    \"2.5\": \"b\",\n    \"null\": \"d\"\n  }\n}" ); }
     #[test]
 fn validate_rejects_bad_shapes() { let err = validate_decision( serde_json::json!({}), serde_json::json!(["510300"]), serde_json::json!(["PBOC"]),
-serde_json::json!(["metric:x"]), None, ) .unwrap_err(); assert_eq!(err, "ValueError: decision: unknown or missing fields"); } }
+serde_json::json!(["metric:x"]), None, ) .unwrap_err(); assert_eq!(err, "ValueError: decision: unknown or missing fields"); } 
+    #[test]
+    fn deep_nesting_reports_recursion_error() {
+        std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(|| {
+                let mut v = serde_json::json!(1);
+                for _ in 0..1300 { v = serde_json::json!([v]); }
+                let trajectory = serde_json::json!({"steps":[{"as_of":"2024-09-23","tools":[{"call_id":"T","name":"n","status":"success","as_of":"2024-09-23","result":{"deep": v}}]}]});
+                let err = assess_episode(trajectory, None).unwrap_err();
+                assert!(err.starts_with("RecursionError: maximum recursion depth exceeded"), "{err}");
+                let mut p = P::Null;
+                for _ in 0..1000 { p = P::List(vec![p]); }
+                let mut out = Vec::new();
+                let err = json_write(&p, 0, &mut out).unwrap_err();
+                assert_eq!(err.kind, "RecursionError");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+}

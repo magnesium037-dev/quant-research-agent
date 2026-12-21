@@ -430,12 +430,12 @@ async fn compress_memory(
                 Some(_) => false,
             })
             .unwrap_or(false);
-        if !finish_ok || !choice.message.tool_calls.is_empty() {
+        if !finish_ok || qagent_llm::py_truthy(&choice.message.tool_calls_raw) {
             break 'compress Outcome::Failed("ValueError".to_string(), true);
         }
         let content = match choice.message.content.clone() {
-            Some(text) => text,
-            None => break 'compress Outcome::Failed("TypeError".to_string(), false),
+            Some(Value::String(text)) => text,
+            _ => break 'compress Outcome::Failed("TypeError".to_string(), false),
         };
         let payload = match loads(&content) {
             Ok(value) => value,
@@ -945,8 +945,12 @@ pub async fn run_research_async<'a>(
         if model_owned.as_deref().map(str::is_empty).unwrap_or(true) {
             let config = caught!(qagent_llm::model_config(&qagent_llm::SystemConfigSource)
                 .map_err(|error| AgentError::from_model(&error)));
-            model_owned = Some(config.model.clone());
-            if let Some(key) = config.api_key() {
+            model_owned = Some(if qagent_llm::py_truthy(&config.model) {
+                qagent_llm::py_str(&config.model)
+            } else {
+                String::new()
+            });
+            if let Some(key) = config.api_key_string() {
                 if final_redactor.llm_api_key.is_empty()
                     && std::env::var("LLM_API_KEY").unwrap_or_default().is_empty()
                 {
@@ -1302,7 +1306,7 @@ pub async fn run_research_async<'a>(
                 .await;
                 match result {
                     Ok(message) => {
-                        raw_content = Value::String(message.content.clone());
+                        raw_content = message.content.clone();
                         message
                     }
                     Err(error) => {
@@ -1385,7 +1389,16 @@ pub async fn run_research_async<'a>(
                             .collect(),
                     );
                 }
-                choice.into_assistant_message(usage, response.model())
+                match choice.into_assistant_message(usage, response.model()) {
+                    Ok(message) => message,
+                    Err(error) => {
+                        failures.push(clean_detail(
+                            &AgentError::from_model(&error),
+                            &final_redactor,
+                        ));
+                        break 'try_region;
+                    }
+                }
             };
             // `answer = message.content or ""` at the final-answer branch; keep the Value so
             // a truthy non-string content reaches the renderer (where `.strip()` raises).
@@ -1395,72 +1408,25 @@ pub async fn run_research_async<'a>(
                 other if truthy(other) => other.clone(),
                 _ => Value::String(String::new()),
             };
-            let assistant_content: Value = match &raw_content {
-                Value::Null => Value::String(String::new()),
-                other => other.clone(),
-            };
             let reasoning = message
                 .reasoning_content
                 .clone()
-                .filter(|text| !text.is_empty())
-                .unwrap_or_else(|| "本轮接口未返回推理内容。".to_string());
-            emitter.emit("reasoning", Value::String(reasoning), &final_redactor);
+                .filter(truthy)
+                .unwrap_or_else(|| Value::String("本轮接口未返回推理内容。".to_string()));
+            emitter.emit("reasoning", reasoning, &final_redactor);
             if message.tool_calls.is_empty() {
                 answer_state = answer_value.clone();
                 status = "completed".to_string();
                 break;
             }
             // Assistant message round-trip (reasoning_content kept when present).
-            {
-                let names: Vec<Value> = tool_names_from_raw.clone().unwrap_or_else(|| {
-                    message
-                        .tool_calls
-                        .iter()
-                        .map(|call| call.name.clone().map(Value::String).unwrap_or(Value::Null))
-                        .collect()
-                });
-                let mut tool_calls: Vec<Value> = Vec::new();
-                for (index, call) in message.tool_calls.iter().enumerate() {
-                    let name_value = names
-                        .get(index)
-                        .cloned()
-                        .or_else(|| call.name.clone().map(Value::String))
-                        .unwrap_or(Value::Null);
-                    let function = obj(vec![
-                        ("name", name_value),
-                        (
-                            "arguments",
-                            call.arguments
-                                .clone()
-                                .map(Value::String)
-                                .unwrap_or(Value::Null),
-                        ),
-                    ]);
-                    tool_calls.push(obj(vec![
-                        (
-                            "id",
-                            call.id.clone().map(Value::String).unwrap_or(Value::Null),
-                        ),
-                        ("type", Value::String("function".to_string())),
-                        ("function", function),
-                    ]));
-                }
-                let mut assistant = Map::new();
-                assistant.insert("role".to_string(), Value::String("assistant".to_string()));
-                assistant.insert("content".to_string(), assistant_content);
-                assistant.insert("tool_calls".to_string(), Value::Array(tool_calls));
-                if let Some(reasoning) = &message.reasoning_content {
-                    assistant.insert(
-                        "reasoning_content".to_string(),
-                        Value::String(reasoning.clone()),
-                    );
-                }
-                messages.push(Value::Object(assistant));
+            if let Some(assistant) = message.assistant_context_message() {
+                messages.push(assistant);
             }
             let fallback_names: Vec<Value> = message
                 .tool_calls
                 .iter()
-                .map(|call| call.name.clone().map(Value::String).unwrap_or(Value::Null))
+                .map(|call| call.name.clone().unwrap_or(Value::Null))
                 .collect();
             let tool_names = tool_names_from_raw.unwrap_or(fallback_names);
             for (tool_index, tool) in message.tool_calls.clone().into_iter().enumerate() {
@@ -1472,14 +1438,14 @@ pub async fn run_research_async<'a>(
                 let name_value = tool_names
                     .get(tool_index)
                     .cloned()
-                    .or_else(|| tool.name.clone().map(Value::String))
+                    .or_else(|| tool.name.clone())
                     .unwrap_or(Value::Null);
                 let name = name_value.as_str().unwrap_or("");
-                let call_id_value = tool.id.clone().map(Value::String).unwrap_or(Value::Null);
+                let call_id_value = tool.id.clone().unwrap_or(Value::Null);
                 let raw_arguments = match tool.arguments.clone() {
-                    Some(raw) => raw,
-                    None => {
-                        // Python slices `None[:16000]` before the tool try block -> TypeError.
+                    Some(Value::String(raw)) => raw,
+                    _ => {
+                        // Python slices `None[:16000]`/`5[:16000]` before the tool try block -> TypeError.
                         emitter.emit("tool", name_value.clone(), &final_redactor);
                         failures.push(clean_detail(
                             &AgentError::exception("TypeError", ""),

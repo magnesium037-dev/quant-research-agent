@@ -163,8 +163,8 @@ fn assistant_from_message_json(raw: &Value) -> AssistantMessage {
         })
         .unwrap_or_default();
     AssistantMessage {
-        content,
-        reasoning_content,
+        content: serde_json::Value::String(content),
+        reasoning_content: reasoning_content.map(serde_json::Value::String),
         tool_calls,
         usage: None,
         model: None,

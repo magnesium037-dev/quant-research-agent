@@ -25,15 +25,6 @@ impl Stamp {
     }
 }
 
-fn explicit_zone(text: &str) -> bool {
-    if text.ends_with('Z') || text.ends_with('z') {
-        return true;
-    }
-    text.get(10..)
-        .map(|tail| tail.contains('+') || tail.contains('-'))
-        .unwrap_or(false)
-}
-
 /// End-of-day (`23:59:59.999999`) at +08:00 for an ISO date value.
 pub fn end_of_day(date: jiff::civil::Date) -> Stamp {
     let value = PyDateTime::new(
@@ -85,12 +76,191 @@ fn parse_stamp(text: &str) -> Option<Stamp> {
         let date = parse_py_date(text).ok()?;
         return Some(end_of_day(date));
     }
-    if char_len > 80 || !explicit_zone(text) {
+    if char_len > 80 {
         return None;
     }
-    let normalized = text.replace(['Z', 'z'], "+00:00");
-    let stamp = PyDateTime::from_iso(&normalized)?;
-    Some(Stamp::from_pydatetime(&stamp))
+    parse_aware_datetime(text)
+}
+
+/// Python `datetime.fromisoformat` subset used by `_timestamp` / `_when`:
+/// extended/basic calendar and ISO week dates, `T`/space (one char) separator,
+/// extended/basic times, `.`/`,` fractions truncated to microseconds, optional `Z`
+/// (uppercase only), `±HH`, `±HHMM`, `±HH:MM`, `±HHMMSS`, `±HH:MM:SS` and blanks between the
+/// time and offset. Naive timestamps return `None` (the callers reject them).
+fn parse_aware_datetime(text: &str) -> Option<Stamp> {
+    // Date prefix: extended/week (10 chars) or basic (8 digits).
+    let (date, date_len) = {
+        let first10 = text.get(0..10);
+        let candidate = first10.and_then(|prefix| {
+            if prefix.as_bytes().get(4) == Some(&b'-') || prefix.as_bytes().get(4) == Some(&b'W') {
+                parse_py_date(prefix).ok().map(|date| (date, 10usize))
+            } else {
+                None
+            }
+        });
+        match candidate {
+            Some(found) => found,
+            None => {
+                let prefix = text.get(0..8)?;
+                if !prefix.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                (parse_py_date(prefix).ok()?, 8usize)
+            }
+        }
+    };
+    // Exactly one separator char between date and time (Python accepts any non-digit char).
+    let rest = text.get(date_len..)?;
+    let mut chars = rest.chars();
+    let separator = chars.next()?;
+    if separator.is_ascii_digit() {
+        return None;
+    }
+    let rest = chars.as_str();
+    if rest.is_empty() {
+        return None;
+    }
+    // Offset starts at the first sign or Z/z after the time; blanks may precede it.
+    let offset_index = rest
+        .char_indices()
+        .find(|(_, ch)| matches!(ch, '+' | '-' | 'Z' | 'z'))
+        .map(|(index, _)| index);
+    let (time_text, offset_text) = match offset_index {
+        Some(index) => {
+            let (time_part, offset_part) = rest.split_at(index);
+            (time_part.trim_end_matches([' ', '\t']), offset_part)
+        }
+        None => (rest.trim_end_matches([' ', '\t']), ""),
+    };
+    if offset_text.is_empty() || offset_text.chars().any(|ch| ch.is_whitespace()) {
+        return None;
+    }
+    let (hour, minute, second, microsecond) = parse_time_part(time_text)?;
+    let offset_secs = parse_offset_part(offset_text)?;
+    let value = PyDateTime::new(
+        date.year(),
+        date.month() as u8,
+        date.day() as u8,
+        hour,
+        minute,
+        second,
+        microsecond,
+        offset_secs,
+    );
+    Some(Stamp::from_pydatetime(&value))
+}
+
+fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
+    if text.is_empty() || text.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        return None;
+    }
+    let (clock, fraction) = match text.find(['.', ',']) {
+        Some(index) => (&text[..index], Some(&text[index + 1..])),
+        None => (text, None),
+    };
+    if clock.contains(['.', ',']) {
+        return None;
+    }
+    let microsecond = match fraction {
+        None => 0,
+        Some(digits) => {
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            let mut padded: String = digits.chars().take(6).collect();
+            while padded.len() < 6 {
+                padded.push('0');
+            }
+            padded.parse::<u32>().ok()?
+        }
+    };
+    let (hour, minute, second);
+    if clock.contains(':') {
+        let parts: Vec<&str> = clock.split(':').collect();
+        if !(2..=3).contains(&parts.len())
+            || parts
+                .iter()
+                .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        hour = parts[0].parse::<u8>().ok()?;
+        minute = parts[1].parse::<u8>().ok()?;
+        second = if parts.len() == 3 {
+            parts[2].parse::<u8>().ok()?
+        } else {
+            0
+        };
+    } else {
+        if !matches!(clock.len(), 4 | 6) || !clock.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        hour = clock[0..2].parse::<u8>().ok()?;
+        minute = clock[2..4].parse::<u8>().ok()?;
+        second = if clock.len() == 6 {
+            clock[4..6].parse::<u8>().ok()?
+        } else {
+            0
+        };
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    Some((hour, minute, second, microsecond))
+}
+
+fn parse_offset_part(text: &str) -> Option<i32> {
+    if text == "Z" {
+        return Some(0);
+    }
+    let bytes = text.as_bytes();
+    let (sign, rest) = match bytes.first()? {
+        b'+' => (1i32, &text[1..]),
+        b'-' => (-1i32, &text[1..]),
+        _ => return None,
+    };
+    let (hours, minutes, seconds) = if rest.contains(':') {
+        let parts: Vec<&str> = rest.split(':').collect();
+        if !(2..=3).contains(&parts.len()) {
+            return None;
+        }
+        if parts
+            .iter()
+            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        (
+            parts[0].parse::<i32>().ok()?,
+            parts[1].parse::<i32>().ok()?,
+            if parts.len() == 3 {
+                parts[2].parse::<i32>().ok()?
+            } else {
+                0
+            },
+        )
+    } else {
+        if !matches!(rest.len(), 2 | 4 | 6) || !rest.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        (
+            rest[0..2].parse::<i32>().ok()?,
+            if rest.len() >= 4 {
+                rest[2..4].parse::<i32>().ok()?
+            } else {
+                0
+            },
+            if rest.len() == 6 {
+                rest[4..6].parse::<i32>().ok()?
+            } else {
+                0
+            },
+        )
+    };
+    if hours > 23 || minutes > 59 || seconds > 59 {
+        return None;
+    }
+    Some(sign * (hours * 3600 + minutes * 60 + seconds))
 }
 
 /// Date-only `YYYY-MM-DD` text from an execution day, for `_available` cutoff computation.
@@ -169,5 +339,49 @@ mod tests {
         assert_eq!(iso_year_week(date(2023, 12, 29)), (2023, 52));
         assert_eq!(iso_year_week(date(2022, 1, 3)), (2022, 1));
         assert_eq!(iso_year_week(date(2021, 12, 31)), (2021, 52));
+    }
+
+    #[test]
+    fn python_fromisoformat_forms_match_probe() {
+        use qagent_paper::Json;
+        let accepted: [(&str, i128); 16] = [
+            ("2024-01-01T10:00:00Z", 1_704_103_200_000_000),
+            ("2024-01-01T10:00:00+08", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00+0800", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00+08:00:00", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00,123+08:00", 1_704_074_400_123_000),
+            ("2024-01-01T10:00:00.123456789+08:00", 1_704_074_400_123_456),
+            ("20240101T100000+08:00", 1_704_074_400_000_000),
+            ("2024-01-01 10:00:00+08:00", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00 +08:00", 1_704_074_400_000_000),
+            ("2024-01-01T10:00+08:00", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00.000000+08:00", 1_704_074_400_000_000),
+            ("2024-W01-1T10:00:00+08:00", 1_704_074_400_000_000),
+            ("2024-01-01T10:00:00+14:00", 1_704_052_800_000_000),
+            ("2024-01-01T10:00:00.1+08:00", 1_704_074_400_100_000),
+            ("2024-01-01T10:00:00.1234567+08:00", 1_704_074_400_123_456),
+            ("2024-01-01", 1_704_124_799_999_999),
+        ];
+        for (text, expected) in accepted {
+            let stamp = evidence_timestamp(&Json::str(text))
+                .unwrap_or_else(|error| panic!("{text}: {error}"));
+            assert_eq!(stamp.micros, expected, "{text}");
+        }
+        let rejected = [
+            "2024-01-01T10:00:00z",
+            "2024-01-01+08:00",
+            "2024-01-01Z",
+            "2024-01-01-05:00",
+            " 2024-01-01T10:00:00+08:00",
+            "2024-01-01T10:00:00+08:00 ",
+            "2024-01-01T24:00:00+08:00",
+            "2024-01-01T10:00:00",
+        ];
+        for text in rejected {
+            assert!(
+                evidence_timestamp(&Json::str(text)).is_err(),
+                "{text} should be rejected"
+            );
+        }
     }
 }

@@ -8,6 +8,11 @@
 //! index shares the `None` key), immediate budget failures, 50 ms throttled previews,
 //! `finish_reason` allow-list, 24-tool/16,000-char/total-160,000-char budgets, the final
 //! preview and `tokens` events, and `模型工具调用缺少 ID 或名称`.
+//!
+//! `content` and `reasoning_content` in the returned [`AssistantMessage`] are raw JSON
+//! values: streaming always produces strings (empty reasoning → `None`), while the same type
+//! carries non-stream responses with non-string `content`/`reasoning_content` values from
+//! [`crate::wire::Choice::into_assistant_message`].
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -118,7 +123,7 @@ pub struct StreamAssembler {
     tools: Vec<ToolBuffer>,
     finish: Option<Value>,
     usage: Option<Value>,
-    model: Option<String>,
+    model: Option<Value>,
     last_update: Duration,
     clock: Arc<dyn Clock>,
 }
@@ -251,19 +256,19 @@ impl StreamAssembler {
                 return Err(ModelError::value_error("模型工具调用缺少 ID 或名称"));
             }
             requested.push(ToolCall {
-                id: Some(tool.id.clone()),
-                name: Some(tool.name.clone()),
-                arguments: Some(tool.arguments.clone()),
+                id: Some(Value::String(tool.id.clone())),
+                name: Some(Value::String(tool.name.clone())),
+                arguments: Some(Value::String(tool.arguments.clone())),
                 function_present: true,
             });
         }
         let reasoning_content = if self.reasoning.is_empty() {
             None
         } else {
-            Some(std::mem::take(&mut self.reasoning))
+            Some(Value::String(std::mem::take(&mut self.reasoning)))
         };
         Ok(AssistantMessage {
-            content: std::mem::take(&mut self.content),
+            content: Value::String(std::mem::take(&mut self.content)),
             reasoning_content,
             tool_calls: requested,
             usage: self.usage.clone(),
@@ -275,7 +280,7 @@ impl StreamAssembler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::FixedClock;
+    use crate::runtime::{FixedClock, SequenceClock};
     use crate::wire::Chunk;
     use serde_json::json;
     use std::sync::Mutex;
@@ -303,9 +308,7 @@ mod tests {
 
     #[test]
     fn previews_are_throttled_and_final_is_always_emitted() {
-        // SequenceClock: chunk 1 at 100.0 -> emit, last_update = 100.0;
-        // chunk 2 at 100.03 -> no emit; final -> emit final.
-        let clock = Arc::new(crate::runtime::SequenceClock::new([
+        let clock = Arc::new(SequenceClock::new([
             Duration::from_millis(100_000),
             Duration::from_millis(100_000),
             Duration::from_millis(100_030),
@@ -367,7 +370,9 @@ mod tests {
 
         let mut many = StreamAssembler::new(Arc::new(FixedClock(Duration::ZERO)));
         let parts: Vec<Value> = (0..25)
-            .map(|index| json!({"index": index, "id": format!("t{index}"), "function": {"name": "n", "arguments": "{}"}}))
+            .map(|index| {
+                json!({"index": index, "id": format!("t{index}"), "function": {"name": "n", "arguments": "{}"}})
+            })
             .collect();
         let error = many
             .apply_chunk(
@@ -466,11 +471,14 @@ mod tests {
         let result = assembler
             .finish(&events, &redactor, &CancelToken::new())
             .unwrap();
-        assert_eq!(result.reasoning_content.as_deref(), Some("先查工具。"));
-        assert_eq!(result.tool_calls.len(), 1);
-        assert_eq!(result.tool_calls[0].name.as_deref(), Some("get_news"));
         assert_eq!(
-            result.tool_calls[0].arguments.as_deref(),
+            result.reasoning_content.as_ref().and_then(Value::as_str),
+            Some("先查工具。")
+        );
+        assert_eq!(result.tool_calls.len(), 1);
+        assert_eq!(result.tool_calls[0].name_str(), Some("get_news"));
+        assert_eq!(
+            result.tool_calls[0].arguments_str(),
             Some("{\"keyword\":\"\"}")
         );
         let context = result.assistant_context_message().unwrap();
@@ -498,9 +506,9 @@ mod tests {
             .finish(&events, &redactor, &CancelToken::new())
             .unwrap();
         // Insertion order: index 1 first, then the None index.
-        assert_eq!(result.tool_calls[0].name.as_deref(), Some("second"));
-        assert_eq!(result.tool_calls[0].arguments.as_deref(), Some("{\"x\":1}"));
-        assert_eq!(result.tool_calls[1].name.as_deref(), Some("first"));
-        assert_eq!(result.tool_calls[1].arguments.as_deref(), Some("{\"y\":2}"));
+        assert_eq!(result.tool_calls[0].name_str(), Some("second"));
+        assert_eq!(result.tool_calls[0].arguments_str(), Some("{\"x\":1}"));
+        assert_eq!(result.tool_calls[1].name_str(), Some("first"));
+        assert_eq!(result.tool_calls[1].arguments_str(), Some("{\"y\":2}"));
     }
 }
