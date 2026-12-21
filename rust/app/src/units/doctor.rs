@@ -66,10 +66,7 @@ pub fn run(request: Request) -> ExitCode {
     };
     let base_url = qagent_llm::py_truthy(&config.base_url);
     let model = qagent_llm::py_truthy(&config.model);
-    let api_key = config
-        .api_key
-        .as_ref()
-        .is_some_and(qagent_llm::py_truthy);
+    let api_key = config.api_key.as_ref().is_some_and(qagent_llm::py_truthy);
     let report: Value = json!({
         "python": PYTHON_COMPAT_VERSION,
         "configuration_present": {

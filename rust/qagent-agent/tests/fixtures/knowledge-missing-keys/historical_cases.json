@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_records": [
+    {"id": "S1", "url": "https://example.test/a", "title": "测试来源", "published_at": "2026-09-01T00:00:00+00:00", "published_at_precision": "second"}
+  ],
+  "cases": [
+    {
+      "id": "TEST-CASE",
+      "title": "短缺字段案例",
+      "decision_at": "2026-09-02T00:00:00+00:00",
+      "split": "train",
+      "historical_reconstruction": true,
+      "provenance": {"split": "train", "pit_archive_verified": true},
+      "evidence": [
+        {"source_id": "S1", "url": "https://example.test/a", "published_at": "2026-09-01T00:00:00+00:00", "published_at_precision": "second", "summary": "合成证据"}
+      ],
+      "decision_summary": "测试案例摘要",
+      "symbols": ["510300"]
+    }
+  ]
+}

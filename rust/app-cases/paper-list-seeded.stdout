@@ -1,0 +1,26 @@
+[
+  {
+    "session_id": "0a000000000000000000000000000001",
+    "status": "active",
+    "as_of": "2026-04-17",
+    "completed_steps": 0,
+    "planned_steps": 5,
+    "snapshot_id": "38a6b9efb0b9620078eff2706dc4a0c1919833fb6517000796d9394bbee8c0c4"
+  },
+  {
+    "session_id": "0b000000000000000000000000000002",
+    "status": "active",
+    "as_of": "2026-04-21",
+    "completed_steps": 2,
+    "planned_steps": 5,
+    "snapshot_id": "38a6b9efb0b9620078eff2706dc4a0c1919833fb6517000796d9394bbee8c0c4"
+  },
+  {
+    "session_id": "0c000000000000000000000000000003",
+    "status": "completed",
+    "as_of": "2026-04-24",
+    "completed_steps": 5,
+    "planned_steps": 5,
+    "snapshot_id": "38a6b9efb0b9620078eff2706dc4a0c1919833fb6517000796d9394bbee8c0c4"
+  }
+]

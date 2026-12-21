@@ -31,7 +31,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
-from qagent import agent, data as qagent_data, planning  # noqa: E402
+from qagent import agent, data as qagent_data, expert as qagent_expert, planning  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SCENARIOS_PATH = HERE / "scenarios.json"
@@ -319,11 +319,27 @@ class FakeClient:
             message = body
             usage = body.get("usage")
         content = message.get("content")
-        tool_calls = [
-            NS(id=call.get("id"), function=NS(name=call["function"].get("name"),
-                                              arguments=call["function"].get("arguments")))
-            for call in (message.get("tool_calls") or [])
-        ]
+        raw_tool_calls = message.get("tool_calls")
+        if raw_tool_calls is None:
+            tool_calls = []
+        elif isinstance(raw_tool_calls, list):
+            tool_calls = []
+            for call in raw_tool_calls:
+                if isinstance(call, dict):
+                    if "function" in call:
+                        function = call["function"]
+                        if isinstance(function, dict):
+                            function = NS(name=function.get("name"),
+                                          arguments=function.get("arguments"))
+                        tool_calls.append(NS(id=call.get("id"), function=function))
+                    else:
+                        tool_calls.append(NS(id=call.get("id")))
+                else:
+                    # Non-object array items stay raw (agent attribute access fails).
+                    tool_calls.append(call)
+        else:
+            # Truthy non-list tool_calls are preserved for the agent's `or []` path.
+            tool_calls = raw_tool_calls
         choice = NS(message=NS(
             content=content,
             reasoning_content=message.get("reasoning_content"),
@@ -438,6 +454,13 @@ def run_python(scenario):
         if options.get("planning_now"):
             fixed = datetime.fromisoformat(options["planning_now"])
             stack.enter_context(mock.patch.object(planning, "_now", return_value=fixed))
+        if options.get("expert_paths"):
+            paths = options["expert_paths"]
+            stack.enter_context(mock.patch.object(agent, "FRAMEWORK_PATH", Path(paths["framework"])))
+            knowledge = Path(paths["knowledge"])
+            stack.enter_context(mock.patch.object(qagent_expert, "KNOWLEDGE", knowledge))
+            stack.enter_context(mock.patch.object(qagent_expert, "PROTOCOL_PATH", knowledge / "expert_protocol.json"))
+            stack.enter_context(mock.patch.object(qagent_expert, "CASES_PATH", knowledge / "historical_cases.json"))
 
         overrides = dispatcher_cfg.get("overrides") or {}
         default = dispatcher_cfg.get("default")
@@ -495,7 +518,13 @@ def run_python(scenario):
         if options.get("stream"):
             kwargs["stream"] = True
         kwargs["cancel_event"] = cancel_event
-        kwargs["on_progress"] = lambda *event: progress.append(event)
+        progress_raise = options.get("progress_raise")
+        if progress_raise is not None:
+            def on_progress(*event, _m=progress_raise):
+                raise ValueError(_m)
+        else:
+            on_progress = lambda *event: progress.append(event)
+        kwargs["on_progress"] = on_progress
 
         observation = {"name": scenario["name"]}
         try:
@@ -998,9 +1027,238 @@ def scenarios():
     add("answer_content_int", "测试",
         [{"message": {"choices": [{"message": {"content": 123}}]}}])
 
-    return cases
+    # ---- REVIEW-2 regressions: G2/G3/G4/G5 ------------------------------------
 
-# ---------------------------------------------------------------------------
+    # G2: remaining `datetime.fromisoformat` forms, offsets and UTC overflow.
+    for label, as_of in [
+        ("ge_asof_date_z", "2026-10-01Z"),
+        ("ge_asof_date_offset", "2026-10-01+08:00"),
+        ("ge_asof_short_hour", "2026-10-01T00:00:00+8:00"),
+        ("ge_asof_short_minute", "2026-10-01T00:00:00+08:0"),
+        ("ge_asof_offset_frac_s", "2026-10-01T00:00:00+08:00:00.5"),
+        ("ge_asof_offset_frac_ms", "2026-10-01T00:00:00+08:00:00.123"),
+        ("ge_asof_offset_60s", "2026-10-01T00:00:00+08:00:60"),
+        ("ge_asof_offset_60m", "2026-10-01T00:00:00+08:60"),
+        ("ge_asof_offset_0860", "2026-10-01T00:00:00+0860"),
+        ("ge_asof_space_before_offset", "2026-10-01T00:00:00 +08:00"),
+        ("ge_asof_week_space_offset", "2026-W40-4T00:00:00 +08:00"),
+        ("ge_asof_utc_overflow_upper", "9999-12-31T23:59:59-01:00"),
+        ("ge_asof_utc_overflow_lower", "0001-01-01T00:00:00+01:00"),
+    ]:
+        add(label, "研究案例",
+            [resp_tool("call-0", "get_historical_cases", {"as_of": as_of, "limit": 1}),
+             resp_sections("案例 [S1]。")])
+
+    # G3: malformed plan / review / override fields and numeric types.
+    def plan_variant(base=None, **changes):
+        value = copy.deepcopy(plan_fixture if base is None else base)
+        value.update(changes)
+        return value
+
+    ready_plan = planning.build_plan(allocation(), portfolio(), quotes(NOW), NOW)
+
+    def row_plan(difference=1000, reference_price=10.0, **extra):
+        value = plan_variant(status="plan_ready", action="rebalance")
+        row = {"symbol": "510300", "current_quantity": 100, "target_quantity": 500,
+               "planned_quantity": 500, "difference": difference, "reference_price": reference_price}
+        row.update(extra)
+        value["rows"] = [row]
+        return value
+
+    for label, diff in [("plan_diff_bool_true", True), ("plan_diff_bool_false", False)]:
+        add(label, "今天买什么",
+            [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+            options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+            dispatcher={"default": {"result": row_plan(difference=diff)}})
+    for label, warnings_value in [("plan_warn_list_int", [1]), ("plan_warn_list_list", [[1]]),
+                                  ("plan_warn_list_bool", [True])]:
+        add(label, "今天买什么",
+            [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+            options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+            dispatcher={"default": {"result": plan_variant(warnings=warnings_value)}})
+    add("plan_rows_dict", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(status="plan_ready", rows={"a": 1})}})
+    for label, orders_value in [("plan_orders_null", None), ("plan_orders_string", "ab")]:
+        add(label, "今天买什么",
+            [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+            options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+            dispatcher={"default": {"result": plan_variant(status="plan_ready", orders=orders_value)}})
+    add("plan_weights_list", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(target_weights=[1])}})
+    add("plan_action_list", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(action=[1])}})
+    add("plan_refprice_str", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": row_plan(reference_price="10.5")}})
+    add("plan_refprice_bool", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": row_plan(reference_price=True)}})
+    add("plan_quote_source_int", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(base=ready_plan, quote_source=5)}})
+    add("plan_est_cash_string", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(base=ready_plan, estimated_cash_after="100")}})
+    add("plan_fee_bps_string", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": plan_variant(
+            base=ready_plan,
+            fee_assumptions={"fee_bps": "5", "min_fee": 5, "label": "估算参数，需按券商实际费用核对"})}})
+    review_fixture = {"status": "success", "run_id": "old-run",
+                      "note": "原方案价格核对（程序计算）。", "data": [
+                          {"symbol": "510300", "reference_price": 10, "latest_price": 11,
+                           "price_change": 0.1, "quote_time": "2026-09-25T15:00:00+08:00"}],
+                      "warnings": [], "source": "synthetic raw quotes", "fetched_at": "now"}
+    add("review_note_int", "上次方案怎么样了",
+        [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_text("好的。")],
+        dispatcher={"overrides": {"review_plan": {"result": dict(review_fixture, note=123)}}})
+    add("review_data_price_str", "上次方案怎么样了",
+        [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_text("好的。")],
+        dispatcher={"overrides": {"review_plan": {"result": dict(
+            review_fixture,
+            data=[{"symbol": "510300", "reference_price": "10", "latest_price": 11,
+                   "price_change": 0.1, "quote_time": "2026-09-25T15:00:00+08:00"}])}}})
+    add("review_warn_list_int", "上次方案怎么样了",
+        [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_text("好的。")],
+        dispatcher={"overrides": {"review_plan": {"result": dict(review_fixture, warnings=[1])}}})
+    add("review_payload_list", "上次方案怎么样了",
+        [resp_tool("call-0", "review_plan", {"run_id": "old-run"}), resp_text("好的。")],
+        dispatcher={"overrides": {"review_plan": {"result": [1]}}})
+    add("propose_override_str", "测试",
+        [resp_tool("call-0", "propose_memory", {"text": "x"}), resp_text("收到。")],
+        dispatcher={"overrides": {"propose_memory": {"result": "abc"}}})
+    add("plan_override_list", "今天买什么",
+        [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
+        options={"planning_now": NOW.isoformat(), "portfolio": portfolio()},
+        dispatcher={"default": {"result": [1]}})
+
+    # G4: optional list keys / missing source_records in the study library.
+    add("ge_missing_optional_lists", "研究案例",
+        [resp_tool("call-0", "get_historical_cases",
+                   {"as_of": "2026-10-01T00:00:00+00:00", "limit": 1}),
+         resp_sections("案例 [S1]。")],
+        options={"expert_paths": {"framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+                                  "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-missing-keys"}})
+    add("cases_missing_source_records", "研究案例",
+        [resp_tool("call-0", "get_historical_cases",
+                   {"as_of": "2026-10-01T00:00:00+00:00", "limit": 1}),
+         resp_sections()],
+        options={"expert_paths": {"framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+                                  "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-no-sources"}})
+
+    # G5: runtime asset paths, framework/protocol edge errors, redaction, progress.
+    add("protocol_missing_title", "研究流程",
+        [resp_tool("call-0", "get_trading_framework", {}), resp_sections()],
+        options={"expert_paths": {"framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+                                  "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-missing-title"}})
+    add("framework_missing", "我想做个副业",
+        [resp_tool("call-0", "get_opportunity_framework", {"section": "需求"}),
+         resp_sections()],
+        options={"expert_paths": {"framework": "rust/qagent-agent/tests/fixtures/missing-framework.md",
+                                  "knowledge": "src/qagent/knowledge"}})
+    add("framework_core_ctrl_trim", "我想做个副业",
+        [resp_tool("call-0", "get_opportunity_framework", {"section": "索引"}),
+         resp_sections()],
+        options={"expert_paths": {"framework": "rust/qagent-agent/tests/fixtures/framework-edge.md",
+                                  "knowledge": "src/qagent/knowledge"}})
+    add("framework_heading_no_space", "我想做个副业",
+        [resp_tool("call-0", "get_opportunity_framework", {"section": "需求"}),
+         resp_sections()],
+        options={"expert_paths": {"framework": "rust/qagent-agent/tests/fixtures/framework-edge.md",
+                                  "knowledge": "src/qagent/knowledge"}})
+    add("framework_heading_unicode", "我想做个副业",
+        [resp_tool("call-0", "get_opportunity_framework", {"section": "需求"}),
+         resp_sections()],
+        options={"expert_paths": {"framework": "rust/qagent-agent/tests/fixtures/framework-unicode.md",
+                                  "knowledge": "src/qagent/knowledge"}})
+    redaction_responses = [
+        resp_tools([("call-0", "update_working_state",
+                      {"goal": "cfg-secret-key-123456", "constraints": ["cfg-secret-key-123456"]}),
+                     ("call-1", "propose_memory", {"text": "cfg-secret-key-123456"})]),
+        resp_reply("已保存 cfg-secret-key-123456。"),
+    ]
+    add("redaction_empty_env_config_key", "测试", copy.deepcopy(redaction_responses),
+        options={"model": None},
+        env={"LLM_API_KEY": "", "QAGENT_CONFIG": "rust/qagent-agent/tests/fixtures/reasonix-config.json"})
+    add("redaction_unset_env_config_key", "测试", copy.deepcopy(redaction_responses),
+        options={"model": None},
+        env={"QAGENT_CONFIG": "rust/qagent-agent/tests/fixtures/reasonix-config.json"})
+    add("progress_raise", "测试", [resp_reply("你好。")],
+        options={"progress_raise": "progress boom"})
+
+    # ---- G1/G6: malformed model responses and JSON argument text --------------
+
+    def raw_message(message, **extra):
+        body = {"choices": [{"message": message}]}
+        body.update(extra)
+        return {"message": body}
+
+    for label, bad_calls in [("tc_obj", {"a": 1}), ("tc_string", "abc"),
+                             ("tc_int", 5), ("tc_true", True)]:
+        add(label, "测试", [raw_message({"content": "回答：你好", "reasoning_content": "r",
+                                         "tool_calls": bad_calls})])
+    add("tc_item_int", "测试",
+        [raw_message({"content": None, "reasoning_content": "r", "tool_calls": [1]})])
+    add("tc_item_str", "测试",
+        [raw_message({"content": None, "reasoning_content": "r", "tool_calls": ["x"]})])
+    add("tc_function_missing", "测试",
+        [raw_message({"content": None, "reasoning_content": "r",
+                      "tool_calls": [{"id": "call-0"}]})])
+    add("tc_id_int", "测试",
+        [raw_message({"content": None, "reasoning_content": "r",
+                      "tool_calls": [{"id": 5, "type": "function",
+                                      "function": {"name": "get_news", "arguments": "{}"}}]}),
+         resp_sections()],
+        dispatcher={"data": {"results": {"get_news": NEWS_FIXTURE}}})
+    add("tc_args_list", "测试",
+        [raw_message({"content": None, "reasoning_content": "r",
+                      "tool_calls": [{"id": "call-0", "type": "function",
+                                      "function": {"name": "get_news",
+                                                   "arguments": [{"days": 1}]}}]}),
+         resp_sections()],
+        dispatcher={"data": {"results": {"get_news": NEWS_FIXTURE}}})
+    add("tc_name_list", "测试",
+        [raw_message({"content": None, "reasoning_content": "r",
+                      "tool_calls": [{"id": "call-0", "type": "function",
+                                      "function": {"name": ["get_news"], "arguments": "{}"}}]}),
+         resp_sections()],
+        dispatcher={"data": {"results": {"get_news": NEWS_FIXTURE}}})
+    add("tc_name_dict", "测试",
+        [raw_message({"content": None, "reasoning_content": "r",
+                      "tool_calls": [{"id": "call-0", "type": "function",
+                                      "function": {"name": {"a": 1}, "arguments": "{}"}}]}),
+         resp_sections()])
+    add("reasoning_int_with_tool", "测试",
+        [raw_message({"content": None, "reasoning_content": 5,
+                      "tool_calls": [{"id": "call-0", "type": "function",
+                                      "function": {"name": "get_news", "arguments": "{}"}}]}),
+         resp_sections()],
+        dispatcher={"data": {"results": {"get_news": NEWS_FIXTURE}}})
+    add("usage_empty_dict", "测试",
+        [raw_message({"content": "回答：你好"}, usage={})])
+    for label, raw_args in [
+        ("args_array_open", "[1"),
+        ("args_leading_zero", '{"days":01}'),
+        ("args_dot_trailing", '{"days": 1.}'),
+        ("args_newline_in_string", '{"keyword": "a\nb"}'),
+        ("args_bad_escape", '{"keyword": "\\u12"}'),
+        ("args_whitespace", "  "),
+    ]:
+        add(label, "测试",
+            [resp_raw_arguments("call-0", "get_news", raw_args), resp_sections()])
+
+    return cases# ---------------------------------------------------------------------------
 # Driver / comparison
 # ---------------------------------------------------------------------------
 

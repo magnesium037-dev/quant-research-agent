@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "TEST-CASE",
+      "title": "无来源记录案例",
+      "decision_at": "2026-09-02T00:00:00+00:00",
+      "split": "train",
+      "historical_reconstruction": true,
+      "evidence": [{"source_id": "S1"}],
+      "decision_summary": "测试案例摘要",
+      "symbols": []
+    }
+  ]
+}

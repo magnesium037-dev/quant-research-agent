@@ -1,0 +1,7 @@
+bin.name = "qagent"
+args = ["episode", "export", "a1000000000000000000000000000001"]
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "rust/qa-seed"
+status.code = 0
+fs.sandbox = true
+fs.base = "episode-export-active.in"

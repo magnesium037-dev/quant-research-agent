@@ -120,6 +120,15 @@
 - InfoHub: `info-api` 新增 subscriptions/topics 写路由，api golden **125/125**；任务队列/其余写路由/桌面未做。
 - etflab-core 未变（1012/1012 diff、仅有 size 阻断）；`expert` bridge gate 阻塞待用户决定。
 
+## 更新（2026-12-21 20:20）
+
+- `rust/app-cases`: 新增 16 个成功路径离线 case（episode status/assess/export 的 active/completed，paper list/status/export/step 的 active/progress/completed）；总数 **49**，Rust 与 Python 均 49/49、fallback 0/49。为录制在 `scripts/record_original.py` 加可选 QAGENT_APP_FIXTURE shim（仅注入数据/时钟/ID 测试 seam，未设置时行为不变）及 `rust/qa-app-fixtures/` 共享合成夹具。backtest/allocation/plan/review/paper-create 的离线 fixture 已跑通但未录成 case：stdout/行一致，SQLite 文件字节不同（Python sqlite3 vs Rust bundled rusqlite），app replay 逐字节比较文件。
+- `qagent-agent`: REVIEW-2 的 G1–G7 修复；cargo 38 tests（34 lib + golden 139 例 + 3 集成）、差分 **139/139**。新增 as_of 13 例、畸形计划字段 20 例、alternatives 缺省 2 例、ExpertPaths/close/on_progress/redaction 等。仍余：真实 qagent-episode 适配器、`data_blocked.reason=None`、fee_assumptions、畸形 choices/usage、packaging 资产布局、paper 成功路径 agent 差分。
+- `qagent-episode` 第二次复审 `rust/qagent-episode/REVIEW-2.md`: F1/F3/F6/F7/F8 已完全修复；F2/F4/F5/F9/F10 部分修复。残余：parse_when 80 字符上限、时间戳 25/111 形态、bridge call_id 字符串化、`on_progress` 签名不兼容、`search` U+001C–1F、casefold 344 码点、错误文案与 list flat；`status/assess` 可保留，`export` 正常/FileExistsError 可用，`create`/`run` 需先修 G1/G2/G10/G3/G4。
+- `qagent-llm` 第二次复审 `rust/qagent-llm/REVIEW-2.md`: 第一轮 P1/P2 主路径已独立验证修复；新 P1 深嵌套 JSON 响应导致 Rust 栈溢出 abort（Python 正常报错）；新 P2：流式 tool_calls index 语义、usage 类型、错误文案、重定向边界、NO_PROXY 语义、SSL_CERT_DIR、raw deflate、close() 后请求、取消时序；已知差异清单已记录，未宣称完全等价。
+- InfoHub: `info-api` 新增 `POST /api/jobs/{id}/retry|cancel`、`POST /api/items/{id}/reprocess`；api golden **151/151**；write_routes 4/4、单元 9/9、v1_read 4/4、media_settings 2/2。真实 worker/refresh/import/settings PATCH/桌面未做。
+- etflab（另一仓库）: 新建纯 Rust `rust/etflab`（demo/grading/report/csv_source/research/store 内存实现），golden 差分：grading 13/13、report 2/2、csv 16/16、demo snapshot/as_of/校验和与 Python 一致；cargo tests 15 通过，clippy/fmt 干净。SQLite 后端因本机 MSVC `cl` D8050 未接线，`model_chooser` HTTP 与 CLI 未实现；`etflab-core` bridge 仍 size 阻断。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

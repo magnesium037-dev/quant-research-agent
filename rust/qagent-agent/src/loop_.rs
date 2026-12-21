@@ -151,6 +151,11 @@ pub struct RunOptions<'a> {
     pub export_failure: Option<AgentError>,
     /// Test seam mirroring `patch.object(agent, "client_from_env", side_effect=...)`.
     pub client_failure: Option<AgentError>,
+    /// Test seam: a fake client used in place of `client_from_env` (still an owned client,
+    /// so the loop closes it and can report a close failure).
+    pub env_client: Option<Arc<dyn ModelClient>>,
+    /// Test seam mirroring `client.close()` raising a Python exception.
+    pub close_failure: Option<AgentError>,
     /// Override definitions (`TOOLS` filter still applies unless `None`); episode tools come
     /// from the bridge.
     pub tools_override: Option<Vec<Value>>,
@@ -185,6 +190,8 @@ impl<'a> Default for RunOptions<'a> {
             expert_paths: None,
             export_failure: None,
             client_failure: None,
+            env_client: None,
+            close_failure: None,
             tools_override: None,
             max_model_calls: MAX_MODEL_CALLS,
             max_tool_calls: MAX_TOOL_CALLS,
@@ -277,6 +284,7 @@ impl<'a> RunOptions<'a> {
 struct Emitter<'p, 'a> {
     on_progress: Option<ProgressCallbackMut<'p, 'a>>,
     token_usage: Vec<Value>,
+    pending_error: Option<AgentError>,
 }
 
 impl Emitter<'_, '_> {
@@ -285,10 +293,31 @@ impl Emitter<'_, '_> {
             self.token_usage.push(value.clone());
         }
         if let Some(callback) = self.on_progress.as_deref_mut() {
-            if let Ok(cleaned) = redactor.clean(&value) {
+            let cleaned = match redactor.clean(&value) {
+                Ok(cleaned) => cleaned,
+                Err(_) => return,
+            };
+            // Python propagates an exception raised by `on_progress` through the loop's
+            // try/except; a Rust callback signals it by panicking, which we capture and
+            // surface as a ValueError failure at the next check point.
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 callback(kind, cleaned);
+            }));
+            if let Err(payload) = outcome {
+                if self.pending_error.is_none() {
+                    let message = payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                        .unwrap_or_else(|| "progress callback failed".to_string());
+                    self.pending_error = Some(AgentError::value(message));
+                }
             }
         }
+    }
+
+    fn take_error(&mut self) -> Option<AgentError> {
+        self.pending_error.take()
     }
 }
 
@@ -399,10 +428,10 @@ async fn compress_memory(
                 break 'compress Outcome::Failed(mapped.class, mapped.value_error);
             }
         };
+        // `if getattr(response, "usage", None): emit(...)`: an empty usage object is
+        // truthy in Python, so `tokens` is still emitted (token_usage skips falsy values).
         if let Some(usage) = usage {
-            if truthy(&usage) {
-                emitter.emit("tokens", usage, redactor);
-            }
+            emitter.emit("tokens", usage, redactor);
         }
         if cancel.is_cancelled() {
             break 'compress Outcome::Cancelled;
@@ -694,6 +723,7 @@ pub async fn run_research_async<'a>(
     let mut emitter = Emitter {
         on_progress,
         token_usage: Vec::new(),
+        pending_error: None,
     };
     // The redactor may be replaced after config resolution (`model_config`'s setdefault).
     let mut final_redactor = base_redactor.clone();
@@ -703,6 +733,16 @@ pub async fn run_research_async<'a>(
 
     // `try:` region of the original.
     'try_region: {
+        // A raising on_progress callback is captured by `Emitter`; surface it like the
+        // Python try/except (current failures already recorded stay).
+        macro_rules! check_progress {
+            () => {
+                if let Some(error) = emitter.take_error() {
+                    failures.push(clean_detail(&error, &final_redactor));
+                    break 'try_region;
+                }
+            };
+        }
         macro_rules! caught {
             ($expr:expr) => {
                 match $expr {
@@ -733,6 +773,24 @@ pub async fn run_research_async<'a>(
                     model_run,
                 ))
             };
+            // Python does `episode_context["run_id"] = run_id` on the returned value; a
+            // None/non-dict return raises TypeError, is caught as an outer setup failure,
+            // and leaves episode_context = None (so render_run(None) produces the
+            // initialization report and the run still persists).
+            if !episode_run.is_object() {
+                failures.push(clean_detail(
+                    &AgentError::exception(
+                        "TypeError",
+                        format!(
+                            "'{}' object does not support item assignment",
+                            py_type_name(&episode_run)
+                        ),
+                    ),
+                    &final_redactor,
+                ));
+                episode_context = None;
+                break 'try_region;
+            }
             let review_mode = bridge.review_mode(&episode_run);
             episode_context = Some(episode_run);
             let keep: &[&str] = if review_mode {
@@ -926,19 +984,27 @@ pub async fn run_research_async<'a>(
         }
         // Client/model resolution.
         if client_arc.is_none() {
-            if let Some(error) = options.client_failure.clone() {
+            if let Some(injected) = options.env_client.clone() {
+                // Test seam: an owned client used instead of `client_from_env`.
+                final_redactor = options.redactor.clone().unwrap_or_else(Redactor::from_env);
+                client_arc = Some(injected);
+            } else if let Some(error) = options.client_failure.clone() {
                 failures.push(clean_detail(&error, &final_redactor));
                 break 'try_region;
+            } else {
+                let client =
+                    caught!(qagent_llm::client_from_env()
+                        .map_err(|error| AgentError::from_model(&error)));
+                // Python's `model_config` uses `os.environ.setdefault("LLM_API_KEY", ...)`, so
+                // a config-file key is injected only when LLM_API_KEY is *absent*, not when it
+                // is present as an empty string.
+                let mut redactor = options.redactor.clone().unwrap_or_else(Redactor::from_env);
+                if options.redactor.is_none() && std::env::var_os("LLM_API_KEY").is_none() {
+                    redactor = redactor.with_api_key(client.redactor().llm_api_key.clone());
+                }
+                final_redactor = redactor.clone();
+                client_arc = Some(Arc::new(client) as Arc<dyn ModelClient>);
             }
-            let client = caught!(
-                qagent_llm::client_from_env().map_err(|error| AgentError::from_model(&error))
-            );
-            let redactor = options
-                .redactor
-                .clone()
-                .unwrap_or_else(|| client.redactor().clone());
-            final_redactor = redactor.clone();
-            client_arc = Some(Arc::new(client) as Arc<dyn ModelClient>);
         } else if let Some(redactor) = options.redactor.clone() {
             final_redactor = redactor;
         }
@@ -951,8 +1017,9 @@ pub async fn run_research_async<'a>(
                 String::new()
             });
             if let Some(key) = config.api_key_string() {
+                // Only when LLM_API_KEY is absent from the environment (`setdefault`).
                 if final_redactor.llm_api_key.is_empty()
-                    && std::env::var("LLM_API_KEY").unwrap_or_default().is_empty()
+                    && std::env::var_os("LLM_API_KEY").is_none()
                 {
                     final_redactor = final_redactor.with_api_key(key);
                 }
@@ -1009,6 +1076,7 @@ pub async fn run_research_async<'a>(
                     ]),
                     &final_redactor,
                 );
+                check_progress!();
             }
             let result = compress_memory(
                 &mut working,
@@ -1252,6 +1320,7 @@ pub async fn run_research_async<'a>(
         }
         context = obj(context_map);
         emitter.emit("context", context.clone(), &final_redactor);
+        check_progress!();
 
         let available_names: Vec<String> = available_tools
             .iter()
@@ -1349,9 +1418,8 @@ pub async fn run_research_async<'a>(
                     }
                 };
                 if let Some(usage) = usage.clone() {
-                    if truthy(&usage) {
-                        emitter.emit("tokens", usage, &final_redactor);
-                    }
+                    emitter.emit("tokens", usage, &final_redactor);
+                    check_progress!();
                 }
                 let choice = match response.first_choice() {
                     Ok(choice) => choice,
@@ -1392,6 +1460,17 @@ pub async fn run_research_async<'a>(
                 match choice.into_assistant_message(usage, response.model()) {
                     Ok(message) => message,
                     Err(error) => {
+                        // Python emits `reasoning` before the assistant comprehension,
+                        // which can raise for truthy non-array `tool_calls`.
+                        let raw_reasoning = raw_message
+                            .get("reasoning_content")
+                            .cloned()
+                            .filter(truthy)
+                            .unwrap_or_else(|| {
+                                Value::String("本轮接口未返回推理内容。".to_string())
+                            });
+                        emitter.emit("reasoning", raw_reasoning, &final_redactor);
+                        check_progress!();
                         failures.push(clean_detail(
                             &AgentError::from_model(&error),
                             &final_redactor,
@@ -1414,6 +1493,7 @@ pub async fn run_research_async<'a>(
                 .filter(truthy)
                 .unwrap_or_else(|| Value::String("本轮接口未返回推理内容。".to_string()));
             emitter.emit("reasoning", reasoning, &final_redactor);
+            check_progress!();
             if message.tool_calls.is_empty() {
                 answer_state = answer_value.clone();
                 status = "completed".to_string();
@@ -1442,11 +1522,22 @@ pub async fn run_research_async<'a>(
                     .unwrap_or(Value::Null);
                 let name = name_value.as_str().unwrap_or("");
                 let call_id_value = tool.id.clone().unwrap_or(Value::Null);
-                let raw_arguments = match tool.arguments.clone() {
-                    Some(Value::String(raw)) => raw,
+                // Python `tool.function.arguments[:16000]` happens before the inner try:
+                // strings and JSON arrays are sliceable (an array then fails json.loads
+                // *inside* the try and the loop continues); None/int/bool abort the run.
+                let (raw_arguments, raw_arguments_value) = match tool.arguments.clone() {
+                    Some(Value::String(raw)) => {
+                        let shown = Value::String(truncate_chars(&raw, MAX_TOOL_ARGUMENTS));
+                        (raw, shown)
+                    }
+                    Some(Value::Array(items)) => {
+                        let shown =
+                            Value::Array(items.into_iter().take(MAX_TOOL_ARGUMENTS).collect());
+                        (String::new(), shown)
+                    }
                     _ => {
-                        // Python slices `None[:16000]`/`5[:16000]` before the tool try block -> TypeError.
                         emitter.emit("tool", name_value.clone(), &final_redactor);
+                        check_progress!();
                         failures.push(clean_detail(
                             &AgentError::exception("TypeError", ""),
                             &final_redactor,
@@ -1456,18 +1547,17 @@ pub async fn run_research_async<'a>(
                 };
                 let started = Instant::now();
                 emitter.emit("tool", name_value.clone(), &final_redactor);
+                check_progress!();
                 emitter.emit(
                     "tool_start",
                     obj(vec![
                         ("id", call_id_value.clone()),
                         ("name", name_value.clone()),
-                        (
-                            "arguments",
-                            Value::String(truncate_chars(&raw_arguments, MAX_TOOL_ARGUMENTS)),
-                        ),
+                        ("arguments", raw_arguments_value.clone()),
                     ]),
                     &final_redactor,
                 );
+                check_progress!();
                 let mut cache_hit = false;
                 let payload: Value;
                 let mut cache_key: Option<String> = None;
@@ -1485,11 +1575,29 @@ pub async fn run_research_async<'a>(
                                 return Err(AgentError::value("实验预算耗尽"));
                             }
                         }
-                        if char_len(&raw_arguments) > MAX_TOOL_ARGUMENTS {
+                        if raw_arguments_value.is_string()
+                            && char_len(&raw_arguments) > MAX_TOOL_ARGUMENTS
+                        {
                             return Err(AgentError::value("工具参数过长"));
                         }
-                        let (arguments, non_finite) = parse_tool_arguments(&raw_arguments)?;
+                        let (arguments, non_finite) = match &raw_arguments_value {
+                            Value::String(raw) => parse_tool_arguments(raw)?,
+                            // Python `json.loads(list)` raises TypeError inside the try.
+                            _ => {
+                                return Err(AgentError::exception(
+                                    "TypeError",
+                                    "the JSON object must be str, bytes or bytearray, not list",
+                                ))
+                            }
+                        };
                         decoded_arguments = Some(arguments.clone());
+                        // Python `name not in {…}` raises TypeError for unhashable lists/dicts.
+                        if name_value.is_array() || name_value.is_object() {
+                            return Err(AgentError::exception(
+                                "TypeError",
+                                format!("unhashable type: '{}'", py_type_name(&name_value)),
+                            ));
+                        }
                         if !available_names.iter().any(|known| known.as_str() == name) {
                             return Err(AgentError::value("工具不在本轮白名单中"));
                         }
@@ -1602,16 +1710,30 @@ pub async fn run_research_async<'a>(
                             experiments.push(clean(&summary, &final_redactor)?);
                         }
                         if name == "plan_rebalance" {
-                            let Some(plan_map) = payload_value.as_object().cloned() else {
-                                return Err(attr_get_error(&payload_value));
+                            // Python: `any(p.get("plan_id") == payload.get("plan_id") for p in
+                            // action_plans)` short-circuits without touching payload when
+                            // action_plans is empty, then appends `clean(payload)` before
+                            // `payload.get("status")` (which fails for a non-dict override).
+                            let duplicate = if action_plans.is_empty() {
+                                false
+                            } else {
+                                let Some(map) = payload_value.as_object() else {
+                                    return Err(attr_get_error(&payload_value));
+                                };
+                                let plan_id = map.get("plan_id").cloned().unwrap_or(Value::Null);
+                                action_plans.iter().any(|existing| {
+                                    py_eq(
+                                        get(existing, "plan_id").unwrap_or(&Value::Null),
+                                        &plan_id,
+                                    )
+                                })
                             };
-                            let plan_id = plan_map.get("plan_id").cloned().unwrap_or(Value::Null);
-                            let duplicate = action_plans.iter().any(|existing| {
-                                py_eq(get(existing, "plan_id").unwrap_or(&Value::Null), &plan_id)
-                            });
                             if !duplicate {
                                 action_plans.push(clean(&payload_value, &final_redactor)?);
                             }
+                            let Some(plan_map) = payload_value.as_object().cloned() else {
+                                return Err(attr_get_error(&payload_value));
+                            };
                             if matches!(
                                 plan_map.get("status").and_then(Value::as_str),
                                 Some("data_blocked") | Some("quotes_blocked")
@@ -1727,7 +1849,7 @@ pub async fn run_research_async<'a>(
                     let bridge = options.episode.expect("episode bridge");
                     let arguments_value = match decoded_arguments.clone() {
                         Some(arguments) => arguments,
-                        None => Value::String(truncate_chars(&raw_arguments, MAX_TOOL_ARGUMENTS)),
+                        None => raw_arguments_value.clone(),
                     };
                     let cleaned_arguments =
                         clean(&arguments_value, &final_redactor).unwrap_or(Value::Null);
@@ -1743,10 +1865,7 @@ pub async fn run_research_async<'a>(
                 }
                 let event_payload = obj(vec![
                     ("name", name_value.clone()),
-                    (
-                        "arguments",
-                        Value::String(truncate_chars(&raw_arguments, MAX_TOOL_ARGUMENTS)),
-                    ),
+                    ("arguments", raw_arguments_value.clone()),
                     ("result", payload.clone()),
                     ("call_id", call_id_value.clone()),
                     ("cached", Value::Bool(cache_hit)),
@@ -1775,6 +1894,7 @@ pub async fn run_research_async<'a>(
                     ]),
                     &final_redactor,
                 );
+                check_progress!();
             }
             if tools_used >= options.max_tool_calls || experiments_used >= options.max_experiments {
                 failures.push("工具或实验预算达到上限。".to_string());
@@ -1786,6 +1906,17 @@ pub async fn run_research_async<'a>(
         }
     }
 
+    // The original calls `client.close()` in `finally` only for an owned client, after any
+    // loop/setup failure and before post-try report/finalization; a close failure appends a
+    // fixed failure text and the run still persists.
+    if options.client.is_none() {
+        if let Some(client) = &client_arc {
+            client.close().await;
+            if options.close_failure.is_some() {
+                failures.push("模型连接关闭失败；研究结果已保留。".to_string());
+            }
+        }
+    }
     // ---- outside the original's try/except/finally --------------------------------
     if let Some(episode) = episode_context.as_mut() {
         if let Some(bridge) = options.episode {
@@ -2415,5 +2546,108 @@ mod tests {
         let request = &requests[0];
         assert_eq!(request.messages[0]["content"], "episode system");
         assert_eq!(request.messages[1]["content"], "问题：测试");
+    }
+
+    #[test]
+    fn owned_client_close_is_called_and_failure_becomes_warning() {
+        let mut store = MemoryStore::new();
+        let client = Arc::new(ScriptedModelClient::new(vec![ScriptedResponse::text(
+            "{\"reply\": \"完成。\"}",
+        )]));
+        let options = RunOptions {
+            env_client: Some(client.clone()),
+            close_failure: Some(AgentError::exception("RuntimeError", "close boom")),
+            ..RunOptions::default()
+        }
+        .with_model("fake");
+        let result = run_research("测试", &mut store, options).unwrap();
+        // Owned client + close failure: fixed failure text, status partial, still persisted.
+        assert_eq!(result["status"], "partial", "{}", result["report"]);
+        let report = result["report"].as_str().unwrap();
+        assert!(
+            report.contains("模型连接关闭失败；研究结果已保留。"),
+            "{report}"
+        );
+        assert!(store.finished.is_some());
+        assert_eq!(store.finish_calls.len(), 1);
+        assert_eq!(client.requests().len(), 1);
+    }
+
+    #[test]
+    fn episode_null_context_is_uninitialized_and_persisted() {
+        struct NullEpisode;
+        impl EpisodeBridge for NullEpisode {
+            fn episode_tools(&self) -> Vec<Value> {
+                vec![]
+            }
+            fn make_context(
+                &self,
+                _store: &mut dyn AgentStore,
+                _session_id: &str,
+                _run_id: &str,
+                _model: &str,
+                _model_run: bool,
+            ) -> Result<Value, AgentError> {
+                Ok(Value::Null)
+            }
+            fn review_mode(&self, _context: &Value) -> bool {
+                false
+            }
+            fn initial_messages(
+                &self,
+                _context: &Value,
+                _question: &str,
+            ) -> Result<Vec<Value>, AgentError> {
+                Ok(vec![])
+            }
+            fn dispatch_episode(
+                &self,
+                _context: &mut Value,
+                _name: &str,
+                _arguments: &Value,
+            ) -> Result<Value, AgentError> {
+                Ok(Value::Null)
+            }
+            fn record_tool(
+                &self,
+                _context: &mut Value,
+                _call_id: &Value,
+                _name: &str,
+                _arguments: &Value,
+                _result: &Value,
+                _cached: bool,
+            ) {
+            }
+            fn finalize_context(&self, _context: &mut Value) -> Result<(), AgentError> {
+                Ok(())
+            }
+            fn render_run(
+                &self,
+                context: &Value,
+                _answer: &str,
+                _failures: &[String],
+            ) -> Result<String, AgentError> {
+                if context.is_null() {
+                    Ok("# 交易机会研究\n\n未完成初始化。".to_string())
+                } else {
+                    Ok("# 交易机会研究\n\n完成。".to_string())
+                }
+            }
+        }
+        let mut store = MemoryStore::new();
+        let client = Arc::new(ScriptedModelClient::new(vec![]));
+        let bridge = NullEpisode;
+        let options = RunOptions {
+            episode_session_id: Some("ep-1".into()),
+            episode: Some(&bridge),
+            ..RunOptions::default()
+        }
+        .with_client(client, "fake");
+        let result = run_research("测试", &mut store, options).unwrap();
+        assert_eq!(result["status"], "partial");
+        assert_eq!(result["report"], "# 交易机会研究\n\n未完成初始化。");
+        assert_eq!(result["episode_steps"], json!([]));
+        assert_eq!(result["episode_phase"], Value::Null);
+        assert!(store.finished.is_some());
     }
 }

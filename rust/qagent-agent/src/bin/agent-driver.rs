@@ -316,17 +316,28 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
             dispatcher.expert_now = Some(stamp);
         }
     }
+    let expert_paths = options_value
+        .get("expert_paths")
+        .and_then(Value::as_object)
+        .and_then(|paths| {
+            Some(qagent_agent::ExpertPaths {
+                framework: std::path::PathBuf::from(paths.get("framework")?.as_str()?),
+                knowledge: std::path::PathBuf::from(paths.get("knowledge")?.as_str()?),
+            })
+        });
+    if let Some(paths) = &expert_paths {
+        dispatcher.expert_paths = paths.clone();
+    }
     let mut run_options = RunOptions::default();
     if options_value.get("client").and_then(Value::as_str) != Some("env") {
         run_options.client = Some(client.clone() as Arc<dyn ModelClient>);
     }
-    run_options.model = Some(
-        options_value
-            .get("model")
-            .and_then(Value::as_str)
-            .unwrap_or("fake")
-            .to_string(),
-    );
+    run_options.model = match options_value.get("model") {
+        Some(Value::Null) => None,
+        Some(value) => Some(value.as_str().unwrap_or("fake").to_string()),
+        None => Some("fake".to_string()),
+    };
+    run_options.expert_paths = expert_paths;
     if let Some(previous) = options_value.get("previous") {
         if !previous.is_null() {
             run_options.previous = Some(previous.clone());
@@ -401,7 +412,16 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
         Some(&mut dispatcher as &mut dyn qagent_agent::dispatch::ToolDispatcher);
 
     let mut progress: Vec<(String, Value)> = Vec::new();
-    let mut binding = |kind: &str, value: Value| progress.push((kind.to_string(), value));
+    let progress_raise = options_value
+        .get("progress_raise")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let mut binding = |kind: &str, value: Value| {
+        if let Some(message) = &progress_raise {
+            panic!("{message}");
+        }
+        progress.push((kind.to_string(), value));
+    };
     run_options.on_progress = Some(&mut binding as &mut (dyn FnMut(&str, Value) + Send));
 
     let result = run_research(question, &mut store, run_options);

@@ -2,9 +2,20 @@
 
 Uses the repository's locked Python environment without installing the package
 or relying on an absolute PYTHONPATH in recorded cases.
+
+When `QAGENT_APP_FIXTURE` is set, installs the same offline fixture seams as
+`rust/app/tests/make_*_fixtures.py` (and `rust/app`'s `fixture.rs`) so the
+original CLI can be recorded for network/model-backed commands without sockets.
+Unset means the plain original CLI, unchanged.
 """
+import contextlib
+import json
+import os
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,5 +25,157 @@ sys.path.insert(0, str(ROOT / "src"))
 from qagent.cli import main
 
 
+def _load_merged_fixture(path):
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        return value
+    extend = value.get("extends")
+    if isinstance(extend, str):
+        parent = _load_merged_fixture(path.parent / extend)
+        if isinstance(parent, dict):
+            merged = dict(parent)
+            merged.update(value)
+            value = merged
+        value.pop("extends", None)
+    return value
+
+
+def _fixture_patches(fixture):
+    from qagent import agent as agent_mod
+    from qagent import backtest as backtest_mod
+    from qagent import data, paper as paper_mod, planning, store as store_mod
+
+    now = datetime.fromisoformat(str(fixture["now"]).replace("Z", "+00:00"))
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    store_obj = fixture.get("store") or {}
+    base = datetime.fromisoformat(str(store_obj["clock_base"]).replace("Z", "+00:00"))
+    step = store_obj.get("clock_step_seconds", 1)
+    ids = list(store_obj.get("run_ids") or [])
+    state = {"tick": 0, "id_index": 0}
+
+    def clock():
+        value = (base + timedelta(seconds=state["tick"] * step)).isoformat()
+        state["tick"] += 1
+        return value
+
+    def next_id():
+        index = state["id_index"]
+        state["id_index"] += 1
+        name = ids[index] if index < len(ids) else f"fixture-run-{index}"
+        return SimpleNamespace(hex=name)
+
+    def fake_call(name, **kwargs):
+        import pandas as pd
+
+        if name == "tool_trade_date_hist_sina":
+            detail = fixture.get("calendar_error")
+            if detail:
+                raise ValueError(f"AKShare {name} failed ({detail}); no data available")
+            return pd.DataFrame({"trade_date": fixture.get("calendar", [])})
+        if name == "fund_etf_hist_em":
+            symbol = kwargs["symbol"]
+            detail = (fixture.get("history_errors") or {}).get(symbol)
+            if detail:
+                raise ValueError(f"AKShare {name} failed ({detail}); no data available")
+            rows = (fixture.get("history") or {}).get(symbol, [])
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
+        raise ValueError("Unknown data API")
+
+    class FakeUrlResponse:
+        def __init__(self, raw):
+            self.raw = raw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return self.raw
+
+    def fake_urlopen(request, timeout=None):
+        quotes = fixture.get("quotes") or {}
+        kind = quotes.get("transport_error")
+        if kind:
+            if kind == "TimeoutError":
+                raise TimeoutError("synthetic quote timeout")
+            if kind == "URLError":
+                raise data.URLError("synthetic quote network error")
+            raise OSError("synthetic quote error")
+        return FakeUrlResponse(bytes.fromhex(quotes.get("hex", "")))
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz is not None else now.replace(tzinfo=None)
+
+    def ns(value):
+        if isinstance(value, dict):
+            return SimpleNamespace(**{key: ns(item) for key, item in value.items()})
+        if isinstance(value, list):
+            return [ns(item) for item in value]
+        return value
+
+    class FakeClient:
+        def __init__(self, responses):
+            self.responses = iter(responses)
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+        def close(self):
+            return None
+
+        def create(self, **kwargs):
+            item = next(self.responses)
+            if isinstance(item, dict) and "error" in item:
+                error = item["error"]
+                mapping = {
+                    "ValueError": ValueError,
+                    "RuntimeError": RuntimeError,
+                    "TimeoutError": TimeoutError,
+                    "KeyboardInterrupt": KeyboardInterrupt,
+                }
+                raise mapping.get(error["class"], type(error["class"], (Exception,), {}))(
+                    error["message"]
+                )
+            if isinstance(item, dict) and item.get("cancelled"):
+                raise KeyboardInterrupt()
+            return ns(item)
+
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch.object(store_mod, "uuid4", next_id))
+    stack.enter_context(patch.object(store_mod, "_now", clock))
+    stack.enter_context(patch.object(data, "_now", lambda: now.astimezone(timezone.utc)))
+    stack.enter_context(patch.object(planning, "_now", lambda: now))
+    stack.enter_context(patch.object(data, "_call", side_effect=fake_call))
+    stack.enter_context(patch.object(data, "urlopen", side_effect=fake_urlopen))
+    stack.enter_context(patch.object(backtest_mod, "datetime", FixedDateTime))
+    stack.enter_context(patch.object(paper_mod, "datetime", FixedDateTime))
+    session_id = fixture.get("paper_session_id")
+    if session_id:
+        stack.enter_context(
+            patch.object(
+                paper_mod,
+                "uuid",
+                SimpleNamespace(uuid4=lambda: SimpleNamespace(hex=session_id)),
+            )
+        )
+    responses = fixture.get("model_responses") or []
+    if responses:
+        fake = FakeClient(responses)
+        stack.enter_context(patch.object(agent_mod, "client_from_env", lambda: fake))
+    return stack
+
+
+def _run():
+    raw = os.environ.get("QAGENT_APP_FIXTURE")
+    if not raw:
+        return main()
+    fixture = _load_merged_fixture(Path(raw))
+    with _fixture_patches(fixture):
+        return main()
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_run())

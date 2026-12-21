@@ -631,11 +631,11 @@ fn run_chat(
     write_stdout("└──────────────────────────────────────────────────────────┘");
     let config = model_config(&SystemConfigSource).map_err(|error| Fatal::from_model(&error))?;
     output_text(
-            &format!(
-                "模型：{} | 配置来源：{}",
-                qagent_llm::py_str(&config.model),
-                config.source
-            ),
+        &format!(
+            "模型：{} | 配置来源：{}",
+            qagent_llm::py_str(&config.model),
+            config.source
+        ),
         keys,
     );
     write_stdout(

@@ -18,7 +18,7 @@ use qagent_llm::pyjson;
 
 use crate::error::AgentError;
 use crate::tools::FRAMEWORK_SECTIONS;
-use crate::value::{char_len, get, py_str, truncate_chars, truthy};
+use crate::value::{char_len, get, py_str, py_strip, truncate_chars, truthy};
 
 pub const FRAMEWORK_SOURCE: &str = "docs/OPPORTUNITY_FRAMEWORK.md";
 pub const MAX_FILE_BYTES: usize = 2_000_000;
@@ -34,17 +34,61 @@ pub struct ExpertPaths {
 }
 
 impl ExpertPaths {
-    /// Paths relative to this checkout (`rust/qagent-agent` -> repo root).
+    /// Runtime resolution: explicit env overrides (`QAGENT_FRAMEWORK_PATH`,
+    /// `QAGENT_KNOWLEDGE_DIR`), then `docs/OPPORTUNITY_FRAMEWORK.md` and
+    /// `src/qagent/knowledge` discovered relative to the executable / current directory
+    /// (walking up to five ancestors), then the build-checkout layout as a dev fallback.
     pub fn repo_default() -> Self {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        let framework_env = std::env::var_os("QAGENT_FRAMEWORK_PATH").map(PathBuf::from);
+        let knowledge_env = std::env::var_os("QAGENT_KNOWLEDGE_DIR").map(PathBuf::from);
+        let bases: Vec<PathBuf> = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+            .into_iter()
+            .chain(std::env::current_dir().ok())
+            .collect();
+        let mut framework = None;
+        let mut knowledge = None;
+        for base in &bases {
+            let mut cursor: Option<&Path> = Some(base.as_path());
+            for _ in 0..=5 {
+                let Some(dir) = cursor else { break };
+                if framework.is_none() {
+                    let candidate = dir.join("docs").join("OPPORTUNITY_FRAMEWORK.md");
+                    if candidate.is_file() {
+                        framework = Some(candidate);
+                    }
+                }
+                if knowledge.is_none() {
+                    let candidate = dir.join("src").join("qagent").join("knowledge");
+                    if candidate.is_dir() {
+                        knowledge = Some(candidate);
+                    }
+                }
+                if framework.is_some() && knowledge.is_some() {
+                    break;
+                }
+                cursor = dir.parent();
+            }
+        }
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let root = manifest
+        let fallback_root = manifest
             .parent()
             .and_then(Path::parent)
             .unwrap_or(manifest)
             .to_path_buf();
+        let root = root.unwrap_or(fallback_root);
         Self {
-            framework: root.join("docs").join("OPPORTUNITY_FRAMEWORK.md"),
-            knowledge: root.join("src").join("qagent").join("knowledge"),
+            framework: framework_env.unwrap_or_else(|| {
+                framework.unwrap_or_else(|| root.join("docs").join("OPPORTUNITY_FRAMEWORK.md"))
+            }),
+            knowledge: knowledge_env.unwrap_or_else(|| {
+                knowledge.unwrap_or_else(|| root.join("src").join("qagent").join("knowledge"))
+            }),
         }
     }
 
@@ -109,7 +153,11 @@ fn week_date(year: i32, week: i32, weekday: i32) -> Option<(i32, i32, i32)> {
     Some((i32::from(y), i32::from(m), i32::from(d)))
 }
 
-fn parse_offset(text: &str) -> Option<i32> {
+/// Python `timezone(timedelta(...))` offset: `±HH`, `±HHMM`, `±HH:MM`, `±HH:MM:SS` with
+/// optional fractional seconds. Minute/second fields may exceed 59 (`+08:60` == +09:00);
+/// hour reads exactly two digits and the total magnitude must stay below 24 hours.
+/// Returns signed microseconds.
+fn parse_offset(text: &str) -> Option<i64> {
     let bytes = text.as_bytes();
     let (&sign, rest) = bytes.split_first()?;
     let negative = match sign {
@@ -118,35 +166,69 @@ fn parse_offset(text: &str) -> Option<i32> {
         _ => return None,
     };
     let rest = std::str::from_utf8(rest).ok()?;
-    let (hour, minute, second) = if rest.contains(':') {
+    let rest = rest.trim_end_matches(' ');
+    let (hour, minute, second_micros) = if rest.contains(':') {
         let parts: Vec<&str> = rest.split(':').collect();
-        if parts.is_empty() || parts.len() > 3 || !parts.iter().all(|part| ascii_digits(part)) {
+        if parts.is_empty() || parts.len() > 3 {
             return None;
         }
-        let hour: i32 = parts[0].parse().ok()?;
-        let minute: i32 = parts.get(1).map_or(Some(0), |p| p.parse().ok())?;
-        let second: i32 = parts.get(2).map_or(Some(0), |p| p.parse().ok())?;
-        (hour, minute, second)
+        if parts[0].len() != 2 || !ascii_digits(parts[0]) {
+            return None;
+        }
+        let hour: i64 = parts[0].parse().ok()?;
+        let mut minute = 0i64;
+        if let Some(part) = parts.get(1) {
+            if part.len() != 2 || !ascii_digits(part) {
+                return None;
+            }
+            minute = part.parse().ok()?;
+        }
+        let mut second = 0i64;
+        let mut micros = 0i64;
+        if let Some(part) = parts.get(2) {
+            let (sec_text, frac) = match part.find(['.', ',']) {
+                Some(index) => (&part[..index], Some(&part[index + 1..])),
+                None => (*part, None),
+            };
+            if sec_text.len() != 2 || !ascii_digits(sec_text) {
+                return None;
+            }
+            second = sec_text.parse().ok()?;
+            if let Some(frac) = frac {
+                if !ascii_digits(frac) {
+                    return None;
+                }
+                let mut padded: String = frac.chars().take(6).collect();
+                while padded.len() < 6 {
+                    padded.push('0');
+                }
+                micros = padded.parse().ok()?;
+            }
+        }
+        (hour, minute, second * 1_000_000 + micros)
     } else if ascii_digits(rest) && matches!(rest.len(), 2 | 4 | 6) {
-        let hour: i32 = rest[0..2].parse().ok()?;
-        let minute: i32 = if rest.len() >= 4 {
+        let hour: i64 = rest[0..2].parse().ok()?;
+        let minute: i64 = if rest.len() >= 4 {
             rest[2..4].parse().ok()?
         } else {
             0
         };
-        let second: i32 = if rest.len() == 6 {
+        let second: i64 = if rest.len() == 6 {
             rest[4..6].parse().ok()?
         } else {
             0
         };
-        (hour, minute, second)
+        (hour, minute, second * 1_000_000)
     } else {
         return None;
     };
-    if hour > 23 || minute > 59 || second > 59 {
+    let total = hour
+        .checked_mul(3_600_000_000)?
+        .checked_add(minute.checked_mul(60_000_000)?)?
+        .checked_add(second_micros)?;
+    if total.abs() >= 86_400_000_000 {
         return None;
     }
-    let total = hour * 3600 + minute * 60 + second;
     Some(if negative { -total } else { total })
 }
 
@@ -199,11 +281,46 @@ fn parse_clock(text: &str) -> Option<(u8, u8, u8, u32)> {
     Some((hour, minute, second, microsecond))
 }
 
+struct ParsedDate {
+    /// Local civil fields at offset 0 (used by evidence's local-period arithmetic).
+    local: PyDateTime,
+    /// The instant converted to UTC (`astimezone(timezone.utc)`).
+    utc: PyDateTime,
+    offset_micros: i64,
+    date_only: bool,
+    has_tz: bool,
+}
+
+enum ParseResult {
+    Ok(ParsedDate),
+    Invalid,
+    /// `astimezone(UTC)` overflowed the datetime year range (`OverflowError`).
+    Overflow,
+}
+
+fn local_epoch_micros(y: i32, m: i32, d: i32, h: u8, mi: u8, s: u8, us: u32) -> i128 {
+    i128::from(days_from_civil(i64::from(y), i64::from(m), i64::from(d))) * 86_400_000_000
+        + i128::from(h) * 3_600_000_000
+        + i128::from(mi) * 60_000_000
+        + i128::from(s) * 1_000_000
+        + i128::from(us)
+}
+
+fn utc_datetime(local_micros: i128, offset_micros: i64) -> Option<PyDateTime> {
+    let utc_micros = local_micros - i128::from(offset_micros);
+    let days = utc_micros.div_euclid(86_400_000_000);
+    let (year, _, _) = civil_from_days(days as i64);
+    if !(1..=9999).contains(&year) {
+        return None;
+    }
+    Some(PyDateTime::from_epoch_micros(utc_micros, 0))
+}
+
 /// Parse the `datetime.fromisoformat` subset the original `_time` accepts: extended/basic/
 /// week dates, `T`/`t`/space time with optional seconds and `.`/`,` fraction, and numeric
-/// offsets `±HH`/`±HHMM`/`±HH:MM`/`±HH:MM:SS` (plus `Z` replaced before the call).
-/// Returns `(aware_or_naive datetime, date_only, has_tz)`.
-fn fromisoformat(text: &str) -> Option<(PyDateTime, bool, bool)> {
+/// offsets (`±HH`/`±HHMM`/`±HH:MM`/`±HH:MM:SS`, fractional offset seconds, space before the
+/// offset). `Z` is replaced before this call.
+fn fromisoformat(text: &str) -> ParseResult {
     let bytes = text.as_bytes();
     let extended_date = bytes.len() >= 10
         && bytes[4] == b'-'
@@ -212,17 +329,21 @@ fn fromisoformat(text: &str) -> Option<(PyDateTime, bool, bool)> {
         && ascii_digits(&text[5..7])
         && ascii_digits(&text[8..10]);
     let (year, month, day, rest): (i32, i32, i32, &str) = if extended_date {
-        (
-            text[0..4].parse().ok()?,
-            text[5..7].parse().ok()?,
-            text[8..10].parse().ok()?,
-            &text[10..],
-        )
+        let Some(year) = text[0..4].parse::<i32>().ok() else {
+            return ParseResult::Invalid;
+        };
+        let Some(month) = text[5..7].parse::<i32>().ok() else {
+            return ParseResult::Invalid;
+        };
+        let Some(day) = text[8..10].parse::<i32>().ok() else {
+            return ParseResult::Invalid;
+        };
+        (year, month, day, &text[10..])
     } else if bytes.len() >= 8 && ascii_digits(&text[0..8]) {
         (
-            text[0..4].parse().ok()?,
-            text[4..6].parse().ok()?,
-            text[6..8].parse().ok()?,
+            text[0..4].parse::<i32>().unwrap_or(0),
+            text[4..6].parse::<i32>().unwrap_or(0),
+            text[6..8].parse::<i32>().unwrap_or(0),
             &text[8..],
         )
     } else {
@@ -235,43 +356,68 @@ fn fromisoformat(text: &str) -> Option<(PyDateTime, bool, bool)> {
             && ascii_digits(&text[6..8])
             && ascii_digits(&text[9..10])
         {
-            (
-                &text[0..4],
-                text[6..8].parse::<i32>().ok()?,
-                text[9..10].parse::<i32>().ok()?,
-                &text[10..],
-            )
+            let Some(week) = text[6..8].parse::<i32>().ok() else {
+                return ParseResult::Invalid;
+            };
+            let Some(weekday) = text[9..10].parse::<i32>().ok() else {
+                return ParseResult::Invalid;
+            };
+            (&text[0..4], week, weekday, &text[10..])
         } else if bytes.len() >= 9
             && bytes[4] == b'W'
             && ascii_digits(&text[0..4])
             && ascii_digits(&text[5..7])
             && ascii_digits(&text[7..8])
         {
-            (
-                &text[0..4],
-                text[5..7].parse::<i32>().ok()?,
-                text[7..8].parse::<i32>().ok()?,
-                &text[8..],
-            )
+            let Some(week) = text[5..7].parse::<i32>().ok() else {
+                return ParseResult::Invalid;
+            };
+            let Some(weekday) = text[7..8].parse::<i32>().ok() else {
+                return ParseResult::Invalid;
+            };
+            (&text[0..4], week, weekday, &text[8..])
         } else {
-            return None;
+            return ParseResult::Invalid;
         };
-        let year: i32 = year_text.parse().ok()?;
-        let (year, month, day) = week_date(year, week, weekday)?;
+        let year: i32 = year_text.parse().unwrap_or(0);
+        let Some((year, month, day)) = week_date(year, week, weekday) else {
+            return ParseResult::Invalid;
+        };
         (year, month, day, rest)
     };
     if !valid_civil(year, month, day) {
-        return None;
+        return ParseResult::Invalid;
     }
     if rest.is_empty() {
         // Extended date-only is UTC in `_time`; basic/week date-only is naive.
         let date_only = extended_date;
         let parsed = PyDateTime::new(year as i16, month as u8, day as u8, 0, 0, 0, 0, 0);
-        return Some((parsed, date_only, false));
+        return ParseResult::Ok(ParsedDate {
+            local: parsed,
+            utc: parsed,
+            offset_micros: 0,
+            date_only,
+            has_tz: false,
+        });
+    }
+    // `date.fromisoformat` accepts a trailing offset on a date-only value and ignores it
+    // (the result is still naive): `2026-10-01+08:00`, `2026-10-01Z`.
+    if extended_date && matches!(rest.as_bytes()[0], b'+' | b'-') {
+        if parse_offset(rest).is_none() {
+            return ParseResult::Invalid;
+        }
+        let parsed = PyDateTime::new(year as i16, month as u8, day as u8, 0, 0, 0, 0, 0);
+        return ParseResult::Ok(ParsedDate {
+            local: parsed,
+            utc: parsed,
+            offset_micros: 0,
+            date_only: false,
+            has_tz: false,
+        });
     }
     let separator = rest.as_bytes()[0];
     if !matches!(separator, b'T' | b't' | b' ') {
-        return None;
+        return ParseResult::Invalid;
     }
     let clock_rest = &rest[1..];
     // Offset starts at the first `+`/`-` after the clock.
@@ -283,12 +429,18 @@ fn fromisoformat(text: &str) -> Option<(PyDateTime, bool, bool)> {
         Some(index) => (&clock_rest[..index], Some(&clock_rest[index..])),
         None => (clock_rest, None),
     };
-    let (hour, minute, second, microsecond) = parse_clock(clock_text)?;
-    let (offset_secs, has_tz) = match offset_text {
-        Some(text) => (parse_offset(text)?, true),
+    let clock_text = clock_text.trim_end_matches(' ');
+    let Some((hour, minute, second, microsecond)) = parse_clock(clock_text) else {
+        return ParseResult::Invalid;
+    };
+    let (offset_micros, has_tz) = match offset_text {
+        Some(text) => match parse_offset(text) {
+            Some(offset) => (offset, true),
+            None => return ParseResult::Invalid,
+        },
         None => (0, false),
     };
-    let parsed = PyDateTime::new(
+    let local = PyDateTime::new(
         year as i16,
         month as u8,
         day as u8,
@@ -296,9 +448,19 @@ fn fromisoformat(text: &str) -> Option<(PyDateTime, bool, bool)> {
         minute,
         second,
         microsecond,
-        offset_secs,
+        0,
     );
-    Some((parsed, false, has_tz))
+    let local_micros = local_epoch_micros(year, month, day, hour, minute, second, microsecond);
+    let Some(utc) = utc_datetime(local_micros, offset_micros) else {
+        return ParseResult::Overflow;
+    };
+    ParseResult::Ok(ParsedDate {
+        local,
+        utc,
+        offset_micros,
+        date_only: false,
+        has_tz,
+    })
 }
 
 /// `_time(value, label)` from `expert.py`: UTC conversion, with the original's two error
@@ -312,26 +474,24 @@ fn parse_time(value: Option<&Value>, label: &str) -> Result<PyDateTime, AgentErr
         return Err(AgentError::value(format!("{label}无效")));
     }
     let replaced = text.replace('Z', "+00:00");
-    let Some((parsed, date_only, has_tz)) = fromisoformat(&replaced) else {
-        return Err(AgentError::value(format!("{label}无效")));
+    let parsed = match fromisoformat(&replaced) {
+        ParseResult::Ok(parsed) => parsed,
+        ParseResult::Invalid => return Err(AgentError::value(format!("{label}无效"))),
+        ParseResult::Overflow => {
+            return Err(AgentError::exception(
+                "OverflowError",
+                "date value out of range",
+            ))
+        }
     };
-    if date_only {
+    if parsed.date_only {
         // A date-only value is UTC midnight (original: `parsed.replace(tzinfo=utc)`).
-        return Ok(PyDateTime::new(
-            parsed.year,
-            parsed.month,
-            parsed.day,
-            0,
-            0,
-            0,
-            0,
-            0,
-        ));
+        return Ok(parsed.utc);
     }
-    if !has_tz {
+    if !parsed.has_tz {
         return Err(AgentError::value(format!("{label}须含时区")));
     }
-    Ok(parsed.to_offset(0))
+    Ok(parsed.utc)
 }
 
 fn isoformat_utc(value: &PyDateTime) -> String {
@@ -402,6 +562,19 @@ fn texts_field(value: Option<&Value>, maximum: usize) -> Result<Vec<Value>, Agen
     Ok(out)
 }
 
+/// `_texts(row.get(key, []), maximum)`: a missing optional list key defaults to `[]`; a
+/// present null/non-list is "研究资料列表无效".
+fn texts_field_default(
+    map: &Map<String, Value>,
+    key: &str,
+    maximum: usize,
+) -> Result<Vec<Value>, AgentError> {
+    match map.get(key) {
+        None => Ok(Vec::new()),
+        Some(value) => texts_field(Some(value), maximum),
+    }
+}
+
 fn url_field(value: Option<&Value>) -> Result<String, AgentError> {
     let Some(text) = value.and_then(Value::as_str) else {
         return Err(AgentError::value("研究资料 URL 无效"));
@@ -433,24 +606,12 @@ pub fn framework_core_at(path: &Path) -> String {
     let Some((core, _)) = rest.split_once("<!-- qagent-core:end -->") else {
         return String::new();
     };
-    core.trim().to_string()
+    py_strip(core).to_string()
 }
 
 /// `framework_core()` using the repository default path.
 pub fn framework_core() -> String {
     framework_core_at(&ExpertPaths::repo_default().framework)
-}
-
-fn numbered_heading(line: &str) -> Option<i32> {
-    let rest = line.strip_prefix("## ")?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    if !rest[digits.len()..].starts_with(". ") {
-        return None;
-    }
-    digits.parse::<i32>().ok()
 }
 
 fn section_at(path: &Path, section: &str) -> Result<Value, AgentError> {
@@ -460,8 +621,15 @@ fn section_at(path: &Path, section: &str) -> Result<Value, AgentError> {
     let content = if section == "索引" {
         framework_core_at(path)
     } else {
-        let raw = fs::read_to_string(path)
-            .map_err(|error| AgentError::exception("OSError", format!("{path:?}: {error}")))?;
+        let raw = fs::read_to_string(path).map_err(|error| {
+            // Python `FRAMEWORK_PATH.read_text(...)` raises FileNotFoundError/OSError.
+            let class = if error.kind() == std::io::ErrorKind::NotFound {
+                "FileNotFoundError"
+            } else {
+                "OSError"
+            };
+            AgentError::exception(class, format!("{path:?}: {error}"))
+        })?;
         // Python's text-mode read applies universal newlines (`\r\n`/`\r` -> `\n`).
         let text = raw.replace("\r\n", "\n").replace('\r', "\n");
         let start_marker = format!("## {number}. ");
@@ -479,17 +647,33 @@ fn section_at(path: &Path, section: &str) -> Result<Value, AgentError> {
             }
             if start.is_some() {
                 let trimmed = line.trim_start_matches('\u{feff}');
-                let next_numbered = numbered_heading(trimmed).is_some();
+                let next_numbered = {
+                    let rest = trimmed.strip_prefix("## ").map(|rest| {
+                        let mut chars = rest.chars();
+                        let mut any = false;
+                        let mut next = chars.next();
+                        while let Some(ch) = next {
+                            if ch.is_numeric() {
+                                any = true;
+                                next = chars.next();
+                            } else {
+                                break;
+                            }
+                        }
+                        any && next == Some('.')
+                    });
+                    rest.unwrap_or(false)
+                };
                 let references = trimmed.starts_with("## 参考文献");
                 if next_numbered || references {
                     let begin = start.unwrap_or(0);
                     let body = &text[begin..*index];
-                    return Ok(framework_section_value(section, body.trim()));
+                    return Ok(framework_section_value(section, py_strip(body)));
                 }
             }
         }
         match start {
-            Some(begin) => text[begin..].trim().to_string(),
+            Some(begin) => py_strip(&text[begin..]).to_string(),
             None => return Err(AgentError::value("方法库章节缺失")),
         }
     };
@@ -520,13 +704,16 @@ pub fn framework_section_at(path: &Path, section: &str) -> Result<Value, AgentEr
 /// `get_trading_framework()` reading the versioned study protocol.
 pub fn get_trading_framework_at(paths: &ExpertPaths) -> Result<Value, AgentError> {
     let protocol = read_json(&paths.knowledge.join("expert_protocol.json"), 32_000)?;
-    let title = get(&protocol, "title").cloned().unwrap_or(Value::Null);
-    let url = get(&protocol, "reference_url")
-        .cloned()
-        .unwrap_or(Value::Null);
-    let research_date = get(&protocol, "research_date")
-        .cloned()
-        .unwrap_or(Value::Null);
+    // Python indexes `protocol["title"]`, `protocol["reference_url"]`,
+    // `protocol["research_date"]` (KeyError when missing, in that order).
+    let require_key = |key: &str| -> Result<Value, AgentError> {
+        get(&protocol, key)
+            .cloned()
+            .ok_or_else(|| AgentError::exception("KeyError", format!("'{key}'")))
+    };
+    let title = require_key("title")?;
+    let url = require_key("reference_url")?;
+    let research_date = require_key("research_date")?;
     let mut item = Map::new();
     item.insert("title".to_string(), title);
     item.insert("url".to_string(), url);
@@ -559,9 +746,12 @@ pub fn get_trading_framework() -> Result<Value, AgentError> {
 
 fn sources_map(library: &Value) -> Result<Map<String, Value>, AgentError> {
     let mut result = Map::new();
-    let rows_value = get(library, "source_records")
-        .cloned()
-        .unwrap_or(Value::Null);
+    // Python `library.get("source_records", [])`: only a missing key defaults to []; a
+    // present null/number is still "来源记录数量无效".
+    let rows_value = match get(library, "source_records") {
+        Some(value) => value.clone(),
+        None => Value::Array(Vec::new()),
+    };
     let rows: Vec<(Option<String>, Value)> = match &rows_value {
         Value::Object(map) => {
             let mut out = Vec::new();
@@ -640,49 +830,47 @@ fn evidence(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let original_text = raw_published.replace('Z', "+00:00");
-    let (parsed_original, date_only, has_tz) =
-        fromisoformat(&original_text).ok_or_else(|| AgentError::value("证据发布时间无效"))?;
-    // Python: `if original.tzinfo is None: original = original.replace(tzinfo=utc)`.
-    let original = if date_only || !has_tz {
-        PyDateTime::new(
-            parsed_original.year,
-            parsed_original.month,
-            parsed_original.day,
-            parsed_original.hour,
-            parsed_original.minute,
-            parsed_original.second,
-            parsed_original.microsecond,
-            0,
-        )
-    } else {
-        parsed_original
+    let parsed_original = match fromisoformat(&original_text) {
+        ParseResult::Ok(parsed) => parsed,
+        ParseResult::Invalid => return Err(AgentError::value("证据发布时间无效")),
+        ParseResult::Overflow => {
+            return Err(AgentError::exception(
+                "OverflowError",
+                "date value out of range",
+            ))
+        }
     };
+    // Python: `if original.tzinfo is None: original = original.replace(tzinfo=utc)`.
+    let offset_micros = if parsed_original.date_only || !parsed_original.has_tz {
+        0
+    } else {
+        parsed_original.offset_micros
+    };
+    let original = &parsed_original.local;
     let available_local = match precision {
         "date" | "day" => {
-            let local = PyDateTime::new(
-                original.year,
-                original.month,
-                original.day,
+            let base = local_epoch_micros(
+                i32::from(original.year),
+                i32::from(original.month),
+                i32::from(original.day),
                 0,
                 0,
                 0,
                 0,
-                original.offset_secs,
             );
-            PyDateTime::from_epoch_micros(local.instant_micros() + 86_400_000_000, 0)
+            PyDateTime::from_epoch_micros(base + 86_400_000_000 - i128::from(offset_micros), 0)
         }
         "minute" => {
-            let local = PyDateTime::new(
-                original.year,
-                original.month,
-                original.day,
+            let base = local_epoch_micros(
+                i32::from(original.year),
+                i32::from(original.month),
+                i32::from(original.day),
                 original.hour,
                 original.minute,
                 0,
                 0,
-                original.offset_secs,
             );
-            PyDateTime::from_epoch_micros(local.instant_micros() + 60_000_000, 0)
+            PyDateTime::from_epoch_micros(base + 60_000_000 - i128::from(offset_micros), 0)
         }
         _ => published.to_offset(0),
     };
@@ -932,19 +1120,19 @@ pub fn get_historical_cases_at(
         );
         view.insert(
             "alternatives".to_string(),
-            Value::Array(texts_field(map.get("alternatives"), 3)?),
+            Value::Array(texts_field_default(map, "alternatives", 3)?),
         );
         view.insert(
             "counterevidence".to_string(),
-            Value::Array(texts_field(map.get("counterevidence"), 3)?),
+            Value::Array(texts_field_default(map, "counterevidence", 3)?),
         );
         view.insert(
             "risk_checks".to_string(),
-            Value::Array(texts_field(map.get("risk_checks"), 3)?),
+            Value::Array(texts_field_default(map, "risk_checks", 3)?),
         );
         view.insert(
             "invalidation".to_string(),
-            Value::Array(texts_field(map.get("invalidation"), 3)?),
+            Value::Array(texts_field_default(map, "invalidation", 3)?),
         );
         view.insert("historical_reconstruction".to_string(), Value::Bool(true));
         view.insert("scope".to_string(), Value::String("study_only".to_string()));

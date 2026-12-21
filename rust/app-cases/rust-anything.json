@@ -42,6 +42,22 @@
     "episode-assess-valid-missing",
     "paper-status-valid-missing",
     "paper-export-missing",
-    "paper-export-limit-zero"
+    "paper-export-limit-zero",
+    "episode-status-active",
+    "episode-status-completed",
+    "episode-assess-active",
+    "episode-assess-completed",
+    "episode-export-active",
+    "episode-export-completed",
+    "paper-list-seeded",
+    "paper-status-active",
+    "paper-status-progress",
+    "paper-status-completed",
+    "paper-export-active",
+    "paper-export-progress-limit-one",
+    "paper-export-completed",
+    "paper-step-execute",
+    "paper-step-hold",
+    "paper-step-completed"
   ]
 }

@@ -1,0 +1,47 @@
+{
+  "episode_id": "a2000000000000000000000000000002",
+  "paths": {
+    "trajectory": "[CWD]\\rust\\qa-seed\\episode_exports\\a2000000000000000000000000000002.json",
+    "report": "[CWD]\\rust\\qa-seed\\episode_exports\\a2000000000000000000000000000002.md",
+    "assessment": "[CWD]\\rust\\qa-seed\\episode_exports\\a2000000000000000000000000000002-assessment.json"
+  },
+  "assessment": {
+    "episode_id": "a2000000000000000000000000000002",
+    "sample_origin": "synthetic_test",
+    "sample_kind": "incomplete_episode",
+    "research_chain_complete": false,
+    "structurally_complete": false,
+    "lifecycle_complete": false,
+    "countable_model_episode": false,
+    "checks": {
+      "opportunity_recorded": true,
+      "decisions_valid": false,
+      "tool_traceable": false,
+      "source_traceable": false,
+      "metrics_traceable": false,
+      "time_isolated": true,
+      "generation_recorded": false,
+      "entry_filled": false,
+      "position_managed": false,
+      "exit_filled": false,
+      "final_position_flat": false,
+      "outcome_recorded": true,
+      "review_recorded": false,
+      "counterfactual_recorded": true
+    },
+    "gaps": [
+      "步骤 b2000000000000000000000000000002 的公开决策契约不完整：decision: unknown action or symbol",
+      "步骤 b2000000000000000000000000000002 缺少实际成功工具调用账本。",
+      "步骤 b2000000000000000000000000000002 未引用调查证据。",
+      "步骤 b2000000000000000000000000000002 未引用行情指标。",
+      "没有实际模拟买入成交。",
+      "没有入场后下一时点的持仓观察或增减仓管理。",
+      "没有完成清仓退出。",
+      "缺少对决策与假设的事后复盘。"
+    ],
+    "domain_quality_review": {
+      "status": "pending_human",
+      "scope": "证据解释、假设合理性、交易取舍与反事实质量须人工审阅；收益不作为正确性或能力证明。"
+    }
+  }
+}

@@ -52,6 +52,14 @@
       "digest": "66e89bd6ddc0e9949f0f93ecdcf6d1013445205fac87108be98c970616d7aa5c",
       "wild": []
     },
+    "episode-assess-active": {
+      "digest": "4dace44db567691078cb4400cfba2aefdc08b52d380fb7d93b5e3497a2835cff",
+      "wild": []
+    },
+    "episode-assess-completed": {
+      "digest": "79c88d480ca468f862a9dcd80eecee5ba07021585cb0e75c9ad96e5119f47327",
+      "wild": []
+    },
     "episode-assess-missing": {
       "digest": "18981828983f268eec1ea37ca448ad679d6b018b50620d6f0c2b47f58dcf7dbb",
       "wild": []
@@ -60,8 +68,24 @@
       "digest": "3994f6d6919cee151d5971f9e4d744ebb9625b4024b5f8c30865782b20f28119",
       "wild": []
     },
+    "episode-export-active": {
+      "digest": "01bd63149c3ac1b2c2711f4ce691c34bfc9c110ca03ba247ee79dacf3d375ed7",
+      "wild": []
+    },
+    "episode-export-completed": {
+      "digest": "be05f6ec80241a115c8186f33b2e8de82e8cc0b371e991cd148d7ee6ca80d750",
+      "wild": []
+    },
     "episode-export-missing": {
       "digest": "f3391a0f46e4422bac39c81b4a6dc883162b50d1078dd409af82c48d99f224df",
+      "wild": []
+    },
+    "episode-status-active": {
+      "digest": "8277b178378cc07e0cafeee817729cbe8f70d1059d13f67fbbe0921b9e5bbdd9",
+      "wild": []
+    },
+    "episode-status-completed": {
+      "digest": "238e8e8f311040ecbe73aa6bb567a4a9986c0f67bea7c67753eebc5bf00d8b67",
       "wild": []
     },
     "episode-status-missing": {
@@ -104,6 +128,14 @@
       "digest": "ef50be62ebc334866c7ec808c5e5558d2a4124274616adbd2d74d768f9ea682b",
       "wild": []
     },
+    "paper-export-active": {
+      "digest": "8ac10d8035128f2a4ac014483f98c7ff2f0ca435f4f35f29d273440a84b562bf",
+      "wild": []
+    },
+    "paper-export-completed": {
+      "digest": "03faad045ed05923c7ccf9bf15f8039272dca0f4fb7c8902c69d0eb3bcb83cf7",
+      "wild": []
+    },
     "paper-export-limit-zero": {
       "digest": "430787e05d6e05aa334a42b4867e984828413cc4f27356723bf18da0885dde92",
       "wild": []
@@ -112,16 +144,48 @@
       "digest": "9a7055d2c59ad6d3cd38b22bf12039f70ba11b5386ca0e49b75b96355108a995",
       "wild": []
     },
+    "paper-export-progress-limit-one": {
+      "digest": "95031a567b6e0d971b289bf519d94e015111b93240e4953c78d3f961ec0b9039",
+      "wild": []
+    },
     "paper-list-empty": {
       "digest": "c56a85953682d5cc52c1763d41c5bd28144bceaca0bdc1a16e98d60b1533262c",
+      "wild": []
+    },
+    "paper-list-seeded": {
+      "digest": "ef7dc52c5f5c8edf21a67fcd3fb9a75ce629ea12adb9fe3644624aa22111f955",
+      "wild": []
+    },
+    "paper-status-active": {
+      "digest": "b3dc61368f02bb1d1ce09823f8bc99270855b5ebaad1ad134be191a42933dea5",
+      "wild": []
+    },
+    "paper-status-completed": {
+      "digest": "f76811308630bbc84fdf8fb970de132974916c465692a7c4012801417d130e84",
       "wild": []
     },
     "paper-status-missing": {
       "digest": "a932d02583208f50fb220de17bdae7b5b2cc4e311fe55c0069f448cefc232814",
       "wild": []
     },
+    "paper-status-progress": {
+      "digest": "dfe300f9911702e83355ca0dab3a5e2c8050fae0443f26d9d1eb3fc3915737a5",
+      "wild": []
+    },
     "paper-status-valid-missing": {
       "digest": "37b4916760ddc0d0bfc4373bab4724153ef491cbce4d17365f4d5af5a47294c4",
+      "wild": []
+    },
+    "paper-step-completed": {
+      "digest": "faedee00bc56c0ec4405230a67614f40a421ce1bd2d28ff7cde31125fa43f02f",
+      "wild": []
+    },
+    "paper-step-execute": {
+      "digest": "3dd89554ca9e5e7577399152b84ca371195dcde183a08e5d82e4e61edcff4be3",
+      "wild": []
+    },
+    "paper-step-hold": {
+      "digest": "f9468ba5827d41750f8a7634f143ac8f5533ac837e35a4c8c55f537565897c49",
       "wild": []
     },
     "runs-list-empty": {

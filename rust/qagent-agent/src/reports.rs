@@ -58,6 +58,33 @@ fn type_error(message: impl Into<String>) -> AgentError {
     AgentError::exception("TypeError", message)
 }
 
+/// Python `value["key"]` on a non-dict: list/str have specific messages.
+fn subscript_error(value: &Value) -> AgentError {
+    match value {
+        Value::Array(_) => type_error("list indices must be integers or slices, not str"),
+        Value::String(_) => type_error("string indices must be integers, not 'str'"),
+        other => type_error(format!(
+            "'{}' object is not subscriptable",
+            py_type_name(other)
+        )),
+    }
+}
+
+/// Python `for item in value: item["key"]` when `value` is a truthy non-list:
+/// dict/str iterate keys/characters (strings then fail subscripting), other types are not
+/// iterable.
+fn iter_subscript_error(value: &Value) -> AgentError {
+    match value {
+        Value::Object(map) if !map.is_empty() => {
+            type_error("string indices must be integers, not 'str'")
+        }
+        Value::String(text) if !text.is_empty() => {
+            type_error("string indices must be integers, not 'str'")
+        }
+        other => type_error(format!("'{}' object is not iterable", py_type_name(other))),
+    }
+}
+
 fn value_error(message: impl Into<String>) -> AgentError {
     AgentError::value(message)
 }
@@ -381,6 +408,10 @@ pub fn append_pending_memories(
     }
     text.push_str("\n\n## 待确认记忆\n\n这些内容尚未进入长期记忆：\n");
     for memory in pending_memories {
+        if !memory.is_object() {
+            // `_append_pending_memories` calls `memory.get(...)` -> AttributeError.
+            return Err(attr_error(memory, "get"));
+        }
         let category = match get(memory, "category") {
             Some(value) => py_str(value),
             None => "general".to_string(),
@@ -729,9 +760,12 @@ fn format_signed_int(value: &Value) -> Result<String, AgentError> {
                 ))
             }
         }
-        Value::Bool(_) => Err(value_error(
-            "Unknown format code 'd' for object of type 'bool'",
-        )),
+        // Python bool inherits int.__format__: True -> "+1", False -> "+0".
+        Value::Bool(flag) => Ok(if *flag {
+            "+1".to_string()
+        } else {
+            "+0".to_string()
+        }),
         Value::String(_) => Err(value_error(
             "Unknown format code 'd' for object of type 'str'",
         )),
@@ -742,14 +776,102 @@ fn format_signed_int(value: &Value) -> Result<String, AgentError> {
     }
 }
 
+/// Python `f"{value:.Nf}"` on a JSON value: int/float/bool format as numbers; strings
+/// raise `ValueError("Unknown format code 'f' for object of type 'str'")`; non-number
+/// objects raise the unsupported-format `TypeError`.
+fn format_fixed_value(value: &Value, decimals: usize) -> Result<String, AgentError> {
+    let number = match value {
+        Value::Number(number) => number.to_string().parse::<f64>().unwrap_or(f64::NAN),
+        Value::Bool(flag) => {
+            if *flag {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        Value::String(_) => {
+            return Err(value_error(
+                "Unknown format code 'f' for object of type 'str'",
+            ))
+        }
+        other => {
+            return Err(type_error(format!(
+                "unsupported format string passed to {}.__format__",
+                py_type_name(other)
+            )))
+        }
+    };
+    Ok(format_fixed(number, decimals))
+}
+
+fn format_g_value(value: &Value) -> Result<String, AgentError> {
+    let number = match value {
+        Value::Number(number) => number.to_string().parse::<f64>().unwrap_or(f64::NAN),
+        Value::Bool(flag) => {
+            if *flag {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        Value::String(_) => {
+            return Err(value_error(
+                "Unknown format code 'g' for object of type 'str'",
+            ))
+        }
+        other => {
+            return Err(type_error(format!(
+                "unsupported format string passed to {}.__format__",
+                py_type_name(other)
+            )))
+        }
+    };
+    Ok(py_g_f64(number))
+}
+
+fn format_percent_value(value: &Value) -> Result<String, AgentError> {
+    let number = match value {
+        Value::Number(number) => number.to_string().parse::<f64>().unwrap_or(f64::NAN),
+        Value::Bool(flag) => {
+            if *flag {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        Value::String(_) => {
+            return Err(value_error(
+                "Unknown format code '%' for object of type 'str'",
+            ))
+        }
+        other => {
+            return Err(type_error(format!(
+                "unsupported format string passed to {}.__format__",
+                py_type_name(other)
+            )))
+        }
+    };
+    Ok(format_signed_percent_2(number))
+}
+
 /// Python `"\n".join("- " + w for w in iterable)`: list/str/dict iterate items/chars/keys;
 /// other values raise `TypeError("<type> object is not iterable")`.
 fn warning_lines(value: &Value) -> Result<Vec<String>, AgentError> {
     match value {
-        Value::Array(items) => Ok(items
-            .iter()
-            .map(|item| format!("- {}", py_str(item)))
-            .collect()),
+        Value::Array(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                // Python `"- " + w` only accepts str items.
+                let Some(text) = item.as_str() else {
+                    return Err(type_error(format!(
+                        "can only concatenate str (not \"{}\") to str",
+                        py_type_name(item)
+                    )));
+                };
+                out.push(format!("- {text}"));
+            }
+            Ok(out)
+        }
         Value::String(text) => Ok(text.chars().map(|ch| format!("- {ch}")).collect()),
         Value::Object(map) => Ok(map.keys().map(|key| format!("- {key}")).collect()),
         other => Err(type_error(format!(
@@ -784,9 +906,17 @@ fn percent_operand_value(value: &Value) -> Result<f64, AgentError> {
 
 fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
     if !plan.is_object() {
-        return Err(attr_error(plan, "get"));
+        // `plan['action']` on a non-dict value is always a TypeError class in Python.
+        return Err(subscript_error(plan));
     }
     let action = require(plan, "action")?.clone();
+    if action.is_array() || action.is_object() {
+        // `labels.get(action, action)` raises TypeError for unhashable values.
+        return Err(type_error(format!(
+            "unhashable type: '{}'",
+            py_type_name(&action)
+        )));
+    }
     let action_text = py_str(&action);
     let label = match action_text.as_str() {
         "rebalance" => "按策略调仓",
@@ -819,8 +949,11 @@ fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
     ));
     let target_weights = get(plan, "target_weights").cloned().unwrap_or(Value::Null);
     if py_truthy(&target_weights) {
+        let Some(weights) = target_weights.as_object() else {
+            return Err(attr_error(&target_weights, "items"));
+        };
         text.push_str("| 标的 | 目标比例 |\n| --- | ---: |\n");
-        if let Some(weights) = target_weights.as_object() {
+        {
             for (symbol, weight) in weights {
                 let value = match weight {
                     Value::Number(number) => number.to_string().parse::<f64>().unwrap_or(f64::NAN),
@@ -849,86 +982,78 @@ fn render_plan_value(plan: &Value) -> Result<String, AgentError> {
     }
     let rows = get(plan, "rows").cloned().unwrap_or(Value::Null);
     if py_truthy(&rows) {
+        let Some(rows) = rows.as_array() else {
+            return Err(iter_subscript_error(&rows));
+        };
         text.push_str("| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |\n| --- | ---: | ---: | ---: | ---: | ---: |\n");
-        if let Some(rows) = rows.as_array() {
-            for row in rows {
-                let symbol = require(row, "symbol").map(py_str)?;
-                let current = require(row, "current_quantity").map(py_str)?;
-                let target = require(row, "target_quantity").map(py_str)?;
-                let planned = require(row, "planned_quantity").map(py_str)?;
-                let difference = format_signed_int(require(row, "difference")?)?;
-                let reference = require(row, "reference_price")?
-                    .as_f64()
-                    .unwrap_or(f64::NAN);
-                text.push_str(&format!(
-                    "| {symbol} | {current} | {target} | {planned} | {difference} | {} |\n",
-                    format_fixed(reference, 3)
-                ));
+        for row in rows {
+            if !row.is_object() {
+                return Err(subscript_error(row));
             }
+            let symbol = require(row, "symbol").map(py_str)?;
+            let current = require(row, "current_quantity").map(py_str)?;
+            let target = require(row, "target_quantity").map(py_str)?;
+            let planned = require(row, "planned_quantity").map(py_str)?;
+            let difference = format_signed_int(require(row, "difference")?)?;
+            let reference = format_fixed_value(require(row, "reference_price")?, 3)?;
+            text.push_str(&format!(
+                "| {symbol} | {current} | {target} | {planned} | {difference} | {reference} |\n"
+            ));
         }
         text.push('\n');
     }
     let orders = get(plan, "orders").cloned().unwrap_or(Value::Null);
-    if let Some(orders) = orders.as_array() {
-        for order in orders {
-            let depends = require(order, "depends_on_sales")?;
-            let dependency = if py_truthy(depends) {
-                "；以卖出完成后的资金为条件，更新后重算"
-            } else {
-                ""
-            };
-            let side = require(order, "side").map(py_str)?;
-            let side_text = if side == "sell" { "卖出" } else { "买入" };
-            let symbol = require(order, "symbol").map(py_str)?;
-            let quantity = require(order, "quantity").map(py_str)?;
-            let reference = require(order, "reference_price")?
-                .as_f64()
-                .unwrap_or(f64::NAN);
-            let fee = require(order, "estimated_fee")?
-                .as_f64()
-                .unwrap_or(f64::NAN);
-            text.push_str(&format!(
-                "- {side_text} {symbol}：{quantity} 份，参考价 {}，估算费用 {} 元{dependency}。\n",
-                format_fixed(reference, 3),
-                format_fixed(fee, 2)
+    match &orders {
+        Value::Array(orders) => {
+            for order in orders {
+                if !order.is_object() {
+                    return Err(subscript_error(order));
+                }
+                let depends = require(order, "depends_on_sales")?;
+                let dependency = if py_truthy(depends) {
+                    "；以卖出完成后的资金为条件，更新后重算"
+                } else {
+                    ""
+                };
+                let side = require(order, "side").map(py_str)?;
+                let side_text = if side == "sell" { "卖出" } else { "买入" };
+                let symbol = require(order, "symbol").map(py_str)?;
+                let quantity = require(order, "quantity").map(py_str)?;
+                let reference = format_fixed_value(require(order, "reference_price")?, 3)?;
+                let fee = format_fixed_value(require(order, "estimated_fee")?, 2)?;
+                text.push_str(&format!(
+                "- {side_text} {symbol}：{quantity} 份，参考价 {reference}，估算费用 {fee} 元{dependency}。\n"
             ));
+            }
         }
+        Value::String(text) if text.is_empty() => {}
+        Value::Object(map) if map.is_empty() => {}
+        other => return Err(iter_subscript_error(other)),
     }
     if plan
         .as_object()
         .is_some_and(|map| map.contains_key("estimated_cash_after"))
     {
-        let cash_after = get(plan, "estimated_cash_after")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| {
-                type_error(format!(
-                    "unsupported format string passed to {}.__format__",
-                    py_type_name(get(plan, "estimated_cash_after").unwrap_or(&Value::Null))
-                ))
-            })?;
-        let fees = require(plan, "estimated_fees")?
-            .as_f64()
-            .ok_or_else(|| type_error("unsupported format string passed to NoneType.__format__"))?;
+        let cash_after = format_fixed_value(require(plan, "estimated_cash_after")?, 2)?;
+        let fees = format_fixed_value(require(plan, "estimated_fees")?, 2)?;
         let assumptions = require(plan, "fee_assumptions")?;
-        let fee_bps = require(assumptions, "fee_bps")?
-            .as_f64()
-            .ok_or_else(|| type_error("unsupported format string passed to NoneType.__format__"))?;
-        let min_fee = require(assumptions, "min_fee")?
-            .as_f64()
-            .ok_or_else(|| type_error("unsupported format string passed to NoneType.__format__"))?;
+        if !assumptions.is_object() {
+            return Err(type_error(format!(
+                "'{}' object is not subscriptable",
+                py_type_name(assumptions)
+            )));
+        }
+        let fee_bps = format_g_value(require(assumptions, "fee_bps")?)?;
+        let min_fee = format_g_value(require(assumptions, "min_fee")?)?;
         let valid_until = require(plan, "valid_until").map(py_str)?;
         text.push_str(&format!(
-            "\n条件全部成立时预计余款：{} 元；合计估算费用：{} 元。\n",
-            format_fixed(cash_after, 2),
-            format_fixed(fees, 2)
+            "\n条件全部成立时预计余款：{cash_after} 元；合计估算费用：{fees} 元。\n"
         ));
         text.push_str(&format!(
-            "费用假设：单边 {}bp，每笔最低 {} 元；请按券商费用核对。\n\n价格参考有效至：{valid_until}；持仓或价格变化即重算。\n",
-            py_g_f64(fee_bps),
-            py_g_f64(min_fee)
+            "费用假设：单边 {fee_bps}bp，每笔最低 {min_fee} 元；请按券商费用核对。\n\n价格参考有效至：{valid_until}；持仓或价格变化即重算。\n"
         ));
         let source = match get(plan, "quote_source") {
-            Some(Value::String(text)) if !text.is_empty() => text.clone(),
+            Some(value) if py_truthy(value) => py_str(value),
             _ => "未提供".to_string(),
         };
         text.push_str(&format!(
@@ -978,29 +1103,39 @@ pub fn render_action_report(
         failures.push("未取得程序计算的方案，模型自行给出的行动未发布。".to_string());
     }
     for review in reviews {
-        let note = require(review, "note").map(py_str)?;
+        if !review.is_object() {
+            // Python `review["note"]` on a non-dict value -> TypeError.
+            return Err(subscript_error(review));
+        }
+        let note_value = require(review, "note")?;
+        let Some(note) = note_value.as_str() else {
+            // `text += note` only accepts str.
+            return Err(type_error(format!(
+                "can only concatenate str (not \"{}\") to str",
+                py_type_name(note_value)
+            )));
+        };
         text.push_str("\n\n## 原方案价格核对\n\n");
-        text.push_str(&note);
+        text.push_str(note);
         text.push_str("\n\n");
         let data = get(review, "data").cloned().unwrap_or(Value::Null);
         if py_truthy(&data) {
+            let Some(rows) = data.as_array() else {
+                return Err(iter_subscript_error(&data));
+            };
             text.push_str("| 标的 | 原参考价 | 最新可得价 | 价格变化 | 报价时间 |\n| --- | ---: | ---: | ---: | --- |\n");
-            if let Some(rows) = data.as_array() {
-                for row in rows {
-                    let symbol = require(row, "symbol").map(py_str)?;
-                    let reference = require(row, "reference_price")?
-                        .as_f64()
-                        .unwrap_or(f64::NAN);
-                    let latest = require(row, "latest_price")?.as_f64().unwrap_or(f64::NAN);
-                    let change = require(row, "price_change")?.as_f64().unwrap_or(f64::NAN);
-                    let quote_time = require(row, "quote_time").map(py_str)?;
-                    text.push_str(&format!(
-                        "| {symbol} | {} | {} | {} | {quote_time} |\n",
-                        format_fixed(reference, 3),
-                        format_fixed(latest, 3),
-                        format_signed_percent_2(change)
-                    ));
+            for row in rows {
+                if !row.is_object() {
+                    return Err(subscript_error(row));
                 }
+                let symbol = require(row, "symbol").map(py_str)?;
+                let reference = format_fixed_value(require(row, "reference_price")?, 3)?;
+                let latest = format_fixed_value(require(row, "latest_price")?, 3)?;
+                let change = format_percent_value(require(row, "price_change")?)?;
+                let quote_time = require(row, "quote_time").map(py_str)?;
+                text.push_str(&format!(
+                    "| {symbol} | {reference} | {latest} | {change} | {quote_time} |\n"
+                ));
             }
         }
         text.push('\n');
