@@ -40,9 +40,9 @@ pub use ak::{AkCall, AkSource, Endpoints, HttpAkSource, ScriptedAkSource};
 pub use allocation::{get_etf_allocation, screen_etfs, AllocationResult, MarketData};
 pub use calendar_decode::{decode_calendar_response, decode_trade_dates};
 pub use client::{
-    format_quotes_for_llm, parse_tencent_quotes, CatalogItem, CatalogResult, DataClient,
-    HistoryAttrs, HistoryFrame, QuoteItem, QuotesResult, ETF_UNIVERSE, QUOTE_SOURCE,
-    SOURCE_CALENDAR, SOURCE_HISTORY,
+    format_quotes_for_llm, parse_tencent_quotes, CalendarIndex, CalendarStamp, CatalogItem,
+    CatalogResult, DataClient, HistoryAttrs, HistoryFrame, QuoteItem, QuotesResult, ETF_UNIVERSE,
+    QUOTE_SOURCE, SOURCE_CALENDAR, SOURCE_HISTORY,
 };
 pub use error::{DataError, ProviderError};
 pub use gbk_reject::decode_gbk_strict;

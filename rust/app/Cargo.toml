@@ -15,6 +15,7 @@ clap = "4"
 qagent-agent = { path = "../qagent-agent" }
 qagent-data = { path = "../qagent-data" }
 qagent-episode = { path = "../qagent-episode" }
+qagent-integration = { path = "../qagent-integration" }
 qagent-backtest = { path = "../qagent-backtest" }
 qagent-llm = { path = "../qagent-llm" }
 qagent-memory = { path = "../qagent-memory" }

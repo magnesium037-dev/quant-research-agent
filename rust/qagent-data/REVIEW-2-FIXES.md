@@ -5,6 +5,9 @@
 
 ## 1. 验证数字（真实，2026-12-21）
 
+> 第三轮（REVIEW-2 剩余项，同日晚）后最新数字为 **99 cases / 99 ok、55 tests、golden 99 行 /
+> 285,199 字节、fixtures 112 个 / 2,035,776 字节**，见 §4；下面 §1 是本轮前两批的数字。
+
 - `cargo test --manifest-path rust\qagent-data\Cargo.toml`：**54 passed, 0 failed, 0 ignored**
   — lib 11（新增 `pandas_json_float_matches_review_edges`；含 backtest agent 的周日期测试）、
   `data_test` 21、`golden` 1、`http_adapter_test` 16、`transport_test` 5。
@@ -69,3 +72,80 @@
 7. **`_time` 扩展时间严格 2 位**：`2026-09-16T8:00:00` 现在与 Python 一样拒绝；`2026-09-16T08` 作为 basic 时间接受；如遇 CPython 其它边界（如 `T08:`、`T` 后空）未穷举。
 8. **已知差异继续保留**：provider 严格 JSON 不接受 `NaN`/`Infinity` 字面量；AK 64MiB / quotes 32MiB / legacy 32MiB 安全上限；非 2xx 统一 `HTTPError`；超时为总超时（非 socket per-read）；`stock_news` 无 Cookie/浏览器指纹；`br/zstd` 不请求；`endTime` +08 年 vs 宿主本地年；`_` 毫秒截断；`parse_history` 公共签名含 `fetched_at`；`HttpAkSource` 300s 请求超时与 `DataClient::with_timeouts` 需同步配置；无真实端点/TLS/代理 live 探测（`REVIEW-2` 也确认未联网验证）。
 9. **未单列差分的代码修复**：`pandas_numeric_raise` 空白/inf、numeric date、currentYear float/bool、`screen_etfs` custom `missing` 排序/空 `source` 仅代码与单测/旧 case 间接覆盖；后续如需可补 case。
+
+## 4. 第三轮：REVIEW-2 剩余项（2026-12-21 晚）
+
+### 验证数字（真实）
+- `cargo test`：**55 passed, 0 failed, 0 ignored**（lib 12、`data_test` 21、`golden` 1、`http_adapter_test` 16、`transport_test` 5）。
+- `cargo clippy --all-targets -- -D warnings` clean；`cargo fmt --check` exit 0。
+- `differential.py`：**99 cases / 99 ok / 32 error cases / 0 mismatches**；99/99 行逐字节一致；
+  `store_hash_checked: 3`；golden 99 行 / 285,199 字节；fixtures 112 个 / 2,035,776 字节。
+  新增 7 个 case：`calendar_nonmidnight`、`calendar_tzaware`、`calendar_int_dates`、
+  `history_integer_strings`、`parse_history_integer_strings`、`parse_history_date_forms`、
+  `parse_history_bound_forms`；原 92 case 与 54 测试全部保留且逐字节一致（golden 旧行未改，仅追加）。
+
+### 4.1 D15 `get_calendar` 非归一化/带时区/整数日期 —— 已解除 pass-through 缺口，未改 core
+- 结论：不扩展 `qagent_core::TradingCalendar`（避免影响 backtest/paper/episode 的 typed 契约），
+  改为在 `DataClient` 增加并行 API：
+  - `get_calendar_index() -> Result<CalendarIndex, DataError>`：精确对应 Python `pd.DatetimeIndex`，
+    保留非零点时间、tz-aware 偏移、整数/浮点 epoch ns（含 ns 小数）；NaT/重复（tz-aware 按
+    instant）→ `Invalid trading calendar`；升序排序。
+  - `get_calendar() -> Result<TradingCalendar, DataError>`：保持原严格边界（仅归一化、naive 日期），
+    现在基于 `get_calendar_index()` 再拒绝非零点/带时区；allocation/backtest/paper 行为不变。
+- 新类型导出：`client::{CalendarStamp, CalendarIndex}` → `lib` 重导出；`CalendarStamp::isoformat`
+  对应 `pd.Timestamp.isoformat()`（9 位纳秒/6 位微秒/无小数、`±HH:MM`）。
+- 差分：`calendar_nonmidnight`（09:30/15:00 naive）、`calendar_tzaware`（+08:00）、
+  `calendar_int_dates`（`20260916` ns → `1970-01-01T00:00:00.020260916`；`1726444800000000000` →
+  `2024-09-16T00:00:00`）全部逐字节一致；`get_calendar()` 旧 case 3 个仍一致。
+- 未改 `qagent-core` 及下游 crate；不需要调整 backtest/paper/episode。
+
+### 4.2 `DailyFrame` 整型历史 JSON `10` vs `10.0` —— JSON 投影已修，类型未动
+- `HistoryFrame` 增加 `integer_columns: [bool; 5]`（不影响 `DailyFrame` 的 f64 类型/计算器）：
+  - `get_history`：kline 适配器整数字符串 token 保留为 `Int`，列内全为 int 且无 null → int 列；
+    任一 float/null → float 列；
+  - `parse_history`：`pd.to_numeric` 语义（整数字符串/整数且无 float/null → int，否则 float）；
+  - `HistoryFrame::to_pyjson`/`to_json` 对 int 列输出 JSON int，其它列保持 float。
+- 差分：`history_integer_strings`（整数 kline）与 `parse_history_integer_strings`（整数 hfq 字符串）
+  均与 Python `to_numpy().tolist()` 逐字节一致；原有小数/混合/ragged 旧 case 不变。
+- 仍保留的边界：`DailyFrame` 本体、`HistoryFrame::rows()`（snapshot/allocation 用）仍是 f64；
+  Python 若把整型历史帧直接喂给 `qagent` 做 snapshot/哈希，仍是 `10.0` vs `10` 差异；
+  Rust 单测/合成市场用浮点帧，差分 allocation 未覆盖整型 kline 直接进 allocation。要彻底等价需
+  跨 `qagent-core`/backtest 引入数值 dtype 表达，本轮未做（避免扩大改动面）。
+
+### 4.3 Sina 日历 malformed payload 对 JS oracle —— **仍未做**（如实）
+- 本轮未新增 malformed fuzz 脚本/驱动模式，也未改 `calendar_decode.rs`；`REVIEW-2` 的 721 变异
+  中 61 日期差异 / 122 成败差异仍原样存在。合法 payload/非法 base64 显式失败策略未变。
+- 原因：需要先给 driver 增加“批量 payload → decode 结果/错误类别”入口并搬入 JS oracle 的
+  `w/r.l/N/i[e]=indexOf` 精确语义（非法字符 -1、>30 位长 run 递归、截断返回部分数组、dispatch
+  默认 `[]`），属独立子任务，时间盒内未完成；不虚报。
+
+### 4.4 `parse_history` / `pandas_timestamp` 日期形态 + Unicode Nd —— 已修部分
+- `pandas_timestamp`：支持 `YYYY/M/D`、`YYYY-M-D` 非零填充、basic datetime、小时-only、
+  comma 小数（复用 `parse_python_time`）、数值 epoch ns；tz 识别改为时间部分扫描（支持
+  basic/slash）；`parse_history` 行日期与 `get_history` 共享。
+- `parse_bound`：支持非零填充/slash 日期、basic `HH`/`HHMM`/`HHMMSS`、comma 小数、
+  小时-only；保留原错误消息（`hour must be in 0..23` 等）与 tz-aware → TypeError；
+  拒绝 week/W 形式。
+- 差分：`parse_history_date_forms`（`2024/01/02` 等）、`parse_history_bound_forms`（9 组边界：
+  `2024-1-2`、`2024/01/02`、`12`、`12:00:00,5`、`20240102T120000`、tz → TypeError、
+  `24:00:00`、`.000`、end 带时间）全部一致。
+- Unicode Nd：`parse_python_float_text` 映射 65 个 Unicode Nd 区块（全角、阿拉伯-印度、
+  天城文等）到 ASCII；新增 lib 单测 `python_float_accepts_unicode_decimal_digits`
+  （`float("١٢.٥")/("१२.५")/("１２.５") == 12.5`，`pandas_numeric_raise` 同样）。
+- 仍保留：pandas `pd.to_datetime` 对同一 Series 的**格式推断**（首元素定格式，混用
+  `2024/01/02` 与 `2024-1-3` 会 ValueError）未在 `parse_history` 复刻（当前按行宽松解析，
+  已把差分 case 改为同格式；跨格式混排仍是潜在差异）；`_time`/`_date` 本身不接受非 ASCII
+  数字（Python `fromisoformat` 是否接受未验证）；`is_integer_token` 仍只认 ASCII 数字；
+  `pd.to_datetime` 其它形态（2 位年、月名、`24:00` 之外的系列怪癖）未穷举。
+
+### 4.5 第三轮后仍未修清单（覆盖 §3 旧条目）
+- Sina 日历 malformed payload fuzz/修项（§4.3）——未做，61/122 差异仍在。
+- `DailyFrame` 类型/整型历史进 allocation snapshot（§4.2 边界）——未做。
+- `get_calendar` strict 仍拒绝非归一化/带时区（设计如此）；需 Python 行为的调用方改用
+  `get_calendar_index()`；downstream 的 `allocation` 仍应只消费 `get_calendar()`。
+- `parse_history` Series 格式推断、月名/2 位年等；`_time`/`_date` 非 ASCII 数字；
+  `is_integer_token` Unicode Nd；`pandas_numeric_raise` 之外的其它 Nd 数字（如 Unicode 空格）。
+- `HistoryFrame::rows()`/snapshot 数值 dtype；`pandas_json_float` 平局规则仍是实测+混合启发式
+  （已覆盖 REVIEW-2 表与 13 个边界值，极端尾数可能仍有未测差异）。
+- §3 其余 known-diff（严格 JSON provider token、32/64MiB 上限、非 2xx `HTTPError`、总超时、
+  stock_news Cookie/指纹、`br/zstd`、`endTime` 年份、`_` 毫秒、无 live 探测）保持。

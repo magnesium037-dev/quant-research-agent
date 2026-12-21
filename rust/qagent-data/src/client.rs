@@ -317,6 +317,174 @@ impl HistoryAttrs {
 pub struct HistoryFrame {
     pub frame: DailyFrame,
     pub attrs: HistoryAttrs,
+    /// Per-column pandas integer dtype (`Open, High, Low, Close, Volume`): Python's
+    /// `to_numpy().tolist()` emits JSON ints for these columns, floats for the rest.
+    /// `DailyFrame` itself stays f64 (typed contract for calculators); only the JSON
+    /// projection (`to_pyjson`/`to_json`) reflects the original integer columns.
+    pub integer_columns: [bool; 5],
+}
+
+/// One element of the Python `pd.DatetimeIndex` returned by `data.get_calendar()`.
+///
+/// Unlike `qagent_core::TradingCalendar` (strictly ascending, normalized, timezone-free
+/// `Date`s), this preserves what `pd.to_datetime(frame["trade_date"])` produces for the
+/// `get_calendar_index` API: non-midnight times, tz-aware stamps and integer epoch
+/// nanoseconds. `get_calendar()` remains the strict typed wrapper used by allocation and
+/// other crates; callers that need Python's exact pass-through use `get_calendar_index()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarStamp {
+    pub year: i16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub microsecond: u32,
+    /// Sub-microsecond nanoseconds (0..999), nonzero only for integer epoch-ns inputs.
+    pub nanosecond: u16,
+    /// `None` for timezone-naive stamps (Python `DatetimeIndex.tz is None`); `Some(offset)`
+    /// for tz-aware stamps.
+    pub offset_secs: Option<i32>,
+}
+
+impl CalendarStamp {
+    /// Build from a naive `PyDateTime` produced by `_time`-style parsing.
+    pub fn from_naive(stamp: PyDateTime) -> Self {
+        Self {
+            year: stamp.year,
+            month: stamp.month,
+            day: stamp.day,
+            hour: stamp.hour,
+            minute: stamp.minute,
+            second: stamp.second,
+            microsecond: stamp.microsecond,
+            nanosecond: 0,
+            offset_secs: None,
+        }
+    }
+
+    /// Build from an aware `PyDateTime`.
+    pub fn from_aware(stamp: PyDateTime) -> Self {
+        Self {
+            offset_secs: Some(stamp.offset_secs),
+            ..Self::from_naive(stamp)
+        }
+    }
+
+    /// `pd.to_datetime(number)` treats integers/floats as nanoseconds since the Unix epoch.
+    pub fn from_epoch_nanos(nanos: i128) -> Self {
+        let seconds = nanos.div_euclid(1_000_000_000);
+        let sub = nanos.rem_euclid(1_000_000_000) as u32;
+        let days = seconds.div_euclid(86_400) as i64;
+        let rem = seconds.rem_euclid(86_400) as u32;
+        let (year, month, day) = crate::time::civil_from_days(days);
+        Self {
+            year,
+            month,
+            day,
+            hour: (rem / 3600) as u8,
+            minute: ((rem % 3600) / 60) as u8,
+            second: (rem % 60) as u8,
+            microsecond: sub / 1000,
+            nanosecond: (sub % 1000) as u16,
+            offset_secs: None,
+        }
+    }
+
+    /// Local civil date.
+    pub fn date(&self) -> Date {
+        Date::new(self.year, self.month as i8, self.day as i8).expect("validated date")
+    }
+
+    pub fn is_midnight(&self) -> bool {
+        self.hour == 0
+            && self.minute == 0
+            && self.second == 0
+            && self.microsecond == 0
+            && self.nanosecond == 0
+    }
+
+    /// Nanoseconds since the Unix epoch for a naive stamp (local) or tz-aware stamp (instant).
+    pub fn epoch_nanos(&self) -> i128 {
+        let days = crate::time::days_from_civil(
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        );
+        let secs =
+            i128::from(self.hour) * 3600 + i128::from(self.minute) * 60 + i128::from(self.second);
+        let offset = i128::from(self.offset_secs.unwrap_or(0)) * 1_000_000_000;
+        i128::from(days) * 86_400 * 1_000_000_000
+            + secs * 1_000_000_000
+            + i128::from(self.microsecond) * 1000
+            + i128::from(self.nanosecond)
+            - offset
+    }
+
+    /// `pd.Timestamp.isoformat()`: naive stamps have no offset; tz-aware stamps end with
+    /// `±HH:MM` (or `±HH:MM:SS`); 9 fractional digits when nanoseconds are nonzero, else 6.
+    pub fn isoformat(&self) -> String {
+        let mut out = format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        );
+        if self.nanosecond != 0 {
+            let nanos = self.microsecond * 1000 + u32::from(self.nanosecond);
+            out.push_str(&format!(".{nanos:09}"));
+        } else if self.microsecond != 0 {
+            out.push_str(&format!(".{:06}", self.microsecond));
+        }
+        if let Some(offset) = self.offset_secs {
+            let sign = if offset < 0 { '-' } else { '+' };
+            let abs = offset.unsigned_abs();
+            out.push_str(&format!("{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60));
+            if !abs.is_multiple_of(60) {
+                out.push_str(&format!(":{:02}", abs % 60));
+            }
+        }
+        out
+    }
+}
+
+/// Python `pd.DatetimeIndex` result for `data.get_calendar()`: ascending, duplicate-free
+/// and NaT-free, but allowed to carry non-midnight, tz-aware or integer epoch-ns values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarIndex {
+    entries: Vec<CalendarStamp>,
+}
+
+impl CalendarIndex {
+    pub fn entries(&self) -> &[CalendarStamp] {
+        &self.entries
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn is_normalized(&self) -> bool {
+        self.entries
+            .iter()
+            .all(|entry| entry.offset_secs.is_none() && entry.is_midnight())
+    }
+
+    pub fn has_timezone(&self) -> bool {
+        self.entries.iter().any(|entry| entry.offset_secs.is_some())
+    }
+
+    /// Harness representation: array of `Timestamp.isoformat()` strings.
+    pub fn to_pyjson(&self) -> crate::value::PyJson {
+        crate::value::PyJson::Array(
+            self.entries
+                .iter()
+                .map(|entry| crate::value::PyJson::Str(entry.isoformat()))
+                .collect(),
+        )
+    }
 }
 
 impl HistoryFrame {
@@ -344,6 +512,25 @@ impl HistoryFrame {
         let PyJson::Object(mut entries) = frame else {
             unreachable!("DailyFrame::to_pyjson returns an object");
         };
+        if self.integer_columns.iter().any(|flag| *flag) {
+            if let Some((_, PyJson::Array(rows))) =
+                entries.iter_mut().find(|(key, _)| key == "values")
+            {
+                for row in rows {
+                    if let PyJson::Array(values) = row {
+                        for (column, value) in values.iter_mut().enumerate() {
+                            if self.integer_columns[column] {
+                                if let PyJson::Float(number) = value {
+                                    if number.is_finite() && number.fract() == 0.0 {
+                                        *value = PyJson::Int(*number as i128);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         entries.push(("attrs".to_string(), self.attrs.to_pyjson()));
         PyJson::Object(entries)
     }
@@ -1101,8 +1288,18 @@ impl DataClient {
             order.iter().map(|index| volume[*index]).collect(),
         )
         .map_err(DataError::from)?;
+        // pandas integer dtype per column: all cells are JSON ints (no nulls/floats).
+        let integer_columns = ["开盘", "最高", "最低", "收盘", "成交量"].map(|column| {
+            rows.iter().all(|row| {
+                matches!(
+                    crate::value::get_raw(row, column),
+                    Some(crate::value::PyJson::Int(_))
+                )
+            })
+        });
         Ok(HistoryFrame {
             frame,
+            integer_columns,
             attrs: HistoryAttrs {
                 source: SOURCE_HISTORY.to_string(),
                 fetched_at: self.now().isoformat(),
@@ -1115,6 +1312,23 @@ impl DataClient {
 
     /// `get_calendar()`: decode provider rows into a validated [`TradingCalendar`].
     pub fn get_calendar(&self) -> Result<TradingCalendar, DataError> {
+        // Strict typed wrapper (allocation/backtest contract): only normalized,
+        // timezone-free dates are representable by `qagent_core::TradingCalendar`.
+        // The raw Python pass-through is available via `get_calendar_index`.
+        let index = self.get_calendar_index()?;
+        if index.has_timezone() || !index.is_normalized() {
+            return Err(DataError::value("Invalid trading calendar"));
+        }
+        let dates: Vec<Date> = index.entries().iter().map(CalendarStamp::date).collect();
+        TradingCalendar::new(dates).map_err(DataError::from)
+    }
+
+    /// `data.get_calendar()` as the raw `pd.DatetimeIndex` it really returns.
+    ///
+    /// Accepts non-midnight stamps, tz-aware stamps and integer/float epoch-nanosecond
+    /// values; rejects NaT and (instant) duplicates with `Invalid trading calendar`;
+    /// sorts ascending. `get_calendar()` remains the strict `TradingCalendar` wrapper.
+    pub fn get_calendar_index(&self) -> Result<CalendarIndex, DataError> {
         let rows = self.call_ak(&AkCall::ToolTradeDateHistSina)?;
         let present = rows
             .iter()
@@ -1122,21 +1336,121 @@ impl DataClient {
         if rows.is_empty() || !present {
             return Err(DataError::value("Trading calendar unavailable"));
         }
-        let mut stamps = Vec::with_capacity(rows.len());
+        let mut entries: Vec<CalendarStamp> = Vec::with_capacity(rows.len());
+        let mut seen: HashSet<(i128, bool)> = HashSet::new();
         for (position, row) in rows.iter().enumerate() {
             let value = crate::value::get_raw(row, "trade_date")
                 .cloned()
                 .unwrap_or(crate::value::PyJson::Null);
-            let stamp = pandas_timestamp(&value, position)?;
-            if stamp.nat || !stamp.midnight || stamp.tz_aware {
+            let Some(stamp) = parse_calendar_stamp(&value, position)? else {
+                return Err(DataError::value("Invalid trading calendar"));
+            };
+            let key = (stamp.epoch_nanos(), stamp.offset_secs.is_some());
+            if !seen.insert(key) {
                 return Err(DataError::value("Invalid trading calendar"));
             }
-            stamps.push(stamp.date);
+            entries.push(stamp);
         }
-        if stamps.iter().collect::<HashSet<_>>().len() != stamps.len() {
-            return Err(DataError::value("Invalid trading calendar"));
+        entries.sort_by_key(CalendarStamp::epoch_nanos);
+        Ok(CalendarIndex { entries })
+    }
+}
+
+fn calendar_parse_error(text: &str, position: usize) -> DataError {
+    DataError::other(
+        "DateParseError",
+        format!("Unknown datetime string format, unable to parse: {text}, at position {position}"),
+    )
+}
+
+/// Normalize `YYYY/M/D`, `YYYY-M-D` (non-zero-padded) to `YYYY-MM-DD`, keeping any time.
+fn normalize_calendar_datetime(text: &str) -> String {
+    let (date_part, rest) = match text.find(['T', ' ']) {
+        Some(index) => (&text[..index], &text[index..]),
+        None => (text, ""),
+    };
+    let normalized = normalize_calendar_date(date_part).unwrap_or_else(|| date_part.to_string());
+    format!("{normalized}{rest}")
+}
+
+fn normalize_calendar_date(date: &str) -> Option<String> {
+    if date.len() < 6 || !date.is_ascii() {
+        return None;
+    }
+    let sep = date.as_bytes()[4];
+    if sep != b'-' && sep != b'/' {
+        return None;
+    }
+    let parts: Vec<&str> = date.split(sep as char).collect();
+    if parts.len() != 3 || parts[0].len() != 4 {
+        return None;
+    }
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let year = parts[0].parse::<i32>().ok()?;
+    let month = parts[1].parse::<u8>().ok()?;
+    let day = parts[2].parse::<u8>().ok()?;
+    let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+/// `Timestamp` is tz-aware when the time part carries `Z`/`+`/`-`.
+fn calendar_tz_aware(text: &str) -> bool {
+    match text.find(['T', ' ']) {
+        Some(index) => {
+            let tail = &text[index + 1..];
+            tail.contains('+') || tail.contains('-') || tail.contains('Z')
         }
-        stamps.sort();
-        TradingCalendar::new(stamps).map_err(DataError::from)
+        None => false,
+    }
+}
+
+/// Parse one `trade_date` cell like `pd.to_datetime(value)`:
+/// integer/float → epoch nanoseconds (naive); string → ISO/loose date (naive midnight) or
+/// datetime (naive when no offset; tz-aware with offset when `Z`/`±` present).
+fn parse_calendar_stamp(
+    value: &crate::value::PyJson,
+    position: usize,
+) -> Result<Option<CalendarStamp>, DataError> {
+    use crate::value::PyJson;
+    match value {
+        PyJson::Null => Ok(None),
+        PyJson::Int(nanos) => Ok(Some(CalendarStamp::from_epoch_nanos(*nanos))),
+        PyJson::Float(number) if number.is_finite() => {
+            Ok(Some(CalendarStamp::from_epoch_nanos(*number as i128)))
+        }
+        PyJson::Str(text) => {
+            let raw = text.trim();
+            if raw.is_empty() || raw.eq_ignore_ascii_case("nat") {
+                return Ok(None);
+            }
+            let normalized = normalize_calendar_datetime(raw);
+            if let Ok(date) = parse_py_date(&normalized) {
+                return Ok(Some(CalendarStamp {
+                    year: date.year(),
+                    month: date.month() as u8,
+                    day: date.day() as u8,
+                    hour: 0,
+                    minute: 0,
+                    second: 0,
+                    microsecond: 0,
+                    nanosecond: 0,
+                    offset_secs: None,
+                }));
+            }
+            let aware = calendar_tz_aware(&normalized);
+            let stamp = parse_python_time(&normalized)
+                .ok_or_else(|| calendar_parse_error(raw, position))?;
+            Ok(Some(if aware {
+                CalendarStamp::from_aware(stamp)
+            } else {
+                CalendarStamp::from_naive(stamp)
+            }))
+        }
+        other => Err(calendar_parse_error(&python_str(other), position)),
     }
 }

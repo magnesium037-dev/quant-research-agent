@@ -683,9 +683,17 @@ impl HttpAkSource {
                     Some(part) => {
                         // AKShare applies `pd.to_numeric(errors="coerce")`; NaN/±inf become
                         // null in the record (and would later fail qagent's finite check).
+                        // pandas `to_numeric` keeps integer tokens as int64; the per-column
+                        // dtype is resolved by `get_history` (all-Int and no nulls -> int).
+                        let trimmed = part.trim();
                         let number =
                             pandas_numeric_coerce(&crate::value::PyJson::Str(part.clone()));
-                        if number.is_finite() {
+                        if crate::value::is_integer_token(trimmed) {
+                            trimmed
+                                .parse::<i128>()
+                                .map(crate::value::PyJson::Int)
+                                .unwrap_or(crate::value::PyJson::Float(number))
+                        } else if number.is_finite() {
                             crate::value::PyJson::Float(number)
                         } else {
                             crate::value::PyJson::Null

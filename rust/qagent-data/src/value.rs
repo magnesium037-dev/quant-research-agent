@@ -591,11 +591,9 @@ pub fn parse_python_float_text(text: &str) -> Option<f64> {
     // seen in Tencent/JSON provider fields) to ASCII before parsing.
     let mapped: String = text
         .chars()
-        .map(|ch| match ch {
-            '\u{FF10}'..='\u{FF19}' => {
-                char::from_u32(ch as u32 - 0xFF10 + u32::from(b'0')).unwrap_or(ch)
-            }
-            _ => ch,
+        .map(|ch| match unicode_decimal_digit(ch) {
+            Some(digit) => char::from_u32(u32::from(b'0') + digit).unwrap_or(ch),
+            None => ch,
         })
         .collect();
     let trimmed = mapped.trim();
@@ -724,16 +722,22 @@ impl Stamp {
 /// Parse one value like `pd.to_datetime(series, errors="raise")` does for our inputs.
 pub fn pandas_timestamp(value: &PyJson, position: usize) -> Result<Stamp, DataError> {
     let PyJson::Str(raw) = value else {
-        if matches!(value, PyJson::Null) {
-            return Ok(Stamp::nat());
+        match value {
+            PyJson::Null => return Ok(Stamp::nat()),
+            // pandas `pd.to_datetime(number)` = nanoseconds since the Unix epoch.
+            PyJson::Int(nanos) => return epoch_nanos_stamp(*nanos, position),
+            PyJson::Float(number) if number.is_finite() => {
+                return epoch_nanos_stamp(*number as i128, position)
+            }
+            _ => return Err(date_parse_error(&python_str(value), position)),
         }
-        return Err(date_parse_error(&python_str(value), position));
     };
     let text = raw.trim();
     if text.eq_ignore_ascii_case("nat") {
         return Ok(Stamp::nat());
     }
-    if let Ok(date) = crate::time::parse_py_date(text) {
+    let normalized = normalize_pandas_datetime(text);
+    if let Ok(date) = crate::time::parse_py_date(&normalized) {
         return Ok(Stamp {
             nat: false,
             date,
@@ -741,11 +745,15 @@ pub fn pandas_timestamp(value: &PyJson, position: usize) -> Result<Stamp, DataEr
             tz_aware: false,
         });
     }
-    let stamp =
-        crate::time::parse_python_time(text).ok_or_else(|| date_parse_error(text, position))?;
-    let tail = text.get(10..).unwrap_or("");
-    let tz_aware =
-        tail.contains('+') || tail.contains('-') || tail.contains('Z') || tail.contains('z');
+    let stamp = crate::time::parse_python_time(&normalized)
+        .ok_or_else(|| date_parse_error(text, position))?;
+    let tz_aware = match normalized.find(['T', ' ']) {
+        Some(index) => {
+            let tail = &normalized[index + 1..];
+            tail.contains('+') || tail.contains('-') || tail.contains('Z') || tail.contains('z')
+        }
+        None => false,
+    };
     let midnight =
         stamp.hour == 0 && stamp.minute == 0 && stamp.second == 0 && stamp.microsecond == 0;
     Ok(Stamp {
@@ -753,6 +761,78 @@ pub fn pandas_timestamp(value: &PyJson, position: usize) -> Result<Stamp, DataEr
         date: stamp.date(),
         midnight,
         tz_aware,
+    })
+}
+
+/// Unicode decimal digit → value (covers the common Nd blocks Python `float()` accepts).
+fn unicode_decimal_digit(ch: char) -> Option<u32> {
+    const ZEROS: [u32; 65] = [
+        0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6,
+        0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0,
+        0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0,
+        0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0,
+        0x11450, 0x114D0, 0x11650, 0x116C0, 0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0,
+        0x16A60, 0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0,
+        0x1E950, 0x1FBF0,
+    ];
+    let code = ch as u32;
+    for zero in ZEROS {
+        if code >= zero && code < zero + 10 {
+            return Some(code - zero);
+        }
+    }
+    None
+}
+
+/// Normalize pandas' flexible date forms (`YYYY/M/D`, `YYYY-M-D` non-zero-padded) while
+/// keeping any time part.
+fn normalize_pandas_datetime(text: &str) -> String {
+    let (date_part, rest) = match text.find(['T', ' ']) {
+        Some(index) => (&text[..index], &text[index..]),
+        None => (text, ""),
+    };
+    let normalized = normalize_pandas_date(date_part).unwrap_or_else(|| date_part.to_string());
+    format!("{normalized}{rest}")
+}
+
+fn normalize_pandas_date(date: &str) -> Option<String> {
+    if date.len() < 6 || !date.is_ascii() {
+        return None;
+    }
+    let sep = date.as_bytes()[4];
+    if sep != b'-' && sep != b'/' {
+        return None;
+    }
+    let parts: Vec<&str> = date.split(sep as char).collect();
+    if parts.len() != 3 || parts[0].len() != 4 {
+        return None;
+    }
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let year = parts[0].parse::<i32>().ok()?;
+    let month = parts[1].parse::<u8>().ok()?;
+    let day = parts[2].parse::<u8>().ok()?;
+    let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+fn epoch_nanos_stamp(nanos: i128, position: usize) -> Result<Stamp, DataError> {
+    let seconds = nanos.div_euclid(1_000_000_000);
+    let sub = nanos.rem_euclid(1_000_000_000);
+    let days = seconds.div_euclid(86_400);
+    let rem = seconds.rem_euclid(86_400);
+    let (year, month, day) = crate::time::civil_from_days(days as i64);
+    let date = Date::new(year, month as i8, day as i8)
+        .map_err(|_| date_parse_error(&nanos.to_string(), position))?;
+    Ok(Stamp {
+        nat: false,
+        date,
+        midnight: rem == 0 && sub == 0,
+        tz_aware: false,
     })
 }
 
@@ -938,5 +1018,19 @@ mod tests {
         assert_eq!(pandas_json_float(1e20), Some(1e20));
         assert_eq!(pandas_json_float(1e-11), Some(0.0));
         assert_eq!(pandas_json_float(5e-11), Some(1e-10));
+    }
+
+    #[test]
+    fn python_float_accepts_unicode_decimal_digits() {
+        // Python `float()` accepts any Unicode Nd digit (Arabic-Indic, Devanagari,
+        // full-width); `float("١٢.٥") == 12.5`.
+        assert_eq!(parse_python_float_text("١٢.٥"), Some(12.5));
+        assert_eq!(parse_python_float_text("१२.५"), Some(12.5));
+        assert_eq!(parse_python_float_text("１２.５"), Some(12.5));
+        // pandas numeric coercion applies the same digit mapping.
+        assert_eq!(
+            pandas_numeric_raise(&PyJson::Str("١٢.٥".to_string()), 0).ok(),
+            Some(12.5)
+        );
     }
 }

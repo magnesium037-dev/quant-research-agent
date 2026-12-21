@@ -57,6 +57,12 @@ pub struct Fixture {
     /// Scripted model responses for offline `ask`/`chat --plain` runs (`ScriptedModelClient`
     /// stand-in for `qagent.agent.client_from_env`); empty means the production client path.
     pub model_responses: Vec<ScriptedResponse>,
+    /// Deterministic `episode.uuid.uuid4().hex` replacements for `episode create` / `episode
+    /// run` (episode id, then decision step ids); empty keeps the random uuid.
+    pub episode_ids: Vec<String>,
+    /// Offline evidence archive for `episode create` (equivalent to passing this array as the
+    /// `--source-packet` JSON); `None` uses the repository default archive / `--source-packet`.
+    pub episode_sources: Option<Value>,
 }
 
 /// `load_from_env()`: `Ok(None)` when the variable is unset (production path).
@@ -235,6 +241,23 @@ impl Fixture {
                 .collect::<Result<Vec<_>, _>>()?,
             Some(_) => return Err("model_responses 须为响应对象列表".to_string()),
         };
+        let episode_ids = match obj.get("episode_ids") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "episode_ids 须为字符串列表".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err("episode_ids 须为字符串列表".to_string()),
+        };
+        let episode_sources = match obj.get("episode_sources") {
+            None | Some(Value::Null) => None,
+            Some(value @ Value::Array(_)) => Some(value.clone()),
+            Some(_) => return Err("episode_sources 须为来源对象列表".to_string()),
+        };
         Ok(Fixture {
             now,
             store_base,
@@ -248,6 +271,8 @@ impl Fixture {
             quote_error,
             paper_session_id,
             model_responses,
+            episode_ids,
+            episode_sources,
         })
     }
 
@@ -502,6 +527,8 @@ mod tests {
             quote_error: None,
             paper_session_id: None,
             model_responses: Vec::new(),
+            episode_ids: Vec::new(),
+            episode_sources: None,
         };
         let mut store = open_store(&dir, Some(&fixture)).unwrap();
         let first = store.create_run("q", "k").unwrap();

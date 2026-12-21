@@ -43,7 +43,7 @@ def _load_merged_fixture(path):
 def _fixture_patches(fixture):
     from qagent import agent as agent_mod
     from qagent import backtest as backtest_mod
-    from qagent import data, paper as paper_mod, planning, store as store_mod
+    from qagent import data, episode as episode_mod, paper as paper_mod, planning, store as store_mod
 
     now = datetime.fromisoformat(str(fixture["now"]).replace("Z", "+00:00"))
     if now.tzinfo is None:
@@ -165,6 +165,29 @@ def _fixture_patches(fixture):
     if responses:
         fake = FakeClient(responses)
         stack.enter_context(patch.object(agent_mod, "client_from_env", lambda: fake))
+    episode_ids = list(fixture.get("episode_ids") or [])
+    if episode_ids:
+        episode_iter = iter(episode_ids)
+        stack.enter_context(
+            patch.object(
+                episode_mod,
+                "uuid",
+                SimpleNamespace(uuid4=lambda: SimpleNamespace(hex=next(episode_iter))),
+            )
+        )
+        stack.enter_context(patch.object(episode_mod, "datetime", FixedDateTime))
+    if fixture.get("episode_sources") is not None:
+        original_source_snapshot = episode_mod._source_snapshot
+        fixture_sources = fixture["episode_sources"]
+        stack.enter_context(
+            patch.object(
+                episode_mod,
+                "_source_snapshot",
+                lambda sources: original_source_snapshot(
+                    fixture_sources if sources is None else sources
+                ),
+            )
+        )
     return stack
 
 

@@ -362,6 +362,18 @@ def main():
             }
         },
     )
+    # Integer-token klines: pandas to_numeric keeps int64 columns -> to_json emits ints.
+    write_json(
+        "etf_history_integer.json",
+        {
+            "data": {
+                "klines": [
+                    "2024-01-02,1,2,2,1,100,1000,0,0,0,0",
+                    "2024-01-04,2,2,3,1,200,2000,0,0,0,0",
+                ]
+            }
+        },
+    )
 
     # Fast-news null/missing columns.
     def fast_news(item):

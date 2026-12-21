@@ -595,6 +595,7 @@ impl MarketData for SyntheticMarket {
             .map_err(DataError::from)?;
         Ok(HistoryFrame {
             frame,
+            integer_columns: [false; 5],
             attrs: HistoryAttrs {
                 source: "synthetic".to_string(),
                 fetched_at: self.clock.now_utc().isoformat(),

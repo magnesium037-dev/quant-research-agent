@@ -37,6 +37,41 @@ use crate::time::{
 pub const VERSION: i64 = 1;
 /// `episode.FEE` (`Decimal("0.0005")`).
 pub const FEE_BPS: i64 = 5;
+
+/// App-fixture seam: optional deterministic `uuid.uuid4().hex` replacements consumed by
+/// `decide_episode` (and the default `create_episode` id). The original `uuid.uuid4().hex`
+/// is used whenever the sequence is unset or exhausted; production never sets it.
+static FIXED_UUIDS: std::sync::Mutex<Option<std::collections::VecDeque<String>>> =
+    std::sync::Mutex::new(None);
+
+/// Set the deterministic uuid sequence (`episode.uuid.uuid4().hex` replacements).
+pub fn set_uuid_sequence<I: IntoIterator<Item = String>>(ids: I) {
+    let mut slot = FIXED_UUIDS
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    *slot = Some(ids.into_iter().collect());
+}
+
+/// Clear the fixture uuid sequence (back to random `uuid4`).
+pub fn clear_uuid_sequence() {
+    let mut slot = FIXED_UUIDS
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    *slot = None;
+}
+
+fn next_uuid_hex() -> String {
+    let mut slot = FIXED_UUIDS
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    if let Some(queue) = slot.as_mut() {
+        if let Some(value) = queue.pop_front() {
+            return value;
+        }
+    }
+    drop(slot);
+    uuid::Uuid::new_v4().simple().to_string()
+}
 /// `episode.COLUMNS`.
 pub const COLUMNS: [&str; 5] = ["Open", "High", "Low", "Close", "Volume"];
 /// `episode.ACTIONS`.
@@ -1650,7 +1685,7 @@ pub fn decide_episode(
             _ => return Err(EpisodeError::value("tool_log must be a list")),
         };
         let audit_attached = !tool_log_list.is_empty();
-        let step_id = uuid::Uuid::new_v4().simple().to_string();
+        let step_id = next_uuid_hex();
         let metric_refs = chosen
             .get("metric_refs")
             .cloned()
@@ -2192,6 +2227,18 @@ pub fn create_episode(
     end: &str,
     options: &CreateOptions<'_>,
 ) -> EpisodeResult<Json> {
+    create_episode_with_id(home, start, end, options, None)
+}
+
+/// `create_episode` with an optional caller-pinned episode id (app fixture seam for
+/// deterministic `episode create` replay; Python's `uuid.uuid4().hex` is the default).
+pub fn create_episode_with_id(
+    home: &Path,
+    start: &str,
+    end: &str,
+    options: &CreateOptions<'_>,
+    episode_id: Option<&str>,
+) -> EpisodeResult<Json> {
     let symbols: Vec<String> = match &options.symbols {
         None => vec!["510300".to_string()],
         Some(symbols) => symbols.clone(),
@@ -2424,7 +2471,10 @@ pub fn create_episode(
         ),
     ]);
     let snapshot_id = digest(&snapshot)?;
-    let episode_id = uuid::Uuid::new_v4().simple().to_string();
+    let episode_id = match episode_id {
+        Some(id) => id.to_string(),
+        None => next_uuid_hex(),
+    };
     let opportunity = opportunity_value(options.opportunity.as_ref())?;
     let locked = matches!(&options.opportunity, Some(value) if !matches!(value, Json::Null));
     let state = object(vec![

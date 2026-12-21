@@ -136,6 +136,13 @@ CASES = [
     "quotes_fullwidth_fields",
     "format_quotes_empty_date",
     "utils_time_forms_2",
+    "calendar_nonmidnight",
+    "calendar_tzaware",
+    "calendar_int_dates",
+    "history_integer_strings",
+    "parse_history_integer_strings",
+    "parse_history_date_forms",
+    "parse_history_bound_forms",
 ]
 
 
@@ -1211,6 +1218,70 @@ def case_utils_time_forms_2():
         stamp = data._time(value)
         outputs.append(stamp.isoformat() if stamp else None)
     return outputs
+
+
+def _calendar_index_case(values):
+    frame = pd.DataFrame({"trade_date": values})
+    with patch.object(data, "_call", return_value=frame), patched_now(
+        datetime.datetime(2026, 9, 17, tzinfo=UTC)
+    ):
+        return capture(lambda: [stamp.isoformat() for stamp in data.get_calendar()])
+
+
+def case_calendar_nonmidnight():
+    return _calendar_index_case(
+        [pd.Timestamp("2026-09-16 09:30:00"), pd.Timestamp("2026-09-16 15:00:00")]
+    )
+
+
+def case_calendar_tzaware():
+    return _calendar_index_case(
+        [
+            pd.Timestamp("2026-09-16 09:30:00", tz="Asia/Shanghai"),
+            pd.Timestamp("2026-09-16 15:00:00", tz="Asia/Shanghai"),
+        ]
+    )
+
+
+def case_calendar_int_dates():
+    return _calendar_index_case([20260916, 1726444800000000000])
+
+
+def case_history_integer_strings():
+    return _raw_history("etf_history_integer.json")
+
+
+def case_parse_history_integer_strings():
+    return _parse_history_case(
+        [["2024-01-02", "10", "11", "12", "9", "100"]], "2024-01-01", "2024-01-03"
+    )
+
+
+def case_parse_history_date_forms():
+    return _parse_history_case(
+        [
+            ["2024/01/02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2024/01/03", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_bound_forms():
+    payload = [["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]
+    bounds = [
+        ("2024-1-2", "2024-1-3"),
+        ("2024/01/02", "2024/01/03"),
+        ("2024-01-02 12", "2024-01-03"),
+        ("2024-01-02 12:00:00,5", "2024-01-03"),
+        ("20240102T120000", "2024-01-03"),
+        ("2024-01-02 08:00:00+08:00", "2024-01-03"),
+        ("2024-01-02 24:00:00", "2024-01-03"),
+        ("2024-01-02 00:00:00.000", "2024-01-03"),
+        ("2024-01-02", "2024-01-03 00:00:00"),
+    ]
+    return [_parse_history_case(payload, start, end) for start, end in bounds]
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

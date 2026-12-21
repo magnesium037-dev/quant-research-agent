@@ -284,6 +284,7 @@ impl MarketData for SynthMarket {
             .map_err(DataError::from)?;
         Ok(HistoryFrame {
             frame,
+            integer_columns: [false; 5],
             attrs: HistoryAttrs {
                 source: "synthetic".to_string(),
                 fetched_at: self.clock.now_utc().isoformat(),
@@ -430,6 +431,15 @@ fn parse_history_case(hfqday: serde_json::Value, start: &str, end: &str) -> PyJs
         parse_history(&payload, "510300", start, end, "2026-09-21T00:00:00+00:00")
             .map(|f| frame_payload(&f))
     })
+}
+
+fn calendar_index_case(values: Vec<PyJson>) -> PyJson {
+    let rows: Vec<PyJson> = values
+        .into_iter()
+        .map(|value| row(vec![("trade_date", value)]))
+        .collect();
+    let client = rows_client(rows, utc(2026, 9, 17, 0));
+    ok_or_error(|| client.get_calendar_index().map(|index| index.to_pyjson()))
 }
 
 const TIME_INPUTS: [&str; 14] = [
@@ -879,6 +889,7 @@ fn run(id: &str) -> PyJson {
         "history_klines_str" => raw_history("etf_history_klines_str.json"),
         "history_klines_obj" => raw_history("etf_history_klines_obj.json"),
         "history_ragged_rows" => raw_history("etf_history_ragged.json"),
+        "history_integer_strings" => raw_history("etf_history_integer.json"),
         "fast_news_null_title" => raw_news("fast_news_null_title.json", ""),
         "fast_news_null_showtime" => raw_news("fast_news_null_showtime.json", ""),
         "fast_news_null_summary" => raw_news("fast_news_null_summary.json", ""),
@@ -1159,6 +1170,51 @@ fn run(id: &str) -> PyJson {
                 })
                 .collect(),
         ),
+        "calendar_nonmidnight" => {
+            calendar_index_case(vec![s("2026-09-16 09:30:00"), s("2026-09-16 15:00:00")])
+        }
+        "calendar_tzaware" => calendar_index_case(vec![
+            s("2026-09-16T09:30:00+08:00"),
+            s("2026-09-16T15:00:00+08:00"),
+        ]),
+        "calendar_int_dates" => calendar_index_case(vec![
+            PyJson::Int(20260916),
+            PyJson::Int(1726444800000000000),
+        ]),
+        "parse_history_integer_strings" => parse_history_case(
+            serde_json::json!([["2024-01-02", "10", "11", "12", "9", "100"]]),
+            "2024-01-01",
+            "2024-01-03",
+        ),
+        "parse_history_date_forms" => parse_history_case(
+            serde_json::json!([
+                ["2024/01/02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["2024/01/03", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_bound_forms" => {
+            let payload =
+                serde_json::json!([["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]);
+            let bounds = [
+                ("2024-1-2", "2024-1-3"),
+                ("2024/01/02", "2024/01/03"),
+                ("2024-01-02 12", "2024-01-03"),
+                ("2024-01-02 12:00:00,5", "2024-01-03"),
+                ("20240102T120000", "2024-01-03"),
+                ("2024-01-02 08:00:00+08:00", "2024-01-03"),
+                ("2024-01-02 24:00:00", "2024-01-03"),
+                ("2024-01-02 00:00:00.000", "2024-01-03"),
+                ("2024-01-02", "2024-01-03 00:00:00"),
+            ];
+            PyJson::Array(
+                bounds
+                    .iter()
+                    .map(|(start, end)| parse_history_case(payload.clone(), start, end))
+                    .collect(),
+            )
+        }
         other => panic!("unknown case {other}"),
     }
 }
@@ -1194,7 +1250,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 92] = [
+const CASES: [&str; 99] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1287,6 +1343,13 @@ const CASES: [&str; 92] = [
     "quotes_fullwidth_fields",
     "format_quotes_empty_date",
     "utils_time_forms_2",
+    "calendar_nonmidnight",
+    "calendar_tzaware",
+    "calendar_int_dates",
+    "history_integer_strings",
+    "parse_history_integer_strings",
+    "parse_history_date_forms",
+    "parse_history_bound_forms",
 ];
 
 fn main() {

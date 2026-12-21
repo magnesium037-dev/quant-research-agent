@@ -1374,6 +1374,7 @@ dependencies = [
  "qagent-backtest",
  "qagent-data",
  "qagent-episode",
+ "qagent-integration",
  "qagent-llm",
  "qagent-memory",
  "qagent-paper",
@@ -1447,6 +1448,19 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "qagent-integration"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "qagent-agent",
+ "qagent-data",
+ "qagent-episode",
+ "qagent-llm",
+ "qagent-paper",
+ "serde_json",
 ]
 
 [[package]]

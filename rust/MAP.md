@@ -156,6 +156,15 @@
 - `qagent-llm`: 74 tests、差分 **545/545**；实现 HTTP hop 的 `%2e%2e`/反斜杠原样路径（HTTPS raw-path 仍走 reqwest）、Windows 注册表代理回退（无 env 代理时）；剩余：HTTPS raw-path、SOCKS、ProxyOverride、write/pool 超时等。
 - `rust/app`: 53 tests、clippy/fmt clean；重建后 app replay **61/61、fallback 0/61**（本轮只验证，未新增 case）。
 
+## 更新（2026-12-22 01:35）
+
+- `rust/app` episode 接线 WIP：`episode create`（参数完整、DataClientProvider+create_episode_with_id、run 记录）与 `episode run ID --steps N [--stream] [--continue-after-partial]`（真实 run_research + EpisodeAgentBridge + SQLite Store）已接入；新增 `episode-create-fixture` app case 通过（总 **62**，replay **62/62、fallback 0/62**）。`episode-run-fixture` 曾录制但在 effects 中因 `memory_exports` 路径的 normalizer/wildcard 不匹配失败，已移除该 case；create/run 的负向路径（N1 复盘未保存）仍与 Python 不一致，**不可宣布 create/run 完成**。app tests 53 passed，clippy/fmt 干净。
+- `qagent-episode` REVIEW-3：G1、G3–G5、G7–G10、F1/F6/F7/F8 实证修复；G2 仅部分（N2 偏移冒号长度 `+8:00`/`+08:0` 等 12 种误收、N3 分数秒后空格/Z 误收、N4 冷门合法形态仍拒）；**N1 [P1]** `EpisodeBridge::render_run` 接收不可变 `&failures`，episode 追加的“复盘未保存/未成决策”缺口传不回 agent，导致 Rust 返回 completed 而 Python partial；N5 app 接线 WIP；N6 golden 在 autocrlf 下 CRLF 敏感。e2e 真实走 run_research 但只 happy path，使用 MemoryStore。
+- InfoHub: `info-api` 新增 `OpenAiSummaryProvider`（OpenAI-compatible、12000 字符输入/600 tokens、每 UTC 日 20 次预算、UTC 日计数、无自动重试、`validate_summary` 引文校验、key 只进 Authorization 头）、`SafeHttpClient` gzip opt-in（双上限/坏包/br）、ctrl-c 优雅停机；39 个测试函数（单元 14、ai_summary 4、api_golden 197/197、handlers 5、media 2、v1_read 4、worker 4、write_routes 5）。无真实公网/付费模型、无 keyring、视频/ASR/FTS 未接。
+- `qagent-data`: 55 tests、差分 **99/99**；新增 `get_calendar_index` 表达 Python DatetimeIndex（非零点/时区/epoch ns），`HistoryFrame.integer_columns` 让整型历史 JSON 输出 int，补 `YYYY/M/D`、basic datetime、小时-only、comma 小数、55 个 Unicode Nd 等；D15 strict `get_calendar` 仍保留类型边界，Sina 日历 malformed fuzz 未做，`DailyFrame` 本体仍 f64。
+- etflab: `rust/etflab` 实现 chunked 响应、gzip 按 Python 原语义不解压（UTF-8 解码失败→UnicodeDecodeError）、JSON 错误类对齐、Windows 系统证书库（rustls-native-certs，空时回退 webpki-roots）、TLS 未信任 CA 文案；CLI golden 40→**45** 场景（含 chunked/大/chunked/代理绕过/证书）；`cargo test --release` **21 tests** 通过；HTTPS 代理/CONNECT/no_proxy/代理认证未实现。
+- `qagent-llm` 第三次独立复审未完成（子 agent 服务 503，没有 REVIEW-3.md 或改动）。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

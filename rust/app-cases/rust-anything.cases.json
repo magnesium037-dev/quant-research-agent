@@ -247,6 +247,10 @@
     "runs-show-seeded-fixture": {
       "digest": "465905702d51f19c7dd0ba766669948d4720601a5c2297b232e6ec6f3be56335",
       "wild": []
+    },
+    "episode-create-fixture": {
+      "digest": "e259a4e792e3dcf3a80ceaa7e91606ce3d19cfd365e654354092ca863c829254",
+      "wild": []
     }
   }
 }

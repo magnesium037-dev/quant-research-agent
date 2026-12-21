@@ -27,6 +27,14 @@ def main():
         document = json.loads(fixture.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
+    episode_seed = document.get("episode_seed")
+    episode_ids = document.get("episode_ids") or []
+    if isinstance(episode_seed, str) and episode_seed and episode_ids:
+        source = cwd / episode_seed
+        if source.exists():
+            target = home / "episodes" / f"{episode_ids[0]}.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
     run_ids = (document.get("store") or {}).get("run_ids") or []
     if not run_ids:
         return

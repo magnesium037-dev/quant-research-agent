@@ -46,7 +46,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
             Ok(None) => return None,
             Err(error) => return Some(fail(&error)),
         };
-        return Some(episode::run(&home, request));
+        return episode::run(&home, request);
     }
     if let Some(request) = plan::parse(command, &args) {
         let home = match commands::store_home() {

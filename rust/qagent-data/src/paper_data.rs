@@ -74,6 +74,31 @@ struct Bound {
     after_midnight: bool,
 }
 
+fn normalize_bound_date(date: &str) -> Option<String> {
+    if date.len() < 6 || !date.is_ascii() {
+        return None;
+    }
+    let sep = date.as_bytes()[4];
+    if sep != b'-' && sep != b'/' {
+        return None;
+    }
+    let parts: Vec<&str> = date.split(sep as char).collect();
+    if parts.len() != 3 || parts[0].len() != 4 {
+        return None;
+    }
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let year = parts[0].parse::<i32>().ok()?;
+    let month = parts[1].parse::<u8>().ok()?;
+    let day = parts[2].parse::<u8>().ok()?;
+    let (y, m, d) = validate_civil(year, month, day).ok()?;
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
 fn parse_bound(value: &str) -> Result<Bound, DataError> {
     let text = value.trim();
     let unknown = || {
@@ -86,51 +111,36 @@ fn parse_bound(value: &str) -> Result<Bound, DataError> {
         Some(index) => (&text[..index], &text[index + 1..]),
         None => (text, ""),
     };
-    if !date_text.is_ascii() {
+    if date_text.contains(['W', 'w'])
+        || text.ends_with('Z')
+        || text.ends_with('z')
+        || !date_text.is_ascii()
+    {
         return Err(unknown());
     }
-    // Week dates, trailing `Z`/offsets without a time, etc. are not accepted by pandas'
-    // Timestamp parser.
-    if date_text.contains(['W', 'w']) || text.ends_with('Z') || text.ends_with('z') {
-        return Err(unknown());
-    }
-    let date_bytes = date_text.as_bytes();
-    let extended_date = date_bytes.len() == 10
-        && ((date_bytes[4] == b'-' && date_bytes[7] == b'-')
-            || (date_bytes[4] == b'/' && date_bytes[7] == b'/'));
-    let (year, month, day) = if extended_date {
-        (
-            date_text[0..4].parse::<i32>().ok(),
-            date_text[5..7].parse::<u8>().ok(),
-            date_text[8..10].parse::<u8>().ok(),
-        )
-    } else if date_text.len() == 8 && date_text.bytes().all(|b| b.is_ascii_digit()) {
-        (
-            date_text[0..4].parse::<i32>().ok(),
-            date_text[4..6].parse::<u8>().ok(),
-            date_text[6..8].parse::<u8>().ok(),
-        )
-    } else {
-        return Err(unknown());
+    let date_candidate = normalize_bound_date(date_text);
+    let parsed = match date_candidate.as_deref() {
+        Some(normalized) => parse_py_date(normalized),
+        None => parse_py_date(date_text),
     };
-    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
-        return Err(unknown());
-    };
-    let date = match validate_civil(year, month, day) {
-        Ok((y, m, d)) => Date::new(y, m as i8, d as i8).map_err(|_| unknown())?,
-        Err(message) if message.starts_with("month must be") => {
-            return Err(DataError::other(
-                "DateParseError",
-                format!("month must be in 1..12: {text}"),
-            ))
+    let date = match parsed {
+        Ok(date) => date,
+        Err(error) => {
+            let message = error.message();
+            if message.starts_with("month must be") {
+                return Err(DataError::other(
+                    "DateParseError",
+                    format!("month must be in 1..12: {text}"),
+                ));
+            }
+            if message.starts_with("day is out of range") {
+                return Err(DataError::other(
+                    "DateParseError",
+                    format!("day is out of range for month: {text}"),
+                ));
+            }
+            return Err(unknown());
         }
-        Err(message) if message.starts_with("day is out of range") => {
-            return Err(DataError::other(
-                "DateParseError",
-                format!("day is out of range for month: {text}"),
-            ))
-        }
-        Err(_) => return Err(unknown()),
     };
     if rest.is_empty() {
         return Ok(Bound {
@@ -138,28 +148,53 @@ fn parse_bound(value: &str) -> Result<Bound, DataError> {
             after_midnight: false,
         });
     }
-    // Timezone-aware bounds (`+08:00`, `Z`, ...) compare against a naive index with
-    // TypeError in pandas.
     if rest.contains(['+', '-', 'Z', 'z']) {
         return Err(DataError::other(
             "TypeError",
             "Invalid comparison between dtype=datetime64[ns] and Timestamp",
         ));
     }
-    let (clock, fraction) = match rest.split_once('.') {
-        Some((clock, fraction)) => (clock, Some(fraction)),
+    let (clock, fraction) = match rest.find(['.', ',']) {
+        Some(index) => (&rest[..index], Some(&rest[index + 1..])),
         None => (rest, None),
     };
-    let parts: Vec<&str> = clock.split(':').collect();
-    if parts.len() < 2 || parts.len() > 3 || parts.iter().any(|part| part.is_empty()) {
-        return Err(unknown());
-    }
-    let hour = parts[0].parse::<i32>().map_err(|_| unknown())?;
-    let minute = parts[1].parse::<i32>().map_err(|_| unknown())?;
-    let second = if parts.len() == 3 {
-        parts[2].parse::<i32>().map_err(|_| unknown())?
+    let (hour, minute, second) = if clock.contains(':') {
+        let parts: Vec<&str> = clock.split(':').collect();
+        if parts.len() < 2
+            || parts.len() > 3
+            || parts.iter().any(|part| part.is_empty() || part.len() > 2)
+            || parts
+                .iter()
+                .any(|part| !part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Err(unknown());
+        }
+        let hour = parts[0].parse::<i32>().map_err(|_| unknown())?;
+        let minute = parts[1].parse::<i32>().map_err(|_| unknown())?;
+        let second = if parts.len() == 3 {
+            parts[2].parse::<i32>().map_err(|_| unknown())?
+        } else {
+            0
+        };
+        (hour, minute, second)
     } else {
-        0
+        if !clock.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(unknown());
+        }
+        match clock.len() {
+            2 => (clock.parse::<i32>().map_err(|_| unknown())?, 0, 0),
+            4 => (
+                clock[..2].parse::<i32>().map_err(|_| unknown())?,
+                clock[2..].parse::<i32>().map_err(|_| unknown())?,
+                0,
+            ),
+            6 => (
+                clock[..2].parse::<i32>().map_err(|_| unknown())?,
+                clock[2..4].parse::<i32>().map_err(|_| unknown())?,
+                clock[4..].parse::<i32>().map_err(|_| unknown())?,
+            ),
+            _ => return Err(unknown()),
+        }
     };
     if !(0..=23).contains(&hour) {
         return Err(DataError::other(
@@ -347,8 +382,23 @@ pub fn parse_history(
         order_indices.iter().map(|i| volume[*i]).collect(),
     )
     .map_err(DataError::from)?;
+    // pandas `.apply(pd.to_numeric)` column dtypes: integer tokens/ints with no float or
+    // null -> int64; mixed/float/null -> float64. Column order is canonical OHLCV.
+    let integer_literal = |value: &PyJson| -> bool {
+        match value {
+            PyJson::Int(_) => true,
+            PyJson::Str(text) => {
+                let trimmed = text.trim();
+                crate::value::is_integer_token(trimmed) && trimmed.parse::<i128>().is_ok()
+            }
+            _ => false,
+        }
+    };
+    let integer_columns =
+        [1usize, 3, 4, 2, 5].map(|source| cells.iter().all(|row| integer_literal(&row[source])));
     Ok(HistoryFrame {
         frame,
+        integer_columns,
         attrs: HistoryAttrs {
             source: SOURCE_TENCENT_HISTORY.to_string(),
             fetched_at: fetched_at.to_string(),

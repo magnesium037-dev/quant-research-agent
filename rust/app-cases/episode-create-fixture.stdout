@@ -1,0 +1,58 @@
+{
+  "episode_id": "e1000000000000000000000000000001",
+  "status": "active",
+  "as_of": "2026-04-10",
+  "snapshot_id": "1ef4de73c5b2210607c87e91c45a988f57be0c64c1bd87e20c7885ef74d66a8b",
+  "symbols": [
+    "510300"
+  ],
+  "sample_origin": "historical_reconstruction",
+  "price_basis": "hfq",
+  "fee_bps": 5,
+  "opportunity": {
+    "event": "合成事件线索",
+    "hypothesis": "合成待验证假设",
+    "discovery_scope": "user_supplied_research_lead"
+  },
+  "steps_completed": 0,
+  "account": {
+    "as_of": "2026-04-10",
+    "cash": 100000.0,
+    "positions": {
+      "510300": 0.0
+    },
+    "equity": 100000.0,
+    "net_value": 1.0,
+    "total_return": 0.0,
+    "pnl": 0.0,
+    "exposure": 0.0,
+    "actual_weights": {
+      "510300": 0.0
+    },
+    "fees": 0.0,
+    "max_drawdown": 0.0,
+    "turnover": 0.0,
+    "turnover_definition": "cumulative absolute traded notional / initial cash"
+  },
+  "metric_refs": [
+    "metric:portfolio:2026-04-10:equity",
+    "metric:portfolio:2026-04-10:exposure",
+    "metric:portfolio:2026-04-10:pnl",
+    "metric:portfolio:2026-04-10:fees",
+    "metric:portfolio:2026-04-10:max_drawdown",
+    "metric:portfolio:2026-04-10:turnover"
+  ],
+  "last_decision": null,
+  "last_steps": [],
+  "position_anchors": {},
+  "next_session_date": "2026-04-13",
+  "lifecycle_open": false,
+  "limitations": [
+    "Historical hfq prices are retrospectively adjusted research units, not a point-in-time price archive.",
+    "Fractional research units; 5bp per fill; no minimum commission, lots, queue, market impact or dividend cash ledger.",
+    "Targets use prior-close equity and next-session open; gaps can change realised weights and limit cash fills.",
+    "Historical model training contamination is unknown; related decisions are not independent samples.",
+    "Evidence availability reflects archived source timestamps, not proof the model had no prior knowledge."
+  ],
+  "creation_run_id": "run-episode-create"
+}
