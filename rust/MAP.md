@@ -147,6 +147,15 @@
 - InfoHub: `info-api` 新增 `Worker`（queued→running→succeeded/failed/interrupted 状态机、取消标志、停止恢复、逻辑 job/条目写回）；`cargo test` 通过，单元 9 + api_golden 1(197/197) + media_settings 2 + v1_read 4 + worker 4 + write_routes 5 = 25 个测试函数；真实抓取/抽取/AI handler 未接，`INFO_HUB_STUB_WORKER=1` 占位。
 - etflab: CLI 已实现（手写 argparse 兼容，7 子命令：demo/import/import-csv/replay/history/score/run 基线），18 个 CLI golden 场景通过（stdout/stderr/exit/文件/SQLite 逻辑行/model 请求体）；`model_chooser` 支持回环 HTTP（endpoint 校验、API key、30s、禁重定向、64KiB、payload 逐字节），HTTPS 传输未实现；`cargo test --release` 20 tests 通过。
 
+## 更新（2026-12-21 23:15）
+
+- **agent↔episode 端到端跑通**：新建 `rust/qagent-integration`（独立测试 crate）实现 `EpisodeAgentBridge`/`AgentRunnerBackend`；用真实 `qagent_agent::run_research` + `ScriptedModelClient` 驱动 6 个决策日 + 1 次复盘，7 次 agent 运行全部 completed，生成 6 步、买卖/加仓/持有/减仓/退出/等待、review/review_generation、assessment `closed_trade_episode`/`lifecycle_complete`、0 gaps、`countable_model_episode=false`、`pending_human`；`qagent-integration` 1 test 通过（~3.4s），clippy/fmt clean。episode G8/G9 修复（缺 symbol list flat、非对象 program_result），回归 13 tests（1 ignored）、差分 **401/401**、240 断言。适配器尚未接 app；e2e 用 MemoryStore+文件型 episode 存储，不是真实 SQLite/真实数据源/真实 LLM/SSE。
+- `qagent-data` REVIEW-2 修复：54 tests、差分 **92/92**（原 70 例未改）；修 research 页形状/空对象、pandas `to_json(double_precision=10)` 平局/量级、公告/新闻字段类型与 columns/codes、fund 混合日期、全角行情数值、13/12 位时间戳、`_time` 形式、`format_quotes_for_llm` 空 market_date 等。仍余：D15 `get_calendar` 类型边界、DailyFrame f64（整型 JSON 10 vs 10.0）、Sina 日历 malformed fuzz、少数日期形式与已知网络/known-diff；未做 live 探测。
+- InfoHub: 真实 `refresh`/`process` handler 接入：`SafeHttpClient`（公共 IP 校验/首地址固定/重定向≤5/大小与总超时/取消检查点）、RSS2/Atom 最小解析、feed_content/plain_text 入库、content_key 去重、process 正文抽取与旧正文保留、`SummaryProvider`/视频占位；35 个测试函数通过（单元 14、api_golden 1（197/197）、handlers 5、media 2、v1_read 4、worker 4、write_routes 5）；默认启动真实 worker，`INFO_HUB_WORKER=0` 关闭。未做 gzip、AI 模型调用/预算、FTS、视频/ASR、优雅停机，未对真实公网联调。
+- etflab: `rust/etflab` 实现 HTTPS（rustls+ring+webpki-roots+SSL_CERT_FILE）、本地自签 TLS golden 5 场景、CLI 40 个场景（help/invalid choice/unknown opt/--db/--write-input 冲突/export 冲突/CSV 逃逸/缺文件等）；`cargo test --release` **21 tests** 通过；HTTPS 仅本地自签 CA 验证，未读 Windows 证书库/企业代理根、无 mTLS/chunked/gzip/HTTP 代理。
+- `qagent-llm`: 74 tests、差分 **545/545**；实现 HTTP hop 的 `%2e%2e`/反斜杠原样路径（HTTPS raw-path 仍走 reqwest）、Windows 注册表代理回退（无 env 代理时）；剩余：HTTPS raw-path、SOCKS、ProxyOverride、write/pool 超时等。
+- `rust/app`: 53 tests、clippy/fmt clean；重建后 app replay **61/61、fallback 0/61**（本轮只验证，未新增 case）。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

@@ -3,8 +3,9 @@
 Status: **direct port complete for the data layer and verified by offline golden/differential
 tests; NOT a rust-anything bridged unit and no unit `gate` is claimed** (ADR-007). A second
 review pass (`REVIEW.md`) found P0/P1 gaps; fixes, added differential cases and the remaining
-unfixed items are recorded in [`REVIEW-FIXES.md`](REVIEW-FIXES.md) (70 differential cases,
-53 Rust tests as of 2026-12-20 evening). The
+unfixed items are recorded in [`REVIEW-FIXES.md`](REVIEW-FIXES.md); a second review
+(`REVIEW-2.md`) and its fixes/remaining items are in [`REVIEW-2-FIXES.md`](REVIEW-2-FIXES.md)
+(92 differential cases, 54 Rust tests as of 2026-12-21). The
 original Python is untouched; no commits/pushes were made; `rust/MAP.md` was not edited and no
 other agent's crate was modified. No PyO3, no AKShare Python package and no Python runtime are
 required by the crate. `rust/qagent-core` is reused as a **path dependency** for the typed
@@ -59,9 +60,9 @@ repository. Tests and the differential harness never touch the network.
 - `src/gbk_reject.rs` — strict CP936 (`gbk`) decoder matching CPython: 2,149 rejected byte
   pairs (generated offline against CPython 3.12.10 × encoding_rs 0.8.44) + `0x80`; used by
   Tencent quote parsing. `encoding_rs::GBK` alone is a WHATWG superset.
-- `src/bin/data-driver.rs` — offline differential driver (70 cases, one Python-compatible
+- `src/bin/data-driver.rs` — offline differential driver (92 cases, one Python-compatible
   JSON line per case).
-- `tests/fixtures/*` — 73 synthetic fixtures (2,019,550 bytes incl. the 2,000,001-byte hfq
+- `tests/fixtures/*` — 111 synthetic fixtures (2,035,649 bytes incl. the 2,000,001-byte hfq
   oversize sample): raw Eastmoney JSON / JSONP / GBK quote bytes / Tencent hfq JSON /
   encoded Sina calendar (`calendar.txt`, verified against the original JS decoder via
   `py_mini_racer` by `make_fixtures.py`) / REVIEW null-container, pagination, multi-code,
@@ -71,7 +72,7 @@ repository. Tests and the differential harness never touch the network.
   Python encoder for the packed calendar stream.
 - `tests/differential.py` — Python↔Rust differential; default writes/compares the golden
   and uses `.venv\Scripts\python.exe` + `PYTHONPATH=src`; no network.
-- `tests/golden/expected.jsonl` — 70 lines, **256,484 bytes**, literal Python output.
+- `tests/golden/expected.jsonl` — 92 lines, **281,949 bytes**, literal Python output.
 - `tests/golden.rs` — runs `data-driver` against the golden byte-for-byte (no Python needed).
 - `tests/data_test.rs` — 21 tests: all 13 `tests/test_data.py` scenarios, all 3
   `tests/test_paper_data.py` scenarios, plus quote validation/transport, screen quote
@@ -194,24 +195,25 @@ repository. Tests and the differential harness never touch the network.
 
 ## Verification numbers (2026-12-20, Windows x64, Rust 1.99.1, Python 3.12.10, pandas 2.3.3, akshare 1.18.96)
 
-- `cargo test --manifest-path rust/qagent-data/Cargo.toml`: **53 passed, 0 failed, 0 ignored**
-  — 10 lib unit tests (`src/`; includes the two week-date tests added by the backtest
-  agent), 21 data/paper scenarios (`tests/data_test.rs`), 16 HTTP adapter tests
+- `cargo test --manifest-path rust/qagent-data/Cargo.toml`: **54 passed, 0 failed, 0 ignored**
+  — 11 lib unit tests (`src/`; includes the two week-date tests added by the backtest
+  agent and the pandas `double_precision` edge test), 21 data/paper scenarios
+  (`tests/data_test.rs`), 16 HTTP adapter tests
   (`tests/http_adapter_test.rs`), 5 transport tests (`tests/transport_test.rs`), 1 golden
   test (`tests/golden.rs`); 0 ignored.
 - `cargo clippy --all-targets -- -D warnings`: **clean (0 warnings)**.
 - `cargo fmt -- --check`: **clean** (exit 0).
 - `tests/differential.py` (offline, original Python + original `data._call` wrapper + real
   AKShare 1.18.96 parsing with HTTP mocked + original JS calendar decoder via
-  `py_mini_racer` + original strategy): **70 cases, 70 ok, 23 error cases, 0 mismatches;
-  70/70 lines byte-exact; golden 256,484 bytes;
+  `py_mini_racer` + original strategy): **92 cases, 92 ok, 32 error cases, 0 mismatches;
+  92/92 lines byte-exact; golden 281,949 bytes;
   `store_hash_checked: 3`** (Python `Store.save_snapshot(snapshot) == snapshot_id` for the
   allocation snapshot, `screen_ok` and `screen_quote_failure`).
 - Original Python tests (`tests/test_data.py`, `tests/test_paper_data.py`) were **not
   modified**; the Rust scenarios mirror their 16 tests, and `tests/test_data.py`'s
   13 scenarios are additionally covered end-to-end by the differential (some via raw HTTP
   fixtures, allocation/screen via synthetic market data).
-- Fixtures: 73 files, 2,019,550 bytes. Golden: 70 lines, 256,484 bytes.
+- Fixtures: 111 files, 2,035,649 bytes. Golden: 92 lines, 281,949 bytes.
 
 Reproduce from the repository root:
 

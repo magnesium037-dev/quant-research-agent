@@ -1092,6 +1092,11 @@ def assertions(python_lines):
     check(quoted["class"] == "FileExistsError" and '"' in quoted["message"] and "episode_exports" in quoted["message"], "G7 quote repr")
     directory = error("load_protocol_directory", 1)
     check(directory["class"] == "PermissionError" and directory["message"].startswith("[Errno 13]"), "G7 directory errno")
+    # G8/G9: unsymbolized list position and non-object program_result
+    check(value("trajectory_list_positions_unsymbolized", 0)["checks"]["final_position_flat"] is False, "G8 unsymbolized list position")
+    for index, type_name in enumerate(["list", "int", "str"]):
+        err = error("projection_non_object_program", index)
+        check(err["class"] == "AttributeError" and err["message"] == f"'{type_name}' object has no attribute 'items'", "G9 non-object program_result")
     return checked
 
 

@@ -177,23 +177,209 @@ pub fn python_type_name(value: &PyJson) -> &'static str {
     }
 }
 
-/// `pd.DataFrame.to_json(double_precision=10)` followed by `json.loads`: floats are
-/// rendered with 10 fixed decimal places (trailing zeros/dot stripped) and parsed back;
-/// non-finite values become JSON `null` (`None`).
+/// `pd.DataFrame.to_json(double_precision=10)` followed by `json.loads`.
+///
+/// pandas 2.3.3's ujson does not use `%.10f` or `%.10g`; measured behavior:
+/// * fixed branch for `1e-15 <= |x| <= 1e16`: the shortest round-trip decimal is rounded
+///   to 10 **decimal places** with round-half-to-even (ties `...x5` look at the kept digit);
+/// * scientific branch for `|x| < 1e-15` or `|x| > 1e16`: shortest digits rounded to 10
+///   **significant digits** (half-even), formatted like `1.23456789e+16`/`1e-20`;
+/// * `-0.0` becomes `0.0`; non-finite values become `null` (`None`).
+///
+/// Only the parsed `f64` matters (`json.loads`), so the rounded decimal is parsed back.
 pub fn pandas_json_float(value: f64) -> Option<f64> {
     if !value.is_finite() {
         return None;
     }
-    let text = format!("{value:.10}");
-    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
-    let normalized = if trimmed.is_empty() {
-        "0.0".to_string()
-    } else if trimmed == "-" {
-        "-0.0".to_string()
+    if value == 0.0 {
+        return Some(0.0);
+    }
+    let negative = value < 0.0;
+    let magnitude = value.abs();
+    let (digits, decpt) = shortest_decimal(magnitude);
+    // digits are significant decimal digits without leading zeros; the value is
+    // 0.<digits> * 10^decpt.
+    let rounded = if !(1e-15..=1e16).contains(&magnitude) {
+        // Scientific branch: 10 significant digits.
+        let mut rounded = round_digits(&digits, 10);
+        let mut exponent = decpt - 1;
+        if rounded.len() > 10 {
+            // Carry out of 10 digits (e.g. 9.9999999995 -> 10.000000000): shift.
+            rounded.truncate(1);
+            exponent += 1;
+        }
+        while rounded.len() > 1 && rounded.last() == Some(&b'0') {
+            rounded.pop();
+        }
+        let mut text = String::new();
+        text.push((rounded[0] + b'0') as char);
+        if rounded.len() > 1 {
+            text.push('.');
+            for digit in &rounded[1..] {
+                text.push((*digit + b'0') as char);
+            }
+        }
+        text.push('e');
+        if exponent >= 0 {
+            text.push('+');
+        }
+        text.push_str(&exponent.to_string());
+        text
     } else {
-        trimmed.to_string()
+        // Fixed branch: round to 10 decimal places (keep decpt + 10 digits).
+        let keep = decpt + 10;
+        if keep >= digits.len() as i32 {
+            format_fixed(&digits, decpt)
+        } else if keep <= 0 {
+            // Entire value rounds away below the 10th decimal place. A first dropped digit
+            // above 5 rounds up to 1e-10; an exact 5 does for tiny values (<1e-9).
+            if digits[0] > 5 || (digits[0] == 5 && magnitude < 1e-9) {
+                "0.0000000001".to_string()
+            } else {
+                "0.0".to_string()
+            }
+        } else {
+            // Ties (`...x5` exactly at the 10th decimal) reproduce pandas/ujson's mixed
+            // behavior: kept odd -> up; kept even -> exact-binary rounding for values >= 1,
+            // up for tiny values (<1e-9), down for other sub-unit values.
+            let keep_usize = keep as usize;
+            let tie = digits.get(keep_usize) == Some(&5)
+                && digits[keep_usize + 1..].iter().all(|digit| *digit == 0);
+            let kept_even = digits[keep_usize - 1] % 2 == 0;
+            if tie && kept_even {
+                return if decpt >= 1 || magnitude < 1e-9 {
+                    // Exact-binary `%.10f` rounding (e.g. 1.00000000005 -> 1.0000000001).
+                    let text = format!("{magnitude:.10}");
+                    text.parse::<f64>().ok()
+                } else {
+                    // Round down at the tie for sub-unit values (0.12345678905 -> ...789).
+                    let mut truncated = digits[..keep_usize].to_vec();
+                    while truncated.len() > 1 && truncated.last() == Some(&b'0') {
+                        truncated.pop();
+                    }
+                    let parsed = format_fixed(&truncated, decpt).parse::<f64>().ok()?;
+                    Some(if negative { -parsed } else { parsed })
+                };
+            }
+            let mut rounded = round_digits(&digits, keep_usize);
+            let mut effective_decpt = decpt;
+            if rounded.len() > keep as usize {
+                // Carry: 9.999... -> 10.0...; drop trailing zero.
+                rounded.truncate(rounded.len() - 1);
+                effective_decpt += 1;
+            }
+            while rounded.last() == Some(&b'0') && rounded.len() > 1 {
+                rounded.pop();
+            }
+            format_fixed(&rounded, effective_decpt)
+        }
     };
-    normalized.parse::<f64>().ok()
+    let parsed = rounded.parse::<f64>().ok()?;
+    Some(if negative { -parsed } else { parsed })
+}
+
+/// Shortest round-trip decimal digits of a positive finite `f64`:
+/// returns `(digits, decpt)` where `digits` has no leading zeros and
+/// `value = 0.digits * 10^decpt`.
+fn shortest_decimal(value: f64) -> (Vec<u8>, i32) {
+    let text = format_python_float(value);
+    let body = text.strip_prefix('-').unwrap_or(&text);
+    let (mantissa, exponent) = match body.split_once('e') {
+        Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().unwrap_or(0)),
+        None => (body, 0),
+    };
+    let dot = mantissa.find('.').unwrap_or(mantissa.len());
+    let mut raw: Vec<u8> = Vec::new();
+    for ch in mantissa.chars() {
+        if ch.is_ascii_digit() {
+            raw.push(ch as u8 - b'0');
+        }
+    }
+    let mut leading = 0usize;
+    while leading < raw.len() && raw[leading] == 0 {
+        leading += 1;
+    }
+    let digits: Vec<u8> = raw[leading..].to_vec();
+    if digits.is_empty() {
+        return (vec![0], 1);
+    }
+    // `mantissa` without exponent: value = int(digits) * 10^(exponent - frac_digits).
+    // decpt = decimal exponent of the first significant digit + 1.
+    let frac_digits = mantissa.len() as i32 - dot as i32 - 1;
+    let total_exp = exponent - frac_digits;
+    let decpt = exponent + dot as i32 - leading as i32;
+    let _ = total_exp;
+    (digits, decpt)
+}
+
+/// Round `digits` to `keep` significant digits with round-half-to-even.
+/// May return `keep + 1` digits when rounding carries (caller handles the carry).
+fn round_digits(digits: &[u8], keep: usize) -> Vec<u8> {
+    if keep >= digits.len() {
+        return digits.to_vec();
+    }
+    if keep == 0 {
+        let first = digits[0];
+        let rest_nonzero = digits[1..].iter().any(|d| *d != 0);
+        return if first > 5 || (first == 5 && rest_nonzero) {
+            vec![1]
+        } else {
+            vec![0]
+        };
+    }
+    let next = digits[keep];
+    let rest_nonzero = digits[keep + 1..].iter().any(|d| *d != 0);
+    let round_up = next > 5 || (next == 5 && (rest_nonzero || digits[keep - 1] % 2 == 1));
+    let mut out = digits[..keep].to_vec();
+    if round_up {
+        let mut index = keep;
+        loop {
+            if index == 0 {
+                out.insert(0, 1);
+                break;
+            }
+            index -= 1;
+            if out[index] == 9 {
+                out[index] = 0;
+            } else {
+                out[index] += 1;
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Format significant digits with `decpt` as a fixed decimal with at least one decimal
+/// digit (`1.0`, `0.123`, `0.0000000006`, `1234567890123456.8`).
+fn format_fixed(digits: &[u8], decpt: i32) -> String {
+    let mut out = String::new();
+    if decpt <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-decpt) {
+            out.push('0');
+        }
+        for digit in digits {
+            out.push((*digit + b'0') as char);
+        }
+    } else {
+        let int_len = decpt as usize;
+        for index in 0..int_len {
+            out.push(match digits.get(index) {
+                Some(digit) => (*digit + b'0') as char,
+                None => '0',
+            });
+        }
+        out.push('.');
+        if digits.len() > int_len {
+            for digit in &digits[int_len..] {
+                out.push((*digit + b'0') as char);
+            }
+        } else {
+            out.push('0');
+        }
+    }
+    out
 }
 
 /// A raw DataFrame cell as it appears in `_records(frame)`:
@@ -232,6 +418,15 @@ fn pandas_coerce_text(text: &str) -> f64 {
         return f64::NAN;
     }
     let lowered = trimmed.to_ascii_lowercase();
+    // pandas rejects `inf`/`infinity` literals with surrounding whitespace.
+    if trimmed != text
+        && matches!(
+            lowered.as_str(),
+            "inf" | "+inf" | "infinity" | "+infinity" | "-inf" | "-infinity"
+        )
+    {
+        return f64::NAN;
+    }
     match lowered.as_str() {
         "inf" | "+inf" | "infinity" | "+infinity" => return f64::INFINITY,
         "-inf" | "-infinity" => return f64::NEG_INFINITY,
@@ -318,6 +513,12 @@ pub fn pandas_numeric_column(cells: Vec<Option<&PyJson>>) -> Vec<PyJson> {
     let all_int_like = non_null
         .iter()
         .all(|cell| matches!(cell, Cell::Bool(_) | Cell::Int(_)));
+    // pandas `to_numeric`: integers beyond uint64/int64 become float64 (through
+    // object -> float64), so `to_json` applies scientific double precision to them.
+    let int_overflow = classified.iter().any(|cell| match cell {
+        Cell::Int(number) => *number > i128::from(u64::MAX) || *number < i128::from(i64::MIN),
+        _ => false,
+    });
     if all_bool && !has_null {
         return classified
             .iter()
@@ -327,7 +528,7 @@ pub fn pandas_numeric_column(cells: Vec<Option<&PyJson>>) -> Vec<PyJson> {
             })
             .collect();
     }
-    if all_int_like && !has_null {
+    if all_int_like && !has_null && !int_overflow {
         return classified
             .iter()
             .map(|cell| match cell {
@@ -386,7 +587,18 @@ pub fn number_value(value: &PyJson) -> Option<f64> {
 /// whitespace, optional sign, decimal point, exponent, `inf`/`infinity`/`nan`, and
 /// underscores between digits.
 pub fn parse_python_float_text(text: &str) -> Option<f64> {
-    let trimmed = text.trim();
+    // Python `float()` accepts Unicode decimal digits; map full-width digits (the case
+    // seen in Tencent/JSON provider fields) to ASCII before parsing.
+    let mapped: String = text
+        .chars()
+        .map(|ch| match ch {
+            '\u{FF10}'..='\u{FF19}' => {
+                char::from_u32(ch as u32 - 0xFF10 + u32::from(b'0')).unwrap_or(ch)
+            }
+            _ => ch,
+        })
+        .collect();
+    let trimmed = mapped.trim();
     if trimmed.is_empty() {
         return None;
     }
@@ -454,10 +666,15 @@ pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, Data
         PyJson::Str(text) => {
             let trimmed = text.trim();
             let lowered = trimmed.to_ascii_lowercase();
-            // pandas treats an empty string as NaN, but whitespace-only non-empty text
-            // as an unparseable value.
-            if trimmed.is_empty() {
+            // pandas treats only the truly empty string as NaN; whitespace-only text
+            // (" ", "  ") is unparseable in `errors="raise"` mode.
+            if text.is_empty() {
                 return Ok(f64::NAN);
+            }
+            if trimmed.is_empty() {
+                return Err(DataError::value(format!(
+                    "Unable to parse string \"{text}\" at position {position}"
+                )));
             }
             let nan_text = matches!(
                 lowered.as_str(),
@@ -468,8 +685,10 @@ pub fn pandas_numeric_raise(value: &PyJson, position: usize) -> Result<f64, Data
                     "Unable to parse string \"{text}\" at position {position}"
                 )));
             }
+            // `inf`/`infinity` is accepted only without surrounding whitespace.
+            let inf_literal = trimmed == text && is_infinite_literal(trimmed);
             match parse_python_float_text(trimmed) {
-                Some(number) if number.is_finite() || is_infinite_literal(trimmed) => Ok(number),
+                Some(number) if number.is_finite() || inf_literal => Ok(number),
                 _ => Err(DataError::value(format!(
                     "Unable to parse string \"{text}\" at position {position}"
                 ))),
@@ -555,6 +774,16 @@ pub fn coerce_date_iso(value: &PyJson) -> Option<String> {
                 return None;
             }
             crate::time::parse_date_prefix(trimmed).map(crate::time::format_date)
+        }
+        // pandas `pd.to_datetime(number)` interprets numbers as nanoseconds since the
+        // Unix epoch; small provider integers/floats land on 1970-01-01.
+        PyJson::Int(number) => {
+            let days = number.div_euclid(86_400_000_000_000) as i64;
+            crate::time::days_to_date(days).map(crate::time::format_date)
+        }
+        PyJson::Float(number) if number.is_finite() => {
+            let days = ((*number / 86_400_000_000_000.0).floor()) as i64;
+            crate::time::days_to_date(days).map(crate::time::format_date)
         }
         _ => None,
     }
@@ -689,5 +918,25 @@ mod tests {
             "Out of range float values are not JSON compliant"
         );
         assert_eq!(sha256_hex("abc").len(), 64);
+    }
+
+    #[test]
+    fn pandas_json_float_matches_review_edges() {
+        // REVIEW-2 §3.2 table (measured against pandas 2.3.3 to_json(double_precision=10)).
+        assert_eq!(pandas_json_float(0.12345678905), Some(0.123456789));
+        assert_eq!(pandas_json_float(0.99999999995), Some(1.0));
+        assert_eq!(pandas_json_float(1.99999999995), Some(2.0));
+        assert_eq!(pandas_json_float(1.00000000005), Some(1.0000000001));
+        assert_eq!(pandas_json_float(5.5e-10), Some(6e-10));
+        assert_eq!(pandas_json_float(1.5e-10), Some(2e-10));
+        assert_eq!(
+            pandas_json_float(1.2345678901234568e16),
+            Some(1.23456789e16)
+        );
+        assert_eq!(pandas_json_float(1e-20), Some(1e-20));
+        assert_eq!(pandas_json_float(-0.0), Some(0.0));
+        assert_eq!(pandas_json_float(1e20), Some(1e20));
+        assert_eq!(pandas_json_float(1e-11), Some(0.0));
+        assert_eq!(pandas_json_float(5e-11), Some(1e-10));
     }
 }

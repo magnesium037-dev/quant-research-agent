@@ -249,3 +249,64 @@ records only that dependency edge. Original Python/other crates/app untouched.
   `cancel_after_chunk`); write/pool timeouts still have no Rust counterpart.
 - **HTTPS raw-path / deflate-compressed SSE**: raw-path fix above; deflate streams are
   buffered rather than decoded incrementally.
+
+## REVIEW-2 round 3 (2026-12-21, raw-path redirects + Windows registry proxy)
+
+Scope: `rust/qagent-llm` only, no commit/push, no other crate/app/Python changes. Round-2
+work was already committed by the integrator (`c4738b6`); this round changes only
+`Cargo.toml` (tokio `net` + `io-util` features; no new crates), `src/transport.rs`, and
+`tests/loopback_test.rs`.
+
+### Verified on this worktree
+
+- `cargo test --offline`: **50 lib + 1 golden + 18 loopback + 5 TLS = 74 passed**, 0 failed.
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `tests/differential.py`: **545/545 matched**; golden `expected.jsonl` 940,951 bytes,
+  SHA-256 `EDA4E139…66009` — unchanged from round 2 (no new driver-level cases needed; these
+  are transport-level behaviours verified by loopback tests); first 369 golden lines still
+  byte-identical.
+- `cargo check --offline` in `rust/qagent-agent` (unchanged) passes; its `Cargo.lock` is not
+  modified (the registry FFI links `advapi32` directly instead of adding `windows-sys` to
+  `qagent-llm`, which would have drifted downstream lockfiles).
+
+### Fixed this round
+
+- **N-P2-3 items 2 & 5 — raw request targets (`%2e%2e`, literal backslash) for plain-HTTP
+  hops.** `ReqwestTransport` now sends hops whose target contains `%2e` (any case) or `\`
+  through a minimal HTTP/1.1 client: `tokio::net::TcpStream`, `Host`/`Content-Length`/
+  `Connection: close`, the verbatim request target extracted from the URL string (so
+  `url::Url` normalization no longer rewrites `/v1/%2e%2e/final` or `/v1\final`), then reads
+  the response to EOF and parses status/headers (ascii→utf-8→latin-1 header decoding) and
+  body (Content-Length, chunked, or close-delimited). Redirects keep the existing method/
+  header/body rules; a raw hop that redirects back to a normal path resumes the reqwest
+  client. `post`/`post_stream` consume either a reqwest response or the buffered raw response
+  (raw-path streams are buffered before SSE assembly). Loopback test
+  `redirect_location_edges_match_httpx` now asserts the exact request-line paths
+  `/v1/%2e%2e/final` and `/v1\final` (matching Python httpx probes), plus: raw hop in a
+  redirect chain (`302 → raw GET → 302 → reqwest GET → 200`), chunked raw response, 307 raw
+  POST with body + same-origin Bearer preserved, and a streaming request redirected to a raw
+  path.
+- **Windows registry proxy fallback (no proxy env at all).** `ReqwestTransport::new` now
+  mirrors `getproxies() or getproxies_registry()`: if the `*_proxy` environment dict is empty
+  (not even `NO_PROXY` or an unknown scheme like `NODE_USE_ENV_PROXY`), it reads
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` `ProxyEnable`/
+  `ProxyServer` via direct `advapi32` FFI and parses it like Python's
+  `getproxies_registry` (`host:port`, `scheme=addr;...`, `http://`/`socks4://` prefixes, SOCKS
+  filling http/https, malformed entry stops parsing). Verified against Python on this host:
+  both return `http/https = http://127.0.0.1:7890`. Unit test
+  `registry_proxy_parsing_matches_python_getproxies_registry` covers the parser; the registry
+  read itself is not integration-tested to avoid mutating the user's proxy settings.
+
+### Remaining / boundaries
+
+- **HTTPS raw-path redirects** still go through reqwest (its `url` crate normalizes
+  `%2e%2e`/`\`); raw-target sending is only implemented for `http` hops (loopback tests are
+  plain HTTP). Extending it needs a rustls/hyper raw client with the same root configuration.
+- **SOCKS proxies from the registry** (`socks4://…`) are parsed for parity but reqwest is
+  built without the `socks` feature, so client construction fails with `InvalidURL` where
+  Python would need `socksio`; not part of the reviewed scenarios.
+- Windows registry `ProxyOverride` is intentionally not read (CPython's
+  `getproxies_registry` does not expose it as `no_proxy` either).
+- Raw-path responses are buffered (non-streaming incremental read) and raw-path request
+  headers are written as UTF-8 (all headers used here are ASCII); HTTP/1.0/1xx/proxy
+  CONNECT/auth handshakes are not handled by the minimal client.

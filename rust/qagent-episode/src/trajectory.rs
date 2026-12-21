@@ -170,10 +170,7 @@ fn position(portfolio: Option<&Json>, symbol: &Json) -> (Option<f64>, Option<f64
             .iter()
             .find(|item| {
                 matches!(item, Json::Object(_))
-                    && item
-                        .get("symbol")
-                        .map(|s| py_eq(s, symbol))
-                        .unwrap_or(false)
+                    && py_eq(item.get("symbol").unwrap_or(&NULL), symbol)
             })
             .unwrap_or(&EMPTY_OBJECT),
         Json::Object(_) => match symbol {
@@ -1033,6 +1030,26 @@ pub fn assess_episode(trajectory: &Json, review: Option<&Json>) -> EpisodeResult
                 if quantity != Some(0.0) {
                     flat = false;
                     break;
+                }
+            }
+            // A list position row without a string symbol (or with a non-string symbol) is
+            // addressed by that raw value in Python (`_position(portfolio, row.get("symbol"))`).
+            if flat {
+                if let Json::Array(items) = positions {
+                    for item in items {
+                        if !matches!(item, Json::Object(_)) {
+                            continue;
+                        }
+                        if matches!(item.get("symbol"), Some(Json::Str(_))) {
+                            continue;
+                        }
+                        let raw_symbol = item.get("symbol").cloned().unwrap_or(Json::Null);
+                        let (quantity, _) = position(Some(portfolio), &raw_symbol);
+                        if quantity != Some(0.0) {
+                            flat = false;
+                            break;
+                        }
+                    }
                 }
             }
             checks.final_position_flat = flat;

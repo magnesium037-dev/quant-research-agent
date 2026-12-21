@@ -733,6 +733,18 @@ def scenarios(days, fixtures):
         traj["steps"][0]["tools"][0]["call_id"] = call_id
         tool_traj_ops.append({"op": "assess", "trajectory": traj})
     cases.append(case("assess_tool_call_ids", tool_traj_ops))
+    # G8: list position row without a symbol and non-zero quantity counts for flatness.
+    unsymbolized = timestamp_traj("2024-04-01")
+    unsymbolized["symbols"] = ["510300"]
+    unsymbolized["steps"][0]["portfolio_after"] = {"positions": [{"quantity": 5}]}
+    cases.append(case("trajectory_list_positions_unsymbolized", [
+        {"op": "assess", "trajectory": unsymbolized},
+    ]))
+    # G9: non-object program_result raises AttributeError like Python `.items()`.
+    cases.append(case("projection_non_object_program", [
+        {"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": []}, "program_result": value}
+        for value in ([], 5, "x")
+    ]))
 
     return {"protocol": "src/qagent/knowledge/expert_protocol.json",
             "fixtures": fixtures, "cases": cases}

@@ -1,0 +1,20 @@
+{
+ "data": {
+  "total_hits": 200,
+  "list": [
+   {
+    "notice_date": "2026-09-10 00:00:00",
+    "title": "字符串列",
+    "codes": [
+     {
+      "stock_code": "600520",
+      "short_name": "A",
+      "ann_type": "A"
+     }
+    ],
+    "columns": "abc",
+    "art_code": "AN040"
+   }
+  ]
+ }
+}

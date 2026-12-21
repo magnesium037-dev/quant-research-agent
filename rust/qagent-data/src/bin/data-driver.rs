@@ -324,6 +324,21 @@ fn screen_case(
     screen_etfs(&market, 3).map(|result| result.to_pyjson().clone())
 }
 
+const TIME_INPUTS_2: [&str; 12] = [
+    "2026-09-16T08",
+    "20260916T08",
+    "2026-09-16t08:00:00",
+    "2026-09-16_08:00:00",
+    "2026-09-16T08Z",
+    "2026-09-16T080000",
+    "2026-09-16T8:00:00",
+    "2026-09-16 08:00:00+08",
+    "2026-09-16T00:00:00+0800",
+    "2026-09-16 08:00:00.5",
+    "2026-09-16T08:00:00.123456789",
+    "2026-09-16T08:00:00+08:00:30",
+];
+
 // --- helpers for the REVIEW P0/P1 cases ------------------------------------
 
 fn raw_news(fixture_name: &str, keyword: &str) -> PyJson {
@@ -1025,6 +1040,125 @@ fn run(id: &str) -> PyJson {
                 })
                 .collect(),
         ),
+        "research_page_dict_lists" => raw_research(&[
+            "research_page_dict_lists_initial.json",
+            "research_page_dict_lists_page1.json",
+            "research_page_dict_lists_page2.json",
+        ]),
+        "research_page_list_x" => raw_research(&[
+            "research_page_list_x_initial.json",
+            "research_page_list_x_page1.json",
+            "research_page_list_x_page2.json",
+        ]),
+        "research_page_empty_dict" => raw_research(&[
+            "research_page_empty_dict_initial.json",
+            "research_page_empty_dict_page1.json",
+            "research_page_empty_dict_page2.json",
+        ]),
+        "research_index_field" => raw_research(&[
+            "research_index_field_initial.json",
+            "research_index_field_page1.json",
+            "research_index_field_page2.json",
+        ]),
+        "research_bigint" => {
+            raw_research(&["research_bigint_initial.json", "research_bigint_page1.json"])
+        }
+        "research_precision_edges" => raw_research(&[
+            "research_precision_edges_initial.json",
+            "research_precision_edges_page1.json",
+        ]),
+        "fast_news_empty_object" => raw_news("fast_news_empty_object.json", ""),
+        "fast_news_dict_lists" => raw_news("fast_news_dict_lists.json", ""),
+        "stock_news_numeric_title" => raw_news("stock_news_numeric_title.txt", "510300"),
+        "stock_news_numeric_code" => raw_news("stock_news_numeric_code.txt", "510300"),
+        "notice_columns_string" => raw_disclosures(
+            &[
+                "notice_columns_string_initial.json",
+                "notice_columns_string_page1.json",
+                "notice_columns_string_page2.json",
+            ],
+            "company",
+        ),
+        "notice_ann_type_int" => raw_disclosures(
+            &[
+                "notice_ann_type_int_initial.json",
+                "notice_ann_type_int_page1.json",
+            ],
+            "company",
+        ),
+        "notice_ann_type_missing" => raw_disclosures(
+            &[
+                "notice_ann_type_missing_initial.json",
+                "notice_ann_type_missing_page1.json",
+            ],
+            "company",
+        ),
+        "notice_codes_dict" => raw_disclosures(
+            &[
+                "notice_codes_dict_initial.json",
+                "notice_codes_dict_page1.json",
+            ],
+            "company",
+        ),
+        "notice_codes_cols_missing" => raw_disclosures(
+            &[
+                "notice_codes_cols_missing_initial.json",
+                "notice_codes_cols_missing_page1.json",
+            ],
+            "company",
+        ),
+        "notice_hits_fraction" => raw_disclosures(
+            &[
+                "notice_hits_fraction_initial.json",
+                "notice_hits_fraction_page1.json",
+                "notice_hits_fraction_page2.json",
+            ],
+            "company",
+        ),
+        "notice_hits_negative" => {
+            raw_disclosures(&["notice_hits_negative_initial.json"], "company")
+        }
+        "fund_dict_lists" => raw_fund("fund_dict_lists.json"),
+        "fund_mixed_dates" => raw_fund("fund_mixed_dates.json"),
+        "quotes_fullwidth_fields" => {
+            raw_quotes(&["quotes_fullwidth_fields.gbk"], &["510300".to_string()])
+        }
+        "format_quotes_empty_date" => {
+            let item = |symbol: &str, date: Option<&str>| QuoteItem {
+                symbol: symbol.to_string(),
+                name: "N".to_string(),
+                latest_price: None,
+                change_pct: None,
+                volume: None,
+                provider_discount_rate: None,
+                market_date: date.map(str::to_string),
+                quote_time: None,
+                data_quality: vec![],
+                source_type: "market_quote".to_string(),
+                content_status: "summary".to_string(),
+            };
+            format_quotes_for_llm(
+                vec![item("510300", Some("")), item("510500", None)],
+                vec!["510500".to_string(), "510300".to_string()],
+                Vec::new(),
+                "S",
+                "F",
+                Vec::new(),
+            )
+            .to_pyjson()
+        }
+        "utils_time_forms_2" => PyJson::Array(
+            TIME_INPUTS_2
+                .iter()
+                .map(|text| {
+                    let value = PyJson::Str((*text).to_string());
+                    match qagent_data::client::python_time(Some(&value)) {
+                        Some(stamp) => PyJson::Str(stamp.isoformat()),
+                        None => PyJson::Null,
+                    }
+                })
+                .collect(),
+        ),
         other => panic!("unknown case {other}"),
     }
 }
@@ -1060,7 +1194,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 70] = [
+const CASES: [&str; 92] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1131,6 +1265,28 @@ const CASES: [&str; 70] = [
     "format_quotes_dupes",
     "utils_time_forms",
     "utils_date_forms",
+    "research_page_dict_lists",
+    "research_page_list_x",
+    "research_page_empty_dict",
+    "research_index_field",
+    "research_bigint",
+    "research_precision_edges",
+    "fast_news_empty_object",
+    "fast_news_dict_lists",
+    "stock_news_numeric_title",
+    "stock_news_numeric_code",
+    "notice_columns_string",
+    "notice_ann_type_int",
+    "notice_ann_type_missing",
+    "notice_codes_dict",
+    "notice_codes_cols_missing",
+    "notice_hits_fraction",
+    "notice_hits_negative",
+    "fund_dict_lists",
+    "fund_mixed_dates",
+    "quotes_fullwidth_fields",
+    "format_quotes_empty_date",
+    "utils_time_forms_2",
 ];
 
 fn main() {

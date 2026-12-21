@@ -460,3 +460,27 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
   `search_casefold_residual`、`export_q'uote`、`load_protocol_directory`、
   `bridge_record_call_id`、`assess_tool_call_ids`；`runner_partial` 记录 `home`/`model`/
   `events`。
+
+## G8/G9 后补修复 + 真实 agent 端到端（2026-12-21 22:57）
+
+- **G8**：`trajectory::position` 的 list 行查找把缺失 `symbol` 视为 `None`；`assess_episode`
+  的 `final_position_flat` 额外按原始值检查列表持仓行缺/非字符串 `symbol` 且非零数量的
+  情况；差分 `trajectory_list_positions_unsymbolized`（`{"positions":[{"quantity":5}]}`
+  → `final_position_flat=false`）。
+- **G9**：`review_projection` 对非对象 `program_result` 返回
+  `AttributeError: '<list|int|str> object has no attribute 'items'`（Python `.items()`
+  原文）；差分 `projection_non_object_program`（`[]`/`5`/`"x"`）。畸形 `steps`（非 list）
+  仍未逐一模拟 Python 迭代异常（typed boundary）。
+- **真实 e2e**：新增独立 `rust/qagent-integration`（path 依赖 `qagent-agent` 与
+  `qagent-episode`）实现 `EpisodeAgentBridge`（`qagent_agent::EpisodeBridge`）与
+  `AgentRunnerBackend`（`qagent_episode::RunnerBackend` 调真实
+  `qagent_agent::run_research` + `ScriptedModelClient`）。`tests/e2e.rs` 真跑通完整
+  episode：observe/search/analyze 工具调用 → 6 日 buy/increase/hold/reduce/sell/wait →
+  episode_outcome/episode_submit_review → 评估 `closed_trade_episode`（0 gaps、非
+  countable、pending_human）→ export 文件。详见 `rust/qagent-integration/PORT-NOTES.md`。
+  未改动 `qagent-agent`/`qagent-llm`/`app`。
+- **数字（当前）**：`qagent-episode` `cargo test --offline` **13 passed, 0 failed, 1
+  ignored**（5 lib + 7 episode_test + 1 golden）；`clippy -D warnings`/`fmt --check`
+  clean；差分 **56 场景 / 401 ops，401/401 一致，0 mismatch，240 断言**；golden
+  **5,230,638 bytes**，stale 0、matches True。`qagent-integration`：**1 passed**（e2e
+  ~3.4 s），clippy/fmt clean。

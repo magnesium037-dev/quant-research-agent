@@ -1,0 +1,27 @@
+[package]
+name = "qagent-integration"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "End-to-end wiring for qagent-agent + qagent-episode (EpisodeBridge / RunnerBackend adapters over the real agent loop)"
+
+[lib]
+name = "qagent_integration"
+path = "src/lib.rs"
+
+[dependencies]
+qagent-agent = { path = "../qagent-agent" }
+qagent-episode = { path = "../qagent-episode" }
+qagent-llm = { path = "../qagent-llm" }
+qagent-data = { path = "../qagent-data" }
+qagent-paper = { path = "../qagent-paper" }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+jiff = "0.2"
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

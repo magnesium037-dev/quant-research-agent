@@ -72,6 +72,19 @@ pub fn py_strip(text: &str) -> &str {
     text.trim_matches(py_isspace)
 }
 
+/// Python `type(value).__name__` for the JSON domain.
+pub fn py_type_name(value: &Json) -> &'static str {
+    match value {
+        Json::Null => "NoneType",
+        Json::Bool(_) => "bool",
+        Json::Int(_) => "int",
+        Json::Float(_) => "float",
+        Json::Str(_) => "str",
+        Json::Array(_) => "list",
+        Json::Object(_) => "dict",
+    }
+}
+
 pub fn is_none(value: &Json) -> bool {
     matches!(value, Json::Null)
 }

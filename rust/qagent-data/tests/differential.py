@@ -114,6 +114,28 @@ CASES = [
     "format_quotes_dupes",
     "utils_time_forms",
     "utils_date_forms",
+    "research_page_dict_lists",
+    "research_page_list_x",
+    "research_page_empty_dict",
+    "research_index_field",
+    "research_bigint",
+    "research_precision_edges",
+    "fast_news_empty_object",
+    "fast_news_dict_lists",
+    "stock_news_numeric_title",
+    "stock_news_numeric_code",
+    "notice_columns_string",
+    "notice_ann_type_int",
+    "notice_ann_type_missing",
+    "notice_codes_dict",
+    "notice_codes_cols_missing",
+    "notice_hits_fraction",
+    "notice_hits_negative",
+    "fund_dict_lists",
+    "fund_mixed_dates",
+    "quotes_fullwidth_fields",
+    "format_quotes_empty_date",
+    "utils_time_forms_2",
 ]
 
 
@@ -1006,6 +1028,189 @@ def case_utils_time_forms():
 
 def case_utils_date_forms():
     return [capture(lambda value=value: data._date(value)) for value in DATE_INPUTS]
+
+
+TIME_INPUTS_2 = [
+    "2026-09-16T08",
+    "20260916T08",
+    "2026-09-16t08:00:00",
+    "2026-09-16_08:00:00",
+    "2026-09-16T08Z",
+    "2026-09-16T080000",
+    "2026-09-16T8:00:00",
+    "2026-09-16 08:00:00+08",
+    "2026-09-16T00:00:00+0800",
+    "2026-09-16 08:00:00.5",
+    "2026-09-16T08:00:00.123456789",
+    "2026-09-16T08:00:00+08:00:30",
+]
+
+
+def case_research_page_dict_lists():
+    return _raw_research(
+        [
+            "research_page_dict_lists_initial.json",
+            "research_page_dict_lists_page1.json",
+            "research_page_dict_lists_page2.json",
+        ]
+    )
+
+
+def case_research_page_list_x():
+    return _raw_research(
+        [
+            "research_page_list_x_initial.json",
+            "research_page_list_x_page1.json",
+            "research_page_list_x_page2.json",
+        ]
+    )
+
+
+def case_research_page_empty_dict():
+    return _raw_research(
+        [
+            "research_page_empty_dict_initial.json",
+            "research_page_empty_dict_page1.json",
+            "research_page_empty_dict_page2.json",
+        ]
+    )
+
+
+def case_research_index_field():
+    return _raw_research(
+        [
+            "research_index_field_initial.json",
+            "research_index_field_page1.json",
+            "research_index_field_page2.json",
+        ]
+    )
+
+
+def case_research_bigint():
+    return _raw_research(["research_bigint_initial.json", "research_bigint_page1.json"])
+
+
+def case_research_precision_edges():
+    return _raw_research(
+        ["research_precision_edges_initial.json", "research_precision_edges_page1.json"]
+    )
+
+
+def case_fast_news_empty_object():
+    return _raw_news("fast_news_empty_object.json", "")
+
+
+def case_fast_news_dict_lists():
+    return _raw_news("fast_news_dict_lists.json", "")
+
+
+def case_stock_news_numeric_title():
+    return _raw_stock_news("stock_news_numeric_title.txt")
+
+
+def case_stock_news_numeric_code():
+    return _raw_stock_news("stock_news_numeric_code.txt")
+
+
+def case_notice_columns_string():
+    return _raw_disclosures(
+        [
+            "notice_columns_string_initial.json",
+            "notice_columns_string_page1.json",
+            "notice_columns_string_page2.json",
+        ],
+        "company",
+    )
+
+
+def case_notice_ann_type_int():
+    return _raw_disclosures(
+        ["notice_ann_type_int_initial.json", "notice_ann_type_int_page1.json"], "company"
+    )
+
+
+def case_notice_ann_type_missing():
+    return _raw_disclosures(
+        ["notice_ann_type_missing_initial.json", "notice_ann_type_missing_page1.json"],
+        "company",
+    )
+
+
+def case_notice_codes_dict():
+    return _raw_disclosures(
+        ["notice_codes_dict_initial.json", "notice_codes_dict_page1.json"], "company"
+    )
+
+
+def case_notice_codes_cols_missing():
+    return _raw_disclosures(
+        [
+            "notice_codes_cols_missing_initial.json",
+            "notice_codes_cols_missing_page1.json",
+        ],
+        "company",
+    )
+
+
+def case_notice_hits_fraction():
+    return _raw_disclosures(
+        [
+            "notice_hits_fraction_initial.json",
+            "notice_hits_fraction_page1.json",
+            "notice_hits_fraction_page2.json",
+        ],
+        "company",
+    )
+
+
+def case_notice_hits_negative():
+    return _raw_disclosures(["notice_hits_negative_initial.json"], "company")
+
+
+def case_fund_dict_lists():
+    return _raw_fund("fund_dict_lists.json")
+
+
+def case_fund_mixed_dates():
+    return _raw_fund("fund_mixed_dates.json")
+
+
+def case_quotes_fullwidth_fields():
+    return _raw_quotes("quotes_fullwidth_fields.gbk", ["510300"])
+
+
+def case_format_quotes_empty_date():
+    def item(symbol, date):
+        return {
+            "symbol": symbol,
+            "name": "N",
+            "latest_price": None,
+            "change_pct": None,
+            "volume": None,
+            "provider_discount_rate": None,
+            "market_date": date,
+            "quote_time": None,
+            "data_quality": [],
+            "source_type": "market_quote",
+            "content_status": "summary",
+        }
+
+    return data.format_quotes_for_llm(
+        [item("510300", ""), item("510500", None)],
+        ["510500", "510300"],
+        [],
+        "S",
+        "F",
+        [],
+    )
+
+
+def case_utils_time_forms_2():
+    outputs = []
+    for value in TIME_INPUTS_2:
+        stamp = data._time(value)
+        outputs.append(stamp.isoformat() if stamp else None)
+    return outputs
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

@@ -312,20 +312,87 @@ fn required_columns(rows: &[crate::value::PyJson], keys: &[&str]) -> Result<(), 
     Ok(())
 }
 
-/// Python `int`-only field (`TotalPage`, `currentYear`): non-int values raise TypeError.
-fn strict_int(value: &crate::value::PyJson) -> Result<i64, ProviderError> {
+/// `math.ceil(total_hits / 100)` input: Python division keeps floats (`100.5 / 100`).
+fn count_float(value: &crate::value::PyJson) -> Result<f64, ProviderError> {
     match value {
-        crate::value::PyJson::Int(number) => Ok(*number as i64),
+        crate::value::PyJson::Int(number) => Ok(*number as f64),
+        crate::value::PyJson::Bool(flag) => Ok(if *flag { 1.0 } else { 0.0 }),
+        crate::value::PyJson::Float(number) if number.is_finite() => Ok(*number),
         _ => Err(ProviderError::new("TypeError")),
     }
 }
 
-/// `math.ceil(total_hits / 100)` input: Python division accepts int/bool/float.
-fn count_int(value: &crate::value::PyJson) -> Result<i64, ProviderError> {
+/// Build rows from a JSON value the way `pd.DataFrame(value)` lays out a page/list:
+/// * `null` / empty object -> no rows;
+/// * array -> one row per element (non-object elements become all-null rows);
+/// * object -> dict-of-lists (`{"title": ["t"], ...}`) with scalars broadcast; all-scalar
+///   objects raise `ValueError`, unequal list lengths raise `ValueError`;
+/// * scalar -> `ValueError`.
+fn pandas_rows_from_json(
+    value: &crate::value::PyJson,
+) -> Result<Vec<crate::value::PyJson>, ProviderError> {
+    use crate::value::PyJson;
     match value {
-        crate::value::PyJson::Int(number) => Ok(*number as i64),
-        crate::value::PyJson::Bool(flag) => Ok(i64::from(*flag)),
-        crate::value::PyJson::Float(number) if number.is_finite() => Ok(*number as i64),
+        PyJson::Null => Ok(Vec::new()),
+        PyJson::Array(items) => Ok(items
+            .iter()
+            .map(|item| match item {
+                PyJson::Object(_) => item.clone(),
+                _ => PyJson::Object(Vec::new()),
+            })
+            .collect()),
+        PyJson::Object(entries) => {
+            if entries.is_empty() {
+                return Ok(Vec::new());
+            }
+            let mut length: Option<usize> = None;
+            for (_, value) in entries {
+                if let PyJson::Array(items) = value {
+                    match length {
+                        Some(expected) if expected != items.len() => {
+                            return Err(ProviderError::new("ValueError"));
+                        }
+                        _ => length = Some(items.len()),
+                    }
+                }
+            }
+            let Some(length) = length else {
+                return Err(ProviderError::new("ValueError"));
+            };
+            let mut rows: Vec<Vec<(String, PyJson)>> = vec![Vec::new(); length];
+            for (key, value) in entries {
+                match value {
+                    PyJson::Array(items) => {
+                        for (index, row) in rows.iter_mut().enumerate() {
+                            row.push((
+                                key.clone(),
+                                items.get(index).cloned().unwrap_or(PyJson::Null),
+                            ));
+                        }
+                    }
+                    scalar => {
+                        for row in rows.iter_mut() {
+                            row.push((key.clone(), scalar.clone()));
+                        }
+                    }
+                }
+            }
+            Ok(rows.into_iter().map(PyJson::Object).collect())
+        }
+        _ => Err(ProviderError::new("ValueError")),
+    }
+}
+
+/// `current_year + delta` for research column labels: Python int/bool/float arithmetic.
+fn py_add_int(
+    value: &crate::value::PyJson,
+    delta: i64,
+) -> Result<crate::value::PyJson, ProviderError> {
+    use crate::value::PyJson;
+    match value {
+        PyJson::Int(number) => Ok(PyJson::Int(*number + i128::from(delta))),
+        PyJson::Bool(flag) => Ok(PyJson::Int(i128::from(*flag) + i128::from(delta))),
+        PyJson::Float(number) if number.is_finite() => Ok(PyJson::Float(*number + delta as f64)),
         _ => Err(ProviderError::new("TypeError")),
     }
 }
@@ -392,12 +459,9 @@ impl HttpAkSource {
             _ => return Err(ProviderError::new("TypeError")),
         };
         let list = get_raw(data, "fastNewsList").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items: Vec<crate::value::PyJson> = match list {
-            crate::value::PyJson::Array(items) => items.clone(),
-            // `pd.DataFrame(None)` is empty; the required column selection then KeyErrors.
-            crate::value::PyJson::Null => return Err(ProviderError::new("KeyError")),
-            _ => return Err(ProviderError::new("ValueError")),
-        };
+        // `pd.DataFrame(fastNewsList)`: null/[]/{} -> empty -> required columns KeyError;
+        // dict-of-lists -> rows; scalar -> ValueError.
+        let items = pandas_rows_from_json(list)?;
         required_columns(&items, &["title", "summary", "showTime", "code"])?;
         let rows: Vec<Row> = items
             .iter()
@@ -469,23 +533,32 @@ impl HttpAkSource {
         };
         let list =
             get_raw(result, "cmsArticleWebOld").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items: Vec<crate::value::PyJson> = match list {
-            crate::value::PyJson::Array(items) => items.clone(),
-            crate::value::PyJson::Null => return Err(ProviderError::new("KeyError")),
-            _ => return Err(ProviderError::new("ValueError")),
-        };
+        let items = pandas_rows_from_json(list)?;
         required_columns(&items, &["date", "mediaName", "code", "title", "content"])?;
+        // `.str.replace` on a numeric/other non-string column raises AttributeError
+        // ("Can only use .str accessor with string values!") when any row is non-string
+        // and not null (null/NaN cells are preserved as NaN).
+        for item in &items {
+            for key in ["title", "content"] {
+                match get_raw(item, key) {
+                    Some(crate::value::PyJson::Str(_))
+                    | None
+                    | Some(crate::value::PyJson::Null) => {}
+                    Some(_) => return Err(ProviderError::new("AttributeError")),
+                }
+            }
+        }
         let rows: Vec<Row> = items
             .iter()
             .map(|item| {
                 // `"http://..." + temp_df["code"] + ".html"`: NaN code (missing/null)
-                // yields a null URL; numeric code raises TypeError on str + int.
+                // yields a null URL; numeric/bool code raises UFuncTypeError on str + int.
                 let link = match get_raw(item, "code") {
                     None | Some(crate::value::PyJson::Null) => crate::value::PyJson::Null,
                     Some(crate::value::PyJson::Str(code)) => crate::value::PyJson::Str(format!(
                         "http://finance.eastmoney.com/a/{code}.html"
                     )),
-                    Some(_) => return Err(ProviderError::new("TypeError")),
+                    Some(_) => return Err(ProviderError::new("UFuncTypeError")),
                 };
                 Ok(py_obj(vec![
                     ("关键词", crate::value::PyJson::Str(symbol.to_string())),
@@ -675,11 +748,11 @@ impl HttpAkSource {
         let first_data = obj_or_type_error(first_data)?;
         let total_hits_raw =
             get_raw(first_data, "total_hits").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let total_hits = count_int(total_hits_raw).map_err(|_| ProviderError::new("TypeError"))?;
-        if total_hits < 0 {
-            return Err(ProviderError::new("ValueError"));
-        }
-        let total_page = (total_hits + 99) / 100;
+        // Python: `math.ceil(total_hits / 100)` with float division (100.5 -> 2 pages,
+        // 0.5 -> 1 page, negative -> 0 pages -> empty big_df -> KeyError later).
+        let total_hits =
+            count_float(total_hits_raw).map_err(|_| ProviderError::new("TypeError"))?;
+        let total_page = (total_hits / 100.0).ceil() as i64;
         if total_page > MAX_PAGES as i64 {
             return Err(ProviderError::new("ValueError"));
         }
@@ -700,9 +773,55 @@ impl HttpAkSource {
                 crate::value::PyJson::Array(items) => items.clone(),
                 _ => return Err(ProviderError::new("TypeError")),
             };
-            // `temp_columns_df = pd.DataFrame([item["columns"][0] for item in list])` sits
-            // in a bare try/except `continue`: any missing/empty/null `columns` skips the
-            // *entire page*, including otherwise valid items on it.
+            // `temp_code_list` is built BEFORE the columns try/except: `codes` problems
+            // are provider errors (`ann_type` non-string -> AttributeError, missing ->
+            // KeyError, dict codes len 1 -> KeyError else TypeError). An item with multiple
+            // codes and no `A` entry contributes nothing, so the code dataframe is shorter
+            // and `concat(axis=1)` aligns it *by position*.
+            let mut page_codes: Vec<crate::value::PyJson> = Vec::new();
+            for item in &items {
+                let codes = match get_raw(item, "codes") {
+                    Some(crate::value::PyJson::Array(codes)) => codes.clone(),
+                    Some(crate::value::PyJson::Object(entries)) => {
+                        if entries.len() == 1 {
+                            return Err(ProviderError::new("KeyError"));
+                        }
+                        return Err(ProviderError::new("TypeError"));
+                    }
+                    Some(crate::value::PyJson::Str(text)) => {
+                        if text.chars().count() == 1 {
+                            return Err(ProviderError::new("KeyError"));
+                        }
+                        return Err(ProviderError::new("TypeError"));
+                    }
+                    Some(_) => return Err(ProviderError::new("TypeError")),
+                    None => return Err(ProviderError::new("KeyError")),
+                };
+                if codes.len() == 1 {
+                    page_codes.push(codes[0].clone());
+                } else {
+                    let mut chosen: Option<&crate::value::PyJson> = None;
+                    for code in &codes {
+                        match get_raw(code, "ann_type") {
+                            Some(crate::value::PyJson::Str(kind)) => {
+                                if kind.starts_with('A') {
+                                    chosen = Some(code);
+                                    break;
+                                }
+                            }
+                            Some(_) => return Err(ProviderError::new("AttributeError")),
+                            None => return Err(ProviderError::new("KeyError")),
+                        }
+                    }
+                    if let Some(code) = chosen {
+                        page_codes.push(code.clone());
+                    }
+                }
+            }
+            // `temp_columns_df = pd.DataFrame([item["columns"][0] for item in list])` is in a
+            // bare try/except `continue`: missing/null/empty/non-array `columns` skips the
+            // whole page. A non-empty *string* is subscriptable: its first char is kept
+            // (page survives; `公告类型` is null).
             let mut page_columns: Vec<crate::value::PyJson> = Vec::with_capacity(items.len());
             let mut page_ok = true;
             for item in &items {
@@ -710,19 +829,23 @@ impl HttpAkSource {
                     crate::value::PyJson::Object(_) => get_raw(item, "columns"),
                     _ => None,
                 };
-                let Some(columns) = columns else {
-                    page_ok = false;
-                    break;
+                let first = match columns {
+                    Some(crate::value::PyJson::Array(columns)) => columns.first().cloned(),
+                    Some(crate::value::PyJson::Str(text)) => Some(crate::value::PyJson::Str(
+                        text.chars()
+                            .next()
+                            .map(|c| c.to_string())
+                            .unwrap_or_default(),
+                    )),
+                    _ => None,
                 };
-                let crate::value::PyJson::Array(columns) = columns else {
-                    page_ok = false;
-                    break;
-                };
-                let Some(first_column) = columns.first() else {
-                    page_ok = false;
-                    break;
-                };
-                page_columns.push(first_column.clone());
+                match first {
+                    Some(first) => page_columns.push(first),
+                    None => {
+                        page_ok = false;
+                        break;
+                    }
+                }
             }
             if !page_ok {
                 continue;
@@ -772,6 +895,9 @@ impl HttpAkSource {
                     seen_title = true;
                 }
                 let column_row = &page_columns[index];
+                // Note: a string `columns` value keeps the page, but `公告类型` is null; the
+                // column only exists if some page's `columns[0]` dict carries `column_name`
+                // (otherwise the final selection raises KeyError, like Python).
                 if get_raw(column_row, "column_name").is_some() {
                     seen_column_name = true;
                 }
@@ -866,10 +992,18 @@ impl HttpAkSource {
         let first = obj_or_type_error(&first)?;
         let total_page_raw =
             get_raw(first, "TotalPage").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let total_page = strict_int(total_page_raw)?;
+        // `range(1, TotalPage + 1)`: bool works (True -> 1 page); float/str raise
+        // TypeError. `currentYear` feeds f-string labels and `+ 1`/`+ 2` arithmetic.
+        let total_page = match total_page_raw {
+            crate::value::PyJson::Int(number) => *number as i64,
+            crate::value::PyJson::Bool(flag) => i64::from(*flag),
+            _ => return Err(ProviderError::new("TypeError")),
+        };
         let current_year_raw =
             get_raw(first, "currentYear").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let current_year = strict_int(current_year_raw)?;
+        let current_year_text = python_str(current_year_raw);
+        let current_year_next = py_add_int(current_year_raw, 1)?;
+        let current_year_two = py_add_int(current_year_raw, 2)?;
         if total_page > MAX_PAGES as i64 {
             return Err(ProviderError::new("ValueError"));
         }
@@ -880,19 +1014,16 @@ impl HttpAkSource {
             let root = self.get_json(&build_url(page as usize), Vec::new())?;
             let root = obj_or_type_error(&root)?;
             let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-            match data {
-                // `pd.DataFrame(None)` is an empty frame; concat keeps the other pages.
-                crate::value::PyJson::Null => continue,
-                crate::value::PyJson::Array(items) => raw_items.extend(items.iter().cloned()),
-                _ => return Err(ProviderError::new("ValueError")),
-            }
+            // `pd.DataFrame(data)`: null/[]/{} are empty pages; dict-of-lists adds rows;
+            // non-object list elements add all-null rows; scalar data -> ValueError.
+            raw_items.extend(pandas_rows_from_json(data)?);
         }
-        let eps_this = format!("{current_year}-盈利预测-收益");
-        let pe_this = format!("{current_year}-盈利预测-市盈率");
-        let eps_next = format!("{}-盈利预测-收益", current_year + 1);
-        let pe_next = format!("{}-盈利预测-市盈率", current_year + 1);
-        let eps_two = format!("{}-盈利预测-收益", current_year + 2);
-        let pe_two = format!("{}-盈利预测-市盈率", current_year + 2);
+        let eps_this = format!("{current_year_text}-盈利预测-收益");
+        let pe_this = format!("{current_year_text}-盈利预测-市盈率");
+        let eps_next = format!("{}-盈利预测-收益", python_str(&current_year_next));
+        let pe_next = format!("{}-盈利预测-市盈率", python_str(&current_year_next));
+        let eps_two = format!("{}-盈利预测-收益", python_str(&current_year_two));
+        let pe_two = format!("{}-盈利预测-市盈率", python_str(&current_year_two));
         if raw_items.is_empty() {
             // `big_df["infoCode"]` on the empty frame -> KeyError.
             return Err(ProviderError::new("KeyError"));
@@ -962,8 +1093,41 @@ impl HttpAkSource {
                 .map(|item| get_raw(item, "predictNextTwoYearPe"))
                 .collect(),
         );
+        // If any raw row already carries an `index` key, `reset_index` keeps that column
+        // and `序号 = big_df["index"] + 1` (missing/NaN -> null; mixed -> float64).
+        let has_index_column = raw_items
+            .iter()
+            .any(|item| get_raw(item, "index").is_some());
+        let index_all_int = has_index_column
+            && raw_items
+                .iter()
+                .all(|item| matches!(get_raw(item, "index"), Some(crate::value::PyJson::Int(_))));
+        let index_values: Vec<Option<f64>> = if has_index_column {
+            raw_items
+                .iter()
+                .map(|item| match get_raw(item, "index") {
+                    Some(crate::value::PyJson::Int(number)) => Some(*number as f64),
+                    Some(crate::value::PyJson::Float(number)) if number.is_finite() => {
+                        Some(*number)
+                    }
+                    Some(crate::value::PyJson::Bool(flag)) => Some(f64::from(u8::from(*flag))),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut rows = Vec::with_capacity(raw_items.len());
         for (index, item) in raw_items.iter().enumerate() {
+            let serial = if has_index_column {
+                match index_values[index] {
+                    Some(value) if index_all_int => crate::value::PyJson::Int(value as i128 + 1),
+                    Some(value) => crate::value::PyJson::Float(value + 1.0),
+                    None => crate::value::PyJson::Null,
+                }
+            } else {
+                crate::value::PyJson::Int(index as i128 + 1)
+            };
             // `big_df["infoCode"].apply(lambda x: f"...{x}...")`: NaN (key absent in this
             // row) -> "nan"; explicit null -> "None".
             let info_code = match get_raw(item, "infoCode") {
@@ -973,7 +1137,7 @@ impl HttpAkSource {
             };
             let date = coerce_date_cell(&raw_or_null(get_raw(item, "publishDate")));
             rows.push(py_obj(vec![
-                ("序号", crate::value::PyJson::Int(index as i128 + 1)),
+                ("序号", serial),
                 ("股票代码", field_cell(item, "stockCode")),
                 ("股票简称", field_cell(item, "stockName")),
                 ("报告名称", field_cell(item, "title")),
@@ -1031,30 +1195,81 @@ impl HttpAkSource {
         let root = self.get_json(&url, headers)?;
         let root = obj_or_type_error(&root)?;
         let data = get_raw(root, "Data").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items: Vec<crate::value::PyJson> = match data {
-            crate::value::PyJson::Array(items) => items.clone(),
-            // `pd.DataFrame(None)` is empty; assigning eight column names raises ValueError.
-            crate::value::PyJson::Null => return Err(ProviderError::new("ValueError")),
-            _ => return Err(ProviderError::new("ValueError")),
-        };
-        if items.is_empty() {
-            return Err(ProviderError::new("ValueError"));
-        }
-        let mut cells_list: Vec<Vec<crate::value::PyJson>> = Vec::with_capacity(items.len());
+        // `pd.DataFrame(Data)`: null/[]/{} -> empty -> 8-column assignment ValueError;
+        // list of rows pads short rows; dict-of-lists gives rows in dict order (scalars
+        // broadcast; all-scalar -> ValueError).
+        let mut cells_list: Vec<Vec<crate::value::PyJson>> = Vec::new();
         let mut max_cols = 0usize;
-        for item in &items {
-            let crate::value::PyJson::Array(cells) = item else {
-                return Err(ProviderError::new("ValueError"));
-            };
-            max_cols = max_cols.max(cells.len());
-            cells_list.push(cells.clone());
+        match data {
+            crate::value::PyJson::Array(items) => {
+                for item in items {
+                    let crate::value::PyJson::Array(cells) = item else {
+                        return Err(ProviderError::new("ValueError"));
+                    };
+                    max_cols = max_cols.max(cells.len());
+                    cells_list.push(cells.clone());
+                }
+            }
+            crate::value::PyJson::Object(entries) => {
+                if entries.is_empty() {
+                    return Err(ProviderError::new("ValueError"));
+                }
+                let mut length: Option<usize> = None;
+                for (_, value) in entries {
+                    if let crate::value::PyJson::Array(items) = value {
+                        match length {
+                            Some(expected) if expected != items.len() => {
+                                return Err(ProviderError::new("ValueError"));
+                            }
+                            _ => length = Some(items.len()),
+                        }
+                    }
+                }
+                let Some(length) = length else {
+                    return Err(ProviderError::new("ValueError"));
+                };
+                max_cols = entries.len();
+                for position in 0..length {
+                    let mut row: Vec<crate::value::PyJson> = Vec::with_capacity(entries.len());
+                    for (_, value) in entries {
+                        match value {
+                            crate::value::PyJson::Array(items) => row.push(
+                                items
+                                    .get(position)
+                                    .cloned()
+                                    .unwrap_or(crate::value::PyJson::Null),
+                            ),
+                            scalar => row.push(scalar.clone()),
+                        }
+                    }
+                    cells_list.push(row);
+                }
+            }
+            _ => return Err(ProviderError::new("ValueError")),
+        }
+        if cells_list.is_empty() {
+            return Err(ProviderError::new("ValueError"));
         }
         // `pd.DataFrame([...])` pads short rows to the widest row; the 8-column assignment
         // fails when the widest row is not exactly 8 cells (9 cells, or all-short rows).
         if max_cols != 8 {
             return Err(ProviderError::new("ValueError"));
         }
-        let mut raw: Vec<(String, Row)> = Vec::with_capacity(cells_list.len());
+        // `sort_values(by=["公告日期"])` on mixed numeric/string dates raises TypeError.
+        let has_numeric_date = cells_list.iter().any(|cells| {
+            matches!(
+                cells.get(5),
+                Some(crate::value::PyJson::Int(_)) | Some(crate::value::PyJson::Float(_))
+            )
+        });
+        let has_string_date = cells_list
+            .iter()
+            .any(|cells| matches!(cells.get(5), Some(crate::value::PyJson::Str(_))));
+        if has_numeric_date && has_string_date {
+            return Err(ProviderError::new("TypeError"));
+        }
+        // Sort key: numeric dates numerically, strings lexicographically, nulls last.
+        let mut raw: Vec<((u8, f64, String), Row)> = Vec::with_capacity(cells_list.len());
         for cells in &cells_list {
             let cell = |index: usize| -> crate::value::PyJson {
                 cells
@@ -1065,7 +1280,12 @@ impl HttpAkSource {
             let date_raw = cell(5);
             let date_iso = coerce_date_cell(&date_raw);
             // `sort_values(by=["公告日期"])` runs on the raw values before date coercion.
-            let sort_key = python_str(&date_raw);
+            let sort_key = match &date_raw {
+                crate::value::PyJson::Int(number) => (0u8, *number as f64, String::new()),
+                crate::value::PyJson::Float(number) => (0u8, *number, String::new()),
+                crate::value::PyJson::Str(text) => (1u8, 0.0, text.clone()),
+                _ => (2u8, 0.0, String::new()),
+            };
             let row = py_obj(vec![
                 ("基金代码", raw_cell(&cell(0))),
                 ("公告标题", raw_cell(&cell(1))),
@@ -1080,7 +1300,13 @@ impl HttpAkSource {
             ]);
             raw.push((sort_key, row));
         }
-        raw.sort_by(|left, right| left.0.cmp(&right.0));
+        raw.sort_by(|left, right| {
+            left.0
+                 .0
+                .cmp(&right.0 .0)
+                .then(left.0 .1.total_cmp(&right.0 .1))
+                .then(left.0 .2.cmp(&right.0 .2))
+        });
         Ok(raw.into_iter().map(|(_, row)| row).collect())
     }
 

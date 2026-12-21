@@ -3,31 +3,39 @@
 //!
 //! Production behavior mirrors the OpenAI Python SDK / httpx / ADR-002:
 //! - **TLS roots**: like `httpx.create_ssl_context`, `SSL_CERT_FILE` (when set and non-empty)
-//!   replaces the built-in CA bundle with that PEM file; `SSL_CERT_DIR` (when set without
-//!   `SSL_CERT_FILE`) disables built-in roots (OpenSSL hashed directories are not parsed;
-//!   fail-closed); otherwise the bundled Mozilla roots are used. A missing file raises
-//!   `FileNotFoundError`, an unparseable/empty file `SSLError` at transport construction
-//!   (matching `client_from_env` on the Python side).
+//!   replaces the built-in CA bundle with that PEM file (`PermissionError` when it names a
+//!   directory, `FileNotFoundError` when missing, `SSLError` for unparseable/empty files);
+//!   `SSL_CERT_DIR` (when set without `SSL_CERT_FILE`) loads OpenSSL hashed `<hash>.<n>` files
+//!   from that directory and keeps built-ins disabled (missing/unhashed dirs fail the
+//!   handshake exactly like Python); otherwise the bundled Mozilla roots are used.
 //! - **Redirects**: 301/302/303/307/308 with a `Location` header are followed manually up to
 //!   `max_redirects` (20), matching httpx: 303/302 switch any non-HEAD method to GET with no
 //!   body (301 switches POST to GET); 307/308 keep method/body; `Authorization` is stripped
 //!   on cross-origin redirects except a direct HTTP→HTTPS upgrade of the same host and
 //!   default ports; `Content-Type` is kept; loop overflow / invalid Location become
 //!   `APIConnectionError` at the client layer (OpenAI wraps httpx's `TooManyRedirects` /
-//!   `RemoteProtocolError`).
+//!   `RemoteProtocolError`). Plain-HTTP hops whose target contains `%2e` (any case) or a
+//!   literal backslash are sent through a raw HTTP/1.1 request so the request target stays
+//!   byte-identical to httpx (`reqwest`'s `url::Url` would normalize them); HTTPS raw-path
+//!   hops fall back to reqwest (documented deviation).
 //! - **No retry**: one logical request chain (redirect hops only); 429/5xx are never retried.
-//! - **Compression**: gzip/deflate responses are negotiated/decoded when reqwest's
-//!   `gzip`/`deflate` features are enabled (see Cargo.toml), matching httpx's default
-//!   `Accept-Encoding: gzip, deflate`.
+//! - **Compression**: `Accept-Encoding: gzip, deflate` like httpx; gzip is decoded by reqwest,
+//!   `deflate` (zlib-wrapped or raw RFC 1951, httpx's `DeflateDecoder` fallback) by this
+//!   module.
+//! - **Proxies**: httpx `URLPattern` mount table from `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/
+//!   `NO_PROXY`; on Windows with no proxy environment at all, the registry `ProxyEnable` /
+//!   `ProxyServer` values are used like Python's `getproxies_registry()`.
 //!
 //! One `post`/`post_stream` call sends the request chain and returns the final response;
 //! errors are classified as timeout, connection, or protocol/read.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Read as _;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use bytes::Bytes;
 
@@ -471,8 +479,11 @@ fn select_proxy(url: &str, mounts: &[ProxyMount]) -> Option<String> {
 
 /// Python `os.environ` proxy discovery (`urllib.request.getproxies_environment`): lowercase
 /// `*_proxy` variables win over uppercase ones, empty lowercase values remove the entry, and
-/// `REQUEST_METHOD` in the environment makes an uppercase `HTTP_PROXY` ignored (CGI).
-fn read_proxy_env() -> ProxyConfig {
+/// `REQUEST_METHOD` in the environment makes an uppercase `HTTP_PROXY` ignored (CGI). The
+/// boolean reports whether *any* `*_proxy` entry remains (Python's dict truthiness, including
+/// unknown schemes such as `NODE_USE_ENV_PROXY`) — registry fallback only happens when it is
+/// false.
+fn read_proxy_env() -> (ProxyConfig, bool) {
     let mut collected: Vec<(String, String, String)> = Vec::new();
     for (name, value) in std::env::vars() {
         let lower = name.to_ascii_lowercase();
@@ -498,12 +509,190 @@ fn read_proxy_env() -> ProxyConfig {
             }
         }
     }
+    let any_proxy_env = !proxies.is_empty();
+    (
+        ProxyConfig {
+            http: proxies.get("http").cloned(),
+            https: proxies.get("https").cloned(),
+            all: proxies.get("all").cloned(),
+            no_proxy: proxies.get("no").cloned(),
+        },
+        any_proxy_env,
+    )
+}
+
+/// Parse Windows registry proxy settings the way Python's `getproxies_registry()` does:
+/// `ProxyEnable` must be non-zero; `ProxyServer` is either `host:port` (applies to
+/// http/https/ftp) or `scheme=address;...`; addresses without a `type://` prefix get
+/// `http://` (or `socks://` → `socks4://`), and a SOCKS proxy also fills http/https when
+/// those are absent. Python raises inside the parser on malformed entries and returns what was
+/// collected so far, so a malformed entry stops parsing.
+fn parse_registry_proxy(proxy_enable: bool, proxy_server: Option<&str>) -> ProxyConfig {
+    if !proxy_enable {
+        return ProxyConfig::default();
+    }
+    let Some(server) = proxy_server.filter(|value| !value.is_empty()) else {
+        return ProxyConfig::default();
+    };
+    let expanded = if !server.contains('=') && !server.contains(';') {
+        format!("http={server};https={server};ftp={server}")
+    } else {
+        server.to_string()
+    };
+    let mut proxies: BTreeMap<String, String> = BTreeMap::new();
+    for part in expanded.split(';') {
+        let Some((protocol, address)) = part.split_once('=') else {
+            break;
+        };
+        let protocol = protocol.to_ascii_lowercase();
+        let mut address = address.to_string();
+        // Python: `re.match('(?:[^/:]+)://', address)`.
+        let has_scheme = address.find("://").is_some_and(|end| {
+            let prefix = &address[..end];
+            !prefix.is_empty() && !prefix.contains('/') && !prefix.contains(':')
+        });
+        if !has_scheme {
+            if matches!(protocol.as_str(), "http" | "https" | "ftp") {
+                address = format!("http://{address}");
+            } else if protocol == "socks" {
+                address = format!("socks://{address}");
+            }
+        }
+        proxies.insert(protocol, address);
+    }
+    if let Some(socks) = proxies.get("socks").cloned() {
+        let address = match socks.strip_prefix("socks://") {
+            Some(rest) => format!("socks4://{rest}"),
+            None => socks,
+        };
+        proxies.entry("http".to_string()).or_insert(address.clone());
+        proxies.entry("https".to_string()).or_insert(address);
+    }
     ProxyConfig {
         http: proxies.get("http").cloned(),
         https: proxies.get("https").cloned(),
-        all: proxies.get("all").cloned(),
-        no_proxy: proxies.get("no").cloned(),
+        all: None,
+        no_proxy: None,
     }
+}
+
+/// Minimal `advapi32` registry FFI for the Windows proxy fallback (no extra dependency, so
+/// downstream lockfiles that pin `qagent-llm` do not drift).
+#[cfg(windows)]
+mod winreg_ffi {
+    use std::ffi::c_void;
+
+    pub type Hkey = *mut c_void;
+    pub const HKEY_CURRENT_USER: Hkey = 0x8000_0001_u32 as Hkey;
+    pub const KEY_READ: u32 = 0x20019;
+    pub const REG_SZ: u32 = 1;
+    pub const REG_EXPAND_SZ: u32 = 2;
+    pub const REG_DWORD: u32 = 4;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        pub fn RegOpenKeyExW(
+            hkey: Hkey,
+            subkey: *const u16,
+            options: u32,
+            sam: u32,
+            result: *mut Hkey,
+        ) -> i32;
+        pub fn RegQueryValueExW(
+            hkey: Hkey,
+            name: *const u16,
+            reserved: *const u32,
+            kind: *mut u32,
+            data: *mut u8,
+            size: *mut u32,
+        ) -> i32;
+        pub fn RegCloseKey(hkey: Hkey) -> i32;
+    }
+}
+
+/// Read `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` (`ProxyEnable` /
+/// `ProxyServer`) like Python `getproxies_registry()`. Only used when no proxy environment
+/// variable is set (Python `getproxies_environment() or getproxies_registry()`).
+#[cfg(windows)]
+fn read_registry_proxy() -> ProxyConfig {
+    use winreg_ffi::{
+        Hkey, RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, KEY_READ, REG_DWORD,
+        REG_EXPAND_SZ, REG_SZ,
+    };
+
+    const PATH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+    let wide: Vec<u16> = PATH.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut key: Hkey = std::ptr::null_mut();
+    // SAFETY: `wide` is a valid NUL-terminated UTF-16 string; `key` is written on success and
+    // closed before returning; the handle is only used inside this function.
+    let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide.as_ptr(), 0, KEY_READ, &mut key) };
+    if status != 0 {
+        return ProxyConfig::default();
+    }
+    let query = |name: &str| -> Option<(u32, Vec<u8>)> {
+        let name_wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut kind = 0u32;
+        let mut size = 0u32;
+        // SAFETY: `key` is open, `name_wide` is NUL-terminated; the first call only asks for the
+        // data size and type, the second fills the allocated buffer.
+        unsafe {
+            let status = RegQueryValueExW(
+                key,
+                name_wide.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                std::ptr::null_mut(),
+                &mut size,
+            );
+            if status != 0 {
+                return None;
+            }
+            let mut data = vec![0u8; size as usize];
+            let status = RegQueryValueExW(
+                key,
+                name_wide.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                data.as_mut_ptr(),
+                &mut size,
+            );
+            if status != 0 {
+                return None;
+            }
+            data.truncate(size as usize);
+            Some((kind, data))
+        }
+    };
+    let enabled = query("ProxyEnable").is_some_and(|(kind, data)| {
+        kind == REG_DWORD
+            && data.len() >= 4
+            && u32::from_le_bytes([data[0], data[1], data[2], data[3]]) != 0
+    });
+    let server = query("ProxyServer").and_then(|(kind, data)| {
+        if kind != REG_SZ && kind != REG_EXPAND_SZ {
+            return None;
+        }
+        let (pairs, _) = data.as_chunks::<2>();
+        let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+        let text: String = units
+            .into_iter()
+            .take_while(|unit| *unit != 0)
+            .collect::<Vec<u16>>()
+            .into_iter()
+            .map(|unit| char::from_u32(unit as u32).unwrap_or('\u{FFFD}'))
+            .collect();
+        Some(text)
+    });
+    // SAFETY: `key` was opened above and is not used afterwards.
+    unsafe {
+        RegCloseKey(key);
+    }
+    parse_registry_proxy(enabled, server.as_deref())
+}
+
+#[cfg(not(windows))]
+fn read_registry_proxy() -> ProxyConfig {
+    ProxyConfig::default()
 }
 
 /// OpenSSL hashed CA directory file name (`<8 hex>.<digits>`, e.g. `2bf68920.0`).
@@ -589,6 +778,8 @@ pub struct ReqwestTransport {
     proxy_clients: Vec<(String, reqwest::Client)>,
     mounts: Vec<ProxyMount>,
     max_redirects: usize,
+    connect_timeout: Duration,
+    read_timeout: Duration,
 }
 
 impl ReqwestTransport {
@@ -714,7 +905,16 @@ impl ReqwestTransport {
         let proxy_config = if options.use_proxy {
             match &options.proxy {
                 Some(config) => config.clone(),
-                None => read_proxy_env(),
+                None => {
+                    // Python `getproxies()`: environment first; the Windows registry only when
+                    // `getproxies_environment()` returns an empty dict.
+                    let (env, any_proxy_env) = read_proxy_env();
+                    if any_proxy_env {
+                        env
+                    } else {
+                        read_registry_proxy()
+                    }
+                }
             }
         } else {
             ProxyConfig::default()
@@ -734,6 +934,8 @@ impl ReqwestTransport {
             proxy_clients,
             mounts,
             max_redirects: options.max_redirects,
+            connect_timeout: options.connect_timeout,
+            read_timeout: options.read_timeout,
         })
     }
 
@@ -752,10 +954,7 @@ impl ReqwestTransport {
     }
 
     /// Send one request, following httpx-compatible redirects; returns the final response.
-    async fn send_following(
-        &self,
-        request: &HttpRequest,
-    ) -> Result<reqwest::Response, TransportError> {
+    async fn send_following(&self, request: &HttpRequest) -> Result<FinalResponse, TransportError> {
         let mut method = reqwest::Method::POST;
         let mut url = request.url.clone();
         let mut request_url = request.url.clone();
@@ -763,21 +962,44 @@ impl ReqwestTransport {
         let mut body: Option<Vec<u8>> = Some(request.body.clone());
         let mut redirects = 0usize;
         loop {
-            let client = self.client_for_url(&request_url);
-            let mut builder = client.request(method.clone(), &request_url);
-            for (name, value) in &headers {
-                builder = builder.header(name, value);
-            }
-            if let Some(body) = &body {
-                builder = builder.body(body.clone());
-            }
-            let response = builder
-                .send()
-                .await
-                .map_err(|error| map_unary_reqwest(&error))?;
-            let status = response.status().as_u16();
+            // Hops whose request target contains percent-encoded dot segments (`%2e%2e`) or
+            // literal backslashes cannot go through reqwest: `url::Url` normalizes both away
+            // before sending, while httpx sends them verbatim. Use a raw HTTP/1.1 request for
+            // those hops (plain HTTP; HTTPS raw-path hops still fall back to reqwest below).
+            let response = if let Some(raw_target) = raw_hop_target(&request_url) {
+                let (status, response_headers, response_body) = raw_http_roundtrip(
+                    method.as_str(),
+                    &request_url,
+                    &raw_target,
+                    &headers,
+                    body.as_deref(),
+                    self.connect_timeout,
+                    self.read_timeout,
+                )
+                .await?;
+                FinalResponse::Raw {
+                    status,
+                    headers: response_headers,
+                    body: response_body,
+                }
+            } else {
+                let client = self.client_for_url(&request_url);
+                let mut builder = client.request(method.clone(), &request_url);
+                for (name, value) in &headers {
+                    builder = builder.header(name, value);
+                }
+                if let Some(body) = &body {
+                    builder = builder.body(body.clone());
+                }
+                let response = builder
+                    .send()
+                    .await
+                    .map_err(|error| map_unary_reqwest(&error))?;
+                FinalResponse::Reqwest(response)
+            };
+            let status = response.status();
             // httpx decodes the whole header collection as ascii, then utf-8, then latin-1.
-            let response_headers = collect_headers(response.headers());
+            let response_headers = response.headers();
             let location = response_headers
                 .iter()
                 .find(|(name, _)| name == "location")
@@ -835,13 +1057,286 @@ impl ReqwestTransport {
     }
 }
 
+/// Response returned by [`ReqwestTransport::send_following`]: either a streaming reqwest
+/// response or a fully buffered raw HTTP/1.1 response (raw-path hops).
+enum FinalResponse {
+    Reqwest(reqwest::Response),
+    Raw {
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
+}
+
+impl FinalResponse {
+    fn status(&self) -> u16 {
+        match self {
+            Self::Reqwest(response) => response.status().as_u16(),
+            Self::Raw { status, .. } => *status,
+        }
+    }
+
+    fn headers(&self) -> Vec<(String, String)> {
+        match self {
+            Self::Reqwest(response) => collect_headers(response.headers()),
+            Self::Raw { headers, .. } => headers.clone(),
+        }
+    }
+}
+
+/// Request target for a redirect hop that must be sent verbatim: `Some(target)` when the URL is
+/// plain `http` and its path contains a literal backslash or a percent-encoded dot (`%2e`,
+/// any case). HTTPS raw-path hops are not implemented and use reqwest (documented deviation).
+fn raw_hop_target(request_url: &str) -> Option<String> {
+    let (scheme, rest) = request_url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") {
+        return None;
+    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let after = &rest[authority_end..];
+    let after = after.split('#').next().unwrap_or("");
+    let target = if after.is_empty() {
+        "/".to_string()
+    } else if after.starts_with('?') {
+        format!("/{after}")
+    } else {
+        after.to_string()
+    };
+    if target.contains('\\') || target.to_ascii_lowercase().contains("%2e") {
+        Some(target)
+    } else {
+        None
+    }
+}
+
+/// Send one HTTP/1.1 request with a verbatim request target over a fresh loopback/TCP
+/// connection (`Connection: close`), reading the whole response. Used only for raw-path hops
+/// (plain HTTP); redirects, timeouts and body framing mirror the reqwest path.
+async fn raw_http_roundtrip(
+    method: &str,
+    request_url: &str,
+    target: &str,
+    headers: &[(String, String)],
+    body: Option<&[u8]>,
+    connect_timeout: Duration,
+    read_timeout: Duration,
+) -> Result<RawHttpResponse, TransportError> {
+    let parsed = url::Url::parse(request_url).map_err(|_| TransportError::connection())?;
+    let host = match parsed.host() {
+        Some(url::Host::Ipv6(address)) => address.to_string(),
+        Some(url::Host::Ipv4(address)) => address.to_string(),
+        Some(url::Host::Domain(domain)) => domain.to_string(),
+        None => return Err(TransportError::connection()),
+    };
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(TransportError::connection)?;
+    let host_display = match parsed.host() {
+        Some(url::Host::Ipv6(address)) => format!("[{address}]"),
+        Some(other) => other.to_string(),
+        None => return Err(TransportError::connection()),
+    };
+    let host_header = match parsed.port() {
+        Some(port) => format!("{host_display}:{port}"),
+        None => host_display,
+    };
+
+    let mut payload = Vec::new();
+    payload.extend_from_slice(format!("{method} {target} HTTP/1.1\r\n").as_bytes());
+    payload.extend_from_slice(format!("Host: {host_header}\r\n").as_bytes());
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("host")
+            || name.eq_ignore_ascii_case("content-length")
+            || name.eq_ignore_ascii_case("transfer-encoding")
+            || name.eq_ignore_ascii_case("connection")
+        {
+            continue;
+        }
+        payload.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+    }
+    payload.extend_from_slice(b"Connection: close\r\n");
+    if let Some(body) = body {
+        payload.extend_from_slice(format!("Content-Length: {}\r\n", body.len()).as_bytes());
+    }
+    payload.extend_from_slice(b"\r\n");
+    if let Some(body) = body {
+        payload.extend_from_slice(body);
+    }
+
+    let mut stream = tokio::time::timeout(
+        connect_timeout,
+        tokio::net::TcpStream::connect((host.as_str(), port)),
+    )
+    .await
+    .map_err(|_| TransportError::timeout())?
+    .map_err(|_| TransportError::connection())?;
+    let write = async {
+        stream.write_all(&payload).await?;
+        stream.flush().await
+    };
+    tokio::time::timeout(connect_timeout, write)
+        .await
+        .map_err(|_| TransportError::timeout())?
+        .map_err(|_| TransportError::connection())?;
+
+    let mut raw = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        match tokio::time::timeout(read_timeout, stream.read(&mut buffer)).await {
+            Err(_) => return Err(TransportError::timeout()),
+            Ok(Ok(0)) => break,
+            Ok(Ok(read)) => raw.extend_from_slice(&buffer[..read]),
+            Ok(Err(_)) => return Err(TransportError::connection()),
+        }
+    }
+    parse_raw_http_response(&raw)
+}
+
+fn trim_ows(bytes: &[u8]) -> &[u8] {
+    let mut start = 0usize;
+    let mut end = bytes.len();
+    while start < end && matches!(bytes[start], b' ' | b'\t') {
+        start += 1;
+    }
+    while end > start && matches!(bytes[end - 1], b' ' | b'\t') {
+        end -= 1;
+    }
+    &bytes[start..end]
+}
+
+/// Decode raw response header values with httpx's ascii → utf-8 → latin-1 fallback.
+fn raw_header_encoding(headers: &[(String, Vec<u8>)]) -> &'static str {
+    if headers.iter().all(|(_, value)| value.is_ascii()) {
+        return "ascii";
+    }
+    if headers
+        .iter()
+        .all(|(_, value)| std::str::from_utf8(value).is_ok())
+    {
+        return "utf-8";
+    }
+    "iso-8859-1"
+}
+
+fn decode_chunked(mut data: &[u8]) -> Result<Vec<u8>, TransportError> {
+    let mut out = Vec::new();
+    loop {
+        let Some(line_end) = data.windows(2).position(|window| window == b"\r\n") else {
+            return Err(TransportError::connection());
+        };
+        let line =
+            std::str::from_utf8(&data[..line_end]).map_err(|_| TransportError::connection())?;
+        let size_text = line.split(';').next().unwrap_or("").trim();
+        let size =
+            usize::from_str_radix(size_text, 16).map_err(|_| TransportError::connection())?;
+        data = &data[line_end + 2..];
+        if size == 0 {
+            break;
+        }
+        if data.len() < size + 2 {
+            return Err(TransportError::connection());
+        }
+        out.extend_from_slice(&data[..size]);
+        data = &data[size + 2..];
+    }
+    Ok(out)
+}
+
+/// Status, decoded headers, and body of a raw HTTP/1.1 response.
+type RawHttpResponse = (u16, Vec<(String, String)>, Vec<u8>);
+
+/// Parse a complete raw HTTP/1.1 response (reads until connection close).
+fn parse_raw_http_response(raw: &[u8]) -> Result<RawHttpResponse, TransportError> {
+    let header_end = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .ok_or_else(TransportError::connection)?;
+    let head = &raw[..header_end];
+    let mut lines = head
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    let status_line = lines.next().ok_or_else(TransportError::connection)?;
+    let status_text = String::from_utf8_lossy(status_line);
+    let mut parts = status_text.split_whitespace();
+    let version = parts.next().unwrap_or("");
+    if !version.starts_with("HTTP/") {
+        return Err(TransportError::connection());
+    }
+    let status: u16 = parts
+        .next()
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(TransportError::connection)?;
+    let mut raw_headers: Vec<(String, Vec<u8>)> = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let Some(colon) = line.iter().position(|byte| *byte == b':') else {
+            continue;
+        };
+        let name = String::from_utf8_lossy(&line[..colon])
+            .trim()
+            .to_ascii_lowercase();
+        raw_headers.push((name, trim_ows(&line[colon + 1..]).to_vec()));
+    }
+    let encoding = raw_header_encoding(&raw_headers);
+    let headers: Vec<(String, String)> = raw_headers
+        .iter()
+        .map(|(name, value)| (name.clone(), decode_header_value(value, encoding)))
+        .collect();
+    let rest = &raw[header_end + 4..];
+    let chunked = headers.iter().any(|(name, value)| {
+        name == "transfer-encoding"
+            && value
+                .split(',')
+                .any(|part| part.trim().eq_ignore_ascii_case("chunked"))
+    });
+    let body = if chunked {
+        decode_chunked(rest)?
+    } else if let Some(length) = headers
+        .iter()
+        .find(|(name, _)| name == "content-length")
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+    {
+        rest[..rest.len().min(length)].to_vec()
+    } else {
+        rest.to_vec()
+    };
+    Ok((status, headers, body))
+}
+
+/// Body stream for a buffered raw HTTP response (raw-path hops are complete, not streaming).
+struct RawBodyStream {
+    body: Option<Bytes>,
+}
+
+impl ByteStream for RawBodyStream {
+    fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Bytes>, TransportError>> {
+        Box::pin(async move { Ok(self.body.take()) })
+    }
+
+    fn close(&mut self) {
+        self.body = None;
+    }
+}
+
 impl HttpTransport for ReqwestTransport {
     fn post(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, TransportError>> {
         Box::pin(async move {
             let response = self.send_following(&request).await?;
-            let status = response.status().as_u16();
-            let headers = collect_headers(response.headers());
-            let body = read_response_bytes(response, status).await?;
+            let status = response.status();
+            let headers = response.headers();
+            let body = match response {
+                FinalResponse::Reqwest(response) => read_response_bytes(response, status).await?,
+                FinalResponse::Raw { mut body, .. } => {
+                    // Same error-body cap as `read_response_bytes`.
+                    if !(200..300).contains(&status) {
+                        const CAP: usize = 4 * 1024 * 1024;
+                        body.truncate(CAP);
+                    }
+                    body
+                }
+            };
             // reqwest's deflate feature only handles zlib-wrapped bodies; httpx also accepts
             // raw RFC 1951 deflate, so deflate is decoded here with the same fallback.
             let body = if has_content_encoding(&headers, "deflate") {
@@ -863,11 +1358,16 @@ impl HttpTransport for ReqwestTransport {
     ) -> BoxFuture<'_, Result<OpenStream, TransportError>> {
         Box::pin(async move {
             let response = self.send_following(&request).await?;
-            let status = response.status().as_u16();
-            let headers = collect_headers(response.headers());
-            let inner: Box<dyn ByteStream> = Box::new(ReqwestByteStream {
-                response: Some(response),
-            });
+            let status = response.status();
+            let headers = response.headers();
+            let inner: Box<dyn ByteStream> = match response {
+                FinalResponse::Reqwest(response) => Box::new(ReqwestByteStream {
+                    response: Some(response),
+                }),
+                FinalResponse::Raw { body, .. } => Box::new(RawBodyStream {
+                    body: Some(Bytes::from(body)),
+                }),
+            };
             let stream: Box<dyn ByteStream> = if has_content_encoding(&headers, "deflate") {
                 Box::new(DeflateByteStream { inner, done: false })
             } else {
@@ -1193,5 +1693,107 @@ impl ByteStream for ScriptedByteStream {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_proxy_parsing_matches_python_getproxies_registry() {
+        // Disabled or missing ProxyServer: no proxies.
+        assert_eq!(
+            parse_registry_proxy(false, Some("10.0.0.1:8080")),
+            ProxyConfig::default()
+        );
+        assert_eq!(parse_registry_proxy(true, None), ProxyConfig::default());
+        assert_eq!(parse_registry_proxy(true, Some("")), ProxyConfig::default());
+        // One setting for all protocols.
+        let config = parse_registry_proxy(true, Some("10.0.0.1:8080"));
+        assert_eq!(config.http.as_deref(), Some("http://10.0.0.1:8080"));
+        assert_eq!(config.https.as_deref(), Some("http://10.0.0.1:8080"));
+        assert_eq!(config.no_proxy, None);
+        // Per-protocol settings; ftp is parsed but not a proxy mount.
+        let config = parse_registry_proxy(
+            true,
+            Some("http=10.0.0.1:3128;https=10.0.0.2:3129;ftp=10.0.0.3:21"),
+        );
+        assert_eq!(config.http.as_deref(), Some("http://10.0.0.1:3128"));
+        assert_eq!(config.https.as_deref(), Some("http://10.0.0.2:3129"));
+        // Explicit scheme prefixes are kept (no double http://).
+        let config = parse_registry_proxy(
+            true,
+            Some("http=http://proxy.example:8080;https=https://proxy.example:8443"),
+        );
+        assert_eq!(config.http.as_deref(), Some("http://proxy.example:8080"));
+        assert_eq!(config.https.as_deref(), Some("https://proxy.example:8443"));
+        // SOCKS: socks:// becomes socks4:// and fills missing http/https.
+        let config = parse_registry_proxy(true, Some("socks=10.0.0.4:1080"));
+        assert_eq!(config.http.as_deref(), Some("socks4://10.0.0.4:1080"));
+        assert_eq!(config.https.as_deref(), Some("socks4://10.0.0.4:1080"));
+        // Only http is configured: https stays direct.
+        let config = parse_registry_proxy(true, Some("http=10.0.0.1:3128"));
+        assert_eq!(config.http.as_deref(), Some("http://10.0.0.1:3128"));
+        assert_eq!(config.https, None);
+        // Malformed entry stops parsing like Python's ValueError inside the try block, but
+        // keeps what was already collected.
+        let config =
+            parse_registry_proxy(true, Some("http=10.0.0.1:3128;garbage;https=10.0.0.2:1"));
+        assert_eq!(config.http.as_deref(), Some("http://10.0.0.1:3128"));
+        assert_eq!(config.https, None);
+    }
+
+    #[test]
+    fn proxy_mount_matching_covers_no_proxy_forms() {
+        let config = ProxyConfig {
+            http: Some("http://127.0.0.1:7890".to_string()),
+            https: None,
+            all: None,
+            no_proxy: Some(
+                "127.0.0.1:9,127.0.0.0/8,localhost,.example.com,*.wild.test,exact.test,pattern.test"
+                    .to_string(),
+            ),
+        };
+        let mounts = build_proxy_mounts(&config);
+        let proxy_for = |url: &str| select_proxy(url, &mounts);
+        // host:port matches only that port
+        assert_eq!(proxy_for("http://127.0.0.1:9/v1"), None);
+        assert_eq!(
+            proxy_for("http://127.0.0.1:10/v1").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        // CIDR is an exact 127.0.0.0 pattern: it does not bypass 127.0.0.1
+        assert_eq!(
+            proxy_for("http://127.0.0.1:10/v1").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(proxy_for("http://127.0.0.0/v1").as_deref(), None);
+        // exact localhost
+        assert_eq!(proxy_for("http://localhost:18789/v1"), None);
+        // .example.com matches subdomains only
+        assert_eq!(proxy_for("http://a.example.com/v1"), None);
+        assert_eq!(
+            proxy_for("http://example.com/v1").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        // bare `pattern.test` becomes `*pattern.test`: matches the domain and subdomains
+        assert_eq!(proxy_for("http://host.pattern.test/v1").as_deref(), None);
+        assert_eq!(proxy_for("http://pattern.test/v1"), None);
+        // `*.wild.test` in NO_PROXY is not a valid httpx wildcard form; it matches nothing
+        assert_eq!(
+            proxy_for("http://a.wild.test/v1").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        // bare `exact.test` becomes `*exact.test`: it matches the domain and its subdomains
+        assert_eq!(proxy_for("http://exact.test/v1"), None);
+        assert_eq!(proxy_for("http://sub.exact.test/v1"), None);
+        // ...but not a lookalike suffix without a dot boundary
+        assert_eq!(
+            proxy_for("http://notexact.test/v1").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        // https has no mount -> direct
+        assert_eq!(proxy_for("https://api.example.org/v1"), None);
     }
 }

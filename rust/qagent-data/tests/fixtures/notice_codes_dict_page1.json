@@ -1,0 +1,21 @@
+{
+ "data": {
+  "total_hits": 1,
+  "list": [
+   {
+    "notice_date": "2026-09-10 00:00:00",
+    "title": "代码形状",
+    "codes": {
+     "a": 1
+    },
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "重大事项"
+     }
+    ],
+    "art_code": "AN041"
+   }
+  ]
+ }
+}

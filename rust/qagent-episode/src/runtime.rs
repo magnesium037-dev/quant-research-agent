@@ -19,7 +19,7 @@ use crate::episode::{
 use crate::error::{EpisodeError, EpisodeResult};
 use crate::json_ext::{
     array_mut, as_python_int, dumps_default, dumps_default_sorted, get_mut, obj_owned, object,
-    py_str, set_default, set_key, truthy,
+    py_str, py_type_name, set_default, set_key, truthy,
 };
 use crate::persist::hex;
 use crate::trajectory::{encoded, render_episode, validate_decision, ACTIONS};
@@ -939,10 +939,17 @@ pub fn dispatch_episode(context: &mut Json, name: &str, arguments: &Json) -> Epi
 /// `review_projection(trajectory, program_result)`: bound the model's review context while
 /// preserving the complete persisted trace.
 pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeResult<Json> {
+    if !matches!(program_result, Json::Object(_)) {
+        return Err(EpisodeError::new(
+            "AttributeError",
+            format!(
+                "'{}' object has no attribute 'items'",
+                py_type_name(program_result)
+            ),
+        ));
+    }
     let mut program_entries: Vec<(String, Json)> = Vec::new();
-    if let Some(Json::Object(entries)) =
-        Some(program_result).filter(|value| matches!(value, Json::Object(_)))
-    {
+    if let Json::Object(entries) = program_result {
         for (key, value) in entries {
             if !matches!(key.as_str(), "counterfactuals" | "daily" | "public_review") {
                 program_entries.push((key.clone(), value.clone()));

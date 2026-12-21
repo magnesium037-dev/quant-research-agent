@@ -1,5 +1,9 @@
 # `rust/qagent-data` 复审问题修复记录（对照 `REVIEW.md`，2026-12-20）
 
+> 第二轮复审 `REVIEW-2.md` 的修复与剩余项见 [`REVIEW-2-FIXES.md`](REVIEW-2-FIXES.md)
+> （2026-12-21；当前 92 差分 case / 54 测试；下文 §3 的部分“仍未修”已在第二轮修掉，
+> 以 REVIEW-2-FIXES.md 为准）。
+
 范围：`REVIEW.md` §2/§3/§5 的 P0/P1/P2 差异。原 Python 未改，`REVIEW.md` 未改，未 commit/push；
 `rust/MAP.md` 未改；未做真实联网探测；未改其他 crate。`qagent-backtest` 的临时
 `reqwest` 依赖可由其 owner 移除（`qagent-data/Cargo.toml` 现已同时启用

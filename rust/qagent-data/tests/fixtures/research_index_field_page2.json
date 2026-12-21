@@ -1,0 +1,24 @@
+{
+ "TotalPage": 2,
+ "currentYear": 2026,
+ "data": [
+  {
+   "title": "索引行",
+   "stockName": "贵州茅台",
+   "stockCode": "600519",
+   "emRatingName": "买入",
+   "orgSName": "中信证券",
+   "publishDate": "2026-09-05",
+   "infoCode": "INFO030",
+   "count": 12,
+   "predictThisYearEps": 30.5,
+   "predictThisYearPe": 25.1,
+   "predictNextYearEps": 31.5,
+   "predictNextYearPe": 24.1,
+   "predictNextTwoYearEps": 32.5,
+   "predictNextTwoYearPe": 23.1,
+   "indvInduName": "白酒",
+   "index": 5
+  }
+ ]
+}

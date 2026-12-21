@@ -545,12 +545,13 @@ async fn redirect_location_edges_match_httpx() {
         );
     }
 
-    // Known deviations (REVIEW-2 N-P2-3 items 2 and 5): httpx preserves `%2e%2e` dot segments
-    // and literal backslashes in paths, while reqwest's `url` crate normalizes both before
-    // sending (`/v1/%2e%2e/final` → `/final`, `/v1\final` → `/v1/final`). The redirect
-    // resolution keeps them, but the HTTP client rewrites the request target; fixing this
-    // needs a raw-path HTTP client (hyper/http) instead of `reqwest::Url`.
-    for (location, expected_path) in [("/v1/%2e%2e/final", "/final"), ("/v1\\final", "/v1/final")] {
+    // REVIEW-2 N-P2-3 items 2 and 5: httpx sends percent-encoded dot segments (`%2e%2e`) and
+    // literal backslashes in the request target verbatim. Hops whose target contains `%2e` or
+    // `\` use the raw HTTP/1.1 path, so the request line matches Python byte-for-byte.
+    for (location, expected_path) in [
+        ("/v1/%2e%2e/final", "/v1/%2e%2e/final"),
+        ("/v1\\final", "/v1\\final"),
+    ] {
         let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
         let captures_handler = captures.clone();
         let server = TestServer::start(move |request, stream, index| {
@@ -578,6 +579,136 @@ async fn redirect_location_edges_match_httpx() {
         let recorded = captures.lock().unwrap().clone();
         assert_eq!(recorded[1].path, expected_path, "{location}");
     }
+
+    // Raw-path hop followed by a normal hop: POST → 302 `/v1/%2e%2e/final` (raw GET) → 302
+    // `/final` (reqwest GET) → 200. The raw response is parsed (status/headers/body) and the
+    // chain continues with the normal client.
+    let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let captures_handler = captures.clone();
+    let chain = TestServer::start(move |request, stream, index| {
+        captures_handler.lock().unwrap().push(request);
+        match index {
+            1 => respond(stream, 302, &[("Location", "/v1/%2e%2e/final")], b"moved"),
+            2 => respond(stream, 302, &[("Location", "/final")], b"moved"),
+            _ => respond(
+                stream,
+                200,
+                &[("Content-Type", "application/json")],
+                ok_body,
+            ),
+        }
+        index < 3
+    });
+    let client = client_for(&chain, loopback_options());
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw-path redirect chain");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+    let recorded = captures.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 3);
+    assert_eq!(recorded[1].method, "GET");
+    assert_eq!(recorded[1].path, "/v1/%2e%2e/final");
+    assert_eq!(recorded[2].path, "/final");
+
+    // Raw-path response with `Transfer-Encoding: chunked` (the raw HTTP/1.1 reader decodes
+    // chunked bodies like httpx).
+    let chunked_body = format!(
+        "{:x}\r\n{}\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+        ok_body.len() / 2,
+        String::from_utf8_lossy(&ok_body[..ok_body.len() / 2]),
+        ok_body.len() - ok_body.len() / 2,
+        String::from_utf8_lossy(&ok_body[ok_body.len() / 2..])
+    );
+    let chunked = TestServer::start(move |_request, stream, index| {
+        if index == 1 {
+            respond(stream, 302, &[("Location", "/v1\\chunked")], b"moved");
+        } else {
+            let mut head = String::from(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+            );
+            head.push_str(&chunked_body);
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.flush();
+        }
+        index < 2
+    });
+    let client = client_for(&chunked, loopback_options());
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw-path chunked response");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+
+    // Raw-path hop keeps a 307 POST body and the same-origin Authorization header.
+    let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let captures_handler = captures.clone();
+    let post_raw = TestServer::start(move |request, stream, index| {
+        captures_handler.lock().unwrap().push(request);
+        if index == 1 {
+            respond(stream, 307, &[("Location", "/v1/%2e%2e/final")], b"moved");
+        } else {
+            respond(
+                stream,
+                200,
+                &[("Content-Type", "application/json")],
+                ok_body,
+            );
+        }
+        index < 2
+    });
+    let client = client_for(&post_raw, loopback_options());
+    client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw-path 307");
+    let recorded = captures.lock().unwrap().clone();
+    assert_eq!(recorded[1].method, "POST");
+    assert_eq!(recorded[1].path, "/v1/%2e%2e/final");
+    assert_eq!(recorded[1].body, recorded[0].body);
+    assert_eq!(
+        recorded[1].header("authorization"),
+        Some(format!("Bearer {KEY}").as_str())
+    );
+
+    // Streaming request whose redirect target is a raw-path hop: the buffered raw response is
+    // fed to the SSE assembler.
+    let sse_body = b"data: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"raw-stream\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let stream_raw = TestServer::start(move |_request, stream, index| {
+        if index == 1 {
+            respond(stream, 302, &[("Location", "/v1\\stream")], b"moved");
+        } else {
+            respond(
+                stream,
+                200,
+                &[("Content-Type", "text/event-stream")],
+                sse_body,
+            );
+        }
+        index < 2
+    });
+    let client = client_for(&stream_raw, loopback_options());
+    let request = StreamRequest::new("fake", vec![qagent_llm::user_message("x")], Some(vec![]));
+    let message = client
+        .streamed_message(&request, &NoopSink, &CancelToken::new())
+        .await
+        .expect("raw-path streaming redirect");
+    assert_eq!(message.content, "raw-stream");
 
     // `Location: http:/final` has a scheme but no host: httpx fills in the previous host and
     // the scheme's default port (80), so the request fails to connect instead of staying on

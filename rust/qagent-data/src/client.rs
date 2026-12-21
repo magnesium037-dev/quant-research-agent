@@ -418,6 +418,9 @@ pub fn format_quotes_for_llm(
         items
             .iter()
             .filter_map(|item| item.market_date.clone())
+            // Python: `sorted({item["market_date"] for item in items if item.get("market_date")})`
+            // treats an empty string as falsy.
+            .filter(|date| !date.is_empty())
             .collect(),
     );
     let data_date = dates.last().cloned();
@@ -480,7 +483,9 @@ pub fn parse_tencent_quotes(raw: &[u8]) -> Result<Vec<QuoteItem>, DataError> {
         if fields.len() <= 38 || fields[2] != code {
             continue;
         }
-        let stamp = PyDateTime::parse_compact14(fields[30]);
+        // Python `strptime("%Y%m%d%H%M%S")` accepts non-zero-padded fields (13-char
+        // timestamps like `2026091815000` or `2026918150000` still parse).
+        let stamp = PyDateTime::parse_compact_timestamp(fields[30]);
         let volume = crate::value::number_value(&crate::value::PyJson::Str(fields[6].to_string()))
             .map(|number| number as i128);
         let latest_price =

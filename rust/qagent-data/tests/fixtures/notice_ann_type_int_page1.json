@@ -1,0 +1,30 @@
+{
+ "data": {
+  "total_hits": 1,
+  "list": [
+   {
+    "notice_date": "2026-09-10 00:00:00",
+    "title": "代码形状",
+    "codes": [
+     {
+      "stock_code": "600520",
+      "short_name": "A",
+      "ann_type": 1
+     },
+     {
+      "stock_code": "600521",
+      "short_name": "B",
+      "ann_type": "A"
+     }
+    ],
+    "columns": [
+     {
+      "column_code": "col1",
+      "column_name": "重大事项"
+     }
+    ],
+    "art_code": "AN041"
+   }
+  ]
+ }
+}
