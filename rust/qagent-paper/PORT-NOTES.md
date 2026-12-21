@@ -103,6 +103,69 @@ episode.
   parity, NaN/Infinity token loading of manually edited state (parser accepts Python tokens,
   but non-finite snapshot/trajectory values follow the R2/load rules above).
 
+## 2026-12-22 REVIEW-2 response (F1–F5; 02:17–03:10)
+
+After this pass: **cargo test 46 passed / 0 failed / 0 ignored** (lib 12, cli 7, golden 1,
+paper 17, runner 9); clippy `-D warnings` clean; `cargo fmt --check` clean; differential
+**20 scenarios / 332 lines / 332 byte-exact / 0 mismatches / 241 assertions**, golden
+3,417,048 bytes / 332 lines unchanged and matching; `cargo check --offline` for
+`qagent-episode`, `qagent-agent`, `rust/app` all pass. No edits outside `qagent-paper`; no
+commits/pushes.
+
+- **F1 + F2 (Python non-finite tokens / in-band sentinels) — fixed**: `Json::parse` is now a
+  hand-written Python-JSON parser (`json.rs::JsonParser`); there are no sentinel strings at
+  all. Strings are parsed literally (a legitimate `"\u0001__DSH_PY_NAN__\u0001"` /
+  `INF` / `NEGINF` stays a `Str`), while bare `NaN` / `Infinity` / `-Infinity` tokens become
+  non-finite `Float`s; duplicate keys keep first position/last value; integer vs float tokens
+  stay distinguished; errors use CPython `JSONDecodeError` text/positions. Parser accepts
+  Python token states: `paper_test::sentinel_like_summaries_and_python_nonfinite_tokens`
+  covers (a) step summaries equal to all three old sentinels → status/step/trajectory/clean
+  keep them as strings and reload fine; (b) trajectory NaN token → `list` succeeds,
+  status/step/`clean` report `"Out of range float values are not JSON compliant: nan"`, state
+  unchanged; (c) `account.cash = Infinity` → `"Expected a finite number"` on status/step,
+  list/export still work; (d) snapshot price Infinity → `unavailable or invalid` (Python
+  `_digest` `allow_nan=False` fails), list skips it. `json.rs` unit test covers tokens,
+  sentinel-like strings, duplicate keys and CPython error positions.
+- **F3 (`Dec::add_window`) — fixed**: leading-zero removal no longer shifts the exponent
+  (`exp` stays the window's lowest position `base_exp`); tails below the `prec+2` window are
+  extracted (`tail_dec`) and compared exactly (`compare_tails`) to decide borrow/sticky for
+  opposite signs; same-sign uses tail sticky; half-even rounding uses `round_coeff_sticky`
+  with the extra sticky bit; equal windows with opposite signs fall back to an exact
+  short-tail subtraction. Unit test `extreme_gap_addition_window_matches_python` covers the
+  REVIEW examples (`sub 9e1 - -25e-5000`, `add 15e-4097 + 5e40`, `25e-4097 + …`), a
+  borrow/sticky tie constructed case (`…05e-4097 ± 1e-999998` at prec 40) and **all 10
+  mismatch examples printed by the review's `fuzz_decimal_extreme.py`** — all pass. Note:
+  that external probe script executes a prebuilt `paper-probe.exe` from the review session
+  (source not present in the probe dir), so the 3,358-case fuzz itself was not rebuilt/re-run
+  here; reruning it needs a rebuilt probe binary. Positive `decimal.Overflow` remains
+  unmodelled (documented, 300 probe cases), as does the extreme equal-window/tail edge beyond
+  the short-tail path.
+- **F4 (runner short-circuit) — fixed**: `run_session` now mirrors Python's `and` chain:
+  `last_step`/`generation` are still fetched unconditionally (truthy non-dict `last_step`
+  raises `AttributeError` as before), but `last_step.get("advanced", True)` is consulted only
+  when `as_of` changed, and `generation.get("run_id")` only when that flag is truthy.
+  `runner_test::generation_check_is_short_circuited_like_python` covers unchanged `as_of`,
+  `advanced:false`, `advanced:0` with `generation:[1]` (all `partial`, no `AttributeError`)
+  and the both-true case (still `AttributeError`).
+- **F5 (clean failure representation) — partially aligned**: `clean` serializes with
+  CPython's default `, ` / `: ` separators (`Json::dumps_python_default`) before redaction,
+  so `Invalid \escape` / `Expecting property name…` columns now match Python's spaced text;
+  the hand parser emits CPython message/position text directly. When `clean_detail` fails
+  inside error reporting, Rust prints Python's final uncaught-traceback line
+  (`json.decoder.JSONDecodeError: <message>`) instead of `错误: …`; the Python traceback
+  frames (file/line/source lines) are **not** reproduced — known difference.
+  `cli_test::clean_failure_text_uses_cpython_messages_and_traceback_final_line` checks the
+  quote-secret and literal-`\n` cases (final line `Expecting value: line 1 column 2 (char 1)`
+  and `错误: Invalid \escape: line 1 column …`); lib unit tests check exact columns.
+- **Not fixed / unchanged**: F6 structural strictness (non-object account, missing snapshot
+  symbol, etc. still map to `unavailable or invalid`; documented; no contract cases added);
+  F7 agent-shared state bytes not compared here (agent harness owns that; the F2 sentinel
+  states are now readable by Rust); F8/R9 `DataClientProvider` still offline/FixtureProvider
+  only, `paper create`/`paper run` keep Python fallback; argparse narrow-shape policy
+  unchanged around `cli::parse_paper_args`; non-finite msgs in `list`/`export` through the
+  CLI are covered indirectly by the paper-level tests (`clean` on trajectory), not by new
+  differential scenarios (the 20-scenario fixture/golden is unchanged).
+
 ## Files
 
 - `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`

@@ -252,3 +252,51 @@ fn non_mapping_mock_shapes_raise_python_attribute_error() {
     assert!(backend.calls.is_empty());
     assert_eq!(backend.status_calls, 1);
 }
+
+#[test]
+fn generation_check_is_short_circuited_like_python() {
+    // F4: `generation.get("run_id")` is only evaluated when as_of changed and advanced is truthy;
+    // `advanced:false` / unchanged as_of short-circuit before touching the list `generation`.
+    let home = common::temp_home("runner-shortcircuit");
+    let run1 = r#"{"status":"active","observation":{"as_of":"2024-01-01"}}"#;
+    let same_as_of = r#"{"status":"active","observation":{"as_of":"2024-01-01"},"last_step":{"advanced":true,"generation":[1]}}"#;
+    let mut backend = ScriptedBackend::new(
+        vec![status(run1), status(same_as_of), status(same_as_of)],
+        false,
+        vec![reply("r1", "completed")],
+    );
+    let result = run_session(&mut backend, &home, "s1", 1).unwrap();
+    assert_eq!(result.get("generated_steps").unwrap().as_i64(), Some(0));
+    assert_eq!(result.get("status").unwrap().as_str(), Some("partial"));
+    assert_eq!(backend.calls.len(), 1);
+    assert_eq!(backend.status_calls, 3);
+    for advanced in ["false", "0"] {
+        let after = format!(
+            r#"{{"status":"active","observation":{{"as_of":"2024-01-02"}},"last_step":{{"advanced":{advanced},"generation":[1]}}}}"#
+        );
+        let mut backend = ScriptedBackend::new(
+            vec![status(run1), status(&after), status(&after)],
+            false,
+            vec![reply("r1", "completed")],
+        );
+        let result = run_session(&mut backend, &home, "s1", 1).unwrap();
+        assert_eq!(
+            result.get("generated_steps").unwrap().as_i64(),
+            Some(0),
+            "advanced={advanced}"
+        );
+        assert_eq!(result.get("status").unwrap().as_str(), Some("partial"));
+        assert_eq!(backend.calls.len(), 1);
+        assert_eq!(backend.status_calls, 3);
+    }
+    // When both conditions hold, the list generation still raises AttributeError.
+    let raises = r#"{"status":"active","observation":{"as_of":"2024-01-02"},"last_step":{"advanced":true,"generation":[1]}}"#;
+    let mut backend = ScriptedBackend::new(
+        vec![status(run1), status(raises), status(raises)],
+        false,
+        vec![reply("r1", "completed")],
+    );
+    let error = run_session(&mut backend, &home, "s1", 1).unwrap_err();
+    assert_eq!(error.class_name(), "AttributeError");
+    assert_eq!(error.message(), "'list' object has no attribute 'get'");
+}

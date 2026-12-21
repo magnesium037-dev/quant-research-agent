@@ -107,9 +107,12 @@ fn parse_bound(value: &str) -> Result<Bound, DataError> {
             format!("Unknown datetime string format, unable to parse: {text}"),
         )
     };
-    let (date_text, rest) = match text.find([' ', 'T']) {
-        Some(index) => (&text[..index], &text[index + 1..]),
-        None => (text, ""),
+    // `pd.Timestamp` accepts month names (`Jan 2 2024`, `2-Jan-2024`) and dateutil's
+    // short-year layouts (`24-01-02` -> 2002-01-24); normalize before splitting.
+    let normalized_text = crate::value::normalize_pandas_datetime(text);
+    let (date_text, rest) = match normalized_text.find([' ', 'T']) {
+        Some(index) => (&normalized_text[..index], &normalized_text[index + 1..]),
+        None => (normalized_text.as_str(), ""),
     };
     if date_text.contains(['W', 'w'])
         || text.ends_with('Z')

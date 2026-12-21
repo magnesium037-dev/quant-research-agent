@@ -255,6 +255,18 @@
     "episode-run-fixture": {
       "digest": "4295024fec54b84684a10a23c0e27bcba10ed7ad64659dd1f985ffb43e61a1a4",
       "wild": []
+    },
+    "episode-run-review-text-only": {
+      "digest": "53a26b9ef0dca3091f5857b4f8ce2d566430b4148e3ebbb1c9e25ee6c5195437",
+      "wild": []
+    },
+    "episode-run-zero-decision-text-only": {
+      "digest": "2fefb4fadb0d3f7703b6f5b8f108a3a0d75ae945efc03bf18f30f18f00584c08",
+      "wild": []
+    },
+    "episode-create-invalid-cash": {
+      "digest": "9dabdcae3bb298830cf5879bb6e8a3cdff16b9d6f155a7a2a6e2101b3351a730",
+      "wild": []
     }
   }
 }

@@ -174,6 +174,15 @@
 - `qagent-paper` 第二轮复审 `rust/qagent-paper/REVIEW-2.md`: 首轮 R1–R9 声明项已复核；新发现 **F1 [P1]** 裸 NaN/Infinity token 预处理被判无效（含 Python 非有限令牌状态被判 `unavailable or invalid`）、**F2 [P1]** `\u0001__DSH_PY_NAN__\u0001` 合法字符串被还原成 NaN 导致 step/agent paper 模式失败、**F3 [P1/P2]** `Dec::add_window` 指数差>4096 错误、**F4 [P2]** runner 对 `generation.get("run_id")` 的短路求值不等价、F5 clean 失败文本、F6/F7 边界；不建议把 paper 模式接为默认。
 - `qagent-llm` 第三次独立复审再次因 503 未产出（连续两次），仍缺 REVIEW-3。
 
+## 更新（2026-12-22 02:45）
+
+- `qagent-paper`: REVIEW-2 F1–F5 修复——手写 Python-JSON 解析器删除带内哨兵、合法字符串不再被还原为 NaN、裸 NaN/Infinity token 可载入并报错；`Dec::add_window` 大指数差修正；runner 短路求值对齐；clean 序列化使用 CPython 默认分隔符。46 tests、332/332 差分、golden 未变。未重跑外部极端 fuzz（探针旧 exe）、正溢出 `decimal.Overflow` 未建模、agent 共享 state 字节未对拍。
+- `rust/app` / episode 覆盖：新增 3 个 app 级负向/边界 case（`episode-run-review-text-only`、`episode-run-zero-decision-text-only`、`episode-create-invalid-cash`），总数 **66**，Rust 与 Python 均 66/66、fallback 0/66；app 53 tests、clippy/fmt 干净。覆盖复盘未提交→partial（N1）、零步决策→partial、非法 initial_cash；`--stream`、`--continue-after-partial`、成功提交 review、价格/指标不可用、模型错误仍无 app case。
+- `qagent-data`: 方案 A 落地——`HistoryFrame.integer_columns` 穿透到 allocation `_snapshot`（计算仍 f64），新增 `alloc_integer_history` e2e 差分逐字节一致；月名（Jan 2 2024 等）与 2 位年 dateutil 规则；**108/108** 差分、55 tests；backtest 测试字面量补 `integer_columns`；同 Series 首元素定格式推断未做，`HistoryFrame::rows()` 仍 f64。
+- InfoHub: 新增实例锁（OS 文件锁）、schema `user_version` 迁移与升级前备份/回滚/幂等、备份/恢复库与 `info-backup` CLI；`reliability` 4/4，共 **46** 个测试函数、197/197 golden；未移植空库 create_all（main 要求已有 DB），未做真实双进程锁/运行中备份 CLI 实测、原 172 项全量/桌面未做。
+- `qagent-llm` 第三次复审 `rust/qagent-llm/REVIEW-3.md`：常规修复大体对，但新 raw-path 分支缺代理（P1-1）与 gzip 解码（P1-2）；P1-3 agent 默认链路仍未接 `model_value`/`cancel_after_chunk`；P2 深嵌套阈值依赖栈帧、宿主 NO_PROXY `[::1]` 差异（差分删代理隐藏）、SSL_CERT_DIR 未校验 subject hash。
+- 纯 Rust lift 审计 `rust/LIFT-BLOCKERS.md`：`obligations --check` 仍有 **687** 项 block `app lift`（681 uncovered + 6 family blocker）；in-scope 555（export 172、error-path 320、flag 50、command 8、env 5），out-of-scope 126（tui/feishu/scripts/Node 启动器等）；粗估 obligations 收口 3–6 人日 + 移除 fallback/argparse 4–7 人日 + 打包 1–2 人日 + 复审债 2–4 人日，合计约 9–16 人日并依赖用户 waiver/attest 决定。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

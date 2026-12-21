@@ -1,0 +1,55 @@
+{
+  "status": "partial",
+  "episode_id": "e4000000000000000000000000000004",
+  "generated_steps": 0,
+  "episode_status": "completed",
+  "runs": [
+    {
+      "run_id": "run-episode-review-1",
+      "status": "partial",
+      "phase": "review"
+    }
+  ],
+  "errors": [
+    "结果与反事实复盘尚未完整保存。"
+  ],
+  "assessment": {
+    "episode_id": "e4000000000000000000000000000004",
+    "sample_origin": "synthetic_test",
+    "sample_kind": "incomplete_episode",
+    "research_chain_complete": false,
+    "structurally_complete": false,
+    "lifecycle_complete": false,
+    "countable_model_episode": false,
+    "checks": {
+      "opportunity_recorded": true,
+      "decisions_valid": false,
+      "tool_traceable": false,
+      "source_traceable": false,
+      "metrics_traceable": false,
+      "time_isolated": true,
+      "generation_recorded": false,
+      "entry_filled": false,
+      "position_managed": false,
+      "exit_filled": false,
+      "final_position_flat": false,
+      "outcome_recorded": true,
+      "review_recorded": false,
+      "counterfactual_recorded": true
+    },
+    "gaps": [
+      "步骤 e4000000000000000000000000000005 的公开决策契约不完整：decision: unknown action or symbol",
+      "步骤 e4000000000000000000000000000005 缺少实际成功工具调用账本。",
+      "步骤 e4000000000000000000000000000005 未引用调查证据。",
+      "步骤 e4000000000000000000000000000005 未引用行情指标。",
+      "没有实际模拟买入成交。",
+      "没有入场后下一时点的持仓观察或增减仓管理。",
+      "没有完成清仓退出。",
+      "缺少对决策与假设的事后复盘。"
+    ],
+    "domain_quality_review": {
+      "status": "pending_human",
+      "scope": "证据解释、假设合理性、交易取舍与反事实质量须人工审阅；收益不作为正确性或能力证明。"
+    }
+  }
+}

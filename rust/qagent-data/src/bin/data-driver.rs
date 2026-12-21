@@ -100,6 +100,7 @@ struct SynthMarket {
     quote_failure: Option<DataError>,
     quotes_mode: QuotesMode,
     mutate: Option<(String, Date, f64)>,
+    integer_history: bool,
     history_calls: Mutex<usize>,
     quote_calls: Mutex<usize>,
 }
@@ -121,12 +122,21 @@ impl SynthMarket {
             quote_failure: None,
             quotes_mode: QuotesMode::Auto,
             mutate: None,
+            integer_history: false,
             history_calls: Mutex::new(0),
             quote_calls: Mutex::new(0),
         }
     }
 
-    fn slope(symbol: &str, no_selection: bool) -> f64 {
+    fn slope(symbol: &str, no_selection: bool, integer_history: bool) -> f64 {
+        if integer_history {
+            return match symbol {
+                "513100" => 10.0,
+                "512480" => 8.0,
+                "510500" => 6.0,
+                _ => -1.0,
+            };
+        }
         if no_selection {
             return -0.1;
         }
@@ -139,7 +149,11 @@ impl SynthMarket {
     }
 
     fn rows(&self, symbol: &str) -> Vec<(Date, [f64; 5])> {
-        let slope = Self::slope(symbol, self.quotes_mode == QuotesMode::NoSelection);
+        let slope = Self::slope(
+            symbol,
+            self.quotes_mode == QuotesMode::NoSelection,
+            self.integer_history,
+        );
         self.calendar
             .iter()
             .enumerate()
@@ -159,7 +173,12 @@ impl SynthMarket {
                     }
                 }
                 let _ = value;
-                (*day, [open, high, low, close, 1000.0])
+                let volume = if self.integer_history {
+                    1000.0 + index as f64
+                } else {
+                    1000.0
+                };
+                (*day, [open, high, low, close, volume])
             })
             .collect()
     }
@@ -284,7 +303,7 @@ impl MarketData for SynthMarket {
             .map_err(DataError::from)?;
         Ok(HistoryFrame {
             frame,
-            integer_columns: [false; 5],
+            integer_columns: [self.integer_history; 5],
             attrs: HistoryAttrs {
                 source: "synthetic".to_string(),
                 fetched_at: self.clock.now_utc().isoformat(),
@@ -740,6 +759,12 @@ fn run(id: &str) -> PyJson {
         "alloc_wait" => alloc_case(
             PyDateTime::new(2026, 9, 23, 18, 0, 0, 0, MARKET_OFFSET),
             |_| {},
+        )
+        .to_pyjson()
+        .clone(),
+        "alloc_integer_history" => alloc_case(
+            PyDateTime::new(2026, 9, 21, 18, 0, 0, 0, MARKET_OFFSET),
+            |market| market.integer_history = true,
         )
         .to_pyjson()
         .clone(),
@@ -1228,6 +1253,45 @@ fn run(id: &str) -> PyJson {
                     .collect(),
             )
         }
+        "parse_history_month_names" => parse_history_case(
+            serde_json::json!([
+                ["Jan 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["Jan 3 2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_short_years" => parse_history_case(
+            serde_json::json!([
+                ["24-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["24-01-03", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2002-01-01",
+            "2003-12-31",
+        ),
+        "parse_history_short_years_mdy" => parse_history_case(
+            serde_json::json!([
+                ["02-01-24", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["12-31-24", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-12-31",
+        ),
+        "parse_history_bound_month_names" => {
+            let payload =
+                serde_json::json!([["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]);
+            let bounds = [
+                ("Jan 2 2024", "Jan 3 2024"),
+                ("2-Jan-2024", "3-Jan-2024"),
+                ("Jan 1 2024", "Jan 5 2024"),
+            ];
+            PyJson::Array(
+                bounds
+                    .iter()
+                    .map(|(start, end)| parse_history_case(payload.clone(), start, end))
+                    .collect(),
+            )
+        }
         other => panic!("unknown case {other}"),
     }
 }
@@ -1263,7 +1327,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 103] = [
+const CASES: [&str; 108] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1283,6 +1347,7 @@ const CASES: [&str; 103] = [
     "parse_history",
     "alloc_rebalance",
     "alloc_wait",
+    "alloc_integer_history",
     "alloc_short_week",
     "alloc_snapshot",
     "alloc_snapshot_changed",
@@ -1367,6 +1432,10 @@ const CASES: [&str; 103] = [
     "calendar_malformed_illegal_char",
     "calendar_malformed_undefined",
     "calendar_malformed_wrong_dispatch",
+    "parse_history_month_names",
+    "parse_history_short_years",
+    "parse_history_short_years_mdy",
+    "parse_history_bound_month_names",
 ];
 
 fn main() {

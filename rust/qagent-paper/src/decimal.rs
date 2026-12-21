@@ -357,22 +357,84 @@ impl Dec {
         round_coeff(neg, mag, exp, prec)
     }
 
-    /// Extreme-exponent fallback for `add`: compare/add the top `prec + 2` digits only.
+    /// Extreme-exponent fallback for `add`: compare/add the top `prec + 2` digits and account
+    /// for the discarded lower digits (tails) through an exact borrow/sticky decision.
     fn add_window(&self, other: &Dec, prec: usize) -> Dec {
         let width = prec + 2;
         let top = (self.exp + self.digits.len() as i64 - 1)
             .max(other.exp + other.digits.len() as i64 - 1);
-        let (a, _) = top_window(self, top, width);
-        let (b, _) = top_window(other, top, width);
+        let (a, sticky_a) = top_window(self, top, width);
+        let (b, sticky_b) = top_window(other, top, width);
         let base_exp = top - (width as i64 - 1);
-        let (mut mag, neg) = if self.neg == other.neg {
-            (add_digits(&a, &b), self.neg)
+        let tail_a = tail_dec(self, base_exp);
+        let tail_b = tail_dec(other, base_exp);
+        let tail_cmp = compare_tails(&tail_a, &tail_b);
+        let (mut mag, neg, sticky) = if self.neg == other.neg {
+            (add_digits(&a, &b), self.neg, sticky_a || sticky_b)
         } else {
             match cmp_digits(&a, &b) {
-                Ordering::Greater => (sub_digits(&a, &b), self.neg),
-                Ordering::Less => (sub_digits(&b, &a), other.neg),
+                Ordering::Greater => {
+                    let mut m = sub_digits(&a, &b);
+                    let mut sticky = sticky_a || sticky_b;
+                    if tail_cmp == Ordering::Less {
+                        decrement(&mut m);
+                        sticky = true;
+                    } else if tail_cmp == Ordering::Greater {
+                        sticky = true;
+                    }
+                    (m, self.neg, sticky)
+                }
+                Ordering::Less => {
+                    let mut m = sub_digits(&b, &a);
+                    let mut sticky = sticky_a || sticky_b;
+                    if tail_cmp == Ordering::Greater {
+                        decrement(&mut m);
+                        sticky = true;
+                    } else if tail_cmp == Ordering::Less {
+                        sticky = true;
+                    }
+                    (m, other.neg, sticky)
+                }
                 Ordering::Equal => {
-                    return Dec::zero_with(false, base_exp.min(self.exp.min(other.exp)));
+                    // Equal top windows with opposite signs: the exact result is the tail
+                    // difference (magnitude < 10^base_exp). Tails are short digit slices, so
+                    // the exact difference is computed directly.
+                    match (tail_a, tail_b) {
+                        (None, None) => {
+                            return Dec::zero_with(false, base_exp.min(self.exp.min(other.exp)));
+                        }
+                        (Some(ta), None) => {
+                            return Dec {
+                                neg: self.neg,
+                                digits: ta.digits,
+                                exp: ta.exp,
+                            };
+                        }
+                        (None, Some(tb)) => {
+                            return Dec {
+                                neg: other.neg,
+                                digits: tb.digits,
+                                exp: tb.exp,
+                            };
+                        }
+                        (Some(ta), Some(tb)) => {
+                            return match cmp_magnitude(&ta, &tb) {
+                                Ordering::Greater => {
+                                    let mut result = ta.add(&tb.negated(), prec);
+                                    result.neg = self.neg;
+                                    result
+                                }
+                                Ordering::Less => {
+                                    let mut result = tb.add(&ta.negated(), prec);
+                                    result.neg = other.neg;
+                                    result
+                                }
+                                Ordering::Equal => {
+                                    Dec::zero_with(false, base_exp.min(self.exp.min(other.exp)))
+                                }
+                            };
+                        }
+                    }
                 }
             }
         };
@@ -381,8 +443,10 @@ impl Dec {
             None => return Dec::zero_with(false, base_exp),
         };
         mag.drain(..first);
-        let exp = base_exp + first as i64;
-        round_coeff(neg, mag, exp, prec)
+        // `mag` holds the window digits with the lowest digit at `base_exp`; leading-zero
+        // removal does not change that lowest position (the earlier `base_exp + first` was a
+        // systematic factor-of-ten bug).
+        round_coeff_sticky(neg, mag, base_exp, prec, sticky)
     }
 
     pub fn sub(&self, other: &Dec, prec: usize) -> Dec {
@@ -629,6 +693,49 @@ fn top_window(value: &Dec, top: i64, width: usize) -> (Vec<u8>, bool) {
     (out, sticky)
 }
 
+/// Digits of `value` strictly below digit position `base_exp`, as a positive-magnitude `Dec`
+/// (its lowest digit stays at `value.exp`); `None` when that tail is zero.
+fn tail_dec(value: &Dec, base_exp: i64) -> Option<Dec> {
+    if value.is_zero() {
+        return None;
+    }
+    let adjusted = value.exp + value.digits.len() as i64 - 1;
+    let start = (adjusted - base_exp + 1).max(0) as usize;
+    if start >= value.digits.len() {
+        return None;
+    }
+    let mut digits = value.digits[start..].to_vec();
+    let first = digits.iter().position(|d| *d != 0)?;
+    digits.drain(..first);
+    Some(Dec {
+        neg: false,
+        digits,
+        exp: value.exp,
+    })
+}
+
+fn compare_tails(a: &Option<Dec>, b: &Option<Dec>) -> Ordering {
+    match (a, b) {
+        (None, None) => Ordering::Equal,
+        (Some(_), None) => Ordering::Greater,
+        (None, Some(_)) => Ordering::Less,
+        (Some(left), Some(right)) => cmp_magnitude(left, right),
+    }
+}
+
+fn decrement(digits: &mut [u8]) {
+    let mut i = digits.len();
+    while i > 0 {
+        i -= 1;
+        if digits[i] == 0 {
+            digits[i] = 9;
+        } else {
+            digits[i] -= 1;
+            break;
+        }
+    }
+}
+
 fn extend_zeros(digits: &[u8], count: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(digits.len() + count);
     out.extend_from_slice(digits);
@@ -714,12 +821,24 @@ fn increment(digits: &mut Vec<u8>) {
 /// `ROUND_HALF_EVEN`; trailing zeros produced by a carry are removed until the coefficient
 /// fits the precision (the exponent grows accordingly).
 fn round_coeff(neg: bool, digits: Vec<u8>, exp: i64, prec: usize) -> Dec {
+    round_coeff_sticky(neg, digits, exp, prec, false)
+}
+
+/// `round_coeff` with an additional sticky flag for digits below the retained coefficient
+/// (used by the extreme-exponent window fallback).
+fn round_coeff_sticky(
+    neg: bool,
+    digits: Vec<u8>,
+    exp: i64,
+    prec: usize,
+    extra_sticky: bool,
+) -> Dec {
     if digits.len() <= prec {
         return Dec { neg, digits, exp };
     }
     let drop = digits.len() - prec;
     let round = digits[prec];
-    let sticky = digits[prec + 1..].iter().any(|d| *d != 0);
+    let sticky = extra_sticky || digits[prec + 1..].iter().any(|d| *d != 0);
     let last = digits[prec - 1];
     let round_up = round > 5 || (round == 5 && (sticky || last % 2 == 1));
     let mut kept: Vec<u8> = digits[..prec].to_vec();
@@ -954,5 +1073,146 @@ mod tests {
                 .to_py_string(),
             "0E-12"
         );
+    }
+    #[test]
+    fn extreme_gap_addition_window_matches_python() {
+        // F3 (from REVIEW-2): exponent gaps > 4096 must not be off by x10 and must include the
+        // discarded tails in half-even rounding / borrow decisions.
+        let cases = [
+            (
+                "9e1",
+                "-25e-5000",
+                28,
+                "sub",
+                "90.00000000000000000000000000",
+            ),
+            (
+                "15e-4097",
+                "5e40",
+                28,
+                "add",
+                "5.000000000000000000000000000E+40",
+            ),
+            (
+                "25e-4097",
+                "1234567890123456789012345678901234567890e-999998",
+                40,
+                "add",
+                "2.500000000000000000000000000000000000000E-4096",
+            ),
+            (
+                "10000000000000000000000000000000000000005e-4097",
+                "1e-999998",
+                40,
+                "add",
+                "1.000000000000000000000000000000000000001E-4057",
+            ),
+            (
+                "10000000000000000000000000000000000000005e-4097",
+                "-1e-999998",
+                40,
+                "add",
+                "1.000000000000000000000000000000000000000E-4057",
+            ),
+            (
+                "10000000000000000000000000000000000000005e-4097",
+                "1e-999998",
+                40,
+                "sub",
+                "1.000000000000000000000000000000000000000E-4057",
+            ),
+            (
+                "10000000000000000000000000000000000000005e-4097",
+                "-1e-999998",
+                40,
+                "sub",
+                "1.000000000000000000000000000000000000001E-4057",
+            ),
+            (
+                "1e40",
+                "-1e-5000",
+                28,
+                "add",
+                "1.000000000000000000000000000E+40",
+            ),
+            (
+                "25e40",
+                "25e-4097",
+                40,
+                "add",
+                "2.500000000000000000000000000000000000000E+41",
+            ),
+            (
+                "123456789e-5000",
+                "25e999998",
+                28,
+                "add",
+                "2.500000000000000000000000000E+999999",
+            ),
+            (
+                "123456789012345678901234567890e30",
+                "9e-999999",
+                28,
+                "add",
+                "1.234567890123456789012345679E+59",
+            ),
+            (
+                "-1000000000000000000000000001e1",
+                "9999999999999999999999999999e-5000",
+                40,
+                "sub",
+                "-10000000000000000000000000010.00000000000",
+            ),
+            (
+                "-123456789e-1000",
+                "9e4097",
+                40,
+                "sub",
+                "-9.000000000000000000000000000000000000000E+4097",
+            ),
+            (
+                "123456789e1000",
+                "-9999999999999999999999999999e-999998",
+                28,
+                "sub",
+                "1.234567890000000000000000000E+1008",
+            ),
+            (
+                "123456789012345678901234567890e1000",
+                "1e999998",
+                28,
+                "add",
+                "1.000000000000000000000000000E+999998",
+            ),
+            (
+                "1e-999999",
+                "1000000000000000000000000001e-4096",
+                40,
+                "add",
+                "1.000000000000000000000000001000000000000E-4069",
+            ),
+            (
+                "123456789e4097",
+                "123456789e-4097",
+                28,
+                "add",
+                "1.234567890000000000000000000E+4105",
+            ),
+            (
+                "15e1",
+                "123456789012345678901234567890e4097",
+                40,
+                "add",
+                "1.234567890123456789012345678900000000000E+4126",
+            ),
+        ];
+        for (a, b, prec, op, expected) in cases {
+            let result = if op == "add" {
+                d(a).add(&d(b), prec)
+            } else {
+                d(a).sub(&d(b), prec)
+            };
+            assert_eq!(result.to_py_string(), expected, "{op} {a} {b} p{prec}");
+        }
     }
 }

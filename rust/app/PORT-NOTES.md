@@ -250,20 +250,34 @@ are not claimed here. No commits/pushes by this wave.
   `episode_observe`/`episode_search`/`episode_analyze`/`episode_decide` (buy 0.25) then a final
   answer; DB effect verifies the run row/events (pinned run id `run-episode-run-1`, step id
   `e2000...`, 4 tools, audit/generation) and normalized `memory_exports` paths.
-- Both cases were recorded in staging with `record_original.py`; only the new files were merged
-  into `rust/app-cases` (the existing 62 case files remain byte-identical).
+- `episode-run-review-text-only` (`--steps 1` on a completed 1-session episode
+  `e4000...0004`, seeded via the original API with one wait decision, no review): the scripted
+  review turn returns text only and never calls `episode_submit_review`. Output is batch
+  `status=partial`, `episode_status=completed`, one `review` run with `status=partial`,
+  `errors=["结果与反事实复盘尚未完整保存。"]`, exit 1 — the N1 shared-failures path.
+- `episode-run-zero-decision-text-only` (`--steps 1` on the active `e2000...0002` seed): the
+  scripted decision turn returns text only and never calls `episode_decide`. Output is batch
+  `status=partial`, `episode_status=active`, `generated_steps=0`, `errors=["本轮未执行新决策，
+  保留调查和失败，停止自动推进。"]`, decision run `partial`, exit 1.
+- `episode-create-invalid-cash` (`--initial-cash 0`): fails before any data/calendar call;
+  stdout empty, stderr `错误: initial_cash must be positive and at most 1000000000`, exit 1;
+  DB effect shows the `episode_create` run row `failed` with
+  `{"error":"ValueError","start","end","symbols":["510300"],"source":"akshare"}`.
+- All five cases were recorded in staging with `record_original.py`; only the new files were
+  merged into `rust/app-cases` (the pre-existing 63 case files remain byte-identical).
 
 ### Verification (2026-12-22)
 
-- `app replay --build rust\app\target\debug\qagent.exe`: **63/63 passed, fallback 0.0%
-  (0/63)**. Original Python replay (no `--build`): **63/63 passed**.
+- `app replay --build rust\app\target\debug\qagent.exe`: **66/66 passed, fallback 0.0%
+  (0/66)**. Original Python replay (no `--build`): **66/66 passed**.
 - `cargo test --manifest-path rust/app/Cargo.toml --offline`: **53 passed** (42 unit + 11
   integration); clippy clean; fmt clean (numbers from the run in this wave).
 - N1 fix from the concurrent `qagent-agent`/`qagent-integration` wave (`EpisodeBridge::render_run`
   now receives `&mut failures`, so episode gaps reach the agent and turn the run `partial`) is
-  present in this build's dependency tree; the app replay happy-path run case passes with it.
-  App-level negative cases (review not submitted, zero-step decision round) are **not** added
-  here and remain to be covered by the episode/integration suite.
+  present in this build's dependency tree: `qagent-integration` tests are **2 passed**
+  (`missing_review_submission_propagates_gap_and_marks_partial` plus the full e2e) and the two
+  app negative cases (`review-text-only`, `zero-decision-text-only`) match Python byte-for-byte
+  (stdout/stderr/exit/DB effect).
 
 ### Declared limits / not covered
 
@@ -279,10 +293,9 @@ are not claimed here. No commits/pushes by this wave.
   rejected in Rust with `来源包超过大小上限` before creating the run row.
 - Argparse-owned shapes (missing/extra options, unknown/abbreviated flags, `--`, help,
   non-UTF-8, non-finite `--initial-cash`, invalid `--source` choice) stay on the original CLI.
-- `episode run` negative model paths (model error / decision rejected / review not submitted)
-  and `--stream` are not app-cased; `include_review` is always the CLI default `true`, and
-  `episode run` still has no app case for a completed episode's review round or
-  `--continue-after-partial`.
+- `episode run` still has no app case for a model error, a decision rejected because price/
+  metric data is unavailable, `--continue-after-partial`, `--stream`, or a *successful* review
+  submission; the added review case only covers the unsubmitted-review (N1 partial) path.
 - The fixture uuid/datetime/source patches are deterministic test seams, not the real clock/
   network/evidence archive baseline; `load_default_protocol` relies on the repo/debug resource
   layout (release packaging untested, see REVIEW-3 N10).

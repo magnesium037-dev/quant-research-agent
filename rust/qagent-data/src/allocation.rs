@@ -175,11 +175,13 @@ fn object_push(entries: &mut Vec<(String, PyJson)>, key: &str, value: PyJson) {
 }
 
 /// Fetch one symbol's hfq frame and validate it against the expected sessions.
+type FetchedHistory = (DailyFrame, [bool; 5]);
+
 fn fetch_symbol(
     market: &dyn MarketData,
     symbol: &str,
     expected: &[jiff::civil::Date],
-) -> Result<DailyFrame, DataError> {
+) -> Result<FetchedHistory, DataError> {
     let start = format_date(expected[0]);
     let end = format_date(*expected.last().expect("expected non-empty"));
     let history = market.get_history(symbol, &start, &end, "hfq")?;
@@ -191,7 +193,7 @@ fn fetch_symbol(
     let frame_input = FrameInput::from(&history.frame);
     let expected_input = CalendarInput::from_dates(expected.iter().copied());
     let validated = validate_frame(&frame_input, &expected_input, symbol)?;
-    Ok(validated)
+    Ok((validated, history.integer_columns))
 }
 
 /// `data.get_etf_allocation(now=None)`.
@@ -332,7 +334,7 @@ fn allocation_inner(
     // Fetch all ten universe symbols with at most four worker threads (ThreadPoolExecutor
     // max_workers=4 in the original). Results are consumed in symbol order, so the output
     // is deterministic despite concurrent fetching.
-    let results: Mutex<Vec<(String, Result<DailyFrame, DataError>)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(String, Result<FetchedHistory, DataError>)>> = Mutex::new(Vec::new());
     let queue: Mutex<VecDeque<&'static str>> =
         Mutex::new(ETF_UNIVERSE.iter().map(|(c, _)| *c).collect());
     let worker_count = 4.min(ETF_UNIVERSE.len());
@@ -350,7 +352,7 @@ fn allocation_inner(
         }
     });
     let fetched = results.into_inner().expect("results lock");
-    let mut frames: BTreeMap<String, DailyFrame> = BTreeMap::new();
+    let mut frames: BTreeMap<String, FetchedHistory> = BTreeMap::new();
     let mut failed: BTreeMap<String, DataError> = BTreeMap::new();
     for (symbol, result) in fetched {
         match result {
@@ -382,7 +384,7 @@ fn allocation_inner(
     // (DataFrame column) order.
     let base_date = expected[0];
     let mut momentum_items: Vec<MomentumItem> = Vec::with_capacity(frames.len());
-    for (symbol, frame) in &frames {
+    for (symbol, (frame, _)) in &frames {
         let dates = frame.dates();
         let signal_index = dates
             .iter()
@@ -455,15 +457,24 @@ fn allocation_inner(
         .map(|date| PyJson::Str(format_date(*date)))
         .collect();
     let mut prices_entries: Vec<(String, PyJson)> = Vec::with_capacity(frames.len());
-    for (symbol, frame) in &frames {
+    for (symbol, (frame, integer_columns)) in &frames {
         let rows: Vec<PyJson> = (0..frame.len())
             .map(|row| {
+                // Python `to_numpy().tolist()`: int columns emit JSON ints, float columns
+                // emit floats. Allocation math above still runs on the f64 DailyFrame.
+                let cell = |value: f64, integer: bool| {
+                    if integer && value.is_finite() && value.fract() == 0.0 {
+                        PyJson::Int(value as i128)
+                    } else {
+                        PyJson::Float(value)
+                    }
+                };
                 PyJson::Array(vec![
-                    PyJson::Float(frame.open()[row]),
-                    PyJson::Float(frame.high()[row]),
-                    PyJson::Float(frame.low()[row]),
-                    PyJson::Float(frame.close()[row]),
-                    PyJson::Float(frame.volume()[row]),
+                    cell(frame.open()[row], integer_columns[0]),
+                    cell(frame.high()[row], integer_columns[1]),
+                    cell(frame.low()[row], integer_columns[2]),
+                    cell(frame.close()[row], integer_columns[3]),
+                    cell(frame.volume()[row], integer_columns[4]),
                 ])
             })
             .collect();

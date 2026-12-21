@@ -79,6 +79,9 @@
     "memory-export-seeded-fixture",
     "memory-delete-seeded-fixture",
     "episode-create-fixture",
-    "episode-run-fixture"
+    "episode-run-fixture",
+    "episode-run-review-text-only",
+    "episode-run-zero-decision-text-only",
+    "episode-create-invalid-cash"
   ]
 }

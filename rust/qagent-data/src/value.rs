@@ -801,7 +801,10 @@ fn unicode_decimal_digit(ch: char) -> Option<u32> {
 
 /// Normalize pandas' flexible date forms (`YYYY/M/D`, `YYYY-M-D` non-zero-padded) while
 /// keeping any time part.
-fn normalize_pandas_datetime(text: &str) -> String {
+pub(crate) fn normalize_pandas_datetime(text: &str) -> String {
+    if let Some(normalized) = normalize_month_name_datetime(text) {
+        return normalized;
+    }
     let (date_part, rest) = match text.find(['T', ' ']) {
         Some(index) => (&text[..index], &text[index..]),
         None => (text, ""),
@@ -814,25 +817,126 @@ fn normalize_pandas_date(date: &str) -> Option<String> {
     if date.len() < 6 || !date.is_ascii() {
         return None;
     }
-    let sep = date.as_bytes()[4];
-    if sep != b'-' && sep != b'/' {
-        return None;
-    }
+    let sep_index = date
+        .bytes()
+        .position(|byte| byte == b'-' || byte == b'/')
+        .filter(|_| date.len() >= 6)?;
+    let sep = date.as_bytes()[sep_index];
     let parts: Vec<&str> = date.split(sep as char).collect();
-    if parts.len() != 3 || parts[0].len() != 4 {
-        return None;
-    }
-    if parts
-        .iter()
-        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
     {
         return None;
     }
-    let year = parts[0].parse::<i32>().ok()?;
-    let month = parts[1].parse::<u8>().ok()?;
-    let day = parts[2].parse::<u8>().ok()?;
-    let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
+    if parts[0].len() == 4 {
+        let year = parts[0].parse::<i32>().ok()?;
+        let month = parts[1].parse::<u8>().ok()?;
+        let day = parts[2].parse::<u8>().ok()?;
+        let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
+        return Some(format!("{y:04}-{m:02}-{d:02}"));
+    }
+    // dateutil's ambiguous short-year layout: `MM-DD-YY` by default, but a first field
+    // above 12 is read as the day (`24-01-02` -> 2002-01-24, `02-01-24` -> 2024-02-01).
+    if parts[0].len() > 2 || parts[1].len() > 2 || parts[2].len() != 2 {
+        return None;
+    }
+    let first = parts[0].parse::<u8>().ok()?;
+    let second = parts[1].parse::<u8>().ok()?;
+    let short_year = parts[2].parse::<u8>().ok()?;
+    let year = if short_year <= 68 {
+        2000 + i32::from(short_year)
+    } else {
+        1900 + i32::from(short_year)
+    };
+    let (month, day) = if first > 12 {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let (y, m, d) =
+        crate::time::validate_civil(year, i32::from(month) as u8, i32::from(day) as u8).ok()?;
     Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+/// `Jan 2 2024`, `2 Jan 2024`, `Jan 2, 2024`, `2-Jan-2024`, `2024-Jan-02`, optionally
+/// followed by a time. Returns `YYYY-MM-DD[ rest]`; `None` when the text is not a month-name
+/// date.
+fn normalize_month_name_datetime(text: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let cleaned = text.replace(',', " ");
+    let mut tokens: Vec<String> = Vec::new();
+    for token in cleaned.split_whitespace() {
+        if token.contains('-') && token.chars().any(|ch| ch.is_ascii_alphabetic()) {
+            tokens.extend(
+                token
+                    .split('-')
+                    .filter(|part| !part.is_empty())
+                    .map(str::to_string),
+            );
+        } else {
+            tokens.push(token.to_string());
+        }
+    }
+    // Split off trailing time tokens (they contain ':' or '.'), e.g. `12:00:00+08:00`.
+    let time_start = tokens
+        .iter()
+        .position(|token| token.contains(':') || (token.contains('.') && !token.contains('-')));
+    let time_tokens: Vec<String> = match time_start {
+        Some(index) => tokens.split_off(index),
+        None => Vec::new(),
+    };
+    if tokens.len() != 3 {
+        return None;
+    }
+    let month_index = tokens.iter().position(|token| {
+        let lower = token.to_ascii_lowercase();
+        MONTHS.contains(&lower.as_str())
+    })?;
+    let month = MONTHS
+        .iter()
+        .position(|name| *name == tokens[month_index].to_ascii_lowercase())?
+        + 1;
+    let mut day: Option<u8> = None;
+    let mut year: Option<i32> = None;
+    for (index, token) in tokens.iter().enumerate() {
+        if index == month_index {
+            continue;
+        }
+        if !token.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if token.len() == 4 {
+            year = Some(token.parse::<i32>().ok()?);
+        } else if token.len() <= 2 {
+            let value = token.parse::<u8>().ok()?;
+            if day.is_none() {
+                day = Some(value);
+            } else if year.is_none() {
+                let short = i32::from(value);
+                year = Some(if short <= 68 {
+                    2000 + short
+                } else {
+                    1900 + short
+                });
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        }
+    }
+    let (day, year) = (day?, year?);
+    let (y, m, d) = crate::time::validate_civil(year, month as u8, day).ok()?;
+    let mut out = format!("{y:04}-{m:02}-{d:02}");
+    if !time_tokens.is_empty() {
+        out.push(' ');
+        out.push_str(&time_tokens.join(" "));
+    }
+    Some(out)
 }
 
 fn epoch_nanos_stamp(nanos: i128, position: usize) -> Result<Stamp, DataError> {

@@ -157,51 +157,11 @@ pub fn clean(value: &Json) -> PaperResult<Json> {
             "Out of range float values are not JSON compliant: {token}"
         )));
     }
-    let text = redact_text(&value.dumps());
-    Json::parse(&text).map_err(|error| {
-        PaperError::new(
-            "JSONDecodeError",
-            cpython_json_decode_message(&text, &error),
-        )
-    })
-}
-
-/// Approximate CPython `json.JSONDecodeError` text from serde_json's error, so `clean`'s
-/// redaction failures carry the same message for the common cases (`Invalid \escape`,
-/// `Expecting property name enclosed in double quotes`, ...). Exact parity for every
-/// malformed redaction output is not claimed (documented in PORT-NOTES).
-fn cpython_json_decode_message(text: &str, serde_error: &str) -> String {
-    let (reason, line, column) = match serde_error.rsplit_once(" at line ") {
-        Some((reason, position)) => {
-            let mut parts = position.split(" column ");
-            let line: usize = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
-            let column: usize = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
-            (reason.to_string(), line, column)
-        }
-        None => (serde_error.to_string(), 1, 1),
-    };
-    let char_pos = column.saturating_sub(1);
-    let suffix = format!("line {line} column {column} (char {char_pos})");
-    let lower = reason.to_ascii_lowercase();
-    if lower.starts_with("invalid escape") {
-        format!("Invalid \\escape: {suffix}")
-    } else if lower.starts_with("key must be a string") {
-        format!("Expecting property name enclosed in double quotes: {suffix}")
-    } else if lower.starts_with("expected `:`") {
-        format!("Expecting ':' delimiter: {suffix}")
-    } else if lower.starts_with("expected `,`") || lower.starts_with("expected ident") {
-        format!("Expecting ',' delimiter: {suffix}")
-    } else if lower.starts_with("trailing characters") {
-        format!("Extra data: {suffix}")
-    } else if lower.contains("eof while parsing a string") {
-        let start_char = text.find('"').unwrap_or(0);
-        format!(
-            "Unterminated string starting at: line 1 column {} (char {start_char})",
-            start_char + 1
-        )
-    } else {
-        format!("Expecting value: {suffix}")
-    }
+    // CPython `json.dumps(..., ensure_ascii=False, default=str, allow_nan=False)` uses the
+    // default `, ` / `: ` separators; using them here keeps redaction error columns aligned
+    // with the original. `Json::parse` already renders CPython `JSONDecodeError` text.
+    let text = redact_text(&value.dumps_python_default());
+    Json::parse(&text).map_err(|error| PaperError::new("JSONDecodeError", error))
 }
 
 fn clean_detail(detail: &str) -> PaperResult<String> {
@@ -227,13 +187,22 @@ fn print_output(out: &mut dyn Write, value: &Json) -> PaperResult<()> {
 }
 
 fn report_error(err: &mut dyn Write, error: &PaperError) {
-    // Python would raise again from `clean(detail)` inside the except handler if the detail
-    // itself cannot be cleaned; keep the failure visible without echoing the raw detail.
-    let detail = match clean_detail(&error.cli_detail()) {
-        Ok(text) => text,
-        Err(clean_error) => clean_error.cli_detail(),
-    };
-    let _ = writeln!(err, "错误: {detail}");
+    // Python raises again from `clean(detail)` inside the `except` handler when the detail
+    // itself cannot be cleaned, and the interpreter prints an uncaught traceback whose last
+    // line is `json.decoder.JSONDecodeError: <message>`. The traceback frames cannot be
+    // reproduced here; the exception line matches (known difference, PORT-NOTES).
+    match clean_detail(&error.cli_detail()) {
+        Ok(detail) => {
+            let _ = writeln!(err, "错误: {detail}");
+        }
+        Err(clean_error) => {
+            let _ = writeln!(
+                err,
+                "json.decoder.JSONDecodeError: {}",
+                clean_error.message()
+            );
+        }
+    }
 }
 
 /// Runtime dependencies for the `paper` commands: the data provider (when a create reaches

@@ -130,20 +130,9 @@ pub fn run_session(
         ]));
         let after = backend.status_session(home, session_id)?;
         let last_step = truthy_or_empty(attribute_get(&after, "last_step")?.cloned());
-        // `last_step.get(...)` raises AttributeError for a truthy non-dict `last_step`.
-        let advanced_flag = match attribute_get(&last_step, "advanced")? {
-            Some(value) => value.truthy(),
-            None => true,
-        };
+        // `generation = last_step.get("generation") or {}` is evaluated unconditionally, so a
+        // truthy non-dict `last_step` raises AttributeError before the `and` chain below.
         let generation = truthy_or_empty(attribute_get(&last_step, "generation")?.cloned());
-        let generation_ok = if !generation.truthy() {
-            true
-        } else {
-            match attribute_get(&generation, "run_id")? {
-                Some(run_id) => run_id.py_eq(&Json::str(reply.run_id.clone())),
-                None => false,
-            }
-        };
         let before_as_of = match attribute_get(&before, "observation")? {
             Some(observation) => attribute_get(observation, "as_of")?.cloned(),
             None => None,
@@ -157,7 +146,26 @@ pub fn run_session(
             (None, None) => false,
             _ => true,
         };
-        let advanced = as_of_changed && advanced_flag && generation_ok;
+        // Python `and` short-circuit: `last_step.get("advanced", True)` is only evaluated when
+        // `as_of_changed` is true, and `generation.get("run_id")` only when that flag is true.
+        let advanced = if !as_of_changed {
+            false
+        } else {
+            let advanced_flag = match attribute_get(&last_step, "advanced")? {
+                Some(value) => value.truthy(),
+                None => true,
+            };
+            if !advanced_flag {
+                false
+            } else if !generation.truthy() {
+                true
+            } else {
+                match attribute_get(&generation, "run_id")? {
+                    Some(run_id) => run_id.py_eq(&Json::str(reply.run_id.clone())),
+                    None => false,
+                }
+            }
+        };
         if !advanced {
             errors.push(
                 "Agent did not advance the paper account; stopped without inventing a decision."

@@ -63,6 +63,7 @@ CASES = [
     "parse_history",
     "alloc_rebalance",
     "alloc_wait",
+    "alloc_integer_history",
     "alloc_short_week",
     "alloc_snapshot",
     "alloc_snapshot_changed",
@@ -147,6 +148,10 @@ CASES = [
     "calendar_malformed_illegal_char",
     "calendar_malformed_undefined",
     "calendar_malformed_wrong_dispatch",
+    "parse_history_month_names",
+    "parse_history_short_years",
+    "parse_history_short_years_mdy",
+    "parse_history_bound_month_names",
 ]
 
 
@@ -589,6 +594,31 @@ def case_alloc_rebalance():
 
 def case_alloc_wait():
     return run_allocation(datetime.datetime(2026, 9, 23, 18, tzinfo=MARKET_TZ), lambda m: None)
+
+
+def case_alloc_integer_history():
+    def configure(market):
+        slopes = {symbol: -1 for symbol in data.ETF_UNIVERSE}
+        slopes.update({"513100": 10, "512480": 8, "510500": 6})
+        calendar = market.calendar
+        frames = {}
+        for symbol in data.ETF_UNIVERSE:
+            values = [100 + slopes[symbol] * index for index in range(len(calendar))]
+            frames[symbol] = pd.DataFrame(
+                {
+                    "Open": values,
+                    "High": [value + 1 for value in values],
+                    "Low": [value - 1 for value in values],
+                    "Close": values,
+                    "Volume": [1000 + index for index in range(len(calendar))],
+                },
+                index=calendar,
+            )
+        market.frames = frames
+
+    return run_allocation(
+        datetime.datetime(2026, 9, 21, 18, tzinfo=MARKET_TZ), configure
+    )
 
 
 def case_alloc_short_week():
@@ -1312,6 +1342,49 @@ def case_calendar_malformed_undefined():
 
 def case_calendar_malformed_wrong_dispatch():
     return _calendar_payload_case("AAAA")
+
+
+def case_parse_history_month_names():
+    return _parse_history_case(
+        [
+            ["Jan 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["Jan 3 2024", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_short_years():
+    return _parse_history_case(
+        [
+            ["24-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["24-01-03", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2002-01-01",
+        "2003-12-31",
+    )
+
+
+def case_parse_history_short_years_mdy():
+    return _parse_history_case(
+        [
+            ["02-01-24", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["12-31-24", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-12-31",
+    )
+
+
+def case_parse_history_bound_month_names():
+    payload = [["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"]]
+    bounds = [
+        ("Jan 2 2024", "Jan 3 2024"),
+        ("2-Jan-2024", "3-Jan-2024"),
+        ("Jan 1 2024", "Jan 5 2024"),
+    ]
+    return [_parse_history_case(payload, start, end) for start, end in bounds]
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

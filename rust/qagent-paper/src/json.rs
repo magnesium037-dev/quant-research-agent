@@ -72,26 +72,27 @@ impl Json {
         Json::Object(entries)
     }
 
-    /// Parse JSON text the way the state loader needs: insertion order preserved, integer
-    /// tokens vs float tokens distinguished. Non-standard tokens (`NaN`) are rejected here
-    /// (the crate never writes them into state with `allow_nan=False`).
+    /// Python `json.loads`-compatible parse: insertion order preserved (duplicate keys keep
+    /// the first position and last value), integer vs float tokens distinguished, and the
+    /// bare `NaN` / `Infinity` / `-Infinity` tokens accepted. Strings are parsed literally:
+    /// a legitimate `"\u0001__DSH_PY_NAN__\u0001"` stays a string (no in-band sentinels).
+    /// Errors use CPython `JSONDecodeError` text (`reason: line L column C (char P)`).
     pub fn parse(text: &str) -> Result<Json, String> {
-        // Python `json.loads` accepts the bare tokens `NaN`, `Infinity` and `-Infinity`.
-        // serde_json does not, so those tokens are swapped for sentinel strings outside
-        // string literals, parsed, and restored to `Float` values afterwards.
-        let prepared = prepare_python_tokens(text);
-        let value: serde_json::Value =
-            serde_json::from_str(&prepared).map_err(|e| e.to_string())?;
-        let mut out = Json::Null;
-        convert_value(&value, &mut out)?;
-        restore_python_tokens(&mut out);
-        Ok(out)
+        parse_python_json(text)
     }
 
     /// Compact `json.dumps(..., ensure_ascii=False)` text in insertion order.
     pub fn dumps(&self) -> String {
         let mut out = String::new();
         write_value(self, &mut out, WriterMode::Compact);
+        out
+    }
+
+    /// `json.dumps(..., ensure_ascii=False)` with CPython's *default* separators `, ` / `: `
+    /// (used by `agent.clean` before redaction so error columns match the original).
+    pub fn dumps_python_default(&self) -> String {
+        let mut out = String::new();
+        write_value(self, &mut out, WriterMode::Default);
         out
     }
 
@@ -325,88 +326,345 @@ fn convert_value(value: &serde_json::Value, out: &mut Json) -> Result<(), String
     Ok(())
 }
 
-const NAN_SENTINEL: &str = "\u{1}__DSH_PY_NAN__\u{1}";
-const INF_SENTINEL: &str = "\u{1}__DSH_PY_INF__\u{1}";
-const NEG_INF_SENTINEL: &str = "\u{1}__DSH_PY_NEGINF__\u{1}";
-
-/// Replace bare `NaN`/`Infinity`/`-Infinity` tokens outside strings with sentinel strings so
-/// `serde_json` can parse Python's lax float tokens.
-fn prepare_python_tokens(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.char_indices().peekable();
-    let mut in_string = false;
-    while let Some((index, ch)) = chars.next() {
-        if in_string {
-            out.push(ch);
-            if ch == '\\' {
-                if let Some((_, escaped)) = chars.next() {
-                    out.push(escaped);
-                }
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            out.push('"');
-            continue;
-        }
-        let rest = &text[index..];
-        if rest.starts_with("-Infinity") {
-            out.push_str(NEG_INF_SENTINEL);
-            for _ in 0..("-Infinity".len() - 1) {
-                chars.next();
-            }
-            continue;
-        }
-        if rest.starts_with("Infinity") {
-            out.push_str(INF_SENTINEL);
-            for _ in 0..("Infinity".len() - 1) {
-                chars.next();
-            }
-            continue;
-        }
-        if rest.starts_with("NaN") {
-            out.push_str(NAN_SENTINEL);
-            for _ in 0..("NaN".len() - 1) {
-                chars.next();
-            }
-            continue;
-        }
-        out.push(ch);
-    }
-    out
+/// Hand-written Python-JSON parser: no in-band sentinels, so strings that merely look like a
+/// sentinel are preserved verbatim while bare `NaN`/`Infinity`/`-Infinity` tokens become
+/// non-finite `Float`s. Errors are rendered with CPython `JSONDecodeError` positions.
+struct JsonParser<'a> {
+    text: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+    depth: usize,
 }
 
-fn restore_python_tokens(value: &mut Json) {
-    match value {
-        Json::Str(text) => {
-            if text == NAN_SENTINEL {
-                *value = Json::Float(f64::NAN);
-            } else if text == INF_SENTINEL {
-                *value = Json::Float(f64::INFINITY);
-            } else if text == NEG_INF_SENTINEL {
-                *value = Json::Float(f64::NEG_INFINITY);
-            }
+impl<'a> JsonParser<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            text,
+            bytes: text.as_bytes(),
+            pos: 0,
+            depth: 0,
         }
-        Json::Array(items) => {
-            for item in items {
-                restore_python_tokens(item);
-            }
-        }
-        Json::Object(entries) => {
-            for (_, item) in entries {
-                restore_python_tokens(item);
-            }
-        }
-        _ => {}
     }
+
+    fn error_at(&self, pos: usize, reason: &str) -> String {
+        let mut line = 1usize;
+        let mut column = 1usize;
+        let mut char_pos = 0usize;
+        for (offset, ch) in self.text.char_indices() {
+            if offset >= pos {
+                break;
+            }
+            char_pos += 1;
+            if ch == '\n' {
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
+            }
+        }
+        format!("{reason}: line {line} column {column} (char {char_pos})")
+    }
+
+    fn err(&self, reason: &str) -> String {
+        self.error_at(self.pos, reason)
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len()
+            && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r')
+        {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn rest(&self) -> &'a str {
+        &self.text[self.pos..]
+    }
+
+    fn parse_value(&mut self) -> Result<Json, String> {
+        self.skip_ws();
+        let Some(byte) = self.peek() else {
+            return Err(self.err("Expecting value"));
+        };
+        match byte {
+            b'{' => self.parse_object(),
+            b'[' => self.parse_array(),
+            b'"' => Ok(Json::Str(self.parse_string()?)),
+            b't' if self.rest().starts_with("true") => {
+                self.pos += 4;
+                Ok(Json::Bool(true))
+            }
+            b'f' if self.rest().starts_with("false") => {
+                self.pos += 5;
+                Ok(Json::Bool(false))
+            }
+            b'n' if self.rest().starts_with("null") => {
+                self.pos += 4;
+                Ok(Json::Null)
+            }
+            b'N' if self.rest().starts_with("NaN") => {
+                self.pos += 3;
+                Ok(Json::Float(f64::NAN))
+            }
+            b'I' if self.rest().starts_with("Infinity") => {
+                self.pos += 8;
+                Ok(Json::Float(f64::INFINITY))
+            }
+            b'-' if self.rest().starts_with("-Infinity") => {
+                self.pos += 9;
+                Ok(Json::Float(f64::NEG_INFINITY))
+            }
+            b'-' | b'0'..=b'9' => self.parse_number(),
+            _ => Err(self.err("Expecting value")),
+        }
+    }
+
+    fn parse_object(&mut self) -> Result<Json, String> {
+        self.depth += 1;
+        if self.depth > 1500 {
+            return Err(self.err("maximum recursion depth exceeded"));
+        }
+        self.pos += 1; // '{'
+        let mut entries: Vec<(String, Json)> = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(Json::Object(entries));
+        }
+        loop {
+            self.skip_ws();
+            if self.peek() != Some(b'"') {
+                return Err(self.err("Expecting property name enclosed in double quotes"));
+            }
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.peek() != Some(b':') {
+                return Err(self.err("Expecting ':' delimiter"));
+            }
+            self.pos += 1;
+            let value = self.parse_value()?;
+            // Python dict semantics: duplicate keys keep the first insertion position and
+            // the last value.
+            if let Some(existing) = entries.iter_mut().find(|(existing, _)| existing == &key) {
+                existing.1 = value;
+            } else {
+                entries.push((key, value));
+            }
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b'}') => {
+                    self.pos += 1;
+                    self.depth -= 1;
+                    return Ok(Json::Object(entries));
+                }
+                _ => return Err(self.err("Expecting ',' delimiter")),
+            }
+        }
+    }
+
+    fn parse_array(&mut self) -> Result<Json, String> {
+        self.depth += 1;
+        if self.depth > 1500 {
+            return Err(self.err("maximum recursion depth exceeded"));
+        }
+        self.pos += 1; // '['
+        let mut items: Vec<Json> = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(Json::Array(items));
+        }
+        loop {
+            let value = self.parse_value()?;
+            items.push(value);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b']') => {
+                    self.pos += 1;
+                    self.depth -= 1;
+                    return Ok(Json::Array(items));
+                }
+                _ => return Err(self.err("Expecting ',' delimiter")),
+            }
+        }
+    }
+
+    fn parse_string(&mut self) -> Result<String, String> {
+        let start = self.pos;
+        self.pos += 1; // opening quote
+        let mut out = String::new();
+        loop {
+            let Some(byte) = self.peek() else {
+                return Err(self.error_at(start, "Unterminated string starting at"));
+            };
+            match byte {
+                b'"' => {
+                    self.pos += 1;
+                    return Ok(out);
+                }
+                b'\\' => {
+                    let escape_pos = self.pos;
+                    self.pos += 1;
+                    let Some(escaped) = self.peek() else {
+                        return Err(self.error_at(start, "Unterminated string starting at"));
+                    };
+                    self.pos += 1;
+                    match escaped {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{0008}'),
+                        b'f' => out.push('\u{000c}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let mut code = self.parse_hex4(escape_pos)?;
+                            if (0xD800..=0xDBFF).contains(&code) {
+                                // Surrogate pair `\uD83D\uDE00`; lone surrogates become U+FFFD
+                                // (Python keeps lone surrogates in str; Rust `String` cannot).
+                                if self.rest().starts_with("\\u") {
+                                    let low_pos = self.pos;
+                                    self.pos += 2;
+                                    let low = self.parse_hex4(low_pos)?;
+                                    if (0xDC00..=0xDFFF).contains(&low) {
+                                        code = 0x1_0000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                    } else {
+                                        out.push('\u{FFFD}');
+                                        code = low;
+                                    }
+                                } else {
+                                    out.push('\u{FFFD}');
+                                    continue;
+                                }
+                            } else if (0xDC00..=0xDFFF).contains(&code) {
+                                out.push('\u{FFFD}');
+                                continue;
+                            }
+                            out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                        }
+                        _ => return Err(self.error_at(escape_pos, "Invalid \\escape")),
+                    }
+                }
+                c if c < 0x20 => {
+                    return Err(self.error_at(self.pos, "Invalid control character at"));
+                }
+                _ => {
+                    let ch = self.rest().chars().next().unwrap_or('\u{FFFD}');
+                    out.push(ch);
+                    self.pos += ch.len_utf8();
+                }
+            }
+        }
+    }
+
+    fn parse_hex4(&mut self, escape_pos: usize) -> Result<u32, String> {
+        let mut value = 0u32;
+        for _ in 0..4 {
+            let Some(byte) = self.peek() else {
+                return Err(self.error_at(escape_pos, "Invalid \\uXXXX escape"));
+            };
+            let digit = match byte {
+                b'0'..=b'9' => byte - b'0',
+                b'a'..=b'f' => byte - b'a' + 10,
+                b'A'..=b'F' => byte - b'A' + 10,
+                _ => return Err(self.error_at(escape_pos, "Invalid \\uXXXX escape")),
+            };
+            value = value * 16 + u32::from(digit);
+            self.pos += 1;
+        }
+        Ok(value)
+    }
+
+    fn parse_number(&mut self) -> Result<Json, String> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err(self.err("Expecting value")),
+        }
+        let mut is_float = false;
+        if self.peek() == Some(b'.') {
+            is_float = true;
+            self.pos += 1;
+            let digits_start = self.pos;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == digits_start {
+                return Err(self.err("Expecting value"));
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            is_float = true;
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            let digits_start = self.pos;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == digits_start {
+                return Err(self.err("Expecting value"));
+            }
+        }
+        let token = &self.text[start..self.pos];
+        if is_float {
+            let value: f64 = token.parse().unwrap_or_else(|_| {
+                if token.starts_with('-') {
+                    f64::NEG_INFINITY
+                } else {
+                    f64::INFINITY
+                }
+            });
+            Ok(Json::Float(value))
+        } else {
+            let negative = token.starts_with('-');
+            let body = token.trim_start_matches('-').trim_start_matches('0');
+            let body = if body.is_empty() { "0" } else { body };
+            Ok(Json::Int(if negative && body != "0" {
+                format!("-{body}")
+            } else {
+                body.to_string()
+            }))
+        }
+    }
+}
+
+fn parse_python_json(text: &str) -> Result<Json, String> {
+    let mut parser = JsonParser::new(text);
+    let value = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos < parser.bytes.len() {
+        return Err(parser.error_at(parser.pos, "Extra data"));
+    }
+    Ok(value)
 }
 
 enum WriterMode {
     Compact,
     Canonical,
+    Default,
 }
 
 fn write_value(value: &Json, out: &mut String, mode: WriterMode) {
@@ -421,7 +679,11 @@ fn write_value(value: &Json, out: &mut String, mode: WriterMode) {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
-                    out.push(',');
+                    if matches!(mode, WriterMode::Default) {
+                        out.push_str(", ");
+                    } else {
+                        out.push(',');
+                    }
                 }
                 write_value(
                     item,
@@ -429,6 +691,7 @@ fn write_value(value: &Json, out: &mut String, mode: WriterMode) {
                     match mode {
                         WriterMode::Compact => WriterMode::Compact,
                         WriterMode::Canonical => WriterMode::Canonical,
+                        WriterMode::Default => WriterMode::Default,
                     },
                 );
             }
@@ -442,16 +705,25 @@ fn write_value(value: &Json, out: &mut String, mode: WriterMode) {
             }
             for (index, (key, value)) in ordered.iter().enumerate() {
                 if index > 0 {
-                    out.push(',');
+                    if matches!(mode, WriterMode::Default) {
+                        out.push_str(", ");
+                    } else {
+                        out.push(',');
+                    }
                 }
                 write_python_string(key, out);
-                out.push(':');
+                if matches!(mode, WriterMode::Default) {
+                    out.push_str(": ");
+                } else {
+                    out.push(':');
+                }
                 write_value(
                     value,
                     out,
                     match mode {
                         WriterMode::Compact => WriterMode::Compact,
                         WriterMode::Canonical => WriterMode::Canonical,
+                        WriterMode::Default => WriterMode::Default,
                     },
                 );
             }
@@ -566,5 +838,57 @@ mod tests {
             value.pretty(),
             "{\n  \"b\": [\n    1.0,\n    2\n  ],\n  \"a\": \"中文\\\"x\\n\"\n}"
         );
+    }
+    #[test]
+    fn python_nonfinite_tokens_and_sentinel_like_strings_are_distinct() {
+        // F1/F2: bare tokens parse as non-finite floats without in-band sentinels; strings that
+        // look exactly like the old U+0001 sentinels stay strings.
+        let parsed = Json::parse(
+            r#"{"nan":NaN,"inf":Infinity,"ninf":-Infinity,"s":"\u0001__DSH_PY_NAN__\u0001","i":"\u0001__DSH_PY_INF__\u0001","ni":"\u0001__DSH_PY_NEGINF__\u0001"}"#,
+        )
+        .unwrap();
+        assert!(matches!(parsed.get("nan"), Some(Json::Float(v)) if v.is_nan()));
+        assert_eq!(parsed.get("inf"), Some(&Json::Float(f64::INFINITY)));
+        assert_eq!(parsed.get("ninf"), Some(&Json::Float(f64::NEG_INFINITY)));
+        assert_eq!(parsed.get_str("s"), Some("\u{1}__DSH_PY_NAN__\u{1}"));
+        assert_eq!(parsed.get_str("i"), Some("\u{1}__DSH_PY_INF__\u{1}"));
+        assert_eq!(parsed.get_str("ni"), Some("\u{1}__DSH_PY_NEGINF__\u{1}"));
+        for token in [
+            "{\"x\":NaN}",
+            "{\"x\":Infinity}",
+            "{\"x\":-Infinity}",
+            "[NaN]",
+        ] {
+            assert!(Json::parse(token).is_ok(), "{token}");
+        }
+        let duplicated = Json::parse(r#"{"a":1,"b":2,"a":3}"#).unwrap();
+        assert_eq!(duplicated.dumps(), r#"{"a":3,"b":2}"#);
+        assert_eq!(
+            Json::parse("{[]k[]:[]}").unwrap_err(),
+            "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+        );
+        assert_eq!(
+            Json::parse(r#"{"k": "v \[X] z"}"#).unwrap_err(),
+            "Invalid \\escape: line 1 column 10 (char 9)"
+        );
+        assert_eq!(
+            Json::parse("{} x").unwrap_err(),
+            "Extra data: line 1 column 4 (char 3)"
+        );
+        assert_eq!(
+            Json::parse("").unwrap_err(),
+            "Expecting value: line 1 column 1 (char 0)"
+        );
+        let value = Json::object(vec![
+            ("a", Json::int(1)),
+            ("b", Json::array(vec![Json::int(1), Json::int(2)])),
+        ]);
+        assert_eq!(value.dumps_python_default(), r#"{"a": 1, "b": [1, 2]}"#);
+        assert_eq!(value.dumps(), r#"{"a":1,"b":[1,2]}"#);
+        assert_eq!(
+            Json::parse(r#""\u4e2d\u6587\ud83d\ude00""#).unwrap(),
+            Json::Str("中文😀".to_string())
+        );
+        assert!(Json::parse("\"a\nb\"").is_err());
     }
 }

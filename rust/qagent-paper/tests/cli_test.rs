@@ -9,10 +9,16 @@ use std::sync::Arc;
 
 use common::{at, base_calendar, base_histories, num, session_id, text, FixedToday};
 use qagent_paper::{
-    clean, create_session, dispatch_with_ledger, get_trajectory, resolve_path, step_session,
-    CliDeps, CreateOptions, FixtureProvider, Json, PaperError, ResearchReply, ScriptedBackend,
-    StepOptions, StoreLedger, RESEARCH_PROMPT, SYMBOLS,
+    clean, create_session, dispatch_with_ledger, get_trajectory, resolve_path, status_session,
+    step_session, CliDeps, CreateOptions, FixtureProvider, Json, PaperError, ResearchReply,
+    ScriptedBackend, StepOptions, StoreLedger, RESEARCH_PROMPT, SYMBOLS,
 };
+
+static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn env_guard() -> std::sync::MutexGuard<'static, ()> {
+    ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 fn new_ledger(home: &Path, counter: Arc<AtomicUsize>) -> StoreLedger {
     let ids = move || format!("{:031x}{:x}", 0u128, counter.fetch_add(1, Ordering::SeqCst));
@@ -56,6 +62,7 @@ fn create_injected(home: &Path, sid: &str, start: &str, end: &str) {
 
 #[test]
 fn explicit_tencent_history_source_and_run_history() {
+    let _env = env_guard();
     let home = common::temp_home("cli-tencent");
     let histories = base_histories("Tencent Finance/web.ifzq.gtimg.cn/hfqday");
     let provider = FixtureProvider::new(base_calendar(), histories);
@@ -168,6 +175,7 @@ fn explicit_tencent_history_source_and_run_history() {
 
 #[test]
 fn failed_creation_remains_in_run_history() {
+    let _env = env_guard();
     let home = common::temp_home("cli-failed");
     let histories = base_histories("AKShare/fund_etf_hist_em");
     let mut provider = FixtureProvider::new(base_calendar(), histories);
@@ -213,6 +221,7 @@ fn failed_creation_remains_in_run_history() {
 
 #[test]
 fn list_and_export_report_actual_item_count_and_clean_output() {
+    let _env = env_guard();
     let home = common::temp_home("cli-export");
     let sid = session_id(0x24);
     create_injected(&home, &sid, "2024-01-01", "2024-01-02");
@@ -288,6 +297,7 @@ fn list_and_export_report_actual_item_count_and_clean_output() {
 
 #[test]
 fn partial_agent_batch_returns_nonzero_and_passes_steps() {
+    let _env = env_guard();
     let home = common::temp_home("cli-run");
     let sid = session_id(0x25);
     create_injected(&home, &sid, "2024-01-01", "2024-01-02");
@@ -379,6 +389,7 @@ fn partial_agent_batch_returns_nonzero_and_passes_steps() {
 
 #[test]
 fn cli_step_redacts_outputs_but_persists_the_public_summary() {
+    let _env = env_guard();
     let home = common::temp_home("cli-step");
     let sid = session_id(0x26);
     create_injected(&home, &sid, "2024-01-01", "2024-01-02");
@@ -440,6 +451,7 @@ fn cli_output_rejects_nonfinite_account_view_without_leaking_or_rewriting_state(
     // Infinity. The original CLI's `clean` -> `json.dumps(allow_nan=False)` raises
     // `ValueError: Out of range float values are not JSON compliant: inf`; the state file is
     // untouched and nothing non-finite is printed.
+    let _env = env_guard();
     let home = common::temp_home("cli-nonfinite");
     let sid = session_id(0x27);
     create_injected(&home, &sid, "2024-01-01", "2024-01-02");
@@ -477,4 +489,62 @@ fn cli_output_rejects_nonfinite_account_view_without_leaking_or_rewriting_state(
     // A CLI create whose public result contains Infinity (initial_cash tiny-cash accounting
     // here is finite; `--initial-cash` is float so this path is covered by the direct API).
     let _ = (path, text);
+}
+
+#[test]
+fn clean_failure_text_uses_cpython_messages_and_traceback_final_line() {
+    let _env = env_guard();
+    let home = common::temp_home("cli-clean-fail");
+    let sid = session_id(0x28);
+    create_injected(&home, &sid, "2024-01-01", "2024-01-02");
+    let mut ledger = new_ledger(&home, Arc::new(AtomicUsize::new(500)));
+    let mut deps = CliDeps::default();
+    // A quote in the env secret breaks the structural JSON quotes inside `clean` (spaced
+    // CPython serialization). The first clean fails with JSONDecodeError; `cli.main`'s except
+    // handler calls clean(detail) again, which also fails: Python prints an uncaught traceback
+    // whose final line is `json.decoder.JSONDecodeError: Expecting value: line 1 column 1
+    // (char 0)`. Rust emits that final line (traceback frames are not reproduced).
+    std::env::set_var("LLM_API_KEY", "\"");
+    let (code, stdout, stderr) = run(
+        &home,
+        &["step", &sid, "--action", "hold", "--summary", "a\"b"],
+        &mut deps,
+        &mut ledger,
+    );
+    std::env::remove_var("LLM_API_KEY");
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty());
+    // Python: after `[REDACTED]` the next char is `R` -> Expecting value at column 2 (char 1).
+    assert_eq!(
+        stderr,
+        "json.decoder.JSONDecodeError: Expecting value: line 1 column 2 (char 1)\n"
+    );
+    // The step itself was saved before output cleaning failed.
+    assert_eq!(
+        at(&status_session(&home, &sid).unwrap(), &["completed_steps"]).as_i64(),
+        Some(1)
+    );
+    // A literal `\n` (backslash + n) secret leaves an invalid escape (`\[`) at the CPython
+    // spaced-text column; the first clean fails, the detail itself cleans fine -> 错误: <msg>.
+    std::env::set_var("LLM_API_KEY", "\\n");
+    // Persist a summary containing the literal `\n` (backslash + n) so the later status
+    // output contains the invalid escape after redaction.
+    let (code, _, _) = run(
+        &home,
+        &["step", &sid, "--action", "hold", "--summary", "a\\nb"],
+        &mut deps,
+        &mut ledger,
+    );
+    assert_eq!(code, 1);
+    let public = status_session(&home, &sid).unwrap();
+    let expected = clean(&public).unwrap_err();
+    let (code, stdout, stderr) = run(&home, &["status", &sid], &mut deps, &mut ledger);
+    std::env::remove_var("LLM_API_KEY");
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty());
+    assert_eq!(stderr, format!("错误: {}\n", expected.message()));
+    assert_eq!(expected.class_name(), "JSONDecodeError");
+    assert!(expected
+        .message()
+        .starts_with("Invalid \\escape: line 1 column "));
 }

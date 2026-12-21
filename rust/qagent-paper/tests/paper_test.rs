@@ -1,5 +1,6 @@
 //! `tests/test_paper.py` + `tests/test_paper_provenance.py` scenarios at the typed Rust API.
 
+#![allow(clippy::all)]
 mod common;
 
 use std::fs;
@@ -9,9 +10,9 @@ use common::{
     short_histories, switch_histories, text, FixedToday,
 };
 use qagent_paper::{
-    create_session, get_trajectory, list_sessions, status_session, step_request, step_session,
-    ActionInput, AuditContext, CaseIdsInput, CashValue, CreateOptions, FixtureProvider,
-    HistorySource, Json, StepOptions, StepRequest, SummaryInput, SYMBOLS,
+    clean, create_session, get_trajectory, list_sessions, status_session, step_request,
+    step_session, ActionInput, AuditContext, CaseIdsInput, CashValue, CreateOptions,
+    FixtureProvider, HistorySource, Json, StepOptions, StepRequest, SummaryInput, SYMBOLS,
 };
 
 fn create_injected(
@@ -1403,4 +1404,162 @@ fn rehashed_hand_edited_state_contract() {
         .unwrap()
         .get("extra")
         .is_some());
+}
+
+fn replace_key(value: &mut Json, key: &str, new_value: Json) {
+    if let Json::Object(entries) = value {
+        if let Some(entry) = entries.iter_mut().find(|(existing, _)| existing == key) {
+            entry.1 = new_value;
+        } else {
+            entries.push((key.to_string(), new_value));
+        }
+    }
+}
+
+#[test]
+#[allow(clippy::collapsible_if)]
+fn sentinel_like_summaries_and_python_nonfinite_tokens() {
+    // F2: legitimate strings equal to the old in-band sentinels stay strings through step,
+    // status, trajectory, export clean and reload (no non-finite conversion).
+    let home = common::temp_home("sentinels");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x48);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-05",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let sentinels = [
+        "\u{1}__DSH_PY_NAN__\u{1}",
+        "\u{1}__DSH_PY_INF__\u{1}",
+        "\u{1}__DSH_PY_NEGINF__\u{1}",
+    ];
+    for sentinel in sentinels {
+        step_session(&home, &id, "hold", sentinel, None, &StepOptions::default()).unwrap();
+    }
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(
+        at(&status, &["last_step", "decision_summary"]).as_str(),
+        Some(sentinels[2])
+    );
+    let trajectory = get_trajectory(&home, &id, 20).unwrap();
+    assert_eq!(
+        trajectory.get("items").unwrap().as_array().unwrap().len(),
+        3
+    );
+    clean(&status).expect("clean must accept the sentinel strings as strings");
+    clean(&trajectory).unwrap();
+    let state_text = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    assert!(
+        state_text.contains("\\u0001__DSH_PY_NAN__\\u0001")
+            || state_text.contains("\u{1}__DSH_PY_NAN__\u{1}")
+    );
+    // Reload after a restart (status already reloads); another hold keeps them as strings.
+    let held = step_session(
+        &home,
+        &id,
+        "hold",
+        sentinels[0],
+        None,
+        &StepOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        at(&held, &["last_step", "decision_summary"]).as_str(),
+        Some(sentinels[0])
+    );
+    assert_eq!(held.get("attempt_count").unwrap().as_i64(), Some(4));
+
+    // F1: Python-legal bare NaN/Infinity tokens load; list/status/step/export follow Python.
+    let path = home.join("paper").join(format!("{id}.json"));
+    let backup = fs::read_to_string(&path).unwrap();
+    // (a) trajectory row with NaN: list succeeds; status/step/clean fail with the non-finite text.
+    let mut state = Json::parse(&backup).unwrap();
+    replace_key(
+        &mut state,
+        "trajectory",
+        Json::Array(vec![Json::Object(vec![
+            ("attempt".to_string(), Json::int(1)),
+            ("step".to_string(), Json::int(1)),
+            ("decision_summary".to_string(), Json::str("x")),
+            ("weird".to_string(), Json::float(f64::NAN)),
+        ])]),
+    );
+    fs::write(&path, state.dumps()).unwrap();
+    assert_eq!(list_sessions(&home).unwrap().as_array().unwrap().len(), 1);
+    let nan_status = status_session(&home, &id).unwrap();
+    assert_eq!(
+        clean(&nan_status).unwrap_err().message(),
+        "Out of range float values are not JSON compliant: nan"
+    );
+    let nan_error =
+        step_session(&home, &id, "hold", "x", None, &StepOptions::default()).unwrap_err();
+    assert_eq!(
+        nan_error.message(),
+        "Out of range float values are not JSON compliant: nan"
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        state.dumps(),
+        "state unchanged on failed save"
+    );
+    assert!(
+        get_trajectory(&home, &id, 20).is_ok(),
+        "trajectory loads; only clean rejects it"
+    );
+
+    // (b) account.cash = Infinity: status/step raise Expected a finite number; export/list work.
+    let mut state = Json::parse(&backup).unwrap();
+    if let Json::Object(entries) = &mut state {
+        if let Some((_, account)) = entries.iter_mut().find(|(key, _)| key == "account") {
+            replace_key(account, "cash", Json::float(f64::INFINITY));
+        }
+    }
+    fs::write(&path, state.dumps()).unwrap();
+    let inf_error = status_session(&home, &id).unwrap_err();
+    assert_eq!(inf_error.message(), "Expected a finite number");
+    let step_error =
+        step_session(&home, &id, "hold", "x", None, &StepOptions::default()).unwrap_err();
+    assert_eq!(step_error.message(), "Expected a finite number");
+    assert_eq!(list_sessions(&home).unwrap().as_array().unwrap().len(), 1);
+    assert!(get_trajectory(&home, &id, 20).is_ok());
+
+    // (c) snapshot price = Infinity: digest allow_nan=False fails in Python -> unavailable;
+    // list skips the session and export/status report unavailable or invalid.
+    let mut state = Json::parse(&backup).unwrap();
+    if let Json::Object(entries) = &mut state {
+        if let Some((_, snapshot)) = entries.iter_mut().find(|(key, _)| key == "snapshot") {
+            if let Json::Object(snapshot_entries) = snapshot {
+                if let Some((_, prices)) =
+                    snapshot_entries.iter_mut().find(|(key, _)| key == "prices")
+                {
+                    if let Json::Object(price_entries) = prices {
+                        if let Some((_, rows)) =
+                            price_entries.iter_mut().find(|(key, _)| key == SYMBOLS[0])
+                        {
+                            if let Json::Array(rows) = rows {
+                                if let Json::Array(cells) = &mut rows[0] {
+                                    cells[0] = Json::float(f64::INFINITY);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fs::write(&path, state.dumps()).unwrap();
+    let snap_error = status_session(&home, &id).unwrap_err();
+    assert_eq!(snap_error.message(), "Paper session unavailable or invalid");
+    assert!(list_sessions(&home).unwrap().as_array().unwrap().is_empty());
+    assert_eq!(
+        get_trajectory(&home, &id, 20).unwrap_err().message(),
+        "Paper session unavailable or invalid"
+    );
+    let _ = clean(&Json::object(vec![("k", Json::str("v \" z"))]));
 }

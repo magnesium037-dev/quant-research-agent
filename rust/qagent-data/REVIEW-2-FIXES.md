@@ -227,3 +227,48 @@
   `"2 Jan 2024"` → 2024-01-02，`"24-01-02"` → 2002-01-24；Rust `parse_bound`/`pandas_timestamp`
   仍未支持月名与 2 位年；同 Series 首元素定格式的推断也未复刻（跨格式混排仍可能差异）。
   `parse_history` 行/边界已覆盖 slash/非零填充/hour-only/basic/comma/数值 ns（上一轮）。
+
+## 6. 第五轮：方案 A 落地 + 月名/2 位年（2026-12-22 凌晨）
+
+### 验证数字（真实）
+- `cargo test`（qagent-data）：**55 passed, 0 failed, 0 ignored**（lib 12、data 21、golden 1、
+  http 16、transport 5）；`clippy --all-targets -D warnings` clean；`fmt --check` exit 0。
+- `differential.py`：**108 cases / 108 ok / 34 error cases / 0 mismatches**；108/108 行逐字节一致；
+  `store_hash_checked: 3`；golden 108 行 / 290,145 字节；fixtures 112 个 / 2,035,776 字节。
+  新增 5 个 case：`alloc_integer_history`（e2e allocation/整型 snapshot）、
+  `parse_history_month_names`、`parse_history_short_years`、`parse_history_short_years_mdy`、`parse_history_bound_month_names`；原 103 case/55
+  tests 全部保留、旧 golden 行未改。
+- `calendar_fuzz.py` 仍为 721 payload：**status_mismatch 0、date_mismatch 0、detail_mismatch 0**。
+- 下游回归（`cargo test`）：**qagent-backtest 31 passed**、**qagent-paper 31 passed**、
+  **qagent-episode 13 passed + 1 ignored**；0 failed。未改 `qagent-core`；上一轮给 `HistoryFrame`
+  增加 `integer_columns` 字段后，`qagent-backtest/tests/backtest_test.rs` 的 `HistoryFrame` 字面量
+  补了 `integer_columns: [false; 5]`（仅测试夹具，必要兼容改动）。
+
+### 6.1 方案 A：整型历史进 allocation `_snapshot`/hash（已实施）
+- 计算器/`DailyFrame` 仍全 f64；`fetch_symbol` 返回 `(DailyFrame, integer_columns)`，4 线程抓取、
+  `BTreeMap<String, FetchedHistory>` 与 momentum/validate 逻辑不变。
+- `allocation_inner` 构造 `_snapshot["prices"]` 时按 `integer_columns` 输出：整型列且值为整数 →
+  `PyJson::Int`，否则 `PyJson::Float`；canonical JSON 与 `snapshot_id` 随之与 Python
+  `to_numpy().tolist()` 一致。未改 `qagent-core`/backtest/paper/episode 的 API 或快照逻辑。
+- 新增 `alloc_integer_history`：Python `PyMarket` 用 int64 的 OHLCV（整数斜率 10/8/6/-1，
+  Volume 1000+i），Rust `SynthMarket.integer_history=true` 使用同斜率/整数 volume；两侧
+  `get_etf_allocation` 输出（`data`、`snapshot_id`、`_snapshot`、`target_weights`、warnings）
+  逐字节一致。
+- 仍保留：`HistoryFrame::rows()` 仍返回 f64；只有 `get_etf_allocation` 的 `_snapshot`/hash 投影
+  做了整型还原。若外部自定义 `MarketData`/其它 crate 直接从 `rows()` 造哈希仍看到 f64（当前
+  下游无此路径）。
+
+### 6.2 月名 / 2 位年日期形态（已修部分）
+- `value::normalize_pandas_datetime` 新增：
+  - 月名：`Jan 2 2024`、`2 Jan 2024`、`Jan 2, 2024`、`2-Jan-2024`、`2024-Jan-02`（大小写不敏感，
+    可带时间/逗号）；`parse_history` 行日期（`pandas_timestamp`）与 `parse_bound` 边界共用。
+  - 2 位年（dateutil 规则实测）：`24-01-02`/`24/01/02` → `2002-01-24`（首字段 >12 视为日），
+    `02-01-24` → `2024-02-01`，`12-31-24` → `2024-12-31`，`1-2-24` → `2024-01-02`；
+    00–68 → 2000–2068，69–99 → 1969–1999。
+- 差分：`parse_history_month_names`、`parse_history_short_years`、
+  `parse_history_short_years_mdy`、`parse_history_bound_month_names`（`Jan 2 2024` /
+  `2-Jan-2024` / `Jan 1..5 2024` 三种边界）全逐字节一致。
+- 仍保留：**同 Series 首元素定格式的格式推断**未复刻——Python `pd.to_datetime` 对混合写法
+  （如 `2024/01/02` + `2024-1-3`，或 `Jan 2 2024` + `2 Jan 2024`）会因首元素格式不匹配而
+  `ValueError` 或回退 dateutil 逐元素解析（有 UserWarning）；Rust 逐行宽松解析仍可能接受。
+  月名与数字混排、带时区/时间歧义、2 位年的其它 dateutil 歧义未穷举。

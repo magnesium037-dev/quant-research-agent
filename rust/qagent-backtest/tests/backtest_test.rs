@@ -1105,6 +1105,7 @@ impl MarketData for FakeMarket {
         .expect("daily frame");
         Ok(HistoryFrame {
             frame,
+            integer_columns: [false; 5],
             attrs: HistoryAttrs {
                 source: "AKShare/fund_etf_hist_em".to_string(),
                 fetched_at: "2024-01-31T15:00:00+08:00".to_string(),
