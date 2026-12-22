@@ -93,7 +93,7 @@ def _fixture_patches(fixture):
         def __exit__(self, *args):
             return False
 
-        def read(self):
+        def read(self, *args):
             return self.raw
 
     def fake_urlopen(request, timeout=None):

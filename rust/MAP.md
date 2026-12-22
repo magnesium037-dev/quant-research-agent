@@ -253,6 +253,14 @@
 - `qagent-episode` REVIEW-5：R1（thread-local+RAII/clear-on-exit）、R3（真实 SQLite 7-run e2e）、R9（forged/early-outcome/duplicate decide）与 app 18 个 episode case 均核验通过；新 **R1-1 [P2]**：调用方已有 tokio runtime 时 `qagent-agent` 仍走 scoped 新线程，thread-local fixture UUID 不继承（`#[tokio::test]`/async 调用未覆盖）；R3-1 安装态 `episode create` DefaultArchive 未实跑、R3-2 真实数据/owned client 未测、R9-1 仅 integration 适配器、R10 需在 PORT-NOTES 写明 `run_research` 线程亲和契约；R2/R4–R9 残余。建议 episode create/run/status/export/assess 可设 CLI 默认 Rust 路径，但不宣称生产等价。
 - 子 agent `app-cases-expand-2`（补 8 个正向 fixture case）与 `port-trajectory`（obligations 展开/绑定草案）本轮均因 API `400 INVALID_REQUEST` 中断无产出；101-case 与 obligations 计划保持上轮状态，待重试或手工补。
 
+## 更新（2026-12-23 02:35）
+
+- 上一轮 400 中断的子 agent 实际已落盘部分成果，已由 lead 核验/整合：
+  - `qagent-episode` R1-1 修复：`EpisodeBridge` 增 `thread_local_snapshot`/`install_thread_local` 默认钩子；`run_research` 在已有 Tokio runtime 的 scoped 线程分支捕获/重装 bridge 线程状态；`qagent-integration::EpisodeAgentBridge` 实现 episode UUID 队列传递。lead 将队列改为 `Arc<Mutex<VecDeque>>` 共享（`snapshot_uuid_sequence` 不 drain；worker guard 只清 worker slot），支持 runtime 下多步 `run_episode` 连续消费；`qagent-episode` **16 tests**（8 lib + 7 + golden，1 ignored）、integration 7、agent **48 tests**、app replay **101/101**；R10 线程亲和性契约已写入两个 PORT-NOTES。
+  - `app-cases-expand-2` 已准备 5 个 fixture 与 seam（`ask-plain-reply.json`、`chat-file.json`、`memory-write.json`、`episode-create-options.json`、`episode-source-packet.json`；`app_db_reset.py` 支持 `mem-` 种子；`record_original.py` FakeResponse.read 接受 amt 参数），但 8 个正向 case 尚未录制；app-cases 仍 101。
+  - `port-trajectory` 已写出 `rust/OBLIGATIONS-PROPOSAL.md`（58 KB：131 out-of-scope exact id + 73 in-scope 常量 + 8 Feishu Store 方法 + 36 error-path 候选 + 6 family attest 草案；全部需用户批准）与 `rust/obligations-bindings.proposed.toml`（15 条已核实绑定示例，未激活）；预计全部批准并应用后 uncovered 680→417。
+- `infohub-rust-start` 本轮 400 无产出；InfoHub 保持 83 默认+1 ignored、197/197 golden。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

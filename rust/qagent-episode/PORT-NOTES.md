@@ -622,3 +622,23 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
   stale 0、matches True。`qagent-integration` `cargo test --offline` **7 passed**
   （happy + 复盘未提交 + 决策零步 + R9 三个错误面 + 真实 SQLite Store，~4.3 s），
   clippy/fmt clean。`rust/app --test episode_commands` **1 passed**。
+
+### REVIEW-5 R1-1 / R10（2026-12-23）
+
+- **Thread affinity contract**: `qagent_agent::run_research` runs the async loop on the
+  caller's thread when no Tokio runtime is entered (so thread-local fixture seams such as
+  this crate's UUID sequence stay visible). When called from inside an existing runtime it
+  moves the loop to a scoped worker thread; the caller's `EpisodeBridge` must expose the
+  thread-local state through `thread_local_snapshot`/`install_thread_local`.
+- `EpisodeAgentBridge` (`qagent-integration`) snapshots the episode UUID queue and installs
+  it on the worker. The thread-local slot now holds `Arc<Mutex<VecDeque<String>>>`:
+  `snapshot_uuid_sequence` shares the queue (does not drain/move it), `install_uuid_sequence`
+  sets the worker's slot to the same queue and its guard clears only the worker's slot on
+  return/error/panic. The caller keeps the remaining ids, so multi-step `run_episode` calls
+  inside a runtime continue with the next id instead of losing/replaying the sequence.
+- Tests: `uuid_sequence_snapshot_shares_queue_with_worker_thread` (worker consumes two ids,
+  caller continues with the third; guard clears worker only). `qagent-episode` now **16
+  tests** (8 lib + 7 episode_test + 1 golden, +1 ignored); differential 502/502;
+  `qagent-integration` 7 tests; `qagent-agent` 48 tests; app replay 101/101.
+- Still open: installation-state `episode create` DefaultArchive read (R3-1), real
+  data/owned-client/SSE (R3-2), app-level forged/early-outcome cases (R9-1), R4–R8.

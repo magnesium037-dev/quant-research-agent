@@ -11,6 +11,7 @@
 //! `EpisodeBridge` trait, and `qagent-episode` only knows `RunnerBackend`.
 
 use std::path::{Path, PathBuf};
+use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -138,6 +139,22 @@ impl EpisodeBridge for EpisodeAgentBridge {
             ep_bridge::render_run_value(Some(context), answer, failures)
         };
         result.map_err(to_agent)
+    }
+
+    fn thread_local_snapshot(&self) -> Option<Box<dyn Any + Send>> {
+        // Capture (and drain) the caller thread's episode fixture UUID sequence before
+        // `run_research` moves the loop to a scoped worker thread inside a Tokio runtime.
+        qagent_episode::episode::snapshot_uuid_sequence()
+            .map(|snapshot| Box::new(snapshot) as Box<dyn Any + Send>)
+    }
+
+    fn install_thread_local(&self, snapshot: Box<dyn Any + Send>) -> Option<Box<dyn Any + Send>> {
+        let snapshot = snapshot
+            .downcast::<qagent_episode::episode::UuidSequenceSnapshot>()
+            .ok()?;
+        let guard = qagent_episode::episode::install_uuid_sequence(*snapshot);
+        // Held by the agent's worker frame and dropped on the worker at run end.
+        Some(Box::new(guard) as Box<dyn Any + Send>)
     }
 }
 

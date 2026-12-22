@@ -334,3 +334,16 @@ Packaging follow-up (2026-12-23): `scripts/package-rust.ps1` additionally replay
 episode create/status/export/assess) from a relocated package outside the repo; all pass with
 fallback log 0 bytes (VERIFY.txt 31 PASS / 0 FAIL). review/memory/runs seeded app-cases were not
 replayed because their `.in` directories lack the seed DB/archived run; agent code/tests unchanged.
+
+### `run_research` thread affinity (2026-12-23)
+
+- No Tokio runtime entered: the loop's current-thread runtime runs on the caller thread, so
+  thread-local fixture seams (episode UUID sequence) stay visible.
+- Existing Tokio runtime entered: the loop runs on a scoped worker thread (blocking on a
+  private runtime inside another runtime would panic). Caller thread-local state must be
+  carried explicitly: `EpisodeBridge::thread_local_snapshot` (captured before the hop) and
+  `EpisodeBridge::install_thread_local` (reinstalled on the worker; returned token drops on
+  the worker at run end). `qagent-integration::EpisodeAgentBridge` implements this for the
+  episode UUID queue (shared `Arc<Mutex<VecDeque>>`, remaining ids stay with the caller for
+  the next step). Other thread-local seams must use the same hooks. Tested by
+  `qagent-episode::episode::fixture_uuid_tests`; agent 48 tests / 185 differential unchanged.

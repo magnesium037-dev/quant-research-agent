@@ -43,13 +43,18 @@ pub const FEE_BPS: i64 = 5;
 // is used whenever the sequence is unset or exhausted; production never sets it.
 //
 // The sequence is **thread-local**, so concurrent runs on different threads cannot
-// consume each other's fixture ids. Prefer `scoped_uuid_sequence` (RAII clears on drop,
-// including panics) over the legacy `set_uuid_sequence`/`clear_uuid_sequence` pair.
-// `run_episode` installs `clear_uuid_sequence_on_exit` so a fixture sequence is always
-// cleared when a runner call returns, errors or unwinds.
+// consume each other's fixture ids. Each thread-local slot holds a shared queue behind an
+// `Arc<Mutex<..>>` so a scoped worker thread can consume the same ids during a thread hop
+// (see `snapshot_uuid_sequence`/`install_uuid_sequence`): only that worker's thread-local
+// slot is cleared when its guard drops, while the caller keeps the remaining queue for the
+// next step of the same run. Prefer `scoped_uuid_sequence` (RAII clears on drop, including
+// panics) over the legacy `set_uuid_sequence`/`clear_uuid_sequence` pair. `run_episode`
+// installs `clear_uuid_sequence_on_exit` so a fixture sequence is always cleared when a
+// runner call returns, errors or unwinds.
 thread_local! {
-    static FIXED_UUIDS: std::cell::RefCell<Option<std::collections::VecDeque<String>>> =
-        const { std::cell::RefCell::new(None) };
+    static FIXED_UUIDS: std::cell::RefCell<
+        Option<std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>>,
+    > = const { std::cell::RefCell::new(None) };
 }
 
 /// RAII scope for the thread-local fixture uuid sequence: dropping it clears the sequence.
@@ -68,7 +73,9 @@ impl Drop for UuidSequenceGuard {
 /// [`scoped_uuid_sequence`].
 pub fn set_uuid_sequence<I: IntoIterator<Item = String>>(ids: I) {
     FIXED_UUIDS.with(|slot| {
-        *slot.borrow_mut() = Some(ids.into_iter().collect());
+        *slot.borrow_mut() = Some(std::sync::Arc::new(std::sync::Mutex::new(
+            ids.into_iter().collect(),
+        )));
     });
 }
 
@@ -92,11 +99,49 @@ pub fn clear_uuid_sequence_on_exit() -> UuidSequenceGuard {
     UuidSequenceGuard { _private: () }
 }
 
+/// Opaque snapshot of the current thread's fixture uuid sequence. Created by
+/// [`snapshot_uuid_sequence`] and installed on another thread (e.g. the scoped worker
+/// thread `qagent_agent::run_research` uses when called inside an existing Tokio runtime)
+/// with [`install_uuid_sequence`]. `Send` so bridges can carry it as an opaque
+/// `Box<dyn Any + Send>` through the agent's thread handoff hook.
+#[derive(Debug)]
+pub struct UuidSequenceSnapshot {
+    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+}
+
+/// Snapshot the current thread's fixture uuid sequence so a worker thread can consume the
+/// same queue during a thread hop. Returns `None` when no sequence is set (production/random
+/// path). The caller keeps its thread-local slot (and the remaining ids after the worker
+/// finishes), so each step of a multi-step `run_episode` continues where the previous one
+/// stopped instead of replaying or losing ids.
+pub fn snapshot_uuid_sequence() -> Option<UuidSequenceSnapshot> {
+    FIXED_UUIDS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|queue| UuidSequenceSnapshot {
+                queue: std::sync::Arc::clone(queue),
+            })
+    })
+}
+
+/// Install a snapshot on the current (worker) thread, sharing the caller's queue. The
+/// returned guard clears the worker's thread-local slot when dropped (including on error or
+/// panic unwinding) without clearing the caller's slot or the remaining shared ids.
+pub fn install_uuid_sequence(snapshot: UuidSequenceSnapshot) -> UuidSequenceGuard {
+    FIXED_UUIDS.with(|slot| {
+        *slot.borrow_mut() = Some(snapshot.queue);
+    });
+    UuidSequenceGuard { _private: () }
+}
+
 fn next_uuid_hex() -> String {
     if let Some(value) = FIXED_UUIDS.with(|slot| {
-        slot.borrow_mut()
-            .as_mut()
-            .and_then(|queue| queue.pop_front())
+        slot.borrow().as_ref().and_then(|queue| {
+            queue
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .pop_front()
+        })
     }) {
         return value;
     }
@@ -2613,5 +2658,33 @@ mod fixture_uuid_tests {
         assert!(result.is_err());
         assert_ne!(next_uuid_hex(), "r-2");
         assert_eq!(next_uuid_hex().len(), 32);
+    }
+
+    #[test]
+    fn uuid_sequence_snapshot_shares_queue_with_worker_thread() {
+        clear_uuid_sequence();
+        set_uuid_sequence(["s-1".to_string(), "s-2".to_string(), "s-3".to_string()]);
+        let snapshot = snapshot_uuid_sequence().expect("snapshot from caller thread");
+        // Snapshot keeps the caller's queue; the worker consumes two ids from the same queue.
+        assert!(snapshot_uuid_sequence().is_some());
+        let worker = std::thread::spawn(move || {
+            let guard = install_uuid_sequence(snapshot);
+            let first = next_uuid_hex();
+            let second = next_uuid_hex();
+            drop(guard);
+            (first, second, next_uuid_hex())
+        })
+        .join()
+        .unwrap();
+        assert_eq!(worker.0, "s-1");
+        assert_eq!(worker.1, "s-2");
+        assert_eq!(worker.2.len(), 32, "guard clears worker state before random fallback");
+        // The caller still holds the shared queue and continues with the remaining id
+        // (multi-step `run_episode` keeps its sequence across per-step worker hops).
+        assert_eq!(next_uuid_hex(), "s-3");
+        assert_eq!(next_uuid_hex().len(), 32);
+        assert!(snapshot_uuid_sequence().is_some(), "caller slot remains until cleared");
+        clear_uuid_sequence();
+        assert!(snapshot_uuid_sequence().is_none());
     }
 }

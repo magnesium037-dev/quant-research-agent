@@ -126,6 +126,31 @@ pub trait EpisodeBridge: Send + Sync {
         // that the agent must fold into `status = "partial"`, matching Python's shared list.
         failures: &mut Vec<String>,
     ) -> Result<String, AgentError>;
+
+    /// Optional opaque snapshot of caller-thread state that must remain visible to episode
+    /// tools when `run_research` is called from inside an existing Tokio runtime and
+    /// therefore runs on a scoped worker thread (Rust thread-locals do not cross threads).
+    ///
+    /// The default is `None` (no state to carry). Bridges over thread-local fixture seams
+    /// (e.g. `qagent_integration::EpisodeAgentBridge` carrying the `qagent-episode` fixture
+    /// UUID sequence) capture their state on the caller thread here and reinstall it on the
+    /// worker via [`EpisodeBridge::install_thread_local`]. The no-runtime path runs on the
+    /// caller thread and never invokes these hooks.
+    fn thread_local_snapshot(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        None
+    }
+
+    /// Install a snapshot returned by [`EpisodeBridge::thread_local_snapshot`] on the
+    /// scoped worker thread. The returned token is held until the run finishes on that
+    /// thread and dropped there (return, error or panic), so it must restore/clear the
+    /// worker's thread-local state in its `Drop` (e.g. an RAII uuid-sequence guard).
+    fn install_thread_local(
+        &self,
+        snapshot: Box<dyn std::any::Any + Send>,
+    ) -> Option<Box<dyn std::any::Any + Send>> {
+        let _ = snapshot;
+        None
+    }
 }
 
 /// Options for one `run_research` call (the keyword arguments of the original, plus
@@ -665,7 +690,10 @@ pub async fn probe_tools<C: ModelClient + ?Sized>(
 /// current-thread Tokio runtime. Outside an existing Tokio runtime the loop runs on the
 /// caller's thread (so thread-local fixture seams such as the episode uuid sequence stay
 /// visible to tool dispatch); inside an existing runtime it is driven on a scoped thread
-/// so blocking on a private runtime never panics.
+/// so blocking on a private runtime never panics. On the scoped-thread branch the episode
+/// bridge's [`EpisodeBridge::thread_local_snapshot`] is captured on the caller thread and
+/// reinstalled with [`EpisodeBridge::install_thread_local`] on the worker, so fixture UUID
+/// ids survive the thread hop; the returned token is dropped on the worker at run end.
 pub fn run_research<'a>(
     question: &'a str,
     store: &'a mut dyn AgentStore,
@@ -678,8 +706,20 @@ pub fn run_research<'a>(
             .map_err(|error| AgentError::exception("RuntimeError", error.to_string()))?;
         return runtime.block_on(run_research_async(question, store, options));
     }
+    // Called from an existing Tokio runtime: the loop runs on a scoped worker thread.
+    // Capture any caller-thread fixture state exposed by the episode bridge before the
+    // hop (thread-locals are not inherited by new OS threads).
+    let thread_snapshot = options
+        .episode
+        .and_then(|bridge| bridge.thread_local_snapshot());
     std::thread::scope(|scope| {
-        let handle = scope.spawn(|| {
+        let handle = scope.spawn(move || {
+            // The token (e.g. an RAII uuid-sequence guard) is dropped at the end of this
+            // worker frame on normal return, error, or panic unwinding.
+            let _thread_state = match (options.episode, thread_snapshot) {
+                (Some(bridge), Some(snapshot)) => bridge.install_thread_local(snapshot),
+                _ => None,
+            };
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()

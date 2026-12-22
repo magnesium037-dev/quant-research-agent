@@ -66,6 +66,8 @@ def main():
         home_name = "review-home"
     elif first.startswith("run-mem"):
         home_name = "memory-home"
+    elif first.startswith("mem-"):
+        home_name = "memory-home"
     else:
         return
     source = (

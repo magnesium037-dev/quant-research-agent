@@ -1,0 +1,82 @@
+# PROPOSED binding draft for rust-anything obligations; NOT ACTIVE.
+# Snapshot 2026-12-23: 101 CLI cases, 680 uncovered, 686 block; all 15 obligation ids below are
+# currently uncovered and every case ref exists and was checked against recorded output.
+# Apply only after user review/approval and a fresh `obligations --evidence --write`:
+#   copy this file to rust/obligations-bindings.toml, then run obligations --check.
+# Schema (verified in scratch in rust/OBLIGATIONS-PLAN.md): only [[bind]] with obligation,
+# cases (cli:<name> or unit:rust/<crate>:<1-based cases.jsonl line>), and reason.
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--symbols"
+cases = ["cli:backtest-default-fixture"]
+reason = "该 case argv 为 `backtest --symbols 510300 513100 512480 --start … --end …`，exit 0；实参包含 --symbols。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--start"
+cases = ["cli:backtest-default-fixture"]
+reason = "同上 argv 实参包含 `--start 2026-07-01`，exit 0。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--end"
+cases = ["cli:backtest-default-fixture"]
+reason = "同上 argv 实参包含 `--end 2026-09-30`，exit 0。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#plan/--cash"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "argv 为 `plan --cash 10000 --position …`，exit 0；实参包含 --cash。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper run/--steps"
+cases = ["cli:paper-run-fixture"]
+reason = "argv 为 `paper run <id> --steps 1`，exit 0；实参包含 --steps。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper run/<id>"
+cases = ["cli:paper-run-fixture"]
+reason = "同上 argv 的位置参数 `<id>` 被 `paper run` 使用，exit 0。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode run/--stream"
+cases = ["cli:episode-run-stream-fixture"]
+reason = "argv 为 `episode run … --stream`，exit 0；实参包含 --stream。"
+
+[[bind]]
+obligation = "flag:src/qagent/cli.py#runs show/<id>"
+cases = ["cli:runs-show-seeded-fixture"]
+reason = "argv 为 `runs show run-mem-valid`，exit 0；位置参数 `<id>` 被 `runs show` 使用。"
+
+[[bind]]
+obligation = "command:src/qagent/cli.py#runs"
+cases = ["cli:runs-list-empty"]
+reason = "执行 `runs list`（runs 命令的子命令，exit 0）；parent 条目未被自动读，因 ledger 未把 list/show 视为 parent 自动匹配证据。"
+
+[[bind]]
+obligation = "command:src/qagent/cli.py#paper"
+cases = ["cli:paper-list-empty"]
+reason = "执行 `paper list`（paper 命令的子命令，exit 0）；parent 条目只因仅有 exit 2 help case 未被自动读。"
+
+[[bind]]
+obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"问题须为 1–12000 字符\")"
+cases = ["cli:ask-empty-question"]
+reason = "ask-empty-question argv 为 `ask ''`；stderr 为 `错误: 问题须为 1–12000 字符`，exit 1，确证到达 run_research 的该 raise。"
+
+[[bind]]
+obligation = "error:src/qagent/episode.py#_path:raise ValueError(\"Invalid episode ID\")"
+cases = ["cli:episode-status-missing"]
+reason = "episode-status-missing stderr 为 `错误: Invalid episode ID`，exit 1，确证到达 episode._path 该 raise。"
+
+[[bind]]
+obligation = "error:src/qagent/paper.py#_path:raise ValueError(\"Invalid paper session ID\")"
+cases = ["cli:paper-status-missing"]
+reason = "paper-status-missing stderr 为 `错误: Invalid paper session ID`，exit 1，确证到达 paper._path 该 raise。"
+
+[[bind]]
+obligation = "error:src/qagent/store.py#Store.get_run:raise ValueError(\"运行不存在\")"
+cases = ["cli:runs-show-missing"]
+reason = "runs-show-missing stderr 为 `错误: 运行不存在`，exit 1，确证到达 Store.get_run 该 raise。"
+
+[[bind]]
+obligation = "error:src/qagent/planning.py#validate_portfolio:raise ValueError(\"as_of 须为带时区的 ISO 时间\") from None"
+cases = ["unit:rust/planning:254"]
+reason = "planning/cases.jsonl 第 254 行的 error 为 `ValueError: as_of 须为带时区的 ISO 时间`，对应本条 error 记录。"
