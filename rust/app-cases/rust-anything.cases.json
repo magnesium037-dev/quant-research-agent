@@ -391,6 +391,22 @@
     "argparse-doctor-abbrev": {
       "digest": "5a79fa6e920591efec3dfef5a5fc56a1221a33842cac01b7c3209f8260c5cc4e",
       "wild": []
+    },
+    "paper-status-double-dash": {
+      "digest": "bf80ef97b8e6f4662d92ffa5757da711684c7746886c968b0ce8e51777e51553",
+      "wild": []
+    },
+    "paper-export-double-dash-limit": {
+      "digest": "17f24cbddd7fb4df5da415c52c782ca3faa4f0a2824d0353068908f14a6a082e",
+      "wild": []
+    },
+    "paper-export-double-dash-id": {
+      "digest": "6f9501e2d89189f7fd4b23f28beae1d40dd9a9d8170f7805624bab7d83c2b4b8",
+      "wild": []
+    },
+    "paper-export-double-dash-invalid": {
+      "digest": "2492c94a2f416d254e80fcdb29a558789b31aaf73aa4853e494b41cfdd13b573",
+      "wild": []
     }
   }
 }

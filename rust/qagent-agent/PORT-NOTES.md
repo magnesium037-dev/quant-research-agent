@@ -315,3 +315,16 @@ let result: serde_json::Value = run_research(question, &mut store, options)?;
 `ExpertPaths::repo_default()` resolves at runtime (no compile-time repo fallback): env `QAGENT_FRAMEWORK_PATH` / `QAGENT_KNOWLEDGE_DIR`; then exe-dir/cwd ancestors for `<dir>/resources/qagent/{OPPORTUNITY_FRAMEWORK.md,knowledge/}` or `<dir>/docs/OPPORTUNITY_FRAMEWORK.md` + `<dir>/src/qagent/knowledge/`; fallback defaults are `<exe_dir>/docs/...` and `<exe_dir>/src/qagent/knowledge`, so missing assets are `FileNotFoundError`. Installed asset manifest: `resources/qagent/OPPORTUNITY_FRAMEWORK.md`, `resources/qagent/knowledge/expert_protocol.json`, `resources/qagent/knowledge/historical_cases.json` (episode tools also need `knowledge/episode_pilot_sources.json`). Validated by `tests/package_layout_test.rs` (relocated binary + markers, missing-install errors, no source-tree reads).
 
 `expert::url_field` follows CPython 3.12 `urlsplit` (leading C0/space strip, tab/CR/LF removal, loose scheme/netloc, bracketed-host IPvFuture/IPv4/IPv6 validation, no `.port` parsing). Episode loop matches Python's KeyError order for missing `home`/`phase` (`KeyError 'home'` at render, setup `KeyError 'phase'` caught/skips loop, `研究工具账本补存失败：KeyError` for missing finalize keys). Differential: 185/185; tests: 48 passed (37 lib + golden 185 + 3 integration + 5 llm_wiring + 2 package_layout).
+
+## Packaging consumer note (2026-12-23)
+
+The install package (`scripts/package-rust.ps1`, docs `rust/PACKAGING.md`) ships
+`resources/qagent/OPPORTUNITY_FRAMEWORK.md` and `resources/qagent/knowledge/{expert_protocol.json,
+historical_cases.json,episode_pilot_sources.json}` beside `qagent.exe`. This is exactly the
+`resources/qagent` layout resolved by `ExpertPaths::repo_default()` (exe-side candidate before the
+checkout `docs/`+`src/qagent/knowledge` layout; no compile-time manifest fallback). The package
+script verifies `--help`, offline `doctor`, fixture `ask` (framework context from packaged assets),
+fixture `episode run` (packaged `expert_protocol.json`; negative test removes it and expects exit 1),
+and the episode evidence archive presence/JSON; `tests/package_layout_test.rs` continues to cover the
+`agent-driver` relocated-binary layout (markers + missing-asset `FileNotFoundError`). qagent-agent
+code/tests/fixtures were not modified for packaging; 185/185 differential and 48 tests remain green.

@@ -361,6 +361,66 @@ hash check of 377 pre-existing `rust/app-cases` files: 0 changed; only `rust-any
 
 ---
 
+## Wave 2026-12-23: `paper` `--` positional forms + repeatable replay script
+
+### `paper --` (status/export)
+
+- Probe (Python `paper` CLI): `paper status -- --help` → `错误: Invalid paper session ID`
+  (exit 1); `paper export -- --limit` → same; `paper export --limit 1 -- ID` → ID `ID` (dash-less
+  IDs reach `_path` validation → `Invalid paper session ID`; a valid 32-hex ID → `Paper session
+  unavailable or invalid`); `paper export --limit=1 -- ID` same. Trailing `--` after a completed
+  positional/options (`paper export ID --limit 1 --`, `paper step … --`, `paper run … --`) is an
+  argparse quirk that errors (`unrecognized arguments: --`, exit 2), while `paper status ID --`
+  succeeds; those trailing shapes stay on the Python fallback (identical output).
+- Wiring in `units/paper.rs`: `validate_status` claims `status -- ID` (any literal ID after
+  `--`); `validate_export` claims `[--limit N] [--limit=N] -- ID` and treats tokens after `--`
+  as positional literals. `paper::run` detects a `-`-prefixed literal ID after `--` and prints
+  `错误: Invalid paper session ID` directly (exit 1) — `qagent_paper::cli` re-parses argv with no
+  `--`/`-`-positional support, so the app layer strips the marker and rejects only the
+  unrepresentable `-`-prefixed IDs; no `qagent-paper` crate change. Valid dash-less IDs are
+  normalized (`--` removed) and dispatched through `qagent_paper::cli` unchanged
+  (`paper export --limit 1 -- 000…` → `Paper session unavailable or invalid`).
+- `paper step -- …` / `paper run -- …` remain fallback: qagent-paper's lock error wording for a
+  missing `paper/` directory differs from Python's `[Errno 2]` text, and the run path has its own
+  runner; keeping them on Python preserves byte-identical errors. Multi-ID/extra shapes after
+  `--` are already claimed as argparse `unrecognized arguments` by the prelude.
+- New app cases (staged recording, 97 → 101): `paper-status-double-dash`,
+  `paper-export-double-dash-limit`, `paper-export-double-dash-id`,
+  `paper-export-double-dash-invalid`. Hash check: all 401 pre-existing `rust/app-cases` files
+  byte-identical; only the two JSON indexes appended.
+
+### Repeatable replay entry point
+
+- `scripts/replay-app-cases.ps1` (PowerShell 7/pwsh): resolves the repo from `$PSScriptRoot`,
+  reads `rust/app-cases/rust-anything.json` (recorded count + checks every `.toml` exists),
+  auto-locates `rust-anything.exe` (`-RustAnything`, `RUST_ANYTHING_EXE`, `Get-Command`, npm
+  global `C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe`,
+  `%APPDATA%\npm`), auto-locates cargo (`-Cargo`, `F:\环境\rust\cargo\bin\cargo.exe`, PATH),
+  builds `rust/app` debug (`cargo build --offline --bin qagent`; `-Online` omits `--offline`,
+  `-NoBuild`/`-Build` reuse a binary), runs the Rust replay and prints the report tail. With
+  `-Python` it runs the original Python replay first and the Rust replay second so
+  `replay-report.md` ends with the Rust fallback rate. Exit code is non-zero if any replay
+  fails. The rust-anything tool and recorded cases are not modified.
+  Usage: `pwsh -File scripts\replay-app-cases.ps1` / `pwsh -File scripts\replay-app-cases.ps1 -Python`.
+  In this wave the 101-case dual run was invoked through that script (see verification below).
+
+### Verification (2026-12-23)
+
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **63 passed, 0 failed** — 52 unit
+  tests (4 `units::argparse`, 2 `units::pynum`, parser claim tests incl. `paper` `--` status/
+  export shapes and trailing-`--` fallbacks) + 11 integration tests (unchanged).
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `pwsh -NoProfile -File scripts\replay-app-cases.ps1 -Python`: **Python 101/101 passed; Rust
+  101/101 passed, fallback 0.0% (0/101)**, script exit 0. `rust/app-cases/replay-report.md` ends
+  with the Rust result (101/101, fallback 0.0%).
+- `paper --` probe (16 Python↔Rust forms): **10 Rust-claimed byte-equal** (`status -- --help`,
+  `status -- -`, `status -- 000…`, `export -- --limit`, `export --limit 1 -- 000…`, `-- id`,
+  `-- --help`, `-- -`, `--limit=1 -- 000…`, `export -- --limit 000…`), **6 fallback** (trailing
+  `--` after positional/options and `step`/`run --`; identical output via Python; the step error
+  differs only by the temp home path). All existing 101 cases unchanged by the paper patch.
+
+---
+
 ## Wave 2026-12-22: `episode create` / `episode run` wired through the real agent bridge
 
 Status: wired into `rust/app` and covered by two offline app cases. This is the happy-path
@@ -1024,3 +1084,27 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 & $cargo fmt     --manifest-path rust\app\Cargo.toml -- --check
 & 'C:\npm-global\node_modules\rust-anything\binaries\win32-x64\rust-anything.exe' app replay . --build 'rust\app\target\debug\qagent.exe'
 ```
+
+## Install-state packaging (pure-Rust `qagent` CLI, 2026-12-23)
+
+`scripts/package-rust.ps1` builds `rust/app` release (`cargo build --release --offline --bin qagent`),
+stages `dist/rust/qagent/{qagent.exe,resources/qagent/OPPORTUNITY_FRAMEWORK.md,resources/qagent/
+knowledge/{expert_protocol.json,historical_cases.json,episode_pilot_sources.json}}`, writes
+`MANIFEST.txt` (sha256/bytes/path) and verifies a copy relocated outside the repository tree from an
+unrelated cwd with `QAGENT_*/LLM_*` cleared (fallback log 0 bytes). See `rust/PACKAGING.md` for the
+full manifest, commands and limitations. Asset rationale: `ExpertPaths` consumes framework + protocol +
+historical cases from `resources/qagent/`; `qagent-episode::load_default_protocol` and
+`load_default_sources` share `resource_path` and read `expert_protocol.json` /
+`episode_pilot_sources.json` from the same exe-side `resources/qagent/knowledge/` directory.
+
+Recorded installed-state run: `qagent.exe --help` (exit 0), `doctor` offline with env config (exit 0,
+all three configuration flags true, key redacted), `ask` with the `ask-plain-reply` fixture (exit 0,
+completed + report written), `episode run` with `episode-run-fixture.in` seeded into temp
+`QAGENT_HOME/episodes/` (exit 0, `status=completed`, `generated_steps=1`, protocol loaded from packaged
+resources); deleting packaged `expert_protocol.json` makes the same episode run exit 1 with an
+`expert_protocol` error and no source-tree fallback. Package: 7 files, ~17.9 MB; `qagent.exe` 17,563,648
+bytes (sha256 `e5ac7b19…`), assets recorded in `dist/rust/qagent/MANIFEST.txt`.
+Not verified in the installed package this round: `chat/paper/backtest/allocation/plan/review/memory/
+runs/episode create|status|export|assess`, `doctor --online`, real network/model; Python fallback is
+absent from the package, so only native ported shapes work there. `agent-driver` install layout is
+covered separately by `qagent-agent`'s `tests/package_layout_test.rs`.

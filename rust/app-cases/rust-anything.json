@@ -113,6 +113,10 @@
     "argparse-abbrev-help",
     "argparse-numeric-normalized",
     "argparse-runs-show-double-dash",
-    "argparse-doctor-abbrev"
+    "argparse-doctor-abbrev",
+    "paper-status-double-dash",
+    "paper-export-double-dash-limit",
+    "paper-export-double-dash-id",
+    "paper-export-double-dash-invalid"
   ]
 }
