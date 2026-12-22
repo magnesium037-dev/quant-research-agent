@@ -1,8 +1,11 @@
-# PROPOSED binding draft for rust-anything obligations; NOT ACTIVE.
-# Snapshot 2026-12-23: 101 CLI cases, 680 uncovered, 686 block; all 15 obligation ids below are
-# currently uncovered and every case ref exists and was checked against recorded output.
-# Apply only after user review/approval and a fresh `obligations --evidence --write`:
-#   copy this file to rust/obligations-bindings.toml, then run obligations --check.
+# PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
+# Verified 2026-12-23 in a throwaway copy (%TEMP%\oblig-bind-verify\repo) against the then-current
+# 109 CLI cases / 677 uncovered / 683 block snapshot: copying this file to rust/obligations-bindings.toml
+# there passed validation, removed exactly the 15 ids below (677 -> 662 uncovered), added no uncovered id,
+# and every case ref/args/stderr/unit line was checked against the recorded files (see
+# rust/OBLIGATIONS-PROPOSAL.md section 8). App-agent keeps adding cases, so re-run
+# `obligations --evidence --write` and re-check before applying: copy to rust/obligations-bindings.toml,
+# then run `obligations --check`.
 # Schema (verified in scratch in rust/OBLIGATIONS-PLAN.md): only [[bind]] with obligation,
 # cases (cli:<name> or unit:rust/<crate>:<1-based cases.jsonl line>), and reason.
 

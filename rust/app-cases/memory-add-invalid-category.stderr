@@ -1,0 +1,4 @@
+usage: qagent memory add [-h]
+                         [--category {preference,project,decision,method,constraint,general}]
+                         text
+qagent memory add: error: argument --category: invalid choice: 'bogus' (choose from preference, project, decision, method, constraint, general)

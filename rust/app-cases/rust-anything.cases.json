@@ -439,6 +439,70 @@
     "paper-create-options-fixture": {
       "digest": "54c752688133a88e7231bff574d8e8d95bae7a4c99f6e8680e5d55f2163c632c",
       "wild": []
+    },
+    "backtest-invalid-symbols-one": {
+      "digest": "65507e747dafd0b68ddf379914be2bd3974dc4ea6b07503df9042fa35f19930b",
+      "wild": []
+    },
+    "backtest-invalid-symbols-duplicate": {
+      "digest": "dbe73ab6371feb18c977a13d7b3d629542df4d7f6df848cef885c853e843c695",
+      "wild": []
+    },
+    "backtest-invalid-symbols-nondigit": {
+      "digest": "9a3f3c0d87b56c0fc47b2d2c1f4b6f412e241f98a5448d70621fd9aa8bcf2da4",
+      "wild": []
+    },
+    "backtest-start-after-end": {
+      "digest": "30b287352660d7fab77057da6db6861a2521c189e1c9ac55ce927479bcd59b5d",
+      "wild": []
+    },
+    "backtest-invalid-cash-zero": {
+      "digest": "22bc06b5e962efaf91e461fb2084bcc14bf2237227f4dbe2195c71c01115587a",
+      "wild": []
+    },
+    "backtest-insufficient-warmup": {
+      "digest": "a2a603246f733bda7eec3041461099d0a3a89ccfedcc30e142f0c7c91e8a635c",
+      "wild": []
+    },
+    "episode-create-bad-dates": {
+      "digest": "c067940c6f55eb5fe170b7f5a25f14724ac8b61c1b3b394089e2c9d21abde185",
+      "wild": []
+    },
+    "episode-create-bad-symbols": {
+      "digest": "c94b80ea78578725f7275f35d58048810c1fe7b3a55bca88877869f067753312",
+      "wild": []
+    },
+    "episode-create-bad-source-packet": {
+      "digest": "f9b07bd3b9700d71a2a76b012ad66f6c6092ebe21f8d4f60781f253157f0c95b",
+      "wild": []
+    },
+    "episode-run-steps-zero": {
+      "digest": "a5fa2ecc07db78091c1e3384a6b9bdf676ef0b7d0664773cb8d55f02c3073873",
+      "wild": []
+    },
+    "paper-create-bad-cash": {
+      "digest": "b2207a5a54799f1fbda4d117db1b4d51d369b9a0f93f8916861d72e721e272dd",
+      "wild": []
+    },
+    "paper-create-bad-date": {
+      "digest": "7c6b52a2db40881513c5825e7be24fbe4809709a6301317c51b6ea339756f5c4",
+      "wild": []
+    },
+    "paper-create-tencent-error": {
+      "digest": "cbedc5ce4d369beec626226d897068ad12cc3f2c73e580764732483cb628e44f",
+      "wild": []
+    },
+    "memory-export-bad-snapshot": {
+      "digest": "2303d263e6571f0db0df6e2b0d3bb86cac08d401d521daf07fee929a7c622ec2",
+      "wild": []
+    },
+    "memory-add-invalid-category": {
+      "digest": "6d6ab118c9033aef74f08d2b1750b50f09790b34d9c7bb924c8141eb60ca7258",
+      "wild": []
+    },
+    "ask-invalid-portfolio-extra": {
+      "digest": "dac4e278c791c21160b4485b86a6774efb1e0b57635253b87bf986e091a9fa9e",
+      "wild": []
     }
   }
 }

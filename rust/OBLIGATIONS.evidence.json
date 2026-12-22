@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 109,
+    "cli_cases": 125,
     "http_cases": 0,
     "units": [
       {
@@ -2643,7 +2643,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "cli:memory-approve-missing is not read: it records exit code 1; cli:memory-delete-missing is not read: `delete` is not a declared subcommand of `memory`; cli:memory-delete-seeded-fixture is not read: `delete` is not a declared subcommand of `memory` (and 10 more): bind a case",
+      "note": "cli:memory-approve-missing is not read: it records exit code 1; cli:memory-delete-missing is not read: `delete` is not a declared subcommand of `memory`; cli:memory-delete-seeded-fixture is not read: `delete` is not a declared subcommand of `memory` (and 11 more): bind a case",
       "candidate": "{\"args\":[\"memory\"]}"
     },
     {

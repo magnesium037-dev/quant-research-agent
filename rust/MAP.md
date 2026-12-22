@@ -267,6 +267,12 @@
 - `qagent-agent` 新增 `runtime_thread_hop_carries_bridge_thread_state`：现有 Tokio runtime 内调用 `run_research` 验证 bridge snapshot 在 caller 捕获、worker 安装、token 在 worker drop 一次；lib 37→38，crate 合计 **49 tests**。app replay 109/109、episode 16 tests、integration 7 tests 通过。
 - obligations 刷新（109 cases）：`--check` 现 **677 uncovered + 6 family = 683 block**（8 正向 case 自动关闭 3 条）；`OBLIGATIONS.json`/`OBLIGATIONS.evidence.json` 已按 109-case 快照重写；`OBLIGATIONS-PROPOSAL.md` 顶部注明快照更新；`obligations-bindings.proposed.toml` 15 条仍为未激活草案。
 
+## 更新（2026-12-23 04:00）
+
+- `rust/app-cases` 109 → **125**：新增 16 个负向 N case（backtest invalid symbols×3/start-after-end/invalid-cash-zero/insufficient-warmup；episode create bad dates/bad symbols/bad source-packet、run steps-zero；paper create bad cash/bad date/tencent error；memory export bad snapshot/add invalid category；ask invalid portfolio extra），全部 `wild: []`，DB effects 录制；旧 109 case 字节不变；Rust/Python 均 **125/125、fallback 0/125**（已复跑）。另 5 个已通过但受 16 上限未合并的候选留待下轮：`backtest-short-evaluation`、`episode-run-steps-too-many`、`paper-step-missing`、`memory-export-legacy-no-state`、`chat-invalid-portfolio-quantity`。未录原因：`episode run --steps abc`、`paper step --action bogus`、`--source-packet` 不存在/非法 JSON 在 Rust 侧会回退 Python（破坏 fallback 0）；`ask --file` 未授权需带 tool_call 的模型 fixture。
+- obligations：负向 exit≠0 case 不自动匹配，`--check` 仍 **677 uncovered + 6 family = 683 block**；`OBLIGATIONS.json`/`OBLIGATIONS.evidence.json` 已按 125-case 刷新；提案顶部更新说明，新增负向 case 可供显式 `[[bind]]`。`port-trajectory` 在临时副本验证 proposed bindings：**15/15 被接受、无 validation error**，uncovered **677→662**、block **683→668**，差集恰为 15 个 id；证据见 `OBLIGATIONS-PROPOSAL.md` §8；提示 `unit:rust/planning:254` 行号与 parent-command 语义项需审阅，应用前须重跑 `--evidence --write`。
+- InfoHub 原后端基线：用 `.venv` + `.venv-mcp` site-packages + `server` 运行 `pytest tests -q` **172 passed / 0 failed / 0 skipped（46.2s）**；纯 `.venv` 为 161 passed / 7 failed / 4 skipped（7 失败为 `server/app/data/editorial-v1.tsv` 受目录 ACL `WinError 5`；`diagnose-windows-sandbox-acl` 报 REPAIR_REFUSED，未改 ACL）；MCP-only 80 passed。无需 Redis/外部服务/联网。`start-dev.ps1 -BackendOnly -Backend python` 实测 ready 4.61s、未认证 health 401、停止后端口/进程清理正常（`%TEMP%` 下 uvicorn 写 media 受沙箱限制，需工作区内 DataDir）；`-Backend rust` ready 6.57s、401、正常清理。记录进 `rss/rust/PORT-NOTES.md`、`DECISIONS.md` §27、`MAP.md` 阶段 18。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

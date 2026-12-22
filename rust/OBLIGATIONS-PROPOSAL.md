@@ -2,12 +2,13 @@
 
 日期：2026-12-23（Asia/Taipei）。**本文件是供用户逐项审阅的提案，不是已执行决定**：未执行 `waive`/`attest`，未写 active `rust/obligations-bindings.toml`，未改源码/tests/旧录制，未 commit/push。实验/统计基于 `rust/OBLIGATIONS.evidence.json`（由 `obligations --evidence --write` 刷新）与 `rust/OBLIGATIONS.json`。
 
-> **后续快照更新**：之后已补 8 个正向 app case（总数 101→109，Rust/Python 109/109、fallback 0）；最新 `obligations --check` 为 **677 uncovered + 6 family = 683 block**（`OBLIGATIONS.evidence.json` 已刷新为 677 nocase）。本提案正文的 131/73/8/36 分组与 15 条绑定 id 基于 101-case 快照，执行前须按最新 evidence 复核；数字应相应下调（具体以 `--check` 为准）。
+> **后续快照更新**：之后已补 8 个正向 + 16 个负向 app case（总数 101→125，Rust/Python 125/125、fallback 0）；最新 `obligations --check` 仍为 **677 uncovered + 6 family = 683 block**（负向 exit≠0 case 不自动匹配，需显式 `[[bind]]`；`OBLIGATIONS.evidence.json` 已按 125-case 刷新）。本提案正文的 131/73/8/36 分组与 16 条（15 verified）绑定 id 基于较早快照；执行前须按最新 evidence 复核，并可从新增 16 个负向 case 中补充 error-path/flag 显式绑定以进一步降低 uncovered（具体以 `--check` 为准）。
 
 ## 0. 快照与汇总
 
 - `obligations --check`：**686 block** = **680 uncovered**（error-path 350 / export 249 / flag 66 / env 8 / command 7）+ **6 family**；`waived: []`、`attested: []`。
 - Ledger 共 743 条；63 matched；来源：**101** 个 CLI app case + 4 个 bridged unit 的 cases（expert 267 / planning 447 / strategy 354 / trajectory 338）。**app-agent 仍在新增 case（本轮快照 101；上一轮 97→101），执行前必须重新 `--evidence --write` 并复核数量。**
+- **复核快照（2026-12-23 晚些时候，app-agent 新增 case 后）**：app-cases **109**、matched **66**、uncovered **677**、block **683**（command 4 / export 249 / flag 66 / env 8 / error-path 350）；本文件 §1–§5 的 exact 列表基于初稿 101-case/680 快照（未重算，执行前须以最新 evidence 重算），§6 的 15 条绑定已在 109-case 快照的临时副本中实测（见 §8）。
 - 本提案展开：out-of-scope waive **131**（exact id，§1）；in-scope 常量 **73**（§2）；Feishu-only Store 方法 **8**（§3）；内部/不可达 error-path 候选 **36**（§4，需逐条复核）；6 个 family attest 草案（§5）；**15** 条已逐条核实的 `[[bind]]` 示例（§6，另存 `rust/obligations-bindings.proposed.toml`，未激活）。
 - 若 §1–§4 全部经用户批准并执行、且 §6 的 15 条绑定在 ledger 不变时应用，uncovered 将先从 680 减至 **417**（680−131−73−8−36−15=417）；其余 417 条仍需按 `OBLIGATIONS-PLAN.md` §2 继续绑定/补 case/逐项 waive。attest 6 family 只能在 ledger 稳定后做。
 
@@ -826,7 +827,7 @@ rust-anything obligations attest error-path --reason 'error-path family 仍为 p
 
 文件：`rust/obligations-bindings.proposed.toml`（带 `proposed` 后缀，**不是** active `rust/obligations-bindings.toml`；未生效）。15 条 obligation 在当前 680 uncovered 集合内且互不重复；每个 `cli:` case 存在并已核对录制输出/argv/退出码，每个 `unit:rust/<crate>:<line>` 已核对该行 `cases.jsonl` 的 error 文本确实包含 obligation 的消息。绑定 schema 已按 `OBLIGATIONS-PLAN.md` §1 在 scratch 验证（合法绑定使 uncovered 680→679；显式绑定允许 exit≠0 的 failed case，前提是确实到达该 raise）。
 
-预期效果（若 ledger 不变且用户批准后复制为 active）：uncovered **680 → 665**（每条绑定消去 1 条；flag 全部 66 条因“声明未读”必须显式绑定，本草案只示范 8 条最确定 flag）。其余可绑定候选（37 flags、5 commands、~21 CLI error、6 unit error、export 映射）见 PLAN §2，待下一批扩展。
+预期效果（若 ledger 不变且用户批准后复制为 active）：在 101-case 初稿快照为 uncovered **680 → 665**；在 109-case 复核快照实测为 **677 → 662**（15/15 消去，无新增 uncovered，见 §8）。flag 全部 66 条因“声明未读”必须显式绑定，本草案只示范 8 条最确定 flag。其余可绑定候选（37 flags、5 commands、~21 CLI error、6 unit error、export 映射）见 PLAN §2，待下一批扩展。
 
 | # | obligation id | case ref | 核实依据 |
 |---|---|---|---|
@@ -872,3 +873,61 @@ rust-anything obligations attest error-path --reason 'error-path family 仍为 p
 - **live drift**：分析期间 app cases 97→101；本快照 101。执行前必须刷新 evidence；`attest` 的 fingerprint 随 ledger 变化失效，放最后；`unit:rust/<crate>:<line>` 行号随 `cases.jsonl` 变化，复制前重核。
 - **剩余未展开项**：in-scope 99 可调用/方法、320 error-path 中的 CLI 可达约 90–110、13 个缺 case flag、2 个缺 case command（memory add/edit）需按 PLAN §2.B 补 25–35 条 app case（P 8 + N 约 17–25）+ 后续 bindings。工作量：本提案执行（waive/attest/15 bindings）+ 补 case/绑定收尾估计 3–5 人日 + 用户评审；不含 `LIFT-BLOCKERS.md` 的 paper F1–F4/打包等。
 - **风险**：不得用 `*` 掩未经审阅的 id；不得把 failed/未到达 case 绑到未真实触发的 error-path；`waive` 的 in-scope/internal 36 条须逐条确认；`attest` 是对扫描盲区的正式声明而非“已穷尽”证明（unresolved 55 条含未知包/argparse 集合/sys.argv/expanduser）。
+
+## 8. 绑定验证结果（2026-12-23，临时副本实测）
+
+**只读/不污染仓库**：真实仓库未创建 `rust/obligations-bindings.toml`、未写 `obligations-decisions.toml`、未执行 waive/attest；真实 `obligations --check` 仍为 683 block（677 uncovered + 6 family）。验证副本：`%TEMP%\oblig-bind-verify\repo`（从最新仓库复制 `src/scripts/bin/tests/rust`，排除 target/.git 等；不含旧提案的临时 bindings）；bash/PowerShell 命令：
+
+```powershell
+# 1) 刷新正式 evidence 快照（仅写 rust/OBLIGATIONS*.json 诊断文件）
+rust-anything obligations "<repo>" --evidence --write
+# 2) 复制最新仓库到临时副本（排除 target），得到 baseline
+rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_before.json
+# 3) 仅在副本中把 proposed 复制为 active 再 check
+Copy-Item rust\obligations-bindings.proposed.toml "%TEMP%\oblig-bind-verify\repo\rust\obligations-bindings.toml"
+rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_after.json   # exit 1（仍有其它 blocker）
+# 4) 变量 diff：before/after uncovered 差集 + 每条 [[bind]] 逐项核对；随后删除副本中的 active bindings 文件
+```
+
+**快照与总变化**（exe 直接调用、PATH 前置 `F:\环境\rust\cargo\bin`、清代理）：
+
+| 项目 | baseline（副本，未加 bindings） | 应用 proposed bindings 后（副本） | 真实仓库（未加 bindings） |
+|---|---:|---:|---:|
+| CLI app cases | 109 | 109 | 109 |
+| matched obligations | 66 | 81（+15） | 66 |
+| **uncovered** | **677** | **662** | 677 |
+| family blockers | 6 | 6 | 6 |
+| **block `app lift`** | **683** | **668** | 683 |
+| `obligations --check` exit | 1 | 1（其余 blocker 仍在） | 1 |
+| validation errors | 0 | **0**（15 条全部被接受） | — |
+
+- 差集核对：`before_uncovered - after_uncovered` = **15 条，恰好等于 15 个 `[[bind]]` 的 obligation id**；`after_uncovered - before_uncovered` = **0**；15 条在 baseline 均为 uncovered（不存在对已 matched 的无效绑定）；副本 `rust/obligations-bindings.toml` 运行后已删除，真实仓库无 active bindings（`Get-ChildItem rust -Filter 'obligations*'` 仅有 PLAN/PROPOSAL/OBLIGATIONS*.json/proposed TOML）。
+- 快照变化：复核时 app-agent 已把 cases 从 101 增到 109；command 自动匹配增加（ask、memory add、memory edit 等现为 matched），复核前 command uncovered 为 `episode`、`memory`、`paper`、`runs` 4 条；本节两条 command 绑定（`paper`、`runs`）仍在 baseline 中为 uncovered，绑定后消去，剩余 command uncovered 为 `episode`、`memory`（需后续绑定现有 episode/memory case 或补 case）。初稿 101 快照的 680/686 与复核 677/683 的差异来自 app-agent 新 case，非本 plan 修改。
+
+**逐条核对（15/15 有效；args/退出码/stderr 来自 109-case 快照录制，unit 行来自 planning/cases.jsonl 当前 447 行）**：
+
+| # | obligation id | case ref | 核实证据（实际录制） | 绑定后 |
+|---|---|---|---|---|
+| 1 | `flag:src/qagent/cli.py#backtest/--symbols` | `cli:backtest-default-fixture` | args=`backtest --symbols 510300 513100 512480 --start 2026-07-01 --end 2026-09-30`，exit 0 | removed |
+| 2 | `flag:src/qagent/cli.py#backtest/--start` | `cli:backtest-default-fixture` | 同上 argv 含 `--start 2026-07-01`，exit 0 | removed |
+| 3 | `flag:src/qagent/cli.py#backtest/--end` | `cli:backtest-default-fixture` | 同上 argv 含 `--end 2026-09-30`，exit 0 | removed |
+| 4 | `flag:src/qagent/cli.py#plan/--cash` | `cli:plan-rebalance-fixture` | args=`plan --cash 10000 --position 513100:5000:5000 --position 510300:200:200`，exit 0 | removed |
+| 5 | `flag:src/qagent/cli.py#paper run/--steps` | `cli:paper-run-fixture` | args=`paper run 0a000000000000000000000000000001 --steps 1`，exit 0 | removed |
+| 6 | `flag:src/qagent/cli.py#paper run/<id>` | `cli:paper-run-fixture` | 同上 argv 位置参数 `<id>` 被 `paper run` 使用，exit 0 | removed |
+| 7 | `flag:src/qagent/cli.py#episode run/--stream` | `cli:episode-run-stream-fixture` | args=`episode run e2000000000000000000000000000002 --steps 1 --stream`，exit 0 | removed |
+| 8 | `flag:src/qagent/cli.py#runs show/<id>` | `cli:runs-show-seeded-fixture` | args=`runs show run-mem-valid`，exit 0 | removed |
+| 9 | `command:src/qagent/cli.py#runs` | `cli:runs-list-empty` | args=`runs list`，exit 0；parent `runs` 命令入口被调用（子命令 list 已声明） | removed |
+| 10 | `command:src/qagent/cli.py#paper` | `cli:paper-list-empty` | args=`paper list`，exit 0；parent `paper` 命令入口被调用（子命令 list 已声明） | removed |
+| 11 | `error:src/qagent/agent.py#run_research:raise ValueError("问题须为 1–12000 字符")` | `cli:ask-empty-question` | args=`ask ''`，exit 1，stderr=`错误: 问题须为 1–12000 字符`；`cli.py:324` ask 调 `run_research`，`agent.py:662` 为该 raise | removed |
+| 12 | `error:src/qagent/episode.py#_path:raise ValueError("Invalid episode ID")` | `cli:episode-status-missing` | args=`episode status nonexistent`，exit 1，stderr=`错误: Invalid episode ID`；`episode.py#_path` 对该 ID 抛此消息 | removed |
+| 13 | `error:src/qagent/paper.py#_path:raise ValueError("Invalid paper session ID")` | `cli:paper-status-missing` | args=`paper status nonexistent`，exit 1，stderr=`错误: Invalid paper session ID`；`paper.py#_path` 对该 ID 抛此消息 | removed |
+| 14 | `error:src/qagent/store.py#Store.get_run:raise ValueError("运行不存在")` | `cli:runs-show-missing` | args=`runs show nonexistent`，exit 1，stderr=`错误: 运行不存在`；`cli.py:424` runs show 调 `store.get_run`，`store.py` `get_run` 在缺失行时抛此消息（`finish_run` 也有同文案但未调用） | removed |
+| 15 | `error:src/qagent/planning.py#validate_portfolio:raise ValueError("as_of 须为带时区的 ISO 时间") from None` | `unit:rust/planning:254` | `rust/planning/cases.jsonl` 共 447 行；第 254 行 `fn=validate_portfolio`，`error=ValueError: as_of 须为带时区的 ISO 时间`；与 obligation 消息一致 | removed |
+
+**未验证/风险（需用户/后续注意）**：
+
+- **语义判断项**：#9/#10 用子命令 case 绑定 parent command（`runs list`/`paper list`）——CLI 入口确实调用 `runs`/`paper` 并成功 exit 0，且扫描器未把 parent 与子命令关联为自动匹配；若审阅者认为 parent 命令需要“裸命令或同层处理”的更直接 case，则不应使用这两条绑定（可改为补 `runs`/`paper` 相关 case 或单独 waive）。#14 的 `Store.finish_run` 也有相同错误文本但本绑定只指向 `get_run`（`runs show` 不调用 `finish_run`），故未绑 `finish_run`（将来例如 `memory export`/episode run 再绑定）。
+- **`flag` 绑定性质**：66 条 flag 因为扫描器未读 `bin/bootstrap.cjs` 等 4 个 JS 文件的声明而**全部**无法自动 matched；本节 8 条 flag 都是“该 case argv 实际传入该 flag 且命令成功（exit 0）”，属显式绑定，不会自动发生。剩余 42 条 qagent flag 仍需按 `OBLIGATIONS-PLAN.md` §2 的 37+13 映射逐条批准（其中 13 条无现有 case 需新增 case）。
+- **`unit:` 行号脆弱**：`unit:rust/planning:254` 依赖 `rust/planning/cases.jsonl` 行号与内容不变；若后续往该文件插行/重排/重录，须重核行号；app-agent 继续新增 app case、或重录/重命名 case 也会使 `cli:` 绑定/行号失效。执行前必须重跑 `obligations --evidence --write` 并复核本表 15 条（尤其 command/parent 与 unit 行）。
+- **obligation id 依赖 ledger**：15 条 id 来自 2026-12-23 的 evidence 快照；若 app-agent 新增 case 使其中某条变成 matched（例如新增 `ask` exit-0 case 覆盖 `ask/<question>` 或 question 长度错误、新增 runs/paper 裸命令 case 使 parent command 自动 matched），该绑定仍合法但**不再减少** uncovered（本副本实测 15/15 当前均未自动 matched）。
+- **未在副本中验证的部分**：本验证只覆盖 `rust/obligations-bindings.proposed.toml` 的 15 条；其余 waive/attest 草案（§1–§5）**未执行、未在副本中验证**（本轮按要求不做大规模 scratch、不执行 waive/attest）。`attest` 的 fingerprint 会随 ledger 改变，必须等所有 case/binding/waive 完成后最后执行。`OBLIGATIONS*.json` 是 untracked 诊断快照；`obligations-bindings.proposed.toml` 为 proposed 文件，不是 active binding。

@@ -126,6 +126,22 @@
     "backtest-options-fixture",
     "episode-create-options-fixture",
     "plan-fees-fixture",
-    "paper-create-options-fixture"
+    "paper-create-options-fixture",
+    "backtest-invalid-symbols-one",
+    "backtest-invalid-symbols-duplicate",
+    "backtest-invalid-symbols-nondigit",
+    "backtest-start-after-end",
+    "backtest-invalid-cash-zero",
+    "backtest-insufficient-warmup",
+    "episode-create-bad-dates",
+    "episode-create-bad-symbols",
+    "episode-create-bad-source-packet",
+    "episode-run-steps-zero",
+    "paper-create-bad-cash",
+    "paper-create-bad-date",
+    "paper-create-tencent-error",
+    "memory-export-bad-snapshot",
+    "memory-add-invalid-category",
+    "ask-invalid-portfolio-extra"
   ]
 }

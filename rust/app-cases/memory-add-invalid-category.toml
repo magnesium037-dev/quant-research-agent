@@ -1,0 +1,6 @@
+bin.name = "qagent"
+args = ["memory", "add", "测试记忆", "--category", "bogus"]
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "rust/qa-seed"
+status.code = 2
+fs.sandbox = true
