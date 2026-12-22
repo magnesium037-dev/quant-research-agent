@@ -151,8 +151,10 @@ fn parse_words(words: &[&str]) -> Option<Request> {
 /// one of the choices are claimed; anything else (invalid int, out-of-choices, non-ASCII
 /// digits) stays with Python's argparse error/exit 2.
 fn parse_choice_int(value: &str, choices: &[i64]) -> Option<i64> {
-    let parsed: i64 = value.parse().ok()?;
-    choices.contains(&parsed).then_some(parsed)
+    match super::pynum::int(value) {
+        super::pynum::IntResult::Value(parsed) if choices.contains(&parsed) => Some(parsed),
+        _ => None,
+    }
 }
 
 /// `Store` as `run_backtest`'s `ExperimentStore` (the two SQLite methods it calls).
@@ -509,17 +511,6 @@ mod tests {
                 "--end",
                 "2026-06-30",
                 "--initial-cash",
-                "1_000",
-            ],
-            &[
-                "--symbols",
-                "510300",
-                "513100",
-                "--start",
-                "2026-01-01",
-                "--end",
-                "2026-06-30",
-                "--initial-cash",
                 "-inf",
             ],
             &[
@@ -565,6 +556,46 @@ mod tests {
         for words in bad {
             assert_eq!(parse("backtest", &args(words)), None, "{words:?}");
         }
+        // Python float spellings (`1_000`, whitespace, Unicode digits) are claimed.
+        assert!(matches!(
+            parse(
+                "backtest",
+                &args(&[
+                    "--symbols",
+                    "510300",
+                    "513100",
+                    "--start",
+                    "2026-01-01",
+                    "--end",
+                    "2026-06-30",
+                    "--initial-cash",
+                    "1_000"
+                ])
+            ),
+            Some(Request::Backtest(_))
+        ));
+        assert!(matches!(
+            parse(
+                "backtest",
+                &args(&[
+                    "--symbols",
+                    "510300",
+                    "--start",
+                    "2026-01-01",
+                    "--end",
+                    "2026-06-30",
+                    "--lookback",
+                    " 020 ",
+                    "--top-k",
+                    "１"
+                ])
+            ),
+            Some(Request::Backtest(BacktestArgs {
+                lookback: 20,
+                top_k: 1,
+                ..
+            }))
+        ));
         assert_eq!(parse("plan", &args(&base)), None);
     }
 

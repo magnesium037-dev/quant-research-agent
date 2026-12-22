@@ -77,11 +77,24 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
     let mut files: Vec<String> = Vec::new();
     let mut no_thinking = false;
     let mut portfolio: Option<String> = None;
+    let mut after_marker = false;
     let mut index = 0usize;
     while index < words.len() {
         let word = words[index];
-        if word == "--" {
-            return None;
+        if !after_marker && word == "--" {
+            // argparse's end-of-options marker: everything after it is positional, even when
+            // it looks like a flag (`ask -- --help` asks about the literal text `--help`).
+            after_marker = true;
+            index += 1;
+            continue;
+        }
+        if after_marker {
+            if !is_ask || question.is_some() {
+                return None;
+            }
+            question = Some(word.to_string());
+            index += 1;
+            continue;
         }
         if word == "--no-thinking" {
             no_thinking = true;
@@ -1050,7 +1063,6 @@ mod tests {
             ("ask", &["--plain", "q"]),
             ("ask", &["--file"]),
             ("ask", &["--file", "--x", "q"]),
-            ("ask", &["--", "q"]),
             ("ask", &["-q"]),
             ("ask", &["--help"]),
             ("ask", &["--port", "{}", "q"]),
@@ -1065,6 +1077,15 @@ mod tests {
             parse("ask", &words(&["-"])).map(|request| request.command),
             Some(Command::Ask { .. })
         ));
+        // `--` makes following tokens positional literals (`ask -- --help`, `ask -- -q`).
+        for literal in ["--help", "-q", "q"] {
+            assert!(matches!(
+                parse("ask", &words(&["--", literal])).map(|request| request.command),
+                Some(Command::Ask { question }) if question == literal
+            ));
+        }
+        assert!(parse("ask", &words(&["q", "--"])).is_some());
+        assert!(parse("ask", &words(&["--", "a", "b"])).is_none());
     }
 
     #[test]

@@ -277,6 +277,90 @@ changed.
 
 ---
 
+## Wave 2026-12-22 (final): abbreviations, attached help, Python numeric spellings, valid `--`
+
+### What is wired
+
+- **Long-option abbreviations** (`units/argparse.rs::resolve_option`): exact match first, then
+  unambiguous prefix over the parser's declared long options plus `--help`; several candidates
+  raise argparse's exact `ambiguous option: --s could match --start, --source`; option-specific
+  errors use the canonical name (`plan --ca abc` → `argument --cash: invalid float value: 'abc'`);
+  `--hel`/`--h`/`paper --he` print the same help screen. Valid abbreviation execution forms are
+  rewritten to canonical `--name` tokens by `argparse::rewrite` (called from `main.rs` before
+  clap; Python fallback still receives the original argv), so `doctor --onl`, `plan --ca 100
+  --po … --fe … --mi …`, `paper create --st … --e … --so …`, etc. run in Rust.
+- **Attached help / short clusters**: `-hx`, `-hfoo`, `ask -hx` etc. run argparse's help action
+  (exit 0); `-h=x` is `argument -h/--help: ignored explicit argument 'x'` (exit 2); unknown
+  single-dash tokens/clusters (`-x`, `-xh`) are deferred extras exactly as argparse does.
+- **Python numeric spellings** (`units/pynum.rs`): `int()`/`float()` with surrounding whitespace,
+  single underscores between digits, mapped Unicode decimal digits (ASCII, full-width, Arabic-
+  Indic, Devanagari), `inf`/`infinity`/`nan` spellings and Python's decimal float grammar
+  (rejecting `1__0`, `1_`, `1e`, hex, etc.). Used by the argparse prelude and the `plan`
+  (`--cash`/`--fee-bps`/`--min-fee`/position ints), `backtest` (`--lookback`/`--top-k`/
+  `--initial-cash`), `episode` (`--steps`/`--initial-cash`), `commands`/`paper` parsers;
+  `paper::run` normalizes accepted numeric spellings (`1_0`, ` 5 `, `５`) before handing argv to
+  `qagent_paper::cli` (whose parser only accepts ASCII/underscore/trimmed forms). Unmapped
+  Unicode digit blocks and integers outside `i64` stay on fallback.
+- **Valid `--` positional execution** (`main.rs` → `units::dispatch_raw` + parser updates):
+  `--` is argparse's end-of-options marker; later tokens are positional literals (never options
+  or help). Claimed: `runs show -- --help`, `runs show -- -x`, `memory state/delete/approve/
+  reject/export/edit/add -- …` (including `--category` before `--`), `episode status/export/
+  assess/run -- …`, `review -- id` / `review -- --help`, and `ask -- --help` / `ask -- -q`
+  (question is the literal `--help`/`-q`; runs the normal ask path). `--` still bypasses clap so
+  `--help` after it is never treated as a help request; error shapes remain claimed by the
+  argparse prelude first. `paper` `--` forms (`paper status -- --help`, `paper export --limit 1
+  -- id`, `paper export -- --limit`) remain Python fallback because `qagent_paper::cli` re-parses
+  argv and cannot take a `-`-prefixed positional; they still produce identical output through the
+  fallback.
+
+### New app cases (89 → 97, staged recording; pre-existing 89 files byte-identical)
+
+Recorded in a clean staging repo via `app record --inputs … --no-traps` (only new files merged;
+hash check of 377 pre-existing `rust/app-cases` files: 0 changed; only `rust-anything.json` /
+`rust-anything.cases.json` appended):
+
+| case | covered behavior |
+|---|---|
+| `argparse-abbrev-option-error` | `plan --ca abc` → canonical `--cash` invalid float, exit 2 |
+| `argparse-abbrev-missing-required` | `backtest --sym x` → `--symbols` resolves, missing `--start, --end`, exit 2 |
+| `argparse-ambiguous-abbrev` | `paper create --s x --e y` → `ambiguous option: --s could match --start, --source`, exit 2 |
+| `argparse-attached-help` | `-hx` → root help, exit 0 |
+| `argparse-abbrev-help` | `--hel` → root help, exit 0 |
+| `argparse-numeric-normalized` | `paper export <missing-32hex> --limit 1_0` → int `1_0` accepted, session unavailable, exit 1 |
+| `argparse-runs-show-double-dash` | `runs show -- --help` → id literal `--help`, `运行不存在`, exit 1 |
+| `argparse-doctor-abbrev` | `doctor --onl` → `--online` rewrite, doctor report, exit 1 (missing config) |
+
+### Verification (2026-12-22 final)
+
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **63 passed, 0 failed** — 52 unit
+  tests (new: `units::pynum` 2, expanded `units::argparse` abbreviation/attached/numeric/rewrite
+  tests, parser claim tests) + 11 integration tests (unchanged).
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- Rust replay `app replay . --build rust\app\target\debug\qagent.exe`: **97/97 passed, fallback
+  0.0% (0/97)**; Python original replay `app replay .`: **97/97 passed**. (An intermediate Rust
+  replay run failed 3 `episode-run*` effects on `step_id`; root cause was the concurrent
+  `qagent-episode` R1 thread-local UUID change interacting with `qagent-agent`'s scoped worker
+  thread. The lead fixed `qagent-agent::run_research` to run on the caller thread outside an
+  existing Tokio runtime; rebuilding then gave 97/97. This wave did not modify those crates.)
+- Remaining-forms probe (38 Python↔Rust cases this wave): **33 byte-equal Rust-claimed**, 2
+  Rust-claimed with dynamic fields (network-dependent `plan --cash 1_0`; random run id in
+  `ask -- --help`), **3 fallback** (`paper` `--` forms, output identical via Python), 0 semantic
+  contradictions. Earlier 142-form error/help matrix remains covered by the 8 argparse app
+  cases, unit tests and 97/97 replay.
+
+### Remaining fallback / limits
+
+- `paper` `--` positional forms (see above); unmapped Unicode digit blocks (e.g. mathematical
+  bold digits), integers beyond `i64` for argparse int options, non-UTF-8 argv, and error
+  values needing a non-trivial Python `repr` (quotes/backslashes/control chars) stay on Python.
+- `plan --cash 1_0` and similar accepted numeric forms execute the real data path; only their
+  argparse conversion is unit/matrix-tested (network output is not app-cased offline).
+- Help/usage remains the static default 80-column screen (`COLUMNS`/TTY width not modelled).
+- `--` after a bare root `-- allocation` goes through `dispatch_raw` and runs Rust allocation;
+  exotic root-level `--` combinations not listed above fall back.
+
+---
+
 ## Wave 2026-12-22: `episode create` / `episode run` wired through the real agent bridge
 
 Status: wired into `rust/app` and covered by two offline app cases. This is the happy-path

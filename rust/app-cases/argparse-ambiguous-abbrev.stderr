@@ -1,0 +1,4 @@
+usage: qagent paper create [-h] --start START --end END
+                           [--initial-cash INITIAL_CASH]
+                           [--source {akshare,tencent}]
+qagent paper create: error: ambiguous option: --s could match --start, --source

@@ -166,6 +166,9 @@ pub fn run_episode(
     backend: &dyn RunnerBackend,
     on_progress: Option<ProgressCallback<'_>>,
 ) -> EpisodeResult<Json> {
+    // Fixture uuid sequence is thread-local and scoped to this runner call (cleared on
+    // return, error or panic); the app fixture seam still sets it before calling us.
+    let _uuid_guard = crate::episode::clear_uuid_sequence_on_exit();
     // Budget validation happens before any I/O (and before constructing a backend call).
     validate_steps(options.steps)?;
     // `home` is resolved once; episode storage and `RunRequest.home` use the same absolute

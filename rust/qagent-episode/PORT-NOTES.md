@@ -573,3 +573,52 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
   `repr`；N4 仅覆盖本轮列出的冷门形态，未穷举 CPython 全部宽松语法（如更多畸形无分隔
   组合、时间字段溢出边界）；N2/N3 既有形态保持。`qagent-agent` 本轮未改（沿用上一轮
   38 passed / 159/159 differential）。
+
+## REVIEW-4（R1/R9/R3）— 2026-12-22 23:45
+
+- **R1 已修**（`src/episode.rs`）：
+  - `FIXED_UUIDS` 从进程级 `Mutex` 改为 **thread-local** `RefCell<Option<VecDeque<String>>>`；
+    多线程/并发 run 不再互相消费 fixture step id（新增单测：子线程未设置时回退随机 32 位
+    hex、子线程自己的 guard 不影响主线程序列）。
+  - 新增 RAII `UuidSequenceGuard` / `scoped_uuid_sequence(ids)`（Drop 即清理，含 panic
+    展开）与 `clear_uuid_sequence_on_exit()`；旧 `set_uuid_sequence`/`clear_uuid_sequence`
+    保留（app 未改仍可用，语义变为当前线程）。
+  - `run_episode` 入口安装 `clear_uuid_sequence_on_exit()`：runner 正常返回/错误/panic
+    展开时都会清理当前线程的 fixture 序列（单测用 `catch_unwind` 验证 panic 后不残留、
+    不串到后续 run）。单线程录制顺序/现有 case 不变。
+  - 验证：`rust/app --test episode_commands` **1 passed**（15 个 app golden case 在 app
+    未改动的情况下通过）；`qagent-episode` 15 passed；差分 502/502。
+- **R9 已补**（`qagent-integration/tests/e2e.rs`，先跑 Python 探针对齐）：
+  - `forged_reference_fails_tool_and_marks_partial_without_step`：`episode_decide` 引用
+    `evidence_ids=["future"]` → 工具失败 `evidence_ids: duplicated or unobserved
+    reference`；agent `partial`、无 step、报告含“未形成已执行决策”+`## 运行缺口`；runner
+    batch `partial`、`generated_steps=0`、`episode_status=active`、
+    `errors=["本轮未执行新决策，保留调查和失败，停止自动推进。"]`、`runs=[(decision,partial)]`；
+    cursor=0。与 Python 探针逐项一致。
+  - `early_outcome_tool_failure_keeps_step_and_marks_partial_with_gap`：决策轮先调
+    `episode_outcome` → 工具失败 `工具不在本轮白名单中`；随后 observe/search/analyze/decide
+    成功；step 仍有 5 个工具（首个 failed，其余 success）、动作 buy；agent `partial`、报告
+    含 `episode_outcome: 工具不在本轮白名单中`；runner batch `partial`、
+    `generated_steps=1`、`errors=["决策已执行并保存，但运行含缺口；已推进日不会重做。"]`、
+    `runs=[(decision,partial)]`、cursor=1。与 Python 一致。
+  - `duplicate_decision_in_one_run_is_recorded_once_but_both_tools_succeed`：单次真实
+    agent run 中两次 `episode_decide` 均成功且结果相同；轨迹 1 个 step、5 个工具（两个
+    decide），agent `completed`、`usage.tool_calls=5`、cursor=1。与 Python 单 run 探针一致。
+- **R3 离线可验证部分**（`qagent-integration` 新增 dev 依赖 `store`）：
+  `real_sqlite_store_drives_full_lifecycle_with_scripted_model` 用真实 SQLite
+  `store::Store` + 真实 `qagent_agent::run_research` + `EpisodeBridge` +
+  `ScriptedModelClient` 跑 6 日决策+复盘：7 个 run 全 completed、`store.list_runs()` 7 行
+  status=completed/kind=research 且 id 与 agent run_id 一致、轨迹 6 步+review、
+  assessment `closed_trade_episode`/`research_chain_complete=true`/`countable=false`。
+  仍未验证：真实网络数据/真实 owned OpenAI/SSE、release 安装布局（R3 余项）。
+- **R4/R5 未改**（按低风险原则只记录）：R4 的 `_load` 超大文件/磁盘满/os.replace 注入、
+  malformed-but-rehashed 状态 panic 面、跨进程锁边界仍为已知残余；R5 typed boundary 仅
+  覆盖已新增的畸形形状（非对象 program/trajectory/row/decision/metrics/evidence 等），
+  其余标量 `steps` 元素路径/`_contains`/`_metric_values` 组合未穷举。R6 极端 f64、
+  R7 未知 WinError/非 C0-C1 repr、R8 未穷举 CPython 宽松组合保持已知限制。
+- **数字（当前）**：`qagent-episode` `cargo test --offline` **15 passed, 0 failed,
+  1 ignored**（7 lib + 7 episode_test + 1 golden）；clippy/fmt clean；差分 **59 场景 /
+  502 ops，502/502 一致，0 mismatch，341 断言**；golden 502 行 / 5,289,160 bytes，
+  stale 0、matches True。`qagent-integration` `cargo test --offline` **7 passed**
+  （happy + 复盘未提交 + 决策零步 + R9 三个错误面 + 真实 SQLite Store，~4.3 s），
+  clippy/fmt clean。`rust/app --test episode_commands` **1 passed**。

@@ -30,7 +30,12 @@ class PaperCliTests(unittest.TestCase):
                 self.assertEqual(main(["paper", "export", session_id]), 0)
             result = json.loads(output.getvalue())
             self.assertEqual(result["exported_steps"], 2)
-            self.assertEqual(Path(result["path"]).parent, Path(home) / "paper" / "exports")
+            # Windows tempfile may use an 8.3 short path while the exporter reports the
+            # resolved long path; compare resolved parents on both sides.
+            self.assertEqual(
+                Path(result["path"]).resolve().parent,
+                (Path(home) / "paper" / "exports").resolve(),
+            )
             self.assertEqual(json.loads(Path(result["path"]).read_text(encoding="utf-8")), rows)
 
     def test_partial_agent_batch_returns_nonzero(self):

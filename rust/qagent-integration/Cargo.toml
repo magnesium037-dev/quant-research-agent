@@ -15,6 +15,7 @@ qagent-episode = { path = "../qagent-episode" }
 qagent-llm = { path = "../qagent-llm" }
 qagent-data = { path = "../qagent-data" }
 qagent-paper = { path = "../qagent-paper" }
+store = { path = "../store" }
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
 jiff = "0.2"
 

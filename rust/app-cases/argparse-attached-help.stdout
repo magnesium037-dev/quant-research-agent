@@ -1,0 +1,14 @@
+usage: qagent [-h]
+              {ask,chat,allocation,plan,review,backtest,paper,episode,memory,runs,doctor}
+              ...
+
+positional arguments:
+  {ask,chat,allocation,plan,review,backtest,paper,episode,memory,runs,doctor}
+    allocation          查看固定 ETF 策略目标和调仓日期
+    plan                按明确持仓生成调仓清单，无需模型
+    review              核对原方案后各标的价格变化
+    paper               固定 ETF 历史虚拟盘与逐步决策记录
+    episode             调查、交易、持仓管理和复盘的完整机会生命周期
+
+options:
+  -h, --help            show this help message and exit

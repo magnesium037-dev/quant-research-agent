@@ -1,0 +1,6 @@
+bin.name = "qagent"
+args = ["paper", "export", "00000000000000000000000000000000", "--limit", "1_0"]
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "rust/qa-seed"
+status.code = 1
+fs.sandbox = true

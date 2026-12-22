@@ -79,16 +79,33 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
             return parse_run(&words[1..]).map(Request::Run);
         }
     }
-    let [action, id] = words.as_slice() else {
-        return None;
-    };
-    if !is_positional(id) {
-        return None;
-    }
+    let (action, rest) = words.split_first()?;
+    let id = single_positional(rest)?;
     match *action {
-        "status" => Some(Request::Status((*id).to_string())),
-        "export" => Some(Request::Export((*id).to_string())),
-        "assess" => Some(Request::Assess((*id).to_string())),
+        "status" => Some(Request::Status(id)),
+        "export" => Some(Request::Export(id)),
+        "assess" => Some(Request::Assess(id)),
+        _ => None,
+    }
+}
+
+/// `--` is argparse's end-of-options marker: tokens after it are positional literals (even if
+/// they look like options); tokens before it must be plain positionals for these commands.
+fn single_positional(words: &[&str]) -> Option<String> {
+    let (before, after) = match words.iter().position(|word| *word == "--") {
+        Some(index) => (&words[..index], &words[index + 1..]),
+        None => (words, &[][..]),
+    };
+    let mut tokens: Vec<&str> = Vec::with_capacity(before.len() + after.len());
+    for word in before {
+        if !is_positional(word) {
+            return None;
+        }
+        tokens.push(word);
+    }
+    tokens.extend(after.iter().copied());
+    match tokens.as_slice() {
+        [only] => Some((*only).to_string()),
         _ => None,
     }
 }
@@ -206,11 +223,22 @@ fn parse_run(words: &[&str]) -> Option<RunArgs> {
     let mut steps: Option<i64> = None;
     let mut stream = false;
     let mut continue_after_partial = false;
+    let mut after_marker = false;
     let mut index = 0usize;
     while index < words.len() {
         let word = words[index];
-        if word == "--" {
-            return None;
+        if !after_marker && word == "--" {
+            after_marker = true;
+            index += 1;
+            continue;
+        }
+        if after_marker {
+            if id.is_some() {
+                return None;
+            }
+            id = Some(word.to_string());
+            index += 1;
+            continue;
         }
         if word == "--stream" {
             stream = true;
@@ -235,17 +263,11 @@ fn parse_run(words: &[&str]) -> Option<RunArgs> {
                 raw = next;
                 index += 2;
             }
-            let trimmed = raw.trim();
-            let (sign, digits) = match trimmed.as_bytes().first() {
-                Some(b'+') => (1i64, &trimmed[1..]),
-                Some(b'-') => (-1i64, &trimmed[1..]),
-                _ => (1i64, trimmed),
-            };
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
+            // Python `int(...)` spellings: whitespace, underscores, mapped Unicode digits.
+            match super::pynum::int(raw) {
+                super::pynum::IntResult::Value(value) => steps = Some(value),
+                _ => return None,
             }
-            let value = digits.parse::<i64>().ok()?.checked_mul(sign)?;
-            steps = Some(value);
             continue;
         }
         if word.starts_with('-') && word != "-" {
@@ -677,12 +699,19 @@ mod tests {
             parse("episode", &words(&["assess", "nonexistent"])),
             Some(Request::Assess("nonexistent".to_string()))
         );
+        assert_eq!(
+            parse("episode", &words(&["status", "--", "a"])),
+            Some(Request::Status("a".to_string()))
+        );
+        assert_eq!(
+            parse("episode", &words(&["status", "--", "--help"])),
+            Some(Request::Status("--help".to_string()))
+        );
         let unclaimed: &[&[&str]] = &[
             &[],
             &["status"],
             &["status", "a", "b"],
             &["status", "-x"],
-            &["status", "--", "a"],
             &["status", "--help"],
             &["create", "--start", "2025-01-02"],
             &["create", "--end", "2025-01-03"],
@@ -692,7 +721,6 @@ mod tests {
             &["run", "a", "--steps"],
             &["run", "a", "--steps", "x"],
             &["run", "a", "--stream=1"],
-            &["run", "a", "--"],
             &["unknown", "x"],
         ];
         for items in unclaimed {

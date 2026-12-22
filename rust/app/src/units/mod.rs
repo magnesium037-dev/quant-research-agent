@@ -20,6 +20,7 @@ mod market;
 mod output;
 mod paper;
 mod plan;
+mod pynum;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -33,18 +34,57 @@ pub fn dispatch_argparse(args: &[OsString]) -> Option<ExitCode> {
     argparse::dispatch(args)
 }
 
+/// Canonicalizes unambiguous long-option abbreviations for the clap/runtime dispatch path.
+pub fn argparse_rewrite(args: &[OsString]) -> Option<Vec<OsString>> {
+    argparse::rewrite(args)
+}
+
+/// Raw-argv dispatch for `--` forms (and anything clap would rewrite): resolves the top-level
+/// command (optionally after a leading `--`) and hands the remaining tokens to the same
+/// command parsers as [`dispatch`]. Parsers treat `--` as argparse's end-of-options marker.
+pub fn dispatch_raw(args: &[OsString]) -> Option<ExitCode> {
+    const TOP: [&str; 11] = [
+        "allocation",
+        "ask",
+        "backtest",
+        "chat",
+        "doctor",
+        "episode",
+        "memory",
+        "paper",
+        "plan",
+        "review",
+        "runs",
+    ];
+    let args = if args.first().is_some_and(|arg| arg == "--") {
+        &args[1..]
+    } else {
+        args
+    };
+    let (command, rest) = args.split_first()?;
+    let command = command.to_str()?;
+    if !TOP.contains(&command) {
+        return None;
+    }
+    dispatch_words(command, rest)
+}
+
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     let args: Vec<OsString> = matches
         .get_many::<OsString>("args")
         .map(|values| values.cloned().collect())
         .unwrap_or_default();
-    if let Some(code) = help::dispatch(command, &args) {
+    dispatch_words(command, &args)
+}
+
+fn dispatch_words(command: &str, args: &[OsString]) -> Option<ExitCode> {
+    if let Some(code) = help::dispatch(command, args) {
         return Some(code);
     }
-    if let Some(request) = doctor::parse(command, &args) {
+    if let Some(request) = doctor::parse(command, args) {
         return Some(doctor::run(request));
     }
-    if let Some(request) = ask::parse(command, &args) {
+    if let Some(request) = ask::parse(command, args) {
         let home = match commands::store_home() {
             Ok(Some(home)) => home,
             Ok(None) => return None,
@@ -52,7 +92,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         };
         return ask::run(&home, request);
     }
-    if let Some(request) = episode::parse(command, &args) {
+    if let Some(request) = episode::parse(command, args) {
         let home = match commands::store_home() {
             Ok(Some(home)) => home,
             Ok(None) => return None,
@@ -60,7 +100,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         };
         return episode::run(&home, request);
     }
-    if let Some(request) = plan::parse(command, &args) {
+    if let Some(request) = plan::parse(command, args) {
         let home = match commands::store_home() {
             Ok(Some(home)) => home,
             Ok(None) => return None,
@@ -68,10 +108,10 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         };
         return Some(plan::run(request, &home));
     }
-    let claimed = if let Some(words) = paper::parse(command, &args) {
+    let claimed = if let Some(words) = paper::parse(command, args) {
         Some(Claim::Paper(words))
     } else {
-        backtest::parse(command, &args).map(Claim::Backtest)
+        backtest::parse(command, args).map(Claim::Backtest)
     };
     if let Some(claimed) = claimed {
         let home = match commands::store_home() {
@@ -84,7 +124,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
             Claim::Backtest(request) => backtest::run(request, &home),
         });
     }
-    let request = commands::parse(command, &args)?;
+    let request = commands::parse(command, args)?;
     let home = match commands::store_home() {
         Ok(Some(home)) => home,
         Ok(None) => return None,

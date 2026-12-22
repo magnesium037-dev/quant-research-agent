@@ -662,13 +662,22 @@ pub async fn probe_tools<C: ModelClient + ?Sized>(
 /// Run one bounded research turn (sync wrapper around [`run_research_async`]).
 ///
 /// The original is synchronous; the async model client is driven on a private
-/// current-thread Tokio runtime in a scoped thread so this can be called from sync CLI /
-/// paper-runner code and from inside another runtime alike.
+/// current-thread Tokio runtime. Outside an existing Tokio runtime the loop runs on the
+/// caller's thread (so thread-local fixture seams such as the episode uuid sequence stay
+/// visible to tool dispatch); inside an existing runtime it is driven on a scoped thread
+/// so blocking on a private runtime never panics.
 pub fn run_research<'a>(
     question: &'a str,
     store: &'a mut dyn AgentStore,
     options: RunOptions<'a>,
 ) -> Result<Value, AgentError> {
+    if tokio::runtime::Handle::try_current().is_err() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| AgentError::exception("RuntimeError", error.to_string()))?;
+        return runtime.block_on(run_research_async(question, store, options));
+    }
     std::thread::scope(|scope| {
         let handle = scope.spawn(|| {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -854,7 +863,7 @@ pub async fn run_research_async<'a>(
         if episode_mode {
             let bridge = options.episode.expect("checked above");
             let session_id = options.episode_session_id.as_deref().unwrap_or("");
-            let episode_run = {
+            let mut episode_run = {
                 let model_run = options.client.is_none() || options.client_is_openai;
                 caught!(bridge.make_context(
                     &mut *store,
@@ -882,7 +891,22 @@ pub async fn run_research_async<'a>(
                 episode_context = None;
                 break 'try_region;
             }
-            let review_mode = bridge.review_mode(&episode_run);
+            // Python: `episode_context["run_id"] = run_id` then
+            // `review_mode = episode_context["phase"] == "review"`. A missing `phase` is a
+            // caught setup KeyError (failure "KeyError", loop skipped, context preserved);
+            // later render_run reads `home` first, matching Python's uncaught KeyError order.
+            if let Some(map) = episode_run.as_object_mut() {
+                map.insert("run_id".to_string(), Value::String(run_id.clone()));
+            }
+            let Some(phase_value) = episode_run.get("phase").cloned() else {
+                failures.push(clean_detail(
+                    &AgentError::exception("KeyError", "'phase'"),
+                    &final_redactor,
+                ));
+                episode_context = Some(episode_run);
+                break 'try_region;
+            };
+            let review_mode = matches!(&phase_value, Value::String(text) if text == "review");
             episode_context = Some(episode_run);
             let keep: &[&str] = if review_mode {
                 &[
@@ -904,10 +928,9 @@ pub async fn run_research_async<'a>(
                     .map(|name| keep.contains(&name))
                     .unwrap_or(false)
             });
-            let phase = path_value(episode_context.as_ref().unwrap(), &["phase"]);
             intent = obj(vec![
                 ("intent", Value::String("trade_lifecycle".to_string())),
-                ("phase", phase),
+                ("phase", phase_value),
             ]);
         }
         // Paper mode setup.
@@ -2050,7 +2073,11 @@ pub async fn run_research_async<'a>(
     // ---- outside the original's try/except/finally --------------------------------
     if let Some(episode) = episode_context.as_mut() {
         if let Some(bridge) = options.episode {
-            if let Err(error) = bridge.finalize_context(episode) {
+            // Python `finalize_context` indexes `context["home"]`/`["episode_id"]`; a missing
+            // key is caught there as KeyError (not the bridge's typed ValueError).
+            if episode.get("home").is_none() || episode.get("episode_id").is_none() {
+                failures.push("研究工具账本补存失败：KeyError".to_string());
+            } else if let Err(error) = bridge.finalize_context(episode) {
                 failures.push(format!("研究工具账本补存失败：{}", error.class));
             }
         }
@@ -2102,6 +2129,16 @@ pub async fn run_research_async<'a>(
     let answer_str = answer_state.as_str().unwrap_or("");
     let report_value: Value = if episode_mode {
         let bridge = options.episode.expect("episode bridge");
+        // Python `render_run` indexes `context["home"]`, then `["episode_id"]`, before any
+        // bridge-specific trajectory work; a missing key propagates as KeyError (no
+        // finish_run), not the bridge's typed ValueError.
+        if let Some(context) = episode_context.as_ref() {
+            for key in ["home", "episode_id"] {
+                if context.get(key).is_none() {
+                    return Err(AgentError::exception("KeyError", format!("'{key}'")));
+                }
+            }
+        }
         // The original calls `render_run(episode_context, ...)` even when initialization
         // failed (context is None -> `# 交易机会研究\n\n未完成初始化。`).
         let text = bridge.render_run(
@@ -2549,6 +2586,7 @@ mod tests {
                 return Err(AgentError::value("初始化失败"));
             }
             let context = json!({"as_of": "2026-10-01T00:00:00+08:00", "phase": "decision",
+                                 "home": "/tmp/episode-home", "episode_id": "ep-1",
                                  "steps": [], "recorded": [], "model": null});
             *self.initialized.lock().unwrap() = Some(context.clone());
             Ok(context)
@@ -2827,5 +2865,109 @@ mod tests {
         assert!(report.contains("progress boom"), "{report}");
         assert!(client.stream_requests().len() == 1);
         assert!(store.finished.is_some());
+    }
+
+    struct FixedContextEpisode(Value);
+    impl EpisodeBridge for FixedContextEpisode {
+        fn episode_tools(&self) -> Vec<Value> {
+            vec![]
+        }
+        fn make_context(
+            &self,
+            _store: &mut dyn AgentStore,
+            _session_id: &str,
+            _run_id: &str,
+            _model: &str,
+            _model_run: bool,
+        ) -> Result<Value, AgentError> {
+            Ok(self.0.clone())
+        }
+        fn review_mode(&self, _context: &Value) -> bool {
+            false
+        }
+        fn initial_messages(
+            &self,
+            _context: &Value,
+            _question: &str,
+        ) -> Result<Vec<Value>, AgentError> {
+            Ok(vec![])
+        }
+        fn dispatch_episode(
+            &self,
+            _context: &mut Value,
+            _name: &str,
+            _arguments: &Value,
+        ) -> Result<Value, AgentError> {
+            Ok(Value::Null)
+        }
+        fn record_tool(
+            &self,
+            _context: &mut Value,
+            _call_id: &Value,
+            _name: &str,
+            _arguments: &Value,
+            _result: &Value,
+            _cached: bool,
+        ) {
+        }
+        fn finalize_context(&self, _context: &mut Value) -> Result<(), AgentError> {
+            Ok(())
+        }
+        fn render_run(
+            &self,
+            _context: &Value,
+            _answer: &str,
+            _failures: &mut Vec<String>,
+        ) -> Result<String, AgentError> {
+            Ok("# 交易机会研究\n\n完成。".to_string())
+        }
+    }
+
+    fn run_fixed_context(context: Value) -> (Result<Value, AgentError>, usize, bool) {
+        let mut store = MemoryStore::new();
+        let client = Arc::new(ScriptedModelClient::new(vec![]));
+        let bridge = FixedContextEpisode(context);
+        let options = RunOptions {
+            episode_session_id: Some("ep-1".into()),
+            episode: Some(&bridge),
+            ..RunOptions::default()
+        }
+        .with_client(client.clone(), "fake");
+        let outcome = run_research("测试", &mut store, options);
+        let requests = client.requests().len();
+        (outcome, requests, store.finished.is_some())
+    }
+
+    #[test]
+    fn episode_missing_home_and_phase_raises_keyerror_home_like_python_render() {
+        // Python: setup raises KeyError 'phase' (caught, loop skipped), finalize_context
+        // catches KeyError 'home', then render_run(context) reads context["home"] first and
+        // propagates KeyError 'home' before finish_run. Rust must not raise 'phase' or a
+        // typed bridge ValueError here.
+        let (outcome, requests, finished) = run_fixed_context(json!({}));
+        let error = outcome.expect_err("missing home must raise KeyError 'home'");
+        assert_eq!(error.class, "KeyError");
+        assert_eq!(error.message, "'home'");
+        assert_eq!(requests, 0, "setup failure must skip the model loop");
+        assert!(!finished, "render failure happens before finish_run");
+    }
+
+    #[test]
+    fn episode_missing_phase_skips_loop_and_raises_keyerror_phase() {
+        // With home/episode_id/steps present but phase missing: Python setup catches
+        // KeyError 'phase' and skips the model loop; render_run then accesses
+        // context["phase"] and propagates KeyError 'phase' before finish_run.
+        let context = json!({
+            "home": "/nonexistent-episode-home",
+            "episode_id": "ep-1",
+            "steps": [],
+            "review": null
+        });
+        let (outcome, requests, finished) = run_fixed_context(context);
+        let error = outcome.expect_err("missing phase must raise KeyError 'phase'");
+        assert_eq!(error.class, "KeyError");
+        assert_eq!(error.message, "'phase'");
+        assert_eq!(requests, 0, "setup failure must skip the model loop");
+        assert!(!finished, "render failure happens before finish_run");
     }
 }

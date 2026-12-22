@@ -1438,6 +1438,21 @@ def scenarios():
             options={"expert_paths": {
                 "framework": f"rust/qagent-agent/tests/fixtures/{fixture}",
                 "knowledge": "src/qagent/knowledge"}})
+    # ---- H1 residual (leading C0/space, no-scheme IPv6, bracketed host) --------
+
+    for label, dirname, sections_arg in [
+        ("ge_url_leading_space", "knowledge-url-leading-space", ("案例 [S1]。",)),
+        ("ge_url_leading_nul", "knowledge-url-leading-nul", ("案例 [S1]。",)),
+        ("ge_url_no_scheme_ipv6", "knowledge-url-noscheme-ipv6", ()),
+        ("ge_url_bracket_host_invalid", "knowledge-url-bracket-host", ()),
+    ]:
+        add(label, "研究案例",
+            [resp_tool("call-0", "get_historical_cases",
+                       {"as_of": "2026-10-01T00:00:00+00:00", "limit": 1}),
+             resp_sections(*sections_arg)],
+            options={"expert_paths": {
+                "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+                "knowledge": f"rust/qagent-agent/tests/fixtures/{dirname}"}})
     return cases
 
 # ---------------------------------------------------------------------------

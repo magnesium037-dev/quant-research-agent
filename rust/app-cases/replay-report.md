@@ -1,9 +1,9 @@
 # App replay
 
-Build: `'E:\Users\Desktop\qa\量化agent-旧仓归档-20261208-005022\rust\app\target\debug\qagent.exe'`
+Build: `'rust\app\target\debug\qagent.exe'`
 
-Passed: 89/89
+Passed: 97/97
 
-Fallback rate: 0.0% (0/89 cases answered by the original)
+Fallback rate: 0.0% (0/97 cases answered by the original)
 
 Every case matches.

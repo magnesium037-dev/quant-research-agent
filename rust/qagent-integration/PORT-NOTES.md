@@ -110,3 +110,32 @@
 - **未修/剩余**：app 接线/app-case（N5，按指示未改 app）、真实数据源/SQLite Store/
   owned-client/SSE/app golden（N7）、release 资源布局（N10）、`_load` 超大文件路径、
   N8 未知 WinError/更多非打印 repr；详见 `qagent-episode/PORT-NOTES.md` 末节。
+
+## REVIEW-4（R9 错误面 + R3 真实 SQLite Store）— 2026-12-22 23:45
+
+- **R9 三个错误面 e2e**（均先跑 Python 探针，对齐 status/errors/runs/tools）：
+  - `forged_reference_fails_tool_and_marks_partial_without_step`：decide 引用
+    `evidence_ids=["future"]` → 失败工具 `evidence_ids: duplicated or unobserved
+    reference`，无 step；batch `partial`、`generated_steps=0`、
+    `errors=["本轮未执行新决策，保留调查和失败，停止自动推进。"]`、active、cursor=0。
+  - `early_outcome_tool_failure_keeps_step_and_marks_partial_with_gap`：决策轮先调
+    `episode_outcome` → 失败 `工具不在本轮白名单中`，后续正常决策；step 保留 5 个工具
+    （首 failed 其余 success）；batch `partial`、`generated_steps=1`、
+    `errors=["决策已执行并保存，但运行含缺口；已推进日不会重做。"]`、cursor=1。
+  - `duplicate_decision_in_one_run_is_recorded_once_but_both_tools_succeed`：一次真实
+    agent run 两次 decide 均 success 且 payload 相同；轨迹 1 step、5 tools、agent
+    completed、`usage.tool_calls=5`、cursor=1。
+- **R3 离线验证**：Cargo.toml 增加 `store = { path = "../store" }`；新增
+  `real_sqlite_store_drives_full_lifecycle_with_scripted_model`：真实 SQLite
+  `store::Store` + 真实 `run_research` + bridge + `ScriptedModelClient` 跑 6 日+复盘；
+  `store.list_runs()` 7 行、id 与 run_id 一致、status completed、kind research；轨迹
+  6 步+review、assessment `closed_trade_episode`/`research_chain_complete=true`。
+  仍缺：真实网络数据/owned OpenAI/SSE/release 布局（R3 余项）。
+- **R1 影响**：episode uuid seam 改为 thread-local + RAII；`run_episode` 入口清理；
+  integration 适配器无需改动；`qagent-agent` 未改；app 未改且
+  `rust/app --test episode_commands` 仍 15-case golden 通过。
+- **数字（当前）**：`qagent-integration` `cargo test --offline` **7 passed**（~4.3 s），
+  clippy/fmt clean。`qagent-episode` 15 passed +1 ignored，差分 502/502、golden
+  5,289,160 bytes；app episode_commands 1 passed。剩余同 REVIEW-4 R2/R4–R8（真实网络/
+  owned client/SSE/release、81 harness 入 CI、畸形状态/锁边界、更多畸形形状/极端数值/
+  WinError/repr、CPython 宽松组合穷举）。

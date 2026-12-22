@@ -126,22 +126,62 @@ fn takes_value(word: &str) -> bool {
     is_positional(word) || negative_number(word)
 }
 
-/// Canonical ASCII integer token that Python `int()` and Rust `i64::from_str` parse alike;
-/// forms such as underscores/whitespace or out-of-range integers fall back to argparse.
+/// Python `int(...)` spellings (whitespace, underscores, mapped Unicode digits); larger or
+/// unmodelled values fall back to argparse.
 fn int_value(value: &str) -> Option<i64> {
-    let bytes = value.as_bytes();
-    let digits = match bytes.first() {
-        Some(b'+' | b'-') => &bytes[1..],
-        _ => bytes,
-    };
-    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
-        return None;
+    match super::pynum::int(value) {
+        super::pynum::IntResult::Value(parsed) => Some(parsed),
+        _ => None,
     }
-    value.parse::<i64>().ok()
 }
 
 fn float_value(value: &str) -> Option<f64> {
     parse_float_arg(value)
+}
+
+/// Rewrites accepted Python numeric spellings (`1_0`, ` 5 `, `５`) to canonical ASCII tokens
+/// before handing argv to `qagent_paper::cli`, whose own parser accepts underscores/trimming
+/// but not full-width digits.
+fn normalize_numeric_args(args: &[String]) -> Vec<String> {
+    let mut out = args.to_vec();
+    let numeric = |name: &str| matches!(name, "--limit" | "--steps" | "--initial-cash");
+    let canonical = |name: &str, raw: &str| -> Option<String> {
+        if name == "--initial-cash" {
+            match super::pynum::float(raw) {
+                super::pynum::Parsed::Value(value) => Some(format!("{value}")),
+                _ => None,
+            }
+        } else {
+            match super::pynum::int(raw) {
+                super::pynum::IntResult::Value(value) => Some(value.to_string()),
+                _ => None,
+            }
+        }
+    };
+    let mut index = 0usize;
+    while index < out.len() {
+        let word = out[index].clone();
+        if let Some((name, raw)) = word.split_once('=') {
+            if numeric(name)
+                && let Some(value) = canonical(name, raw)
+            {
+                out[index] = format!("{name}={value}");
+            }
+            index += 1;
+            continue;
+        }
+        if numeric(&word) {
+            if let Some(raw) = out.get(index + 1).cloned()
+                && let Some(value) = canonical(&word, &raw)
+            {
+                out[index + 1] = value;
+            }
+            index += 2;
+            continue;
+        }
+        index += 1;
+    }
+    out
 }
 
 /// Reads `--name` / `--name=value` at `index`, advancing past the consumed tokens.
@@ -342,6 +382,7 @@ impl RunnerBackend for AppPaperBackend {
 /// Runs one claimed paper request against `home`, translating captured output to the
 /// platform's text-mode newlines (`print` / `sys.stderr` behaviour on Windows).
 pub fn run(home: &Path, args: &[String]) -> ExitCode {
+    let args = &normalize_numeric_args(args);
     let fixture = match fixture::load_from_env() {
         Ok(fixture) => fixture,
         Err(error) => return fail(&error),
@@ -539,7 +580,6 @@ mod tests {
             &["run", "a", "b"],
             &["run", "0123456789abcdef0123456789abcdef", "--steps"],
             &["run", "0123456789abcdef0123456789abcdef", "--steps", "x"],
-            &["run", "0123456789abcdef0123456789abcdef", "--steps", "1_0"],
             &[
                 "run",
                 "0123456789abcdef0123456789abcdef",
@@ -562,12 +602,6 @@ mod tests {
                 "0123456789abcdef0123456789abcdef",
                 "--limit",
                 "1.5",
-            ],
-            &[
-                "export",
-                "0123456789abcdef0123456789abcdef",
-                "--limit",
-                "1_0",
             ],
             &[
                 "export",
@@ -647,6 +681,34 @@ mod tests {
         for items in bad {
             assert!(!claimed(items), "{items:?}");
         }
+        // Python numeric spellings are accepted by argparse's int/float conversion.
+        assert!(claimed(&[
+            "run",
+            "0123456789abcdef0123456789abcdef",
+            "--steps",
+            "1_0"
+        ]));
+        assert!(claimed(&[
+            "export",
+            "0123456789abcdef0123456789abcdef",
+            "--limit",
+            "1_0"
+        ]));
+        assert!(claimed(&[
+            "export",
+            "0123456789abcdef0123456789abcdef",
+            "--limit",
+            "５"
+        ]));
+        assert!(claimed(&[
+            "create",
+            "--start",
+            "2026-01-05",
+            "--end",
+            "2026-04-24",
+            "--initial-cash",
+            "1_0"
+        ]));
     }
 
     #[test]
@@ -655,8 +717,10 @@ mod tests {
         assert_eq!(int_value("-1"), Some(-1));
         assert_eq!(int_value("+5"), Some(5));
         assert_eq!(int_value("007"), Some(7));
-        assert_eq!(int_value("1_0"), None);
-        assert_eq!(int_value(" 5 "), None);
+        assert_eq!(int_value("1_0"), Some(10));
+        assert_eq!(int_value(" 5 "), Some(5));
+        assert_eq!(int_value("５"), Some(5));
+        assert_eq!(int_value("١_٠"), Some(10));
         assert_eq!(int_value("1.5"), None);
         assert_eq!(int_value(""), None);
         assert_eq!(int_value("99999999999999999999999"), None);

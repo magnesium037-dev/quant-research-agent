@@ -38,38 +38,68 @@ pub const VERSION: i64 = 1;
 /// `episode.FEE` (`Decimal("0.0005")`).
 pub const FEE_BPS: i64 = 5;
 
-/// App-fixture seam: optional deterministic `uuid.uuid4().hex` replacements consumed by
-/// `decide_episode` (and the default `create_episode` id). The original `uuid.uuid4().hex`
-/// is used whenever the sequence is unset or exhausted; production never sets it.
-static FIXED_UUIDS: std::sync::Mutex<Option<std::collections::VecDeque<String>>> =
-    std::sync::Mutex::new(None);
-
-/// Set the deterministic uuid sequence (`episode.uuid.uuid4().hex` replacements).
-pub fn set_uuid_sequence<I: IntoIterator<Item = String>>(ids: I) {
-    let mut slot = FIXED_UUIDS
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    *slot = Some(ids.into_iter().collect());
+// App-fixture seam: optional deterministic `uuid.uuid4().hex` replacements consumed by
+// `decide_episode` (and the default `create_episode` id). The original `uuid.uuid4().hex`
+// is used whenever the sequence is unset or exhausted; production never sets it.
+//
+// The sequence is **thread-local**, so concurrent runs on different threads cannot
+// consume each other's fixture ids. Prefer `scoped_uuid_sequence` (RAII clears on drop,
+// including panics) over the legacy `set_uuid_sequence`/`clear_uuid_sequence` pair.
+// `run_episode` installs `clear_uuid_sequence_on_exit` so a fixture sequence is always
+// cleared when a runner call returns, errors or unwinds.
+thread_local! {
+    static FIXED_UUIDS: std::cell::RefCell<Option<std::collections::VecDeque<String>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
-/// Clear the fixture uuid sequence (back to random `uuid4`).
+/// RAII scope for the thread-local fixture uuid sequence: dropping it clears the sequence.
+pub struct UuidSequenceGuard {
+    _private: (),
+}
+
+impl Drop for UuidSequenceGuard {
+    fn drop(&mut self) {
+        clear_uuid_sequence();
+    }
+}
+
+/// Set the deterministic uuid sequence (`episode.uuid.uuid4().hex` replacements) on the
+/// current thread. Legacy entry point kept for the app fixture seam; new code should use
+/// [`scoped_uuid_sequence`].
+pub fn set_uuid_sequence<I: IntoIterator<Item = String>>(ids: I) {
+    FIXED_UUIDS.with(|slot| {
+        *slot.borrow_mut() = Some(ids.into_iter().collect());
+    });
+}
+
+/// Clear the fixture uuid sequence on the current thread (back to random `uuid4`).
 pub fn clear_uuid_sequence() {
-    let mut slot = FIXED_UUIDS
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    *slot = None;
+    FIXED_UUIDS.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+}
+
+/// Run a closure with a deterministic uuid sequence scoped to the current thread; the
+/// sequence is cleared on normal return and on panic.
+pub fn scoped_uuid_sequence<I: IntoIterator<Item = String>>(ids: I) -> UuidSequenceGuard {
+    set_uuid_sequence(ids);
+    UuidSequenceGuard { _private: () }
+}
+
+/// Guard that clears any fixture uuid sequence on the current thread when dropped; used by
+/// `run_episode` so fixture ids cannot leak into a later run after an error or panic.
+pub fn clear_uuid_sequence_on_exit() -> UuidSequenceGuard {
+    UuidSequenceGuard { _private: () }
 }
 
 fn next_uuid_hex() -> String {
-    let mut slot = FIXED_UUIDS
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    if let Some(queue) = slot.as_mut() {
-        if let Some(value) = queue.pop_front() {
-            return value;
-        }
+    if let Some(value) = FIXED_UUIDS.with(|slot| {
+        slot.borrow_mut()
+            .as_mut()
+            .and_then(|queue| queue.pop_front())
+    }) {
+        return value;
     }
-    drop(slot);
     uuid::Uuid::new_v4().simple().to_string()
 }
 /// `episode.COLUMNS`.
@@ -2539,4 +2569,49 @@ pub fn snapshot_digest(state: &Json) -> EpisodeResult<String> {
 pub fn merge_opportunity(mut base: Json, extra: &Json) -> Json {
     merge_into(&mut base, extra);
     base
+}
+
+#[cfg(test)]
+mod fixture_uuid_tests {
+    use super::*;
+
+    #[test]
+    fn uuid_sequence_is_thread_local_scoped_and_raii_cleared() {
+        clear_uuid_sequence();
+        set_uuid_sequence(["main-1".to_string(), "main-2".to_string()]);
+        // Another thread cannot consume the main thread's fixture ids.
+        let other = std::thread::spawn(|| {
+            let unset = next_uuid_hex();
+            assert_eq!(unset.len(), 32);
+            let guard = scoped_uuid_sequence(["thread-1".to_string(), "thread-2".to_string()]);
+            assert_eq!(next_uuid_hex(), "thread-1");
+            drop(guard);
+            (unset, next_uuid_hex())
+        })
+        .join()
+        .unwrap();
+        assert_eq!(other.0.len(), 32);
+        assert_eq!(other.1.len(), 32);
+        assert_eq!(next_uuid_hex(), "main-1");
+        assert_eq!(next_uuid_hex(), "main-2");
+        assert_eq!(next_uuid_hex().len(), 32);
+
+        // RAII guard clears on drop, including a panic unwinding through the scope.
+        let guard = scoped_uuid_sequence(["g-1".to_string()]);
+        assert_eq!(next_uuid_hex(), "g-1");
+        drop(guard);
+        assert_eq!(next_uuid_hex().len(), 32);
+
+        // `run_episode` installs `clear_uuid_sequence_on_exit`: even if it panics or
+        // returns early, the sequence is cleared when its frame unwinds.
+        set_uuid_sequence(["r-1".to_string(), "r-2".to_string()]);
+        let result = std::panic::catch_unwind(|| {
+            let _guard = clear_uuid_sequence_on_exit();
+            assert_eq!(next_uuid_hex(), "r-1");
+            panic!("synthetic panic inside runner scope");
+        });
+        assert!(result.is_err());
+        assert_ne!(next_uuid_hex(), "r-2");
+        assert_eq!(next_uuid_hex().len(), 32);
+    }
 }

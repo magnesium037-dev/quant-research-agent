@@ -60,34 +60,74 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
     let words = words.as_slice();
     match (command, words) {
         ("runs", ["list"]) => Some(Request::RunsList),
-        ("runs", ["show", id]) if positional(id) => Some(Request::RunsShow((*id).to_string())),
+        ("runs", ["show", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::RunsShow(single_positional(rest)?))
+        }
         ("memory", ["list"]) => Some(Request::MemoryList),
         ("memory", ["pending"]) => Some(Request::MemoryPending),
         ("memory", ["add", rest @ ..]) if !rest.is_empty() => {
             let (text, category) = parse_memory_add(rest)?;
             Some(Request::MemoryAdd { text, category })
         }
-        ("memory", ["edit", id, text]) if positional(id) && positional(text) => {
-            Some(Request::MemoryEdit {
-                id: (*id).to_string(),
-                text: (*text).to_string(),
-            })
+        ("memory", ["edit", rest @ ..]) if !rest.is_empty() => {
+            let (id, text) = two_positionals(rest)?;
+            Some(Request::MemoryEdit { id, text })
         }
-        ("memory", ["delete", id]) if positional(id) => {
-            Some(Request::MemoryDelete((*id).to_string()))
+        ("memory", ["delete", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::MemoryDelete(single_positional(rest)?))
         }
-        ("memory", ["approve", id]) if positional(id) => {
-            Some(Request::MemoryApprove((*id).to_string()))
+        ("memory", ["approve", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::MemoryApprove(single_positional(rest)?))
         }
-        ("memory", ["reject", id]) if positional(id) => {
-            Some(Request::MemoryReject((*id).to_string()))
+        ("memory", ["reject", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::MemoryReject(single_positional(rest)?))
         }
-        ("memory", ["export", id]) if positional(id) => {
-            Some(Request::MemoryExport((*id).to_string()))
+        ("memory", ["export", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::MemoryExport(single_positional(rest)?))
         }
-        ("memory", ["state", id]) if positional(id) => {
-            Some(Request::MemoryState((*id).to_string()))
+        ("memory", ["state", rest @ ..]) if !rest.is_empty() => {
+            Some(Request::MemoryState(single_positional(rest)?))
         }
+        _ => None,
+    }
+}
+
+/// Splits `rest` at argparse's `--` end-of-options marker; tokens after it are positional
+/// literals (even when they look like options), tokens before it keep normal positional rules.
+fn split_double_dash<'a>(words: &'a [&'a str]) -> (&'a [&'a str], &'a [&'a str]) {
+    match words.iter().position(|word| *word == "--") {
+        Some(index) => (&words[..index], &words[index + 1..]),
+        None => (words, &[]),
+    }
+}
+
+/// Collects `before` (positional-only; option-like tokens before `--` are argparse's usage
+/// errors and stay on the prelude/fallback) followed by `after` (literal positionals).
+fn positional_tokens<'a>(words: &'a [&'a str]) -> Option<Vec<&'a str>> {
+    let (before, after) = split_double_dash(words);
+    let mut out = Vec::with_capacity(before.len() + after.len());
+    for word in before {
+        if !positional(word) {
+            return None;
+        }
+        out.push(*word);
+    }
+    out.extend(after.iter().copied());
+    Some(out)
+}
+
+fn single_positional(words: &[&str]) -> Option<String> {
+    let tokens = positional_tokens(words)?;
+    match tokens.as_slice() {
+        [only] => Some((*only).to_string()),
+        _ => None,
+    }
+}
+
+fn two_positionals(words: &[&str]) -> Option<(String, String)> {
+    let tokens = positional_tokens(words)?;
+    match tokens.as_slice() {
+        [first, second] => Some(((*first).to_string(), (*second).to_string())),
         _ => None,
     }
 }
@@ -99,14 +139,14 @@ fn valid_category(value: &str) -> bool {
 /// `memory add TEXT [--category CHOICE]`: options may appear before or after `TEXT`
 /// (argparse's interspersed options), and the last `--category` wins.
 fn parse_memory_add(words: &[&str]) -> Option<(String, String)> {
+    // `--` ends options: `memory add -- --category` is the text `--category`, and
+    // `memory add --category general -- text` keeps the option before the marker.
+    let (before, after) = split_double_dash(words);
     let mut text: Option<&str> = None;
     let mut category = "general";
     let mut index = 0;
-    while index < words.len() {
-        let word = words[index];
-        if word == "--" {
-            return None;
-        }
+    while index < before.len() {
+        let word = before[index];
         if let Some(value) = word.strip_prefix("--category=") {
             if !valid_category(value) {
                 return None;
@@ -114,7 +154,7 @@ fn parse_memory_add(words: &[&str]) -> Option<(String, String)> {
             category = value;
             index += 1;
         } else if word == "--category" {
-            let value = *words.get(index + 1)?;
+            let value = *before.get(index + 1)?;
             if !valid_category(value) {
                 return None;
             }
@@ -129,6 +169,12 @@ fn parse_memory_add(words: &[&str]) -> Option<(String, String)> {
         } else {
             return None;
         }
+    }
+    for token in after {
+        if text.is_some() {
+            return None;
+        }
+        text = Some(*token);
     }
     Some((text?.to_string(), category.to_string()))
 }
@@ -289,7 +335,18 @@ mod tests {
             parse("memory", &args(&["state", "abc"])),
             Some(Request::MemoryState("abc".to_string()))
         );
-        assert_eq!(parse("memory", &args(&["state", "--", "abc"])), None);
+        assert_eq!(
+            parse("memory", &args(&["state", "--", "abc"])),
+            Some(Request::MemoryState("abc".to_string()))
+        );
+        assert_eq!(
+            parse("memory", &args(&["state", "--", "--help"])),
+            Some(Request::MemoryState("--help".to_string()))
+        );
+        assert_eq!(
+            parse("runs", &args(&["show", "--", "--help"])),
+            Some(Request::RunsShow("--help".to_string()))
+        );
         assert_eq!(parse("memory", &args(&["state"])), None);
         // Claimed memory mutations and their exact argparse shapes.
         assert_eq!(
@@ -340,7 +397,6 @@ mod tests {
             vec!["add", "text", "--category", "bogus"],
             vec!["add", "text", "--category="],
             vec!["add", "text", "extra"],
-            vec!["add", "--", "text"],
             vec!["add", "--cat", "general", "text"],
             vec!["add", "-x"],
             vec!["add", "text", "-"],
@@ -348,6 +404,13 @@ mod tests {
         ] {
             assert_eq!(parse("memory", &args(&shape)), None, "{shape:?}");
         }
+        assert_eq!(
+            parse("memory", &args(&["add", "--", "text"])),
+            Some(Request::MemoryAdd {
+                text: "text".to_string(),
+                category: "general".to_string(),
+            })
+        );
         assert_eq!(
             parse("memory", &args(&["edit", "abc", "文本"])),
             Some(Request::MemoryEdit {
@@ -368,10 +431,23 @@ mod tests {
             vec!["edit", "abc", "文本", "extra"],
             vec!["edit", "-x", "文本"],
             vec!["edit", "abc", "-x"],
-            vec!["edit", "--", "abc", "文本"],
         ] {
             assert_eq!(parse("memory", &args(&shape)), None, "{shape:?}");
         }
+        assert_eq!(
+            parse("memory", &args(&["edit", "--", "abc", "文本"])),
+            Some(Request::MemoryEdit {
+                id: "abc".to_string(),
+                text: "文本".to_string(),
+            })
+        );
+        assert_eq!(
+            parse("memory", &args(&["edit", "abc", "--", "文本"])),
+            Some(Request::MemoryEdit {
+                id: "abc".to_string(),
+                text: "文本".to_string(),
+            })
+        );
         for name in ["delete", "approve", "reject", "export"] {
             assert_eq!(
                 parse("memory", &args(&[name, "abc"])),
@@ -385,7 +461,15 @@ mod tests {
             assert_eq!(parse("memory", &args(&[name])), None);
             assert_eq!(parse("memory", &args(&[name, "a", "b"])), None);
             assert_eq!(parse("memory", &args(&[name, "-x"])), None);
-            assert_eq!(parse("memory", &args(&[name, "--", "abc"])), None);
+            assert_eq!(
+                parse("memory", &args(&[name, "--", "abc"])),
+                Some(match name {
+                    "delete" => Request::MemoryDelete("abc".to_string()),
+                    "approve" => Request::MemoryApprove("abc".to_string()),
+                    "reject" => Request::MemoryReject("abc".to_string()),
+                    _ => Request::MemoryExport("abc".to_string()),
+                })
+            );
         }
         assert_eq!(parse("memory", &args(&["export"])), None);
         assert_eq!(parse("memory", &args(&["list", "--x"])), None);

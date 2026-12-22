@@ -36,6 +36,7 @@ use std::process::ExitCode;
 
 use super::help_texts;
 use super::plan::negative_number;
+use super::pynum::{self, IntResult, Parsed};
 
 const ROOT_PROG: &str = "qagent";
 const TOP: &[&str] = &[
@@ -332,7 +333,11 @@ enum Outcome {
     Help {
         path: Vec<&'static str>,
     },
-    Completed,
+    /// Parsed successfully; `rewrites` maps argv indexes to canonical long-option tokens for
+    /// abbreviation forms the runtime parsers should claim.
+    Completed {
+        rewrites: Vec<(usize, String)>,
+    },
     Unmodeled,
 }
 
@@ -362,19 +367,43 @@ fn find_option(spec: &Spec, name: &str) -> Option<usize> {
     })
 }
 
-/// An unambiguous long-option prefix is argparse's abbreviation feature; the simulator leaves
-/// those (and ambiguous prefixes) to the original so error text like `--ca` stays exact.
-fn is_abbreviation(spec: &Spec, name: &str) -> bool {
+enum Resolved {
+    Exact(usize),
+    Abbrev(usize),
+    Help,
+    Ambiguous(Vec<&'static str>),
+    Unknown,
+}
+
+/// argparse's long-option resolution: exact match first, then unambiguous prefix (including
+/// the built-in `--help`); several candidates raise `ambiguous option: ...`.
+fn resolve_option(spec: &Spec, name: &str) -> Resolved {
+    if let Some(slot) = find_option(spec, name) {
+        return Resolved::Exact(slot);
+    }
     if !name.starts_with("--") || name.len() <= 2 {
-        return false;
+        return Resolved::Unknown;
+    }
+    let mut matches: Vec<&'static str> = Vec::new();
+    for item in spec.items {
+        if let Item::Opt(opt) = item
+            && opt.name.starts_with(name)
+        {
+            matches.push(opt.name);
+        }
     }
     if "--help".starts_with(name) {
-        return true;
+        matches.push("--help");
     }
-    spec.items.iter().any(|item| match item {
-        Item::Opt(opt) => opt.name.starts_with(name),
-        _ => false,
-    })
+    match matches.as_slice() {
+        [] => Resolved::Unknown,
+        ["--help"] => Resolved::Help,
+        [single] => match find_option(spec, single) {
+            Some(slot) => Resolved::Abbrev(slot),
+            None => Resolved::Unknown,
+        },
+        many => Resolved::Ambiguous(many.to_vec()),
+    }
 }
 
 fn next_positional(spec: &Spec, filled: &[bool]) -> Option<usize> {
@@ -398,121 +427,6 @@ fn quote(value: &str) -> Option<String> {
         Some(format!("'{value}'"))
     } else {
         None
-    }
-}
-
-enum IntResult {
-    Value(i64),
-    Invalid,
-    Unsupported,
-}
-
-/// Python `int(text)` for the ASCII subset (surrounding whitespace, sign, digits with single
-/// underscores). Valid integers beyond `i64` are `Unsupported` (fallback).
-fn py_int(text: &str) -> IntResult {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return IntResult::Invalid;
-    }
-    if !trimmed.is_ascii() {
-        return IntResult::Unsupported;
-    }
-    let (negative, digits) = match trimmed.as_bytes()[0] {
-        b'+' => (false, &trimmed[1..]),
-        b'-' => (true, &trimmed[1..]),
-        _ => (false, trimmed),
-    };
-    if digits.is_empty() {
-        return IntResult::Invalid;
-    }
-    if digits.len() > 19 {
-        // Could still be all zeros/underscores; reject numeric overflow to fallback.
-        let significant = digits
-            .bytes()
-            .filter(|byte| byte.is_ascii_digit() && *byte != b'0')
-            .count();
-        if significant > 19 {
-            return IntResult::Unsupported;
-        }
-    }
-    let mut magnitude: u128 = 0;
-    let mut previous_underscore = false;
-    let mut saw_digit = false;
-    for &byte in digits.as_bytes() {
-        if byte == b'_' {
-            if !saw_digit || previous_underscore {
-                return IntResult::Invalid;
-            }
-            previous_underscore = true;
-            continue;
-        }
-        if !byte.is_ascii_digit() {
-            return IntResult::Invalid;
-        }
-        saw_digit = true;
-        previous_underscore = false;
-        magnitude = magnitude
-            .saturating_mul(10)
-            .saturating_add(u128::from(byte - b'0'));
-        if magnitude > u128::from(i64::MAX as u64) + 1 {
-            return IntResult::Unsupported;
-        }
-    }
-    if previous_underscore || !saw_digit {
-        return IntResult::Invalid;
-    }
-    let signed: i128 = if negative {
-        -(magnitude as i128)
-    } else {
-        magnitude as i128
-    };
-    if signed < i128::from(i64::MIN) || signed > i128::from(i64::MAX) {
-        return IntResult::Unsupported;
-    }
-    IntResult::Value(signed as i64)
-}
-
-enum FloatResult {
-    Valid,
-    Invalid,
-    Unsupported,
-}
-
-/// Python `float(text)` classification. `Valid` for forms Rust also parses (a subset of
-/// Python's grammar) plus `inf`/`nan` spellings; `Invalid` only when Python's grammar cannot
-/// accept the token; everything else falls back.
-fn py_float(text: &str) -> FloatResult {
-    if text.is_empty() {
-        return FloatResult::Invalid;
-    }
-    if !text.is_ascii() {
-        return FloatResult::Unsupported;
-    }
-    if super::plan::parse_float_arg(text).is_some() {
-        return FloatResult::Valid;
-    }
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return FloatResult::Invalid;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    if matches!(
-        lower.as_str(),
-        "inf" | "+inf" | "-inf" | "infinity" | "+infinity" | "-infinity" | "nan" | "+nan" | "-nan"
-    ) {
-        return FloatResult::Valid;
-    }
-    let numeric = trimmed.bytes().all(|byte| {
-        byte.is_ascii_digit()
-            || matches!(
-                byte,
-                b'+' | b'-' | b'.' | b'e' | b'E' | b'_' | b' ' | b'\t' | b'\n' | b'\r'
-            )
-    });
-    if numeric {
-        FloatResult::Unsupported
-    } else {
-        FloatResult::Invalid
     }
 }
 
@@ -546,8 +460,9 @@ fn validate(path: &[&'static str], name: &str, val: Val, raw: &str) -> Result<()
                 ),
             ))
         }
-        Val::Int => match py_int(raw) {
+        Val::Int => match pynum::int(raw) {
             IntResult::Value(_) => Ok(()),
+            IntResult::Big { .. } => Err(Fail::Unmodeled),
             IntResult::Invalid => {
                 let Some(value) = quote(raw) else {
                     return Err(Fail::Unmodeled);
@@ -559,7 +474,7 @@ fn validate(path: &[&'static str], name: &str, val: Val, raw: &str) -> Result<()
             }
             IntResult::Unsupported => Err(Fail::Unmodeled),
         },
-        Val::IntChoice(choices) => match py_int(raw) {
+        Val::IntChoice(choices) => match pynum::int(raw) {
             IntResult::Value(value) => {
                 if choices.contains(&value) {
                     return Ok(());
@@ -579,6 +494,7 @@ fn validate(path: &[&'static str], name: &str, val: Val, raw: &str) -> Result<()
                     ),
                 ))
             }
+            IntResult::Big { .. } => Err(Fail::Unmodeled),
             IntResult::Invalid => {
                 let Some(value) = quote(raw) else {
                     return Err(Fail::Unmodeled);
@@ -590,9 +506,9 @@ fn validate(path: &[&'static str], name: &str, val: Val, raw: &str) -> Result<()
             }
             IntResult::Unsupported => Err(Fail::Unmodeled),
         },
-        Val::Float => match py_float(raw) {
-            FloatResult::Valid => Ok(()),
-            FloatResult::Invalid => {
+        Val::Float => match pynum::float(raw) {
+            Parsed::Value(_) => Ok(()),
+            Parsed::Invalid => {
                 let Some(value) = quote(raw) else {
                     return Err(Fail::Unmodeled);
                 };
@@ -601,7 +517,7 @@ fn validate(path: &[&'static str], name: &str, val: Val, raw: &str) -> Result<()
                     format!("argument {name}: invalid float value: {value}"),
                 ))
             }
-            FloatResult::Unsupported => Err(Fail::Unmodeled),
+            Parsed::Unsupported => Err(Fail::Unmodeled),
         },
     }
 }
@@ -610,7 +526,9 @@ fn simulate(words: &[&str]) -> Outcome {
     // `cli.main` rewrites a bare `qagent` to `["chat"]` before parsing; there is no argparse
     // usage error to report here.
     if words.is_empty() {
-        return Outcome::Completed;
+        return Outcome::Completed {
+            rewrites: Vec::new(),
+        };
     }
     let mut path: Vec<&'static str> = Vec::new();
     let Some(mut spec) = spec_for(&path) else {
@@ -618,6 +536,7 @@ fn simulate(words: &[&str]) -> Outcome {
     };
     let mut filled = vec![false; spec.items.len()];
     let mut extras: Vec<String> = Vec::new();
+    let mut rewrites: Vec<(usize, String)> = Vec::new();
     let mut end_of_options = false;
     let mut index = 0usize;
     while index < words.len() {
@@ -633,17 +552,41 @@ fn simulate(words: &[&str]) -> Outcome {
             continue;
         }
         if !end_of_options && is_option_like(word) {
-            if word == "-h" || word == "--help" {
+            if word == "-h" {
                 return Outcome::Help { path };
             }
-            if word.starts_with("-h") && !word.starts_with("--") {
-                return Outcome::Unmodeled;
+            if !word.starts_with("--") && word.starts_with("-h") {
+                // Short clusters starting with `-h`: argparse runs the help action at the
+                // first character. `-h=VALUE` is reported as an explicit argument instead.
+                if let Some(value) = word.strip_prefix("-h=") {
+                    let Some(quoted) = quote(value) else {
+                        return Outcome::Unmodeled;
+                    };
+                    return Outcome::Error {
+                        path,
+                        message: format!("argument -h/--help: ignored explicit argument {quoted}"),
+                    };
+                }
+                return Outcome::Help { path };
+            }
+            if !word.starts_with("--") {
+                // No parser defines short options other than `-h`; an unknown short token
+                // (including clusters such as `-xh`) is deferred to unrecognized arguments.
+                extras.push(word.to_string());
+                index += 1;
+                continue;
             }
             let (name, inline) = match word.split_once('=') {
                 Some((name, value)) => (name, Some(value)),
                 None => (word, None),
             };
-            if name == "--help" {
+            let resolved = resolve_option(spec, name);
+            if matches!(resolved, Resolved::Unknown) {
+                extras.push(word.to_string());
+                index += 1;
+                continue;
+            }
+            if matches!(resolved, Resolved::Help) {
                 let Some(inline) = inline else {
                     return Outcome::Help { path };
                 };
@@ -655,11 +598,32 @@ fn simulate(words: &[&str]) -> Outcome {
                     message: format!("argument -h/--help: ignored explicit argument {value}"),
                 };
             }
-            if let Some(slot) = find_option(spec, name) {
+            if let Resolved::Ambiguous(matches) = resolved {
+                return Outcome::Error {
+                    path,
+                    message: format!(
+                        "ambiguous option: {name} could match {}",
+                        matches.join(", ")
+                    ),
+                };
+            }
+            let (slot, abbreviated) = match resolved {
+                Resolved::Exact(slot) => (slot, false),
+                Resolved::Abbrev(slot) => (slot, true),
+                _ => return Outcome::Unmodeled,
+            };
+            {
                 let opt = match &spec.items[slot] {
                     Item::Opt(opt) => *opt,
                     _ => return Outcome::Unmodeled,
                 };
+                if abbreviated {
+                    let replacement = match inline {
+                        Some(value) => format!("{}={}", opt.name, value),
+                        None => opt.name.to_string(),
+                    };
+                    rewrites.push((index, replacement));
+                }
                 match opt.arity {
                     Arity::Flag => {
                         if let Some(inline) = inline {
@@ -721,14 +685,6 @@ fn simulate(words: &[&str]) -> Outcome {
                         }
                     }
                 }
-            } else {
-                if is_abbreviation(spec, name)
-                    || (word.starts_with('-') && !word.starts_with("--") && word.len() > 2)
-                {
-                    return Outcome::Unmodeled;
-                }
-                extras.push(word.to_string());
-                index += 1;
             }
             continue;
         }
@@ -798,7 +754,7 @@ fn simulate(words: &[&str]) -> Outcome {
             message: format!("unrecognized arguments: {}", extras.join(" ")),
         };
     }
-    Outcome::Completed
+    Outcome::Completed { rewrites }
 }
 
 /// Prints one claimed argparse error (usage block + `prog: error: message`, exit 2).
@@ -822,7 +778,24 @@ pub fn dispatch(args: &[OsString]) -> Option<ExitCode> {
             super::output::write_stdout(help);
             Some(ExitCode::SUCCESS)
         }
-        Outcome::Completed | Outcome::Unmodeled => None,
+        Outcome::Completed { .. } | Outcome::Unmodeled => None,
+    }
+}
+
+/// Rewrites unambiguous long-option abbreviations to their canonical `--name` tokens so the
+/// runtime command parsers can claim them (`doctor --onl` → `doctor --online`). Returns `None`
+/// when there is nothing to rewrite or the simulator leaves the shape on the fallback.
+pub fn rewrite(args: &[OsString]) -> Option<Vec<OsString>> {
+    let words: Vec<&str> = args.iter().map(|arg| arg.to_str()).collect::<Option<_>>()?;
+    match simulate(&words) {
+        Outcome::Completed { rewrites } if !rewrites.is_empty() => {
+            let mut out: Vec<OsString> = args.to_vec();
+            for (index, replacement) in rewrites {
+                out[index] = OsString::from(replacement);
+            }
+            Some(out)
+        }
+        _ => None,
     }
 }
 
@@ -832,6 +805,10 @@ mod tests {
 
     fn outcome(words: &[&str]) -> Outcome {
         simulate(words)
+    }
+
+    fn words(items: &[&str]) -> Vec<OsString> {
+        items.iter().map(OsString::from).collect()
     }
 
     fn error(words: &[&str]) -> (Vec<&'static str>, String) {
@@ -1176,22 +1153,26 @@ mod tests {
     }
 
     #[test]
-    fn help_and_unmodeled_shapes_are_left_to_the_existing_path() {
+    fn help_attached_abbreviation_and_valid_shapes() {
         for words in [
             &["--help"][..],
             &["-h"],
+            &["-hx"],
+            &["-hfoo"],
+            &["ask", "-hx"],
+            &["plan", "-hx"],
+            &["doctor", "-hx"],
             &["--help", "nope"],
             &["paper", "create", "--help"],
             &["paper", "create", "--source", "tencent", "--help"],
             &["ask", "q", "--help"],
-            &["ask", "-hx"],
             &["doctor", "--onl", "--help"],
             &["--bad", "--help"],
+            &["--hel", "--help"],
+            &["paper", "--he"],
+            &["paper", "create", "--he"],
         ] {
-            assert!(
-                matches!(outcome(words), Outcome::Help { .. } | Outcome::Unmodeled),
-                "{words:?}"
-            );
+            assert!(matches!(outcome(words), Outcome::Help { .. }), "{words:?}");
         }
         // An invalid command/action errors before a later help token.
         assert_eq!(
@@ -1220,44 +1201,140 @@ mod tests {
                 "argument -h/--help: ignored explicit argument '1'".to_string()
             )
         );
-        // Abbreviations and attached help stay on the original.
-        assert!(matches!(
-            outcome(&["plan", "--ca", "100"]),
-            Outcome::Unmodeled
-        ));
-        assert!(matches!(outcome(&["doctor", "--onl"]), Outcome::Unmodeled));
-        assert!(matches!(outcome(&["--hel", "--help"]), Outcome::Unmodeled));
+        // Attached help errors and short clusters.
+        assert_eq!(
+            error(&["-h=x"]),
+            (
+                vec![],
+                "argument -h/--help: ignored explicit argument 'x'".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["-xh"]),
+            (
+                vec![],
+                "the following arguments are required: command".to_string()
+            )
+        );
+        // Unambiguous abbreviations resolve to the canonical option; ambiguous ones error with
+        // argparse's `ambiguous option:` message (declaration order).
+        assert_eq!(
+            error(&["plan", "--ca", "abc"]),
+            (
+                vec!["plan"],
+                "argument --cash: invalid float value: 'abc'".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["plan", "--c", "abc"]),
+            (
+                vec!["plan"],
+                "argument --cash: invalid float value: 'abc'".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["plan", "--ca"]),
+            (
+                vec!["plan"],
+                "argument --cash: expected one argument".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["backtest", "--sym", "x"]),
+            (
+                vec!["backtest"],
+                "the following arguments are required: --start, --end".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["paper", "create", "--s", "x", "--e", "y", "--so", "yahoo"]),
+            (
+                vec!["paper", "create"],
+                "ambiguous option: --s could match --start, --source".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["backtest", "--s", "510300"]),
+            (
+                vec!["backtest"],
+                "ambiguous option: --s could match --symbols, --start".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["plan", "--p", "a"]),
+            (
+                vec!["plan"],
+                "the following arguments are required: --cash".to_string()
+            )
+        );
+        // Unambiguous abbreviation execution forms are rewritten for the runtime parsers.
+        assert_eq!(
+            rewrite(&words(&["doctor", "--onl"])),
+            Some(words(&["doctor", "--online"]))
+        );
+        assert_eq!(
+            rewrite(&words(&[
+                "plan", "--ca", "100", "--po", "a", "--fe", "2", "--mi", "1"
+            ])),
+            Some(words(&[
+                "plan",
+                "--cash",
+                "100",
+                "--position",
+                "a",
+                "--fee-bps",
+                "2",
+                "--min-fee",
+                "1"
+            ]))
+        );
+        assert_eq!(
+            rewrite(&words(&[
+                "paper", "create", "--st", "x", "--e", "y", "--so", "akshare"
+            ])),
+            Some(words(&[
+                "paper", "create", "--start", "x", "--end", "y", "--source", "akshare"
+            ]))
+        );
+        assert_eq!(rewrite(&words(&["plan", "--ca", "abc"])), None);
+        assert_eq!(
+            rewrite(&words(&["plan", "--ca", "1_0"])),
+            Some(words(&["plan", "--cash", "1_0"]))
+        );
         // Valid `--` positional forms parse successfully (existing path/fallback handles them).
         assert!(matches!(
             outcome(&["ask", "--", "--help"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&["runs", "show", "--", "--help"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&["memory", "--", "state", "id"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
-        assert!(matches!(outcome(&["--", "allocation"]), Outcome::Completed));
+        assert!(matches!(
+            outcome(&["--", "allocation"]),
+            Outcome::Completed { .. }
+        ));
         // Valid shapes with options parse successfully too.
-        assert!(matches!(outcome(&[]), Outcome::Completed));
+        assert!(matches!(outcome(&[]), Outcome::Completed { .. }));
         assert!(matches!(
             outcome(&["doctor", "--online"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&["plan", "--cash", "100"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&["paper", "export", "--limit", "-1", "id"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&["paper", "export", "--limit", "1_0", "id"]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&[
@@ -1269,11 +1346,69 @@ mod tests {
                 "--end",
                 "2026-02-01"
             ]),
-            Outcome::Completed
+            Outcome::Completed { .. }
         ));
-        // Python-only numeric spellings fall back rather than being misclassified.
+        // Python numeric spellings are accepted / rejected just like argparse's int/float.
         assert!(matches!(
             outcome(&["plan", "--cash", "1_0"]),
+            Outcome::Completed { .. }
+        ));
+        assert!(matches!(
+            outcome(&["plan", "--cash", "１００"]),
+            Outcome::Completed { .. }
+        ));
+        assert!(matches!(
+            outcome(&["plan", "--cash", " 5 "]),
+            Outcome::Completed { .. }
+        ));
+        assert_eq!(
+            error(&["plan", "--cash", "1__0"]),
+            (
+                vec!["plan"],
+                "argument --cash: invalid float value: '1__0'".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["plan", "--cash", "1_"]),
+            (
+                vec!["plan"],
+                "argument --cash: invalid float value: '1_'".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["backtest", "--lookback", " 020 ", "--symbols", "510300"]),
+            (
+                vec!["backtest"],
+                "the following arguments are required: --start, --end".to_string()
+            )
+        );
+        assert!(matches!(
+            outcome(&[
+                "backtest",
+                "--lookback",
+                " 020 ",
+                "--symbols",
+                "510300",
+                "--start",
+                "2026-01-01",
+                "--end",
+                "2026-02-01"
+            ]),
+            Outcome::Completed { .. }
+        ));
+        assert!(matches!(
+            outcome(&["paper", "export", "id", "--limit", "５"]),
+            Outcome::Completed { .. }
+        ));
+        // Unicode decimal digits in mapped blocks behave like ASCII digits; a digit from an
+        // unmodelled block is `Unsupported` and stays on fallback.
+        assert!(matches!(
+            outcome(&["plan", "--cash", "\u{0967}\u{0968}"]),
+            Outcome::Completed { .. }
+        ));
+        assert!(matches!(pynum::float("\u{1D7CE}"), Parsed::Unsupported));
+        assert!(matches!(
+            outcome(&["plan", "--cash", "\u{1D7CE}"]),
             Outcome::Unmodeled
         ));
         assert!(matches!(
@@ -1287,7 +1422,7 @@ mod tests {
                 "--initial-cash",
                 " 5 "
             ]),
-            Outcome::Unmodeled
+            Outcome::Completed { .. }
         ));
     }
 }

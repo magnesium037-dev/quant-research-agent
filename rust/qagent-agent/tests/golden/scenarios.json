@@ -11002,5 +11002,185 @@
         "knowledge": "src/qagent/knowledge"
       }
     }
+  },
+  {
+    "name": "ge_url_leading_space",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"案例 [S1]。\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-leading-space"
+      }
+    }
+  },
+  {
+    "name": "ge_url_leading_nul",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"案例 [S1]。\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-leading-nul"
+      }
+    }
+  },
+  {
+    "name": "ge_url_no_scheme_ipv6",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"未知\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-noscheme-ipv6"
+      }
+    }
+  },
+  {
+    "name": "ge_url_bracket_host_invalid",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"未知\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-bracket-host"
+      }
+    }
   }
 ]

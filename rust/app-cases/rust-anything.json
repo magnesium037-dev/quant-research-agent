@@ -105,6 +105,14 @@
     "argparse-missing-option-value",
     "argparse-help-before-missing-value",
     "argparse-invalid-nested-help",
-    "argparse-double-dash-help"
+    "argparse-double-dash-help",
+    "argparse-abbrev-option-error",
+    "argparse-abbrev-missing-required",
+    "argparse-ambiguous-abbrev",
+    "argparse-attached-help",
+    "argparse-abbrev-help",
+    "argparse-numeric-normalized",
+    "argparse-runs-show-double-dash",
+    "argparse-doctor-abbrev"
   ]
 }

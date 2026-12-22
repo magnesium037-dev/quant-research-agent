@@ -84,6 +84,8 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
         "allocation" if words.is_empty() => Some(Request::Allocation),
         "review" => match words.as_slice() {
             [id] if positional(id) => Some(Request::Review((*id).to_string())),
+            ["--", id] => Some(Request::Review((*id).to_string())),
+            [id, "--"] if positional(id) => Some(Request::Review((*id).to_string())),
             _ => None,
         },
         "plan" => parse_plan(&words),
@@ -149,11 +151,14 @@ fn parse_plan(words: &[&str]) -> Option<Request> {
     }))
 }
 
-/// `argparse type=float`: only strings Rust parses as `f64` are claimed; any other form falls
-/// back to Python so its argparse error and exit code stay untouched. Non-finite values are
-/// claimed and rejected by `validate_portfolio` with the original message.
+/// `argparse type=float`: Python `float(...)` spellings (whitespace, underscores, Unicode
+/// digits, `inf`/`nan`, hex rejected) are claimed; anything wider falls back to Python.
+/// Non-finite values are claimed and rejected by `validate_portfolio` with the original message.
 pub(super) fn parse_float_arg(value: &str) -> Option<f64> {
-    value.parse::<f64>().ok()
+    match super::pynum::float(value) {
+        super::pynum::Parsed::Value(number) => Some(number),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,55 +172,18 @@ enum PyInt {
     Unsupported,
 }
 
-/// Python `int(text)` for the ASCII subset: surrounding whitespace, optional sign, digits with
-/// single underscores between digits. Non-ASCII input returns `Unsupported`.
+/// Python `int(text)`: surrounding whitespace, optional sign, Unicode decimal digits with
+/// single underscores between digits. Valid integers outside `i64` saturate (they are rejected
+/// by `validate_portfolio`'s range checks); unmodelled Unicode digit blocks are `Unsupported`.
 fn parse_py_int(text: &str) -> PyInt {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return PyInt::Invalid;
-    }
-    if !trimmed.is_ascii() {
-        return PyInt::Unsupported;
-    }
-    let (negative, digits) = match trimmed.as_bytes()[0] {
-        b'+' => (false, &trimmed[1..]),
-        b'-' => (true, &trimmed[1..]),
-        _ => (false, trimmed),
-    };
-    if digits.is_empty() {
-        return PyInt::Invalid;
-    }
-    let bytes = digits.as_bytes();
-    let mut magnitude: u128 = 0;
-    let mut previous_underscore = false;
-    let mut saw_digit = false;
-    for &byte in bytes {
-        if byte == b'_' {
-            if !saw_digit || previous_underscore {
-                return PyInt::Invalid;
-            }
-            previous_underscore = true;
-            continue;
+    match super::pynum::int(text) {
+        super::pynum::IntResult::Value(value) => PyInt::Value(value),
+        super::pynum::IntResult::Big { negative } => {
+            PyInt::Value(if negative { i64::MIN } else { i64::MAX })
         }
-        if !byte.is_ascii_digit() {
-            return PyInt::Invalid;
-        }
-        saw_digit = true;
-        previous_underscore = false;
-        magnitude = magnitude
-            .saturating_mul(10)
-            .saturating_add(u128::from(byte - b'0'));
+        super::pynum::IntResult::Invalid => PyInt::Invalid,
+        super::pynum::IntResult::Unsupported => PyInt::Unsupported,
     }
-    if previous_underscore || !saw_digit {
-        return PyInt::Invalid;
-    }
-    let signed: i128 = if negative {
-        -(magnitude.min(i128::MAX as u128) as i128)
-    } else {
-        magnitude.min(i128::MAX as u128) as i128
-    };
-    let saturated = signed.clamp(i128::from(i64::MIN), i128::from(i64::MAX));
-    PyInt::Value(saturated as i64)
 }
 
 /// `Value` for an argparse `float` argument. Non-finite floats become the `$num` marker the
@@ -630,7 +598,18 @@ mod tests {
             Some(Request::Review("-".into()))
         );
         assert_eq!(parse("review", &words(&["-x"])), None);
-        assert_eq!(parse("review", &words(&["--", "old-run"])), None);
+        assert_eq!(
+            parse("review", &words(&["--", "old-run"])),
+            Some(Request::Review("old-run".into()))
+        );
+        assert_eq!(
+            parse("review", &words(&["old-run", "--"])),
+            Some(Request::Review("old-run".into()))
+        );
+        assert_eq!(
+            parse("review", &words(&["--", "--help"])),
+            Some(Request::Review("--help".into()))
+        );
         assert_eq!(parse("review", &words(&["a", "b"])), None);
         assert_eq!(parse("review", &[]), None);
         assert_eq!(parse("plan", &words(&["--cash"])), None);
@@ -677,13 +656,18 @@ mod tests {
         assert_eq!(parse("plan", &words(&["--cash", "-inf"])), None);
         assert!(parse("plan", &words(&["--cash=-inf"])).is_some());
         assert_eq!(parse("plan", &words(&["--cash", "100", "extra"])), None);
-        // Non-ASCII Python digits are not mirrored: leave them to the original.
+        // Unicode decimal digits map like ASCII digits in Python int().
         assert_eq!(
             parse(
                 "plan",
                 &words(&["--cash", "10", "--position", "510300:١٢:١٢"])
             ),
-            None
+            Some(Request::Plan(PlanArgs {
+                cash: 10.0,
+                positions: vec!["510300:١٢:١٢".into()],
+                fee_bps: 5.0,
+                min_fee: 5.0,
+            }))
         );
     }
 
@@ -701,7 +685,9 @@ mod tests {
             parse_py_int("99999999999999999999999999"),
             PyInt::Value(i64::MAX)
         );
-        assert_eq!(parse_py_int("١٢"), PyInt::Unsupported);
+        assert_eq!(parse_py_int("١٢"), PyInt::Value(12));
+        assert_eq!(parse_py_int("１２"), PyInt::Value(12));
+        assert_eq!(parse_py_int("1_2"), PyInt::Value(12));
     }
 
     #[test]

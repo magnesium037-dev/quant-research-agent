@@ -1,0 +1,39 @@
+# GitHub 合并/分支核查（2026-12-23 00:03–00:12 +08:00）
+
+只读核查（`gh` + `git ls-remote` + GitHub REST API），未修改远端。对象：`magnesium037-dev/quant-research-agent`。
+
+## 结论
+
+- **未发现 merge 被踢掉/PR 被关闭未合并/revert/分支被覆盖或删除的证据。** 仓库只有 3 个分支、1 个 PR（#1，已合并）、1 个 open issue（#2，非 PR）。
+- 实际存在的是**主线分叉**：默认分支 `feat/research-agent-mvp`（`77100c4`）不包含 PR #1 的 merge commit `5285a2c`；`5285a2c` 只在 `main`（2026-10-12 合并，tree 与 PR head `aedd432` 相同）。默认分支与 `main` 各领先 1 个提交。
+- 12 月全部 Rust 工作直接 push 到 `feat/rust-port`（22 个提交，最新 `f3bb6fb`），没有开 PR；远端 `feat/rust-port` 与本地一致。
+- 本地 `main` 曾停在 `c532bb5`；本轮 `git fetch origin` 后 `origin/main=5285a2c`，本地 `main` 仍 `c532bb5`（未自动移动）。
+
+## 分支/PR 事实
+
+| ref | SHA | 说明 |
+|---|---|---|
+| `main` | `5285a2c` | PR #1 merge commit；parents `c532bb5` + `aedd432`；tree == `aedd432` |
+| `feat/research-agent-mvp`（默认） | `77100c4` | 2026-12-19 sync 提交；与 `main` 分叉 ahead 1 / behind 1 |
+| `feat/rust-port` | `f3bb6fb` | `77100c4` + 22 个 Rust 提交；无 PR；本地/远端一致 |
+
+- PR #1：`feat: open-source qagent research CLI`，MERGED（2026-10-12），checks 4/4；无 closed-without-merge、无 revert、无 force-push、无 branch deletion、无 merge queue、无分支保护/ruleset。
+- 默认分支至少自 2026-11-24 起为 `feat/research-agent-mvp`；`main` 自 2026-10-12 后未更新。
+- `.merge-plan` 设计的是另建统一 `qa/` monorepo，与旧仓 PR/merge 流程无关；`E:\Users\Desktop\qa\.git` 不存在。
+
+## CI 状态
+
+- 自 `77100c4` 起 23 个 push run 全部 failure：Ubuntu success、Windows failure。
+- 失败均为 `tests/test_paper_cli.py::test_list_and_export_actual_item_count` 的路径比较（`C:/Users/runneradmin/...` vs `C:/Users/RUNNER~1/...` 8.3 短路径）。
+- 已在测试内改为两侧 `Path.resolve()` 后比较；本地 `python -m unittest discover -s tests -q` **242 tests OK**。等下一次 push 验证 Windows CI。
+
+## 风险与建议
+
+- 默认分支与 `main` 双主线：开 PR 不指定 base 会落到 `feat/research-agent-mvp`；建议用户决定以哪条为主线（若 `main` 为主线需 fetch/合并并切换默认分支），再决定开 PR 或合入。
+- 仓库无分支保护/required checks，force-push/删分支不会被拦。
+- 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
+- 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
+
+## 检查依据
+
+`gh repo view`、`gh api repos/.../branches`、`branches/{b}/protection`、`rulesets`、`merge-queue`、`pulls?state=all`、`pulls/1`、`issues/1/timeline`、`activity`、`compare/main...feat/rust-port`、`compare/main...feat/research-agent-mvp`、`commits/{sha}/check-runs`、`gh run view --log-failed`、`git ls-remote --symref origin HEAD`、`git branch -avv`、`git log --all --merges`、`git reflog --all`、`git fsck --unreachable --no-reflogs`。

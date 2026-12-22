@@ -35,14 +35,19 @@ pub struct ExpertPaths {
 
 impl ExpertPaths {
     /// Runtime resolution: explicit env overrides (`QAGENT_FRAMEWORK_PATH`,
-    /// `QAGENT_KNOWLEDGE_DIR`), then `docs/OPPORTUNITY_FRAMEWORK.md` and
-    /// `src/qagent/knowledge` discovered relative to the executable / current directory
-    /// (walking up to five ancestors), then the build-checkout layout as a dev fallback.
+    /// `QAGENT_KNOWLEDGE_DIR`), then resource layouts discovered relative to the executable
+    /// / current directory (walking up to five ancestors):
+    ///
+    /// * install layout: `<dir>/resources/qagent/OPPORTUNITY_FRAMEWORK.md` +
+    ///   `<dir>/resources/qagent/knowledge/{expert_protocol.json,historical_cases.json}`;
+    /// * checkout layout: `<dir>/docs/OPPORTUNITY_FRAMEWORK.md` +
+    ///   `<dir>/src/qagent/knowledge/...`.
+    ///
+    /// No compile-time source-tree path is embedded: if neither layout exists, the defaults
+    /// are `<exe_dir>/docs/OPPORTUNITY_FRAMEWORK.md` and `<exe_dir>/src/qagent/knowledge`,
+    /// whose missing assets surface as `FileNotFoundError` (never a silent read of a build
+    /// checkout).
     pub fn repo_default() -> Self {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .map(Path::to_path_buf);
         let framework_env = std::env::var_os("QAGENT_FRAMEWORK_PATH").map(PathBuf::from);
         let knowledge_env = std::env::var_os("QAGENT_KNOWLEDGE_DIR").map(PathBuf::from);
         let bases: Vec<PathBuf> = std::env::current_exe()
@@ -57,16 +62,23 @@ impl ExpertPaths {
             let mut cursor: Option<&Path> = Some(base.as_path());
             for _ in 0..=5 {
                 let Some(dir) = cursor else { break };
-                if framework.is_none() {
-                    let candidate = dir.join("docs").join("OPPORTUNITY_FRAMEWORK.md");
-                    if candidate.is_file() {
-                        framework = Some(candidate);
+                for (record, directory) in [
+                    (
+                        dir.join("resources")
+                            .join("qagent")
+                            .join("OPPORTUNITY_FRAMEWORK.md"),
+                        dir.join("resources").join("qagent").join("knowledge"),
+                    ),
+                    (
+                        dir.join("docs").join("OPPORTUNITY_FRAMEWORK.md"),
+                        dir.join("src").join("qagent").join("knowledge"),
+                    ),
+                ] {
+                    if framework.is_none() && record.is_file() {
+                        framework = Some(record);
                     }
-                }
-                if knowledge.is_none() {
-                    let candidate = dir.join("src").join("qagent").join("knowledge");
-                    if candidate.is_dir() {
-                        knowledge = Some(candidate);
+                    if knowledge.is_none() && directory.is_dir() {
+                        knowledge = Some(directory);
                     }
                 }
                 if framework.is_some() && knowledge.is_some() {
@@ -75,13 +87,7 @@ impl ExpertPaths {
                 cursor = dir.parent();
             }
         }
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let fallback_root = manifest
-            .parent()
-            .and_then(Path::parent)
-            .unwrap_or(manifest)
-            .to_path_buf();
-        let root = root.unwrap_or(fallback_root);
+        let root = bases.first().cloned().unwrap_or_else(|| PathBuf::from("."));
         Self {
             framework: framework_env.unwrap_or_else(|| {
                 framework.unwrap_or_else(|| root.join("docs").join("OPPORTUNITY_FRAMEWORK.md"))
@@ -588,7 +594,10 @@ fn url_field(value: Option<&Value>) -> Result<String, AgentError> {
     // username/password must be empty. Port 99999/abc, spaces in the host and backslashes
     // are therefore accepted, while an unbalanced `[`/`]` in the netloc raises the exact
     // urlsplit ValueError text.
-    let cleaned: String = text
+    // Python 3.12 `urlsplit` lstrips WHATWG C0 controls/space (0x00..=0x20) *before*
+    // removing tab/CR/LF; trailing spaces are preserved and accepted in the path/host.
+    let stripped = text.trim_start_matches(|ch: char| ch <= '\u{20}');
+    let cleaned: String = stripped
         .chars()
         .filter(|ch| !matches!(ch, '\t' | '\r' | '\n'))
         .collect();
@@ -610,11 +619,66 @@ fn url_field(value: Option<&Value>) -> Result<String, AgentError> {
     if let Some(after) = remainder.strip_prefix("//") {
         let end = after.find(['/', '?', '#']).unwrap_or(after.len());
         let netloc = &after[..end];
-        // `urlsplit` checks presence (not balance/count) of brackets in the netloc.
+        // `urlsplit` checks presence of brackets in the netloc, then validates every
+        // bracketed netloc (`_check_bracketed_netloc`/`_check_bracketed_host`).
         if (netloc.contains('[') && !netloc.contains(']'))
             || (netloc.contains(']') && !netloc.contains('['))
         {
             return Err(AgentError::value("Invalid IPv6 URL"));
+        }
+        if netloc.contains('[') && netloc.contains(']') {
+            let host_and_port = netloc
+                .rsplit_once('@')
+                .map(|(_, host)| host)
+                .unwrap_or(netloc);
+            let (hostname, port) = if let Some((before, bracketed)) = host_and_port.split_once('[')
+            {
+                if !before.is_empty() {
+                    return Err(AgentError::value("Invalid IPv6 URL"));
+                }
+                match bracketed.split_once(']') {
+                    Some((hostname, port)) => (hostname, Some(port)),
+                    None => (bracketed, None),
+                }
+            } else {
+                let (hostname, port) = match host_and_port.split_once(':') {
+                    Some((hostname, port)) => (hostname, Some(port)),
+                    None => (host_and_port, None),
+                };
+                (hostname, port)
+            };
+            if let Some(port) = port {
+                if !port.is_empty() && !port.starts_with(':') {
+                    return Err(AgentError::value("Invalid IPv6 URL"));
+                }
+            }
+            // `_check_bracketed_host`: IPvFuture (`v<hex>.<...>`) or an IPv4/IPv6 literal;
+            // IPv4 in brackets and invalid addresses carry ipaddress's exact messages.
+            if let Some(future) = hostname.strip_prefix('v') {
+                let valid_future = future
+                    .split_once('.')
+                    .map(|(hex, rest)| {
+                        !hex.is_empty()
+                            && hex.chars().all(|ch| ch.is_ascii_hexdigit())
+                            && !rest.is_empty()
+                    })
+                    .unwrap_or(false);
+                if !valid_future {
+                    return Err(AgentError::value("IPvFuture address is invalid"));
+                }
+            } else {
+                match hostname.parse::<std::net::IpAddr>() {
+                    Ok(std::net::IpAddr::V4(_)) => {
+                        return Err(AgentError::value("An IPv4 address cannot be in brackets"));
+                    }
+                    Ok(std::net::IpAddr::V6(_)) => {}
+                    Err(_) => {
+                        return Err(AgentError::value(format!(
+                            "'{hostname}' does not appear to be an IPv4 or IPv6 address"
+                        )));
+                    }
+                }
+            }
         }
         let (userinfo, hostinfo) = match netloc.rfind('@') {
             Some(index) => (Some(&netloc[..index]), &netloc[index + 1..]),

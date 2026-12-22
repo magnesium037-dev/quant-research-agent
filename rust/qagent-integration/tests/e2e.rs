@@ -660,3 +660,366 @@ fn zero_step_decision_round_propagates_gap_and_stops_batch() {
     assert_eq!(state["cursor"], 0);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+// ---------------------------------------------------------------------------
+// R9: error-surface e2e helpers and cases (forged reference, early outcome,
+// duplicate/stale decision in one run). Python probes: forged → partial/0 step;
+// early outcome → partial/1 step with failed tool + gap; duplicate → completed,
+// 1 trajectory step, both episode_decide tools recorded.
+// ---------------------------------------------------------------------------
+
+fn prepare_error_episode(tag: &str, end_index: usize) -> (std::path::PathBuf, String) {
+    let home = temp_home(tag);
+    let dates = weekdays(90);
+    let sources = PaperJson::parse(
+        r#"[{"id":"policy","title":"合成政策事实","available_at":"2024-01-01T10:00:00+08:00","content":"合成政策工具已公布。","url":"https://example.org/policy"},
+            {"id":"risk","title":"合成风险事实","available_at":"2024-01-01T11:00:00+08:00","content":"合成经济需求仍偏弱。","url":"https://example.org/risk"}]"#,
+    )
+    .unwrap();
+    let options = CreateOptions {
+        symbols: Some(vec!["510300".to_string()]),
+        initial_cash: None,
+        histories: Some(frames(&dates)),
+        calendar: Some(dates.clone()),
+        history_source: HistorySource::Tencent,
+        sources: SourcesInput::Value(sources),
+        opportunity: None,
+        provider: None,
+        clock: None,
+    };
+    let created = v(&create_episode(
+        &home,
+        &format_date(dates[66]),
+        &format_date(dates[end_index]),
+        &options,
+    )
+    .unwrap());
+    (home, created["episode_id"].as_str().unwrap().to_string())
+}
+
+fn first_round(as_of: &str, early_outcome: bool) -> Vec<(&'static str, &'static str, Value)> {
+    let mut calls: Vec<(&'static str, &'static str, Value)> = Vec::new();
+    if early_outcome {
+        calls.push(("outcome-0", "episode_outcome", json!({})));
+    }
+    calls.push(("observe-0", "episode_observe", json!({})));
+    calls.push((
+        "search-0",
+        "episode_search",
+        json!({"query": "", "limit": 8}),
+    ));
+    calls.push((
+        "analyze-0",
+        "episode_analyze",
+        json!({"symbol": "510300", "lookback": 60}),
+    ));
+    let _ = as_of;
+    calls
+}
+
+fn follow_up_round(
+    as_of: &str,
+    forged: bool,
+    duplicate: bool,
+) -> Vec<(&'static str, &'static str, Value)> {
+    let mut chosen = decision(as_of, "buy", Some(0.2), 0);
+    if forged {
+        chosen["evidence_ids"] = json!(["future"]);
+    }
+    let mut calls = vec![(
+        "decide-0",
+        "episode_decide",
+        json!({"decision": chosen.clone()}),
+    )];
+    if duplicate {
+        let mut second = chosen;
+        second["reasoning_summary"] = json!(format!(
+            "{} 重复请求",
+            second["reasoning_summary"].as_str().unwrap_or("")
+        ));
+        calls.push(("decide-1", "episode_decide", json!({"decision": second})));
+    }
+    calls
+}
+
+fn error_surface_responses(
+    as_of: &str,
+    early_outcome: bool,
+    forged: bool,
+    duplicate: bool,
+) -> Vec<qagent_agent::testing::ScriptedResponse> {
+    vec![
+        tool_message(first_round(as_of, early_outcome)),
+        tool_message(follow_up_round(as_of, forged, duplicate)),
+        text_message("本轮研究说明已给出。"),
+    ]
+}
+
+fn run_error_batch(
+    home: &std::path::Path,
+    episode_id: &str,
+    responses: Vec<qagent_agent::testing::ScriptedResponse>,
+) -> (Value, AgentRunnerBackend) {
+    let protocol = load_default_protocol().unwrap();
+    let bridge = EpisodeAgentBridge::new(home.to_path_buf(), protocol);
+    let client: Arc<dyn ModelClient> =
+        Arc::new(qagent_agent::testing::ScriptedModelClient::new(responses));
+    let backend = AgentRunnerBackend::new(home.to_path_buf(), bridge);
+    let run_options = runner_options(
+        60,
+        false,
+        false,
+        Some("synthetic-model".to_string()),
+        Some(client),
+    );
+    let batch = v(&run_episode(home, episode_id, &run_options, &backend, None).unwrap());
+    (batch, backend)
+}
+
+#[test]
+fn forged_reference_fails_tool_and_marks_partial_without_step() {
+    let (home, episode_id) = prepare_error_episode("forged", 67);
+    let (batch, backend) = run_error_batch(
+        &home,
+        &episode_id,
+        error_surface_responses("2024-04-01", false, true, false),
+    );
+    let results = backend.results();
+    assert_eq!(results.len(), 1);
+    assert_eq!(batch["status"], "partial", "batch: {batch}");
+    assert_eq!(batch["generated_steps"], 0);
+    assert_eq!(batch["episode_status"], "active");
+    assert_eq!(batch["runs"][0]["phase"], "decision");
+    assert_eq!(batch["runs"][0]["status"], "partial");
+    assert_eq!(
+        batch["errors"],
+        json!(["本轮未执行新决策，保留调查和失败，停止自动推进。"]),
+        "runner errors must match Python"
+    );
+    assert_eq!(results[0]["status"], "partial");
+    assert!(results[0]["episode_steps"].as_array().unwrap().is_empty());
+    let report = results[0]["report"].as_str().unwrap();
+    assert!(
+        report.contains("evidence_ids: duplicated or unobserved reference"),
+        "report: {report}"
+    );
+    assert!(
+        report.contains("未形成已执行决策") || report.contains("未执行新决策"),
+        "report: {report}"
+    );
+    assert!(report.contains("## 运行缺口"), "report: {report}");
+    let trajectory = v(&episode_trajectory(&home, &episode_id).unwrap());
+    assert!(trajectory["steps"].as_array().unwrap().is_empty());
+    assert!(trajectory["review"].is_null());
+    let state = v(&read_state(&home, &episode_id).unwrap());
+    assert_eq!(state["cursor"], 0);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn early_outcome_tool_failure_keeps_step_and_marks_partial_with_gap() {
+    let (home, episode_id) = prepare_error_episode("early", 67);
+    let (batch, backend) = run_error_batch(
+        &home,
+        &episode_id,
+        error_surface_responses("2024-04-01", true, false, false),
+    );
+    let results = backend.results();
+    assert_eq!(results.len(), 1);
+    assert_eq!(batch["status"], "partial", "batch: {batch}");
+    assert_eq!(batch["generated_steps"], 1);
+    assert_eq!(batch["episode_status"], "active");
+    assert_eq!(batch["runs"][0]["phase"], "decision");
+    assert_eq!(batch["runs"][0]["status"], "partial");
+    assert_eq!(
+        batch["errors"],
+        json!(["决策已执行并保存，但运行含缺口；已推进日不会重做。"]),
+        "runner errors must match Python"
+    );
+    assert_eq!(results[0]["status"], "partial");
+    let report = results[0]["report"].as_str().unwrap();
+    assert!(
+        report.contains("episode_outcome: 工具不在本轮白名单中"),
+        "report: {report}"
+    );
+    assert!(report.contains("## 运行缺口"), "report: {report}");
+    let trajectory = v(&episode_trajectory(&home, &episode_id).unwrap());
+    let steps = trajectory["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 1);
+    let tools = steps[0]["tools"].as_array().unwrap();
+    assert_eq!(
+        tools.len(),
+        5,
+        "early outcome + observe/search/analyze/decide"
+    );
+    assert_eq!(tools[0]["name"], "episode_outcome");
+    assert_eq!(tools[0]["status"], "failed");
+    assert_eq!(
+        tools[0]["result"]["error"], "工具不在本轮白名单中",
+        "tool: {}",
+        tools[0]
+    );
+    assert!(tools[1..].iter().all(|tool| tool["status"] == "success"));
+    assert_eq!(steps[0]["decision"]["action"], "buy");
+    let state = v(&read_state(&home, &episode_id).unwrap());
+    assert_eq!(state["cursor"], 1);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn duplicate_decision_in_one_run_is_recorded_once_but_both_tools_succeed() {
+    // Direct real agent run through the bridge (not the runner): both episode_decide tool
+    // calls succeed with the same payload; the persisted trajectory has one step, both
+    // tool rows are retained, and the agent still completes.
+    let (home, episode_id) = prepare_error_episode("duplicate", 67);
+    let protocol = load_default_protocol().unwrap();
+    let bridge = EpisodeAgentBridge::new(home.clone(), protocol);
+    let mut store = qagent_agent::testing::MemoryStore::new()
+        .with_home(home.clone())
+        .with_run_id("single-duplicate");
+    let client: Arc<dyn ModelClient> = Arc::new(qagent_agent::testing::ScriptedModelClient::new(
+        error_surface_responses("2024-04-01", false, false, true),
+    ));
+    let options = qagent_agent::RunOptions {
+        model: Some("synthetic-model".to_string()),
+        client: Some(client),
+        episode_session_id: Some(episode_id.clone()),
+        episode: Some(&bridge),
+        ..qagent_agent::RunOptions::default()
+    };
+    let result = qagent_agent::run_research("决策", &mut store, options).unwrap();
+    assert_eq!(result["status"], "completed", "result: {result}");
+    assert_eq!(result["episode_steps"].as_array().unwrap().len(), 1);
+    assert_eq!(result["usage"]["tool_calls"], 5);
+    let trajectory = v(&episode_trajectory(&home, &episode_id).unwrap());
+    let steps = trajectory["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 1);
+    let tools = steps[0]["tools"].as_array().unwrap();
+    assert_eq!(
+        tools.len(),
+        5,
+        "observe/search/analyze + two episode_decide"
+    );
+    let decides: Vec<&Value> = tools
+        .iter()
+        .filter(|tool| tool["name"] == "episode_decide")
+        .collect();
+    assert_eq!(decides.len(), 2);
+    assert!(decides.iter().all(|tool| tool["status"] == "success"));
+    assert_eq!(decides[0]["result"], decides[1]["result"]);
+    let state = v(&read_state(&home, &episode_id).unwrap());
+    assert_eq!(state["cursor"], 1);
+    assert_eq!(state["steps"].as_array().unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn real_sqlite_store_drives_full_lifecycle_with_scripted_model() {
+    // R3 offline slice: real SQLite `store::Store` + real `qagent_agent::run_research` +
+    // `EpisodeBridge` + `ScriptedModelClient` over a full 6-day lifecycle and review.
+    let home = temp_home("sqlite-store");
+    let dates = weekdays(90);
+    let as_ofs: Vec<String> = (0..6).map(|index| format_date(dates[65 + index])).collect();
+    let sources = PaperJson::parse(
+        r#"[{"id":"policy","title":"合成政策事实","available_at":"2024-01-01T10:00:00+08:00","content":"合成政策工具已公布。","url":"https://example.org/policy"},
+            {"id":"risk","title":"合成风险事实","available_at":"2024-01-01T11:00:00+08:00","content":"合成经济需求仍偏弱。","url":"https://example.org/risk"}]"#,
+    )
+    .unwrap();
+    let options = CreateOptions {
+        symbols: Some(vec!["510300".to_string()]),
+        initial_cash: None,
+        histories: Some(frames(&dates)),
+        calendar: Some(dates.clone()),
+        history_source: HistorySource::Tencent,
+        sources: SourcesInput::Value(sources),
+        opportunity: None,
+        provider: None,
+        clock: None,
+    };
+    let created = v(&create_episode(
+        &home,
+        &format_date(dates[66]),
+        &format_date(dates[71]),
+        &options,
+    )
+    .unwrap());
+    let episode_id = created["episode_id"].as_str().unwrap().to_string();
+    let bridge = EpisodeAgentBridge::new(home.clone(), load_default_protocol().unwrap());
+    let client: Arc<dyn ModelClient> = Arc::new(qagent_agent::testing::ScriptedModelClient::new(
+        model_responses(&as_ofs, true),
+    ));
+    let mut store = store::Store::new(&home).expect("open real sqlite store");
+    let mut run_ids = Vec::new();
+    for (index, as_of) in as_ofs.iter().enumerate() {
+        let run = qagent_agent::RunOptions {
+            model: Some("synthetic-model".to_string()),
+            client: Some(client.clone()),
+            episode_session_id: Some(episode_id.clone()),
+            episode: Some(&bridge),
+            ..qagent_agent::RunOptions::default()
+        };
+        let result = qagent_agent::run_research(
+            &format!(
+                "第 {} 日：调查机会、比较动作并管理仓位，只依当时证据。",
+                index + 1
+            ),
+            &mut store,
+            run,
+        )
+        .unwrap();
+        assert_eq!(result["status"], "completed", "run {index}: {result}");
+        assert_eq!(result["episode_steps"].as_array().unwrap().len(), 1);
+        assert_eq!(result["episode_phase"], "decision");
+        run_ids.push(result["run_id"].as_str().unwrap().to_string());
+        let _ = as_of;
+    }
+    let review = qagent_agent::RunOptions {
+        model: Some("synthetic-model".to_string()),
+        client: Some(client.clone()),
+        episode_session_id: Some(episode_id.clone()),
+        episode: Some(&bridge),
+        ..qagent_agent::RunOptions::default()
+    };
+    let reviewed = qagent_agent::run_research("回放结束后提交复盘", &mut store, review).unwrap();
+    assert_eq!(reviewed["status"], "completed", "review: {reviewed}");
+    assert_eq!(reviewed["episode_phase"], "review");
+    assert!(reviewed["episode_steps"].as_array().unwrap().is_empty());
+    run_ids.push(reviewed["run_id"].as_str().unwrap().to_string());
+    assert_eq!(run_ids.len(), 7);
+    assert_eq!(
+        run_ids
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        7,
+        "store generated distinct run ids"
+    );
+
+    // Real SQLite run rows exist for every agent run.
+    let rows = store.list_runs().unwrap();
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 7, "runs rows: {rows:?}");
+    assert!(rows.iter().all(|row| row["status"] == "completed"));
+    assert!(rows.iter().all(|row| row["kind"] == "research"));
+    let stored_ids: std::collections::HashSet<&str> =
+        rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
+    for run_id in &run_ids {
+        assert!(
+            stored_ids.contains(run_id.as_str()),
+            "missing stored run {run_id}"
+        );
+    }
+
+    let trajectory_json = episode_trajectory(&home, &episode_id).unwrap();
+    let trajectory = v(&trajectory_json);
+    assert_eq!(trajectory["steps"].as_array().unwrap().len(), 6);
+    assert!(trajectory["review"].as_object().is_some());
+    let assessment = qagent_episode::assess_episode(&trajectory_json, None).unwrap();
+    let assessment = v(&assessment);
+    assert_eq!(assessment["sample_kind"], "closed_trade_episode");
+    assert_eq!(assessment["lifecycle_complete"], true);
+    assert_eq!(assessment["research_chain_complete"], true);
+    assert_eq!(assessment["countable_model_episode"], false);
+    drop(store);
+    let _ = std::fs::remove_dir_all(&home);
+}

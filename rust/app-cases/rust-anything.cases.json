@@ -359,6 +359,38 @@
     "argparse-double-dash-help": {
       "digest": "69911d6d88d6d8169919cbf8f26375167ce90438cf4d8abafac021abca047b74",
       "wild": []
+    },
+    "argparse-abbrev-option-error": {
+      "digest": "11f2533182bb7bfe0d2fa51851a76a4c9d2140a262ca1d2f584cb9a1856c3f85",
+      "wild": []
+    },
+    "argparse-abbrev-missing-required": {
+      "digest": "7cb900ccc2b29defd7dc45a5fe4a90cc2dfc10b2993b30723272df839d705e0a",
+      "wild": []
+    },
+    "argparse-ambiguous-abbrev": {
+      "digest": "e19cefccb48dd0a115693195d8d5339d53198306585e83da3bce14af67c75ecf",
+      "wild": []
+    },
+    "argparse-attached-help": {
+      "digest": "d1ddfa3bfa4027739a412fe282ef5015640cb21be041182f02b625ca3aa9c8d6",
+      "wild": []
+    },
+    "argparse-abbrev-help": {
+      "digest": "667462916661092b30d10797c67cf7252c48db32f14410f124577dc6b8ebee8b",
+      "wild": []
+    },
+    "argparse-numeric-normalized": {
+      "digest": "87a7cc024fa8649b1bcb9ccec641c96f205d91065c452c4cf8d9a4af039bebf7",
+      "wild": []
+    },
+    "argparse-runs-show-double-dash": {
+      "digest": "780d693a72a065587970aea50e90ec1af1cff4df3995267d3db7230558c00628",
+      "wild": []
+    },
+    "argparse-doctor-abbrev": {
+      "digest": "5a79fa6e920591efec3dfef5a5fc56a1221a33842cac01b7c3209f8260c5cc4e",
+      "wild": []
     }
   }
 }
