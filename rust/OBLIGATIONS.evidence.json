@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 101,
+    "cli_cases": 109,
     "http_cases": 0,
     "units": [
       {
@@ -37,9 +37,9 @@
     {
       "family": "command",
       "total": 23,
-      "matched": 16,
+      "matched": 19,
       "declared": 0,
-      "uncovered": 7
+      "uncovered": 4
     },
     {
       "family": "flag",
@@ -2560,11 +2560,12 @@
     {
       "id": "command:src/qagent/cli.py#ask",
       "family": "command",
-      "state": "uncovered",
-      "cases": [],
-      "case_count": 0,
-      "note": "cli:argparse-missing-option-value is not read: it records exit code 2; cli:ask-empty-question is not read: it records exit code 1; cli:ask-invalid-portfolio-cash is not read: it records exit code 1 (and 1 more): bind a case",
-      "candidate": "{\"args\":[\"ask\"]}"
+      "state": "matched",
+      "rule": "cli-command",
+      "cases": [
+        "cli:ask-fixture"
+      ],
+      "case_count": 1
     },
     {
       "id": "command:src/qagent/cli.py#backtest",
@@ -2572,9 +2573,10 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
-        "cli:backtest-default-fixture"
+        "cli:backtest-default-fixture",
+        "cli:backtest-options-fixture"
       ],
-      "case_count": 1
+      "case_count": 2
     },
     {
       "id": "command:src/qagent/cli.py#chat",
@@ -2582,12 +2584,13 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
+        "cli:chat-file-fixture",
         "cli:chat-help-exit",
         "cli:chat-no-plain-ask",
         "cli:chat-no-plain-help-exit",
         "cli:chat-session-commands"
       ],
-      "case_count": 4
+      "case_count": 5
     },
     {
       "id": "command:src/qagent/cli.py#doctor",
@@ -2617,9 +2620,10 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
-        "cli:episode-create-fixture"
+        "cli:episode-create-fixture",
+        "cli:episode-create-options-fixture"
       ],
-      "case_count": 1
+      "case_count": 2
     },
     {
       "id": "command:src/qagent/cli.py#episode run",
@@ -2645,20 +2649,22 @@
     {
       "id": "command:src/qagent/cli.py#memory add",
       "family": "command",
-      "state": "uncovered",
-      "cases": [],
-      "case_count": 0,
-      "note": "no recorded case runs `memory add`",
-      "candidate": "{\"args\":[\"memory\",\"add\"]}"
+      "state": "matched",
+      "rule": "cli-command",
+      "cases": [
+        "cli:memory-add-fixture"
+      ],
+      "case_count": 1
     },
     {
       "id": "command:src/qagent/cli.py#memory edit",
       "family": "command",
-      "state": "uncovered",
-      "cases": [],
-      "case_count": 0,
-      "note": "cli:memory-edit-missing is not read: it records exit code 1: bind a case",
-      "candidate": "{\"args\":[\"memory\",\"edit\"]}"
+      "state": "matched",
+      "rule": "cli-command",
+      "cases": [
+        "cli:memory-edit-fixture"
+      ],
+      "case_count": 1
     },
     {
       "id": "command:src/qagent/cli.py#paper",
@@ -2675,9 +2681,10 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
-        "cli:paper-create-default-fixture"
+        "cli:paper-create-default-fixture",
+        "cli:paper-create-options-fixture"
       ],
-      "case_count": 1
+      "case_count": 2
     },
     {
       "id": "command:src/qagent/cli.py#paper export",
@@ -2743,9 +2750,10 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
+        "cli:plan-fees-fixture",
         "cli:plan-rebalance-fixture"
       ],
-      "case_count": 1
+      "case_count": 2
     },
     {
       "id": "command:src/qagent/cli.py#review",
@@ -3449,12 +3457,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-fixture",
         "cli:backtest-default-fixture",
-        "cli:chat-no-plain-ask",
-        "cli:doctor-online-fixture",
-        "cli:episode-create-fixture"
+        "cli:backtest-options-fixture",
+        "cli:chat-file-fixture"
       ],
-      "case_count": 15
+      "case_count": 23
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3463,12 +3471,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-fixture",
         "cli:backtest-default-fixture",
-        "cli:chat-help-exit",
-        "cli:chat-no-plain-ask",
-        "cli:chat-no-plain-help-exit"
+        "cli:backtest-options-fixture",
+        "cli:chat-file-fixture"
       ],
-      "case_count": 33
+      "case_count": 41
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3486,12 +3494,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-fixture",
         "cli:backtest-default-fixture",
-        "cli:chat-help-exit",
-        "cli:chat-no-plain-ask",
-        "cli:chat-no-plain-help-exit"
+        "cli:backtest-options-fixture",
+        "cli:chat-file-fixture"
       ],
-      "case_count": 33
+      "case_count": 41
     },
     {
       "id": "env:TEMP",

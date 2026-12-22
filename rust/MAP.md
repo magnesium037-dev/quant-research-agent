@@ -261,6 +261,12 @@
   - `port-trajectory` 已写出 `rust/OBLIGATIONS-PROPOSAL.md`（58 KB：131 out-of-scope exact id + 73 in-scope 常量 + 8 Feishu Store 方法 + 36 error-path 候选 + 6 family attest 草案；全部需用户批准）与 `rust/obligations-bindings.proposed.toml`（15 条已核实绑定示例，未激活）；预计全部批准并应用后 uncovered 680→417。
 - `infohub-rust-start` 本轮 400 无产出；InfoHub 保持 83 默认+1 ignored、197/197 golden。
 
+## 更新（2026-12-23 03:25）
+
+- `rust/app-cases` 101 → **109**：新增 8 个正向 P case（`memory-add-fixture`、`memory-edit-fixture`、`ask-fixture`、`chat-file-fixture`、`backtest-options-fixture`、`episode-create-options-fixture`、`paper-create-options-fixture`、`plan-fees-fixture`），旧 101 case 字节不变；Rust/Python 均 **109/109、fallback 0/109**（`scripts/replay-app-cases.ps1 -Python`）。`backtest-options` 验证 `--initial-cash/--rebalance/--top-k`；`episode-create-options` 验证 `--symbols/--source-packet`；`paper-create-options` 新增 `paper-create-options.json`（10 ETF × 66 日 Tencent hfqday fixture）验证 `--initial-cash/--source tencent`；`plan-fees` 验证 `--fee-bps/--min-fee`；`chat-file` 验证 `--file/--no-thinking`。新增 normalizer `chars: 消息 \d+ 字符`（绝对路径长度差异）；`record_original.py` 同时 patch `qagent.paper_data.urlopen` 以离线录制 tencent。未做：N 负向 case、`--lookback`、`ask --file`/`read_material`、非默认费率。
+- `qagent-agent` 新增 `runtime_thread_hop_carries_bridge_thread_state`：现有 Tokio runtime 内调用 `run_research` 验证 bridge snapshot 在 caller 捕获、worker 安装、token 在 worker drop 一次；lib 37→38，crate 合计 **49 tests**。app replay 109/109、episode 16 tests、integration 7 tests 通过。
+- obligations 刷新（109 cases）：`--check` 现 **677 uncovered + 6 family = 683 block**（8 正向 case 自动关闭 3 条）；`OBLIGATIONS.json`/`OBLIGATIONS.evidence.json` 已按 109-case 快照重写；`OBLIGATIONS-PROPOSAL.md` 顶部注明快照更新；`obligations-bindings.proposed.toml` 15 条仍为未激活草案。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

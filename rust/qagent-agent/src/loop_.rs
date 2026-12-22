@@ -3010,4 +3010,124 @@ mod tests {
         assert_eq!(requests, 0, "setup failure must skip the model loop");
         assert!(!finished, "render failure happens before finish_run");
     }
+
+    #[test]
+    fn runtime_thread_hop_carries_bridge_thread_state() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static WORKER_SEEN: AtomicU32 = AtomicU32::new(0);
+        static TOKEN_DROPPED: AtomicU32 = AtomicU32::new(0);
+        struct DropToken;
+        impl Drop for DropToken {
+            fn drop(&mut self) {
+                TOKEN_DROPPED.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        struct HookEpisode;
+        impl EpisodeBridge for HookEpisode {
+            fn episode_tools(&self) -> Vec<Value> {
+                vec![]
+            }
+            fn make_context(
+                &self,
+                _store: &mut dyn AgentStore,
+                _session_id: &str,
+                _run_id: &str,
+                _model: &str,
+                _model_run: bool,
+            ) -> Result<Value, AgentError> {
+                Ok(json!({
+                    "home": "/tmp/episode-home",
+                    "episode_id": "ep-1",
+                    "steps": [],
+                    "as_of": "2026-10-01T00:00:00+08:00",
+                    "phase": "decision",
+                    "model": null
+                }))
+            }
+            fn review_mode(&self, _context: &Value) -> bool {
+                false
+            }
+            fn initial_messages(
+                &self,
+                _context: &Value,
+                question: &str,
+            ) -> Result<Vec<Value>, AgentError> {
+                Ok(vec![
+                    qagent_llm::system_message("episode system"),
+                    qagent_llm::user_message(format!("问题：{question}")),
+                ])
+            }
+            fn dispatch_episode(
+                &self,
+                _context: &mut Value,
+                _name: &str,
+                _arguments: &Value,
+            ) -> Result<Value, AgentError> {
+                Ok(json!({}))
+            }
+            fn record_tool(
+                &self,
+                _context: &mut Value,
+                _call_id: &Value,
+                _name: &str,
+                _arguments: &Value,
+                _result: &Value,
+                _cached: bool,
+            ) {
+            }
+            fn finalize_context(&self, _context: &mut Value) -> Result<(), AgentError> {
+                Ok(())
+            }
+            fn render_run(
+                &self,
+                _context: &Value,
+                answer: &str,
+                _failures: &mut Vec<String>,
+            ) -> Result<String, AgentError> {
+                Ok(format!("# 交易机会研究\n\n{answer}"))
+            }
+            fn thread_local_snapshot(&self) -> Option<Box<dyn std::any::Any + Send>> {
+                Some(Box::new(41usize))
+            }
+            fn install_thread_local(
+                &self,
+                snapshot: Box<dyn std::any::Any + Send>,
+            ) -> Option<Box<dyn std::any::Any + Send>> {
+                let value = *snapshot.downcast::<usize>().ok()?;
+                WORKER_SEEN.store(value as u32, Ordering::SeqCst);
+                Some(Box::new(DropToken) as Box<dyn std::any::Any + Send>)
+            }
+        }
+        WORKER_SEEN.store(0, Ordering::SeqCst);
+        TOKEN_DROPPED.store(0, Ordering::SeqCst);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let mut store = MemoryStore::new();
+            let bridge = HookEpisode;
+            let client = Arc::new(ScriptedModelClient::new(vec![ScriptedResponse::text(
+                "你好。",
+            )]));
+            let options = RunOptions {
+                episode_session_id: Some("ep-1".into()),
+                episode: Some(&bridge),
+                ..RunOptions::default()
+            }
+            .with_client(client, "fake");
+            let result = run_research("测试", &mut store, options).unwrap();
+            assert_eq!(result["status"], "completed");
+        });
+        assert_eq!(
+            WORKER_SEEN.load(Ordering::SeqCst),
+            41,
+            "bridge snapshot must be captured on the caller and installed on the scoped worker"
+        );
+        assert_eq!(
+            TOKEN_DROPPED.load(Ordering::SeqCst),
+            1,
+            "install token must drop on the worker exactly once"
+        );
+    }
 }

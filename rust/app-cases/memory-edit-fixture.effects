@@ -1,0 +1,28 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+["mem-01", "接口密钥 llm-secret-key-123456 与 sk-ZzYyXxWwVvUuTtSsRrQq9876 不要外泄", "manual", "constraint", "approved", "2026-12-18T08:00:00.123456+00:00", "2026-12-18T08:00:00.123456+00:00"]
+["mem-02", "更新后的项目约定：每周复盘 510300", "cli", "project", "approved", "2026-12-18T08:00:01.123456+00:00", "2026-12-18T08:00:09.123456+00:00"]
+["mem-03", "方法：先看趋势再定仓位 😀\t制表", "manual", "method", "approved", "2026-12-18T08:00:02.123456+00:00", "2026-12-18T08:00:02.123456+00:00"]
+["mem-p1", "待确认：把回撤阈值调到 8%", "agent", "decision", "pending", "2026-12-18T08:00:03.123456+00:00", "2026-12-18T08:00:03.123456+00:00"]
+["mem-p2", "待确认：增加 510500 观察仓", "agent", "general", "pending", "2026-12-18T08:00:04.123456+00:00", "2026-12-18T08:00:04.123456+00:00"]
+["mem-p3", "待确认：记录失败实验原因", "agent", "method", "pending", "2026-12-18T08:00:05.123456+00:00", "2026-12-18T08:00:05.123456+00:00"]
+["mem-r1", "被拒绝的旧记忆", "agent", "general", "rejected", "2026-12-18T08:00:06.123456+00:00", "2026-12-18T08:00:07.123456+00:00"]
+TABLE runs
+["run-mem-bad-snapshot", "坏快照", "research", "completed", "2026-12-18T08:00:21.123456+00:00", "2026-12-18T08:00:22.123456+00:00", "{\"working_memory\":{\"topic\":\"ETF 轮动\",\"turn\":3}}"]
+["run-mem-bad-summary", "坏摘要", "research", "completed", "2026-12-18T08:00:23.123456+00:00", "2026-12-18T08:00:24.123456+00:00", "{\"working_memory\":{\"parent_run_id\":null,\"recent_turns\":[{\"answer\":\"旧回答\",\"question\":\"旧问题\",\"run_id\":\"run-old\",\"status\":\"completed\"},{\"answer\":\"已核验回答\",\"question\":\"研究目标\",\"run_id\":\"run-mem-bad-summary\",\"status\":\"completed\"}],\"run_id\":\"run-mem-bad-summary\",\"run_status\":\"completed\",\"schema_version\":1,\"session_id\":\"run-mem-bad-summary\",\"state\":{\"completed\":[\"已读取 2024 年数据\"],\"constraints\":[\"先核对证据\",\"控制单只 ETF 不超过 40%\"],\"decisions\":[\"保留 510500 观察仓\"],\"goal\":\"核对 510300 轮动证据\",\"next_steps\":[\"复跑回测\"],\"open_questions\":[\"是否需要再平衡\"]},\"summary\":{\"compacted_turns\":true,\"method\":\"model\",\"text\":\"此前已确认任务范围：\\n\\\"引号\\\" 与 \\\\ 反斜杠 😀\"},\"updated_at\":\"2026-12-19T08:00:00+00:00\",\"warnings\":[\"旧提醒\",5,\"保留第二条\"]}}"]
+["run-mem-empty-list", "空列表结果", "research", "completed", "2026-12-18T08:00:25.123456+00:00", "2026-12-18T08:00:26.123456+00:00", "[]"]
+["run-mem-empty-object", "空对象结果", "research", "completed", "2026-12-18T08:00:27.123456+00:00", "2026-12-18T08:00:28.123456+00:00", "{}"]
+["run-mem-empty-string", "空字符串记忆", "research", "completed", "2026-12-18T08:00:17.123456+00:00", "2026-12-18T08:00:18.123456+00:00", "{\"working_memory\":\"\"}"]
+["run-mem-legacy", "旧会话没有工作记忆", "research", "completed", "2026-12-18T08:00:12.123456+00:00", "2026-12-18T08:00:13.123456+00:00", "{\"report\":\"旧报告\"}"]
+["run-mem-null-memory", "空记忆", "research", "completed", "2026-12-18T08:00:15.123456+00:00", "2026-12-18T08:00:16.123456+00:00", "{\"working_memory\":null}"]
+["run-mem-null-result", "运行中的会话", "research", "running", "2026-12-18T08:00:14.123456+00:00", "2026-12-18T08:00:14.123456+00:00", null]
+["run-mem-string-result", "字符串结果", "research", "completed", "2026-12-18T08:00:19.123456+00:00", "2026-12-18T08:00:20.123456+00:00", "\"raw result 原始结果\""]
+["run-mem-valid", "为什么 510300 最近跑输？", "research", "completed", "2026-12-18T08:00:08.123456+00:00", "2026-12-18T08:00:09.123456+00:00", "{\"report\":\"已核验回答\",\"usage\":{\"model_calls\":1},\"working_memory\":{\"parent_run_id\":null,\"recent_turns\":[{\"answer\":\"旧回答\",\"question\":\"旧问题\",\"run_id\":\"run-old\",\"status\":\"completed\"},{\"answer\":\"已核验回答\",\"question\":\"研究目标\",\"run_id\":\"run-mem-valid\",\"status\":\"completed\"}],\"run_id\":\"run-mem-valid\",\"run_status\":\"completed\",\"schema_version\":1,\"session_id\":\"run-mem-valid\",\"state\":{\"completed\":[\"已读取 2024 年数据\"],\"constraints\":[\"先核对证据\",\"密钥 llm-secret-key-123456 不得外泄\"],\"decisions\":[\"保留 510500 观察仓\"],\"goal\":\"核对 510300 轮动证据\",\"next_steps\":[\"复跑回测\"],\"open_questions\":[\"是否需要再平衡\"]},\"summary\":{\"compacted_turns\":3,\"method\":\"model\",\"text\":\"此前已确认任务范围 feishu-secret-abcdef\"},\"updated_at\":\"2026-12-19T08:00:00+00:00\",\"warnings\":[\"旧提醒\",5,\"保留第二条\",\"含 sk-ZzYyXxWwVvUuTtSsRrQq9876 的提醒\"]}}"]
+["run-mem-valid2", "第二次会话", "research", "completed", "2026-12-18T08:00:10.123456+00:00", "2026-12-18T08:00:11.123456+00:00", "{\"report\":\"第二次回答\",\"working_memory\":{\"parent_run_id\":null,\"recent_turns\":[{\"answer\":\"旧回答\",\"question\":\"旧问题\",\"run_id\":\"run-old\",\"status\":\"completed\"},{\"answer\":\"已核验回答\",\"question\":\"研究目标\",\"run_id\":\"run-mem-valid2\",\"status\":\"completed\"}],\"run_id\":\"run-mem-valid2\",\"run_status\":\"completed\",\"schema_version\":1,\"session_id\":\"run-mem-valid2\",\"state\":{\"completed\":[\"已读取 2024 年数据\"],\"constraints\":[\"先核对证据\",\"控制单只 ETF 不超过 40%\"],\"decisions\":[\"保留 510500 观察仓\"],\"goal\":\"核对 510300 轮动证据\",\"next_steps\":[\"复跑回测\"],\"open_questions\":[\"是否需要再平衡\"]},\"summary\":{\"compacted_turns\":2,\"method\":\"model\",\"text\":\"此前已确认任务范围：\\n\\\"引号\\\" 与 \\\\ 反斜杠 😀\"},\"updated_at\":\"2026-12-19T08:00:00+00:00\",\"warnings\":[\"旧提醒\",5,\"保留第二条\"]}}"]
+TABLE snapshots

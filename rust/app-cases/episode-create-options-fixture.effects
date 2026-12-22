@@ -1,0 +1,11 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+["run-episode-create", "trade research episode creation", "episode_create", "completed", "2026-04-27T01:00:00.200000+00:00", "2026-04-27T01:00:01.200000+00:00", "{\"account\":{\"actual_weights\":{\"510300\":0.0},\"as_of\":\"2026-04-10\",\"cash\":100000.0,\"equity\":100000.0,\"exposure\":0.0,\"fees\":0.0,\"max_drawdown\":0.0,\"net_value\":1.0,\"pnl\":0.0,\"positions\":{\"510300\":0.0},\"total_return\":0.0,\"turnover\":0.0,\"turnover_definition\":\"cumulative absolute traded notional / initial cash\"},\"as_of\":\"2026-04-10\",\"creation_run_id\":\"run-episode-create\",\"episode_id\":\"e1000000000000000000000000000001\",\"fee_bps\":5,\"last_decision\":null,\"last_steps\":[],\"lifecycle_open\":false,\"limitations\":[\"Historical hfq prices are retrospectively adjusted research units, not a point-in-time price archive.\",\"Fractional research units; 5bp per fill; no minimum commission, lots, queue, market impact or dividend cash ledger.\",\"Targets use prior-close equity and next-session open; gaps can change realised weights and limit cash fills.\",\"Historical model training contamination is unknown; related decisions are not independent samples.\",\"Evidence availability reflects archived source timestamps, not proof the model had no prior knowledge.\"],\"metric_refs\":[\"metric:portfolio:2026-04-10:equity\",\"metric:portfolio:2026-04-10:exposure\",\"metric:portfolio:2026-04-10:pnl\",\"metric:portfolio:2026-04-10:fees\",\"metric:portfolio:2026-04-10:max_drawdown\",\"metric:portfolio:2026-04-10:turnover\"],\"next_session_date\":\"2026-04-13\",\"opportunity\":{\"discovery_scope\":\"user_supplied_research_lead\",\"event\":\"合成事件线索\",\"hypothesis\":\"合成待验证假设\"},\"position_anchors\":{},\"price_basis\":\"hfq\",\"sample_origin\":\"historical_reconstruction\",\"snapshot_id\":\"1ef4de73c5b2210607c87e91c45a988f57be0c64c1bd87e20c7885ef74d66a8b\",\"status\":\"active\",\"steps_completed\":0,\"symbols\":[\"510300\"]}"]
+TABLE snapshots

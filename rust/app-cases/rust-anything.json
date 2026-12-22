@@ -6,7 +6,8 @@
     "scripts/record_original.py"
   ],
   "normalizers": {
-    "apprun": "(?:[A-Za-z]:)?[\\\\/][^\\s\"]*?rust-anything-app-run-[^\\\\/\\s\"]+"
+    "apprun": "(?:[A-Za-z]:)?[\\\\/][^\\s\"]*?rust-anything-app-run-[^\\\\/\\s\"]+",
+    "chars": "消息 \\d+ 字符"
   },
   "timeout_secs": 30,
   "effects": {
@@ -117,6 +118,14 @@
     "paper-status-double-dash",
     "paper-export-double-dash-limit",
     "paper-export-double-dash-id",
-    "paper-export-double-dash-invalid"
+    "paper-export-double-dash-invalid",
+    "memory-add-fixture",
+    "memory-edit-fixture",
+    "ask-fixture",
+    "chat-file-fixture",
+    "backtest-options-fixture",
+    "episode-create-options-fixture",
+    "plan-fees-fixture",
+    "paper-create-options-fixture"
   ]
 }

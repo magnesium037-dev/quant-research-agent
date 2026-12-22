@@ -44,7 +44,7 @@ def _load_merged_fixture(path):
 def _fixture_patches(fixture):
     from qagent import agent as agent_mod
     from qagent import backtest as backtest_mod
-    from qagent import data, episode as episode_mod, paper as paper_mod, planning, store as store_mod
+    from qagent import data, episode as episode_mod, paper as paper_mod, paper_data as paper_data_mod, planning, store as store_mod
 
     now = datetime.fromisoformat(str(fixture["now"]).replace("Z", "+00:00"))
     if now.tzinfo is None:
@@ -171,6 +171,7 @@ def _fixture_patches(fixture):
     stack.enter_context(patch.object(planning, "_now", lambda: now))
     stack.enter_context(patch.object(data, "_call", side_effect=fake_call))
     stack.enter_context(patch.object(data, "urlopen", side_effect=fake_urlopen))
+    stack.enter_context(patch.object(paper_data_mod, "urlopen", side_effect=fake_urlopen))
     stack.enter_context(patch.object(backtest_mod, "datetime", FixedDateTime))
     stack.enter_context(patch.object(paper_mod, "datetime", FixedDateTime))
     session_id = fixture.get("paper_session_id")

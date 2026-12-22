@@ -2,6 +2,8 @@
 
 日期：2026-12-23（Asia/Taipei）。**本文件是供用户逐项审阅的提案，不是已执行决定**：未执行 `waive`/`attest`，未写 active `rust/obligations-bindings.toml`，未改源码/tests/旧录制，未 commit/push。实验/统计基于 `rust/OBLIGATIONS.evidence.json`（由 `obligations --evidence --write` 刷新）与 `rust/OBLIGATIONS.json`。
 
+> **后续快照更新**：之后已补 8 个正向 app case（总数 101→109，Rust/Python 109/109、fallback 0）；最新 `obligations --check` 为 **677 uncovered + 6 family = 683 block**（`OBLIGATIONS.evidence.json` 已刷新为 677 nocase）。本提案正文的 131/73/8/36 分组与 15 条绑定 id 基于 101-case 快照，执行前须按最新 evidence 复核；数字应相应下调（具体以 `--check` 为准）。
+
 ## 0. 快照与汇总
 
 - `obligations --check`：**686 block** = **680 uncovered**（error-path 350 / export 249 / flag 66 / env 8 / command 7）+ **6 family**；`waived: []`、`attested: []`。

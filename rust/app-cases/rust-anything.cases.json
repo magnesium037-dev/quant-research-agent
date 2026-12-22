@@ -407,6 +407,38 @@
     "paper-export-double-dash-invalid": {
       "digest": "2492c94a2f416d254e80fcdb29a558789b31aaf73aa4853e494b41cfdd13b573",
       "wild": []
+    },
+    "memory-add-fixture": {
+      "digest": "4d77a62d1da353a06cb5d1dba9ae786087972c80ccc74f37d15830e0642515c5",
+      "wild": []
+    },
+    "memory-edit-fixture": {
+      "digest": "91b3b9819789d79e7150c116dbf6cc90d1320a0bdf940c07caa5a4b7d4ee2f8f",
+      "wild": []
+    },
+    "ask-fixture": {
+      "digest": "a475dfe097f9b3070238532f24ebe45382e53a86be0c87933733a73053fedc14",
+      "wild": []
+    },
+    "chat-file-fixture": {
+      "digest": "ad485e11c0b7e0ffb3366c5b28674ff9a9e1a1a3bc6d34ed27d2f46f9b4da945",
+      "wild": []
+    },
+    "backtest-options-fixture": {
+      "digest": "b13a0824debe37e7137b3ae6890332ff4923255cea97f9385e99d4192f4b3598",
+      "wild": []
+    },
+    "episode-create-options-fixture": {
+      "digest": "69b3f133096f6a788822adcc83781839fcdb3f3c884f5f44706babbc3d2ea26e",
+      "wild": []
+    },
+    "plan-fees-fixture": {
+      "digest": "40d679e2a0db60117f1ef5d2fa063a3d2fd7a1ce704ae3b31402d89f75564b27",
+      "wild": []
+    },
+    "paper-create-options-fixture": {
+      "digest": "54c752688133a88e7231bff574d8e8d95bae7a4c99f6e8680e5d55f2163c632c",
+      "wild": []
     }
   }
 }
