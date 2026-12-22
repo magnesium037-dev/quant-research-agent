@@ -321,6 +321,87 @@ if ($verifyEnabled) {
     }
     Add-Verify "resources/qagent/knowledge/episode_pilot_sources.json: present=$(Test-Path -LiteralPath $sourcesPath -PathType Leaf), entries=$sourcesCount, valid_json=$sourcesOk" $sourcesOk
 
+    # 3g. replay self-contained rust/app-cases fixtures (same recorded args/env as the app-cases
+    # TOMLs; inputs copied into temp; results checked semantically, not by byte golden).
+    # Cases whose `.in` lacks their seed database (review-success-fixture, memory-*/runs-* seeded)
+    # are intentionally not listed: app-cases' replay harness provisioned those homes separately,
+    # so they cannot be reconstructed from the checked-in `.in` directory alone.
+    $casesRoot = Join-Path $repoRoot "rust\app-cases"
+    $caseTempRoot = Join-Path $tempRoot "app-cases"
+    New-Item -ItemType Directory -Force -Path $caseTempRoot | Out-Null
+    $appCases = @(
+        @{ Name = "alloc-rebalance-fixture"; Args = @("allocation"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r) ($r.Stdout -match "## 建议：按策略调仓") -and ($r.Stdout -match "allocation_ready") -and ($r.Stdout -match "2026-09-21") } },
+        @{ Name = "plan-rebalance-fixture"; Args = @("plan", "--cash", "10000", "--position", "513100:5000:5000", "--position", "510300:200:200"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r) ($r.Stdout -match "## 建议：按策略调仓") -and ($r.Stdout -match "plan_ready") -and ($r.Stdout -match "按清单先卖后买") } },
+        @{ Name = "backtest-default-fixture"; Args = @("backtest", "--symbols", "510300", "513100", "512480", "--start", "2026-07-01", "--end", "2026-09-30"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r) ($r.Stdout -match "# 组合实验") -and ($r.Stdout -match '"holdout_end": "2026-09-30"') -and ($r.Stdout -match '"holdout_start": "2026-09-03"') } },
+        @{ Name = "paper-create-default-fixture"; Args = @("paper", "create", "--start", "2026-04-20", "--end", "2026-04-24"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r, $qhome) $j = $r.Stdout | ConvertFrom-Json; ($j.status -eq "active") -and ($j.session_id -eq "0d000000000000000000000000000004") -and (Test-Path -LiteralPath (Join-Path $qhome "paper\0d000000000000000000000000000004.json") -PathType Leaf) } },
+        @{ Name = "paper-run-fixture"; Args = @("paper", "run", "0a000000000000000000000000000001", "--steps", "1"); Fixture = $true; HomeMode = "qhome";
+           Seed = "paper-seed.json"; SeedTarget = "paper\0a000000000000000000000000000001.json";
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.status -eq "completed") -and ($j.generated_steps -eq 1) -and ($j.session_id -eq "0a000000000000000000000000000001") -and ($j.runs[0].run_id -eq "run-paper-run-1") -and ($j.runs[0].status -eq "completed") } },
+        @{ Name = "paper-list-seeded"; Args = @("paper", "list"); Fixture = $false; HomeMode = "seed";
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $ids = @($j | ForEach-Object { $_.session_id }); ($ids.Count -eq 3) -and ($ids -contains "0a000000000000000000000000000001") -and ($ids -contains "0b000000000000000000000000000002") -and ($ids -contains "0c000000000000000000000000000003") } },
+        @{ Name = "episode-create-fixture"; Args = @("episode", "create", "--start", "2026-04-13", "--end", "2026-04-17", "--source", "akshare", "--event", "合成事件线索", "--hypothesis", "合成待验证假设"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r, $qhome) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "e1000000000000000000000000000001") -and ($j.status -eq "active") -and ($j.as_of -eq "2026-04-10") -and (Test-Path -LiteralPath (Join-Path $qhome "episodes\e1000000000000000000000000000001.json") -PathType Leaf) } },
+        @{ Name = "episode-status-active"; Args = @("episode", "status", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "a1000000000000000000000000000001") -and ($j.status -eq "active") -and ($j.as_of -eq "2025-03-07") } },
+        @{ Name = "episode-export-active"; Args = @("episode", "export", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $files = @($j.paths.PSObject.Properties | Where-Object { ($_.Value -is [string]) -and (Test-Path -LiteralPath $_.Value -PathType Leaf) }); ($j.episode_id -eq "a1000000000000000000000000000001") -and ($files.Count -ge 2) } },
+        @{ Name = "episode-assess-active"; Args = @("episode", "assess", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "a1000000000000000000000000000001") -and ($j.sample_kind -eq "incomplete_episode") -and ($j.structurally_complete -eq $false) } }
+    )
+    foreach ($case in $appCases) {
+        $name = $case.Name
+        $inSource = Join-Path $casesRoot ($name + ".in")
+        if (-not (Test-Path -LiteralPath $inSource -PathType Container)) {
+            Add-Verify "app-case $name : missing fixture directory $inSource" $false
+            continue
+        }
+        $caseDir = Join-Path $caseTempRoot $name
+        $caseCwd = Join-Path $caseDir "in"
+        try {
+            Copy-Item -LiteralPath $inSource -Destination $caseCwd -Recurse
+            if ($case.HomeMode -eq "qhome") {
+                $caseHome = Join-Path $caseDir "qhome"
+                New-Item -ItemType Directory -Force -Path $caseHome | Out-Null
+            } else {
+                $caseHome = Join-Path $caseCwd "rust\qa-seed"
+            }
+            if ($case.Seed) {
+                $seedSource = Join-Path $caseCwd $case.Seed
+                $seedTarget = Join-Path $caseHome $case.SeedTarget
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $seedTarget) | Out-Null
+                Copy-Item -LiteralPath $seedSource -Destination $seedTarget -Force
+            }
+        } catch {
+            Add-Verify "app-case $name : setup error $_" $false
+            continue
+        }
+        $caseEnv = @{ QAGENT_HOME = $caseHome; QAGENT_CONFIG = $missingConfig; $fallbackEnv = $fallbackLog }
+        if ($case.Fixture) { $caseEnv["QAGENT_APP_FIXTURE"] = "app-fixture.json" }
+        $result = Invoke-Packaged -Exe $exe -Cwd $caseCwd -Arguments $case.Args -SetEnv $caseEnv -RemoveEnv $removeEnv
+        $ok = $false
+        $reason = ""
+        if ($result.Code -ne 0) {
+            $reason = "exit=$($result.Code)"
+        } elseif (-not [string]::IsNullOrEmpty($result.Stderr)) {
+            $reason = "stderr=" + $result.Stderr.Substring(0, [Math]::Min(160, $result.Stderr.Length))
+        } else {
+            try {
+                $ok = [bool](& $case.Check $result $caseHome)
+                if (-not $ok) { $reason = "semantic check failed" }
+            } catch {
+                $reason = "check error: $_"
+            }
+        }
+        $detail = "exit=$($result.Code), stderr_empty=$([string]::IsNullOrEmpty($result.Stderr)), check=$ok"
+        if ($reason) { $detail += ", reason=$reason" }
+        Add-Verify "app-case $name ($($case.Args -join ' ')): $detail" $ok
+        Assert-FallbackEmpty "app-case $name"
+    }
+
     $verifyOk = ($verifyFailures.Count -eq 0)
     $verifyLines.Add("")
     $verifyLines.Add(("RESULT: " + $(if ($verifyOk) { "ALL PASS" } else { "FAILURES: " + ($verifyFailures -join "; ") })))

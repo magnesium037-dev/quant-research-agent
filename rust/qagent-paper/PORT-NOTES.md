@@ -228,6 +228,65 @@ in `E:\Users\Desktop\qa\paper-review-probe`, outside the repo; nothing committed
   `paper create`/`paper run` keep Python fallback (R9); no new differential fixture/golden
   scenarios (new coverage is unit/integration tests).
 
+## 2026-12-23 REVIEW-3 response (N1/N2)
+
+Final numbers after this pass: **cargo test 53 passed / 0 failed / 0 ignored** (lib 14, cli 8,
+golden 1, paper 21, runner 9); clippy `-D warnings` clean; `cargo fmt --check` clean;
+differential **20 scenarios / 332 lines / 332 byte-exact / 0 mismatches / 241 assertions**,
+golden 3,417,048 bytes unchanged (no fixture/golden edits); `qagent-episode`, `qagent-agent`,
+`rust/app` compile unchanged. No edits outside `qagent-paper` (external probe only).
+
+- **N2 (`_execute` cumulative `fees`/`notional` overflow) — fixed**: the two cumulative adds
+  now go through `ensure_finite` before being stored
+  (`total_fees = account.dec("fees")?.add(&fees, prec); ensure_finite(&total_fees)?;` and the
+  same for `notional`), so a crafted huge stored `account.fees`/`notional` raises the Python
+  `decimal.Overflow` at the add inside the step's try block instead of stringifying the
+  overflow marker into `"Infinity"`. Python probe: `step_session` still surfaces
+  `ValueError("Out of range float values are not JSON compliant: inf")` (the pre-step
+  account view's `fees` float is already `inf`, so the save fails too) with the state
+  byte-for-byte unchanged and no `"Infinity"` written; `status_session` returns `fees=inf`
+  and `clean` rejects it. Regression:
+  `paper_test::overflow_fees_notional_guard_matches_python` (re-hash case `huge_fees`;
+  asserts error text, unchanged bytes, no `Infinity`, trajectory ok, direct `fees=inf`,
+  `clean` error). The new `ensure_finite` is defensive for the same hidden path; no
+  paper-visible difference existed before.
+- **N1 (JSON parser edges) — mostly aligned; lone surrogate documented known-diff**:
+  * Malformed-input positions fixed in the hand parser: `{"a":1.}` / `{"a":1e}` now
+    `Expecting ',' delimiter: line 1 column 7 (char 6)` (`.`/`e` only consumed when the
+    required digits follow); `{"a":-NaN}` → `Expecting value: line 1 column 6 (char 5)`
+    (`-` position when no digit follows); `{"a":"\u12"}` → `Invalid \uXXXX escape: line 1
+    column 8 (char 7)` (the `u` position); leading BOM → `Unexpected UTF-8 BOM (decode using
+    utf-8-sig): line 1 column 1 (char 0)` (BOM state files still load as
+    `unavailable or invalid` and list skips them, matching Python). External
+    `fuzz_json.py` rerun against the rebuilt probe: **valid=33 invalid=41 real_mismatches=4**
+    — the only remaining diffs are the four lone-surrogate inputs; all 35 other invalid
+    cases (incl. the four fixed branches) match CPython text/positions.
+  * U+2028/U+2029: writers emit them raw like CPython `ensure_ascii=False`; `differential.py`
+    now splits driver stdout on LF only (`proc.stdout.split("\n")`) so U+2028 can never be
+    mistaken for a line break; unit test and
+    `paper_test::u2028_u2029_summaries_round_trip_like_python` cover step/status/clean/state/
+    trajectory pretty output. No golden change (existing fixtures have no U+2028).
+  * Lone surrogates (`\uD800`, `\uDC00`, `\ud83d`, `\ud83d\u0041`) are a **known difference**:
+    Python keeps them in `str` and fails later when UTF-8 encoding output/export (CLI
+    `status`/`step` `UnicodeEncodeError: 'utf-8' codec can't encode character '\ud800' in
+    position …: surrogates not allowed`, export file write fails; `list` succeeds). Rust
+    `String` cannot hold surrogates, so `Json::parse` normalizes them to U+FFFD; Rust
+    `status`/`step`/`export` succeed with `�` while `list` matches Python. A full surrogate
+    representation (e.g. a WTF-8 string type across `Json`) was judged too invasive for this
+    boundary; documented here and asserted in
+    `json::tests::cpython_json_error_positions_bom_u2028_and_lone_surrogates` and
+    `paper_test::lone_surrogate_state_is_normalized_to_replacement_char_documented`.
+    Snapshot `source` with a surrogate is still `unavailable` (Rust digest differs from
+    Python's UTF-8 encode failure but the load outcome is the same).
+- **N3 / F6 / F5 / R9 — unchanged and still documented**: clean double-failure traceback
+  frames remain a known-diff (only the final `json.decoder.JSONDecodeError:` line is emitted);
+  F6 structural strict rejection is unchanged; `paper create` real data source and real
+  model runs keep the Python fallback; F7 agent state bytes remain 9/9 (12/12 per REVIEW-3)
+  from the previous pass, no qagent-agent changes this pass.
+- **Files**: `src/json.rs` (parser error positions/BOM + tests/docs), `src/state.rs` (N2),
+  `tests/differential.py` (LF-only stdout split), `tests/paper_test.rs` (+3 tests), this note.
+  External: `paper-probe.exe` rebuilt; `fuzz_json.py` rerun. No commit/push.
+
 ## Files
 
 - `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`

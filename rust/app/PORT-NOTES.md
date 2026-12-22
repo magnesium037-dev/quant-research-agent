@@ -1108,3 +1108,20 @@ Not verified in the installed package this round: `chat/paper/backtest/allocatio
 runs/episode create|status|export|assess`, `doctor --online`, real network/model; Python fallback is
 absent from the package, so only native ported shapes work there. `agent-driver` install layout is
 covered separately by `qagent-agent`'s `tests/package_layout_test.rs`.
+
+### Extended install-state verification (2026-12-23 续)
+
+`scripts/package-rust.ps1` now also replays 10 self-contained `rust/app-cases` fixtures from the
+relocated package copy (outside repo, unrelated cwd, `QAGENT_APP_FIXTURE` enabled in release,
+`QAGENT_CONFIG` missing, fallback log 0 bytes): `alloc-rebalance-fixture` (allocation),
+`plan-rebalance-fixture` (plan), `backtest-default-fixture` (backtest),
+`paper-create-default-fixture` (paper create), `paper-run-fixture` (paper run; seed copied to temp
+`QAGENT_HOME/paper/`), `paper-list-seeded` (paper list; `.in/rust/qa-seed`), `episode-create-fixture`
+(episode create), `episode-status-active`, `episode-export-active`, `episode-assess-active` (seeded
+`.in/rust/qa-seed`). All 10 exit 0, stderr empty, semantic assertions pass, fallback 0; VERIFY.txt =
+31 PASS / 0 FAIL / ALL PASS. Not replayed install-state: `review-success-fixture`, `memory-*-seeded-fixture`,
+`runs-*-seeded-fixture` (their `.in` has no seed DB/archived run; app-cases replay provisioned
+`QAGENT_HOME` externally; covered by in-repo app tests instead), `paper status/step/export`, `chat`,
+other `episode run` model/stream shapes, argparse/error shapes, `doctor --online`, real network/model.
+Full details and commands in `rust/PACKAGING.md`; qagent-agent 185/185 differential and 48 tests
+remain unchanged (no agent code/test edits).

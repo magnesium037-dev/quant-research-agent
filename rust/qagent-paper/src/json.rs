@@ -574,13 +574,13 @@ impl<'a> JsonParser<'a> {
         let mut value = 0u32;
         for _ in 0..4 {
             let Some(byte) = self.peek() else {
-                return Err(self.error_at(escape_pos, "Invalid \\uXXXX escape"));
+                return Err(self.error_at(escape_pos + 1, "Invalid \\uXXXX escape"));
             };
             let digit = match byte {
                 b'0'..=b'9' => byte - b'0',
                 b'a'..=b'f' => byte - b'a' + 10,
                 b'A'..=b'F' => byte - b'A' + 10,
-                _ => return Err(self.error_at(escape_pos, "Invalid \\uXXXX escape")),
+                _ => return Err(self.error_at(escape_pos + 1, "Invalid \\uXXXX escape")),
             };
             value = value * 16 + u32::from(digit);
             self.pos += 1;
@@ -592,6 +592,12 @@ impl<'a> JsonParser<'a> {
         let start = self.pos;
         if self.peek() == Some(b'-') {
             self.pos += 1;
+            // CPython's json scanner reports `Expecting value` at the '-' itself when no
+            // digit follows (`-NaN`, `-x`), not at the character after it.
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos = start;
+                return Err(self.err("Expecting value"));
+            }
         }
         match self.peek() {
             Some(b'0') => self.pos += 1,
@@ -603,29 +609,32 @@ impl<'a> JsonParser<'a> {
             _ => return Err(self.err("Expecting value")),
         }
         let mut is_float = false;
-        if self.peek() == Some(b'.') {
+        // A '.' / exponent is only consumed as part of this number when the required digits
+        // follow; otherwise CPython leaves the character for the delimiter check
+        // (`{"a":1.}` -> Expecting ',' delimiter at the '.', char 6).
+        if self.peek() == Some(b'.') && matches!(self.bytes.get(self.pos + 1), Some(b'0'..=b'9')) {
             is_float = true;
             self.pos += 1;
-            let digits_start = self.pos;
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
             }
-            if self.pos == digits_start {
-                return Err(self.err("Expecting value"));
-            }
         }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
+        let exponent_follows = match self.peek() {
+            Some(b'e' | b'E') => match self.bytes.get(self.pos + 1) {
+                Some(b'0'..=b'9') => true,
+                Some(b'+' | b'-') => matches!(self.bytes.get(self.pos + 2), Some(b'0'..=b'9')),
+                _ => false,
+            },
+            _ => false,
+        };
+        if exponent_follows {
             is_float = true;
             self.pos += 1;
             if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
             }
-            let digits_start = self.pos;
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
-            }
-            if self.pos == digits_start {
-                return Err(self.err("Expecting value"));
             }
         }
         let token = &self.text[start..self.pos];
@@ -652,6 +661,11 @@ impl<'a> JsonParser<'a> {
 }
 
 fn parse_python_json(text: &str) -> Result<Json, String> {
+    if text.starts_with('\u{FEFF}') {
+        return Err(
+            "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)".to_string(),
+        );
+    }
     let mut parser = JsonParser::new(text);
     let value = parser.parse_value()?;
     parser.skip_ws();
@@ -890,5 +904,58 @@ mod tests {
             Json::Str("中文😀".to_string())
         );
         assert!(Json::parse("\"a\nb\"").is_err());
+    }
+    #[test]
+    fn cpython_json_error_positions_bom_u2028_and_lone_surrogates() {
+        // N1: the four malformed-input branches now use CPython's exact message/position.
+        let cases = [
+            (
+                r#"{"a":1.}"#,
+                "Expecting ',' delimiter: line 1 column 7 (char 6)",
+            ),
+            (
+                r#"{"a":1e}"#,
+                "Expecting ',' delimiter: line 1 column 7 (char 6)",
+            ),
+            (r#"{"a":-NaN}"#, "Expecting value: line 1 column 6 (char 5)"),
+            (
+                r#"{"a":"\u12"}"#,
+                "Invalid \\uXXXX escape: line 1 column 8 (char 7)",
+            ),
+            (
+                "\u{FEFF}{\"a\":1}",
+                "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)",
+            ),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(Json::parse(text).unwrap_err(), expected, "{text:?}");
+        }
+        // U+2028/U+2029 are written raw (like CPython `ensure_ascii=False`); no escaping.
+        let page = Json::object(vec![("k", Json::str("a\u{2028}b\u{2029}c"))]);
+        assert_eq!(page.dumps(), "{\"k\":\"a\u{2028}b\u{2029}c\"}");
+        assert_eq!(
+            page.dumps_python_default(),
+            "{\"k\": \"a\u{2028}b\u{2029}c\"}"
+        );
+        assert_eq!(Json::parse(&page.dumps()).unwrap(), page);
+        // Known difference (REVIEW-3 N1): Python keeps lone surrogates in `str` and fails
+        // later at UTF-8 encode; Rust `String` cannot hold them, so they become U+FFFD.
+        assert_eq!(
+            Json::parse(r#"{"a":"\uD800"}"#).unwrap().get_str("a"),
+            Some("\u{FFFD}")
+        );
+        assert_eq!(
+            Json::parse(r#"{"a":"\uDC00"}"#).unwrap().get_str("a"),
+            Some("\u{FFFD}")
+        );
+        assert_eq!(
+            Json::parse(r#"{"a":"\ud83d\u0041"}"#).unwrap().get_str("a"),
+            Some("\u{FFFD}A")
+        );
+        // Valid surrogate pairs still decode normally.
+        assert_eq!(
+            Json::parse(r#"{"a":"\ud83d\ude00"}"#).unwrap().get_str("a"),
+            Some("😀")
+        );
     }
 }

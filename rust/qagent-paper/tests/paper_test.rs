@@ -949,6 +949,10 @@ fn rehash_state(home: &std::path::Path, id: &str, case: &str, backup: &str) {
         }
         "snapshot_extra" => state["snapshot"]["extra"] = serde_json::json!({"a": 1}),
         "overflow_initial" => state["initial_cash"] = serde_json::json!("1e-999999"),
+        "huge_fees" => {
+            state["account"]["fees"] =
+                serde_json::json!("9999999999999999999999999999999999999999e999999")
+        }
         "extreme_price" => {
             let dates = state["snapshot"]["dates"].as_array().unwrap().clone();
             let index = dates
@@ -1656,4 +1660,135 @@ fn decimal_overflow_matches_python_behavior() {
             .len(),
         2
     );
+}
+
+#[test]
+fn overflow_fees_notional_guard_matches_python() {
+    // N2 (REVIEW-3): a crafted huge stored `account.fees` plus a trade fee overflows at the
+    // cumulative add inside `_execute`'s try block. Python: `before` account view already has
+    // fees=inf, so the attempted save fails with
+    // `ValueError: Out of range float values are not JSON compliant: inf` and the state stays
+    // byte-for-byte unchanged; no `"Infinity"` string is ever written.
+    let home = common::temp_home("huge_fees");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x4a);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-05",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let backup = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    rehash_state(&home, &id, "huge_fees", &backup);
+    let path = home.join("paper").join(format!("{id}.json"));
+    let before_bytes = fs::read(&path).unwrap();
+    let error =
+        step_session(&home, &id, "execute", "x", None, &StepOptions::default()).unwrap_err();
+    assert_eq!(error.class_name(), "ValueError");
+    assert_eq!(
+        error.message(),
+        "Out of range float values are not JSON compliant: inf"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before_bytes, "state unchanged");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(
+        !text.contains("Infinity"),
+        "no overflow marker stringified into state"
+    );
+    assert!(get_trajectory(&home, &id, 20).is_ok());
+    // The direct public view has fees=inf (Python direct `status_session` also returns inf;
+    // only CLI `clean` rejects it).
+    let public = status_session(&home, &id).unwrap();
+    assert_eq!(
+        public.get("account").unwrap().get("fees"),
+        Some(&Json::Float(f64::INFINITY))
+    );
+    let clean_error = clean(&public).unwrap_err();
+    assert_eq!(
+        clean_error.message(),
+        "Out of range float values are not JSON compliant: inf"
+    );
+}
+
+#[test]
+fn u2028_u2029_summaries_round_trip_like_python() {
+    // N1 line-protocol note: CPython `json.dumps(ensure_ascii=False)` emits U+2028/U+2029 raw;
+    // the parser/writers preserve them inside strings through step/status/clean/state.
+    let home = common::temp_home("u2028");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x4b);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let summary = "a\u{2028}b\u{2029}c";
+    let stepped = step_session(&home, &id, "hold", summary, None, &StepOptions::default()).unwrap();
+    assert_eq!(
+        at(&stepped, &["last_step", "decision_summary"]).as_str(),
+        Some(summary)
+    );
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(
+        at(&status, &["last_step", "decision_summary"]).as_str(),
+        Some(summary)
+    );
+    assert!(status.dumps().contains('\u{2028}') && status.dumps().contains('\u{2029}'));
+    assert!(!status.dumps().contains("\\u2028"));
+    let cleaned = clean(&status).unwrap();
+    assert_eq!(
+        at(&cleaned, &["last_step", "decision_summary"]).as_str(),
+        Some(summary)
+    );
+    let state = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    assert!(state.contains('\u{2028}') && state.contains('\u{2029}'));
+    // The pretty export text keeps the raw characters too.
+    let trajectory = get_trajectory(&home, &id, 20).unwrap();
+    let pretty = clean(&trajectory).unwrap().pretty();
+    assert!(pretty.contains('\u{2028}') && pretty.contains('\u{2029}'));
+}
+
+#[test]
+fn lone_surrogate_state_is_normalized_to_replacement_char_documented() {
+    // REVIEW-3 N1 known difference (documented in PORT-NOTES): Python keeps a lone surrogate
+    // from `\ud800` and fails later at UTF-8 encode (CLI status/export UnicodeEncodeError);
+    // Rust `String` cannot hold surrogates, so the parser normalizes them to U+FFFD and
+    // status/export succeed with the replacement character while `list` matches Python.
+    let home = common::temp_home("surrogate");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x4c);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-02",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let path = home.join("paper").join(format!("{id}.json"));
+    let backup = fs::read_to_string(&path).unwrap();
+    let row = r#"[{"attempt":1,"step":1,"as_of":"2023-12-29","action":"invalid","outcome":"rejected","advanced":false,"decision_summary":"\ud800","case_ids":[],"fills":[]}]"#;
+    let patched = backup.replace("\"trajectory\":[]", &format!("\"trajectory\":{row}"));
+    assert_ne!(patched, backup);
+    fs::write(&path, &patched).unwrap();
+    let status = status_session(&home, &id).unwrap();
+    assert_eq!(
+        at(&status, &["last_step", "decision_summary"]).as_str(),
+        Some("\u{FFFD}")
+    );
+    assert_eq!(list_sessions(&home).unwrap().as_array().unwrap().len(), 1);
+    assert!(clean(&status).is_ok());
+    assert!(get_trajectory(&home, &id, 20).is_ok());
+    let _ = backup;
 }

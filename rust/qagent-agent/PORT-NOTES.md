@@ -328,3 +328,9 @@ fixture `episode run` (packaged `expert_protocol.json`; negative test removes it
 and the episode evidence archive presence/JSON; `tests/package_layout_test.rs` continues to cover the
 `agent-driver` relocated-binary layout (markers + missing-asset `FileNotFoundError`). qagent-agent
 code/tests/fixtures were not modified for packaging; 185/185 differential and 48 tests remain green.
+
+Packaging follow-up (2026-12-23): `scripts/package-rust.ps1` additionally replays 10 self-contained
+`rust/app-cases` fixtures in install state (allocation, plan, backtest, paper create/run/list,
+episode create/status/export/assess) from a relocated package outside the repo; all pass with
+fallback log 0 bytes (VERIFY.txt 31 PASS / 0 FAIL). review/memory/runs seeded app-cases were not
+replayed because their `.in` directories lack the seed DB/archived run; agent code/tests unchanged.

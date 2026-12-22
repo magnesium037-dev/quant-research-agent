@@ -1390,10 +1390,16 @@ fn execute(
                 .collect(),
         ),
     );
-    let total_fees = account.dec("fees")?.add(&fees, prec).to_py_string();
-    account.set("fees", Json::str(total_fees));
-    let total_notional = account.dec("notional")?.add(&notional, prec).to_py_string();
-    account.set("notional", Json::str(total_notional));
+    // N2: guard the cumulative add itself, not just this trade's fees/notional. With a
+    // crafted huge stored `account.fees`/`notional`, Python raises `decimal.Overflow` at the
+    // add (inside the step's try block); without this check the overflow marker would be
+    // stringified into `"Infinity"` in the candidate account.
+    let total_fees = account.dec("fees")?.add(&fees, prec);
+    ensure_finite(&total_fees)?;
+    account.set("fees", Json::str(total_fees.to_py_string()));
+    let total_notional = account.dec("notional")?.add(&notional, prec);
+    ensure_finite(&total_notional)?;
+    account.set("notional", Json::str(total_notional.to_py_string()));
     let partial_or_unfilled = positions
         .iter()
         .enumerate()

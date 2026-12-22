@@ -64,11 +64,12 @@ dist/rust/qagent/
 在 `dist/rust/qagent/` 实跑 `pwsh -NoProfile -File scripts\package-rust.ps1`（release 构建 + 暂存 +
 安装态验证）结果：
 
-- `qagent.exe` 17,563,648 字节，sha256 `e5ac7b19eb08c366624810f1a0a2eef11a5f06b9ef04397aeed87925bac14e94`；
+- `qagent.exe` 17,564,672 字节，sha256 `112a55e34536f069859acb8716a53952c723c12cc2f74e568542c5e9198246bc`；
 - `OPPORTUNITY_FRAMEWORK.md` 60,442 字节（`6949f272…`）；`expert_protocol.json` 3,840 字节（`4d303b45…`）；
   `historical_cases.json` 259,864 字节（`ad68d7a7…`）；`episode_pilot_sources.json` 21,711 字节（`107b6a03…`）；
-  完整哈希见 `dist/rust/qagent/MANIFEST.txt`（exe + 4 资产），包共 7 个文件、约 17.9 MB。
-- `VERIFY.txt`：**ALL PASS**。验证把整包复制到仓库外临时安装目录（`%TEMP%\qagent-pkg-verify-*/install/qagent`），
+  完整哈希见 `dist/rust/qagent/MANIFEST.txt`（exe + 4 资产）；包共 7 个文件、**17,914,646 字节**
+  （含 `MANIFEST.txt` 668、`VERIFY.txt` 3449）。
+- `VERIFY.txt`：**ALL PASS（31 个 PASS 项，0 FAIL）**。验证把整包复制到仓库外临时安装目录（`%TEMP%\qagent-pkg-verify-*/install/qagent`），
   cwd 为另一个临时空目录，清空 `QAGENT_HOME/QAGENT_CONFIG/QAGENT_APP_FIXTURE/QAGENT_FRAMEWORK_PATH/
   QAGENT_KNOWLEDGE_DIR/LLM_*/代理/SSL_CERT_*`，并设置 `RUST_ANYTHING_FALLBACK_LOG` 检查是否触发
   Python 回退（每个命令后日志均为 0 字节）。
@@ -81,6 +82,34 @@ dist/rust/qagent/
 | `episode run e2000000000000000000000000000002 --steps 1` + `rust/app-cases/episode-run-fixture.in`（`episode-seed.json` 预置到临时 `QAGENT_HOME/episodes/`） | exit 0；stdout JSON `status=completed`、`generated_steps=1`、`episode_status=active`、`errors=[]`；stderr 空；无 fallback；协议由包内 `resources/qagent/knowledge/expert_protocol.json` 加载 |
 | 负例：复制包并删除 `resources/qagent/knowledge/expert_protocol.json` 后重跑同一 `episode run` | exit 1（非 0），错误文本含 `expert_protocol`，无成功输出；无源码树回退；无 Python fallback |
 | `resources/qagent/knowledge/episode_pilot_sources.json` | 存在、合法 JSON、1 条档案；与协议共用 `resource_path` 查找 |
+
+### 扩展：`rust/app-cases` 夹具重放（10 条原生命令，2026-12-23 续）
+
+脚本把下列 app-cases 的 `.in` 目录复制到仓库外临时 cwd，按对应 `.toml` 的 args/env 语义重放，
+`QAGENT_APP_FIXTURE=app-fixture.json`（**release exe 中可用**）、`QAGENT_HOME` 指向每 case 独立的临时目录，
+`QAGENT_CONFIG` 指向不存在的路径；带 seed 的 case 额外把 `.in` 内 seed 复制到 `QAGENT_HOME` 对应位置。
+每个 case 断言 exit 0、stderr 空、fallback 日志 0 字节，并对输出做语义检查（不逐字节比 `.stdout`，
+因为导出路径等随临时 cwd 变化）：
+
+| app-cases case | 命令 | 安装态结果 / 语义断言 |
+| --- | --- | --- |
+| `alloc-rebalance-fixture` | `allocation` | exit 0；`## 建议：按策略调仓`、`allocation_ready`、信号/执行日 `2026-09-21` |
+| `plan-rebalance-fixture` | `plan --cash 10000 --position 513100:5000:5000 --position 510300:200:200` | exit 0；`## 建议：按策略调仓`、`plan_ready`、`按清单先卖后买` |
+| `backtest-default-fixture` | `backtest --symbols 510300 513100 512480 --start 2026-07-01 --end 2026-09-30` | exit 0；`# 组合实验`、`holdout_end=2026-09-30`、`holdout_start=2026-09-03` |
+| `paper-create-default-fixture` | `paper create --start 2026-04-20 --end 2026-04-24` | exit 0；JSON `status=active`、`session_id=0d…0004`、state 文件写入 `QAGENT_HOME/paper/` |
+| `paper-run-fixture` | `paper run 0a…0001 --steps 1`（seed `paper-seed.json` → `QAGENT_HOME/paper/0a…0001.json`） | exit 0；JSON `status=completed`、`generated_steps=1`、`runs[0].run_id=run-paper-run-1` |
+| `paper-list-seeded` | `paper list`（`.in/rust/qa-seed/paper/*` 3 个 state，`QAGENT_HOME=…/rust/qa-seed`） | exit 0；JSON 数组 3 条，含 `0a…0001`/`0b…0002`/`0c…0003` |
+| `episode-create-fixture` | `episode create --start 2026-04-13 --end 2026-04-17 --source akshare --event 合成事件线索 --hypothesis 合成待验证假设` | exit 0；JSON `episode_id=e100…0001`、`status=active`、`as_of=2026-04-10`、state 写入 `QAGENT_HOME/episodes/` |
+| `episode-status-active` | `episode status a100…0001`（`.in/rust/qa-seed` seed） | exit 0；JSON `episode_id=a100…0001`、`status=active`、`as_of=2025-03-07` |
+| `episode-export-active` | `episode export a100…0001`（seed 同上） | exit 0；JSON 导出路径中 ≥2 个文件实际存在（trajectory/report） |
+| `episode-assess-active` | `episode assess a100…0001`（seed 同上） | exit 0；JSON `episode_id=a100…0001`、`sample_kind=incomplete_episode`、`structurally_complete=false` |
+
+未纳入本次安装态重放的 app-cases（原因）：`review-success-fixture`、`memory-list/state-seeded-fixture`、
+`runs-list/show-seeded-fixture` 的 `.in` 只有 `app-fixture.json`，没有它们输出所依赖的已归档 run / 记忆 / 运行
+数据库，app-cases 回放框架另行预置了 `QAGENT_HOME`，无法仅从入库 `.in` 重建（不是 fallback 问题；这些命令
+由仓库内 `cargo test -p qagent` 的 fixture 测试覆盖，未在本包逐项验证）；`paper status/step/export`、
+`episode-run-*` 其他模型/流式变体、`chat`、argparse 错误形态等同样未逐条重放。`QAGENT_APP_FIXTURE` 在
+release 包中确实可用（上述 10 个中 8 个 + 既有 ask/episode run 走 fixture 均成功且无 fallback）。
 
 另：`qagent-agent` 的 `tests/package_layout_test.rs`（2 例）用同样方式把 `agent-driver.exe` 复制到
 临时安装目录，验证 `resources/qagent/OPPORTUNITY_FRAMEWORK.md` + `resources/qagent/knowledge/
@@ -109,9 +138,13 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 
 - 脚本仅面向 Windows x64 PowerShell；不做交叉编译、zip/msi 安装器、代码签名、自动更新；输出目录
   默认在 `dist/`（git 忽略）。发布时把整个 `dist/rust/qagent/` 目录一起分发，不能只拷 `qagent.exe`。
-- 安装态实测命令：`--help`、`doctor`（离线）、`ask`（fixture）、`episode run`（fixture）；其余命令
-  `chat/paper/backtest/allocation/plan/review/memory/runs/episode create|status|export|assess`
-  在仓库内测试覆盖，但未在本安装包中逐项复跑；`doctor --online` 与真实模型/行情网络未测试。
+- 安装态实测命令（共 15 条命令形态）：`--help`、`doctor`（离线）、`ask`（fixture）、`episode run`（fixture）、
+  `allocation`、`plan`、`backtest`、`paper create`、`paper run`、`paper list`、`episode create`、
+  `episode status`、`episode export`、`episode assess`，以及删除协议资产的 `episode run` 负例。
+  未在安装包中逐项复跑：`review`、`memory`（list/state/approve/edit/delete/export/pending）、`runs`（list/show）、
+  `paper status/step/export`、`chat`、部分 argparse/错误形态、`episode run` 的其它模型/流式变体；
+  其中 review/memory/runs 的 app-cases `.in` 不含 seed 数据库，无法从入库夹具独立重放（见上节）；
+  `doctor --online` 与真实模型/行情网络未测试。
 - 安装包不包含 Python 源码/模块：未移植的 CLI 形态在开发树里可能回退到 Python，在本包内不可用
   （本次验证的命令均走原生 Rust，fallback 日志 0 字节）。
 - `episode_pilot_sources.json` 在本次验证中只确认了包内存在、JSON 合法，且与协议共用已被负例证明
@@ -129,6 +162,6 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 ## 复现记录
 
 - 脚本：`scripts/package-rust.ps1`（构建 + 暂存 + 验证；`-SkipBuild` 可快速重验）。
-- 产物（本机）：`dist/rust/qagent/`（7 文件，约 17.9 MB，`MANIFEST.txt` + `VERIFY.txt`）。
+- 产物（本机）：`dist/rust/qagent/`（7 文件，17,914,646 字节；`MANIFEST.txt` + `VERIFY.txt` 31 PASS/0 FAIL）。
 - 本次执行：`pwsh -NoProfile -File scripts\package-rust.ps1` → release 构建成功、`RESULT: ALL PASS`、
   `PACKAGE OK`（exit 0）。

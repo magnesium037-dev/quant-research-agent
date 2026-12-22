@@ -360,7 +360,9 @@ def run_rust(workdir, rust_bin, fixtures=FIXTURES):
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr)
         raise SystemExit(f"paper-driver exited {proc.returncode}")
-    return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    # Split on LF only: `json.dumps(ensure_ascii=False)` (like CPython) emits raw U+2028/U+2029,
+    # which `str.splitlines()` would treat as line breaks (N1 line-protocol note).
+    return [json.loads(line.rstrip("\r")) for line in proc.stdout.split("\n") if line.strip()]
 
 
 def normalize(value, home_text, escaped_home):

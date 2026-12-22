@@ -245,6 +245,14 @@
 - obligations 计划 `rust/OBLIGATIONS-PLAN.md`：`obligations --check` **686 block**（680 uncovered：error-path 350、export 249、flag 66、env 8、command 7 + 6 family）；in-scope 549、out-of-scope 131；已实测 `rust/obligations-bindings.toml` 仅 `[[bind]]`（`obligation`/`cases`/`reason`，case 引用 `cli:`/`http:`/`unit:`）；计划含 25–35 新增 app case 清单（8 正向 + 17–25 负向）、bindings、waive/attest 草案（**均需用户批准，未执行**）；生成 `rust/OBLIGATIONS.json`/`OBLIGATIONS.evidence.json` 快照。粗估 4–6 人日 + 用户评审。
 - `qagent-paper` REVIEW-3（`rust/qagent-paper/REVIEW-3.md`）：F1–F7/Overflow 全部复验成立（3,358 fuzz 0 不一致、F7 12/12 行为与共享 state 字节一致）；新 N1 孤立 surrogate/错误文本、N2 `_execute` 末次 fee/notional 缺 `ensure_finite`；建议 list/status/step/export、agent paper、app paper run 可默认，`paper create` 真实数据源与真实模型/联网暂不切默认。
 
+## 更新（2026-12-23 02:05）
+
+- `qagent-paper` REVIEW-3 N1/N2 收尾：N2 `_execute` 累计 fees/notional 写前 `ensure_finite`（crafted 非有限 account 不再被字符串化 `Infinity`；`overflow_fees_notional_guard_matches_python`）；N1 修 `{"a":1.}`/`1e`/`-NaN`/`\u12` 截断/BOM 错误文本与位置（外部 `fuzz_json.py` valid 33/invalid 41，仅剩 4 个孤立 surrogate known-diff：Python UTF-8 输出报 `UnicodeEncodeError`，Rust 规范化为 U+FFFD）；U+2028/U+2029 输出保持原字符、differential 改为只按 LF 切行。**53 tests**、差分 332/332、golden 未变。
+- 安装态打包验证扩展：`scripts/package-rust.ps1` 的仓库外重定位验证从 4 类命令扩到 **15 条命令形态**（+allocation、plan、backtest、paper create/run/list、episode create/status/export/assess），`VERIFY.txt` **31 PASS / 0 FAIL**、每项 fallback 0 字节；`dist/rust/qagent/` 7 文件 17,914,646 B（exe sha256 `112a55e3…46bc`）。因 `.in` 无种子 DB 未纳入 review-success/memory/runs 的 seeded case；默认 TEMP 清理失败由脚本用工作区 TEMP 规避。
+- InfoHub 按 TEST-MAP 续补 **+12 默认测试**（→ **83 默认 + 1 ignored**，197/197 golden、info-core 22 项全过）：legacy summary 无 details 保留/可搜索、daily interstitial 拦截与反馈幂等/撤销、settings 清空/回滚 4 边缘、worker 未知 `repaired`/`daily` 任务类型明确拒绝、refresh 缺 subscription/process 缺 item、excerpt 抓取取消保留旧正文、URL 安全表单矩阵；TEST-MAP §6.2 增加纯行为映射。未发现新生产 bug。剩余 video/ASR 9 项、MCP 30 项、network_deadline 3 项、真实 Tauri 窗口/公网/付费模型/原 172 全量。
+- `qagent-episode` REVIEW-5：R1（thread-local+RAII/clear-on-exit）、R3（真实 SQLite 7-run e2e）、R9（forged/early-outcome/duplicate decide）与 app 18 个 episode case 均核验通过；新 **R1-1 [P2]**：调用方已有 tokio runtime 时 `qagent-agent` 仍走 scoped 新线程，thread-local fixture UUID 不继承（`#[tokio::test]`/async 调用未覆盖）；R3-1 安装态 `episode create` DefaultArchive 未实跑、R3-2 真实数据/owned client 未测、R9-1 仅 integration 适配器、R10 需在 PORT-NOTES 写明 `run_research` 线程亲和契约；R2/R4–R9 残余。建议 episode create/run/status/export/assess 可设 CLI 默认 Rust 路径，但不宣称生产等价。
+- 子 agent `app-cases-expand-2`（补 8 个正向 fixture case）与 `port-trajectory`（obligations 展开/绑定草案）本轮均因 API `400 INVALID_REQUEST` 中断无产出；101-case 与 obligations 计划保持上轮状态，待重试或手工补。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。
