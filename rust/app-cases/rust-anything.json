@@ -7,7 +7,8 @@
   ],
   "normalizers": {
     "apprun": "(?:[A-Za-z]:)?[\\\\/][^\\s\"]*?rust-anything-app-run-[^\\\\/\\s\"]+",
-    "chars": "消息 \\d+ 字符"
+    "chars": "消息 \\d+ 字符",
+    "fetched": "fetched_at(?:\\\\*\")+:\\s?(?:\\\\*\")+[^\"\\\\]+"
   },
   "timeout_secs": 30,
   "effects": {
@@ -151,6 +152,9 @@
     "episode-create-default-sources",
     "episode-run-forged-reference",
     "episode-run-early-outcome",
-    "ask-file-fixture"
+    "ask-file-fixture",
+    "ask-file-read-material",
+    "ask-file-unauthorized",
+    "ask-file-unsupported-type"
   ]
 }

@@ -467,3 +467,72 @@ dev-dependency for tests; same version as the normal dependency, `Cargo.lock` un
 - **`SSL_CERT_NAME_canon` approximations**: multi-valued RDNs (one SET with several attribute
   sequences) preserve the original order rather than re-sorting; unknown string types keep
   their original bytes; T61String is treated as latin-1. Not exercised by fixture vectors.
+
+## REVIEW-4 P2-1 round (2026-12-23): HTTPS raw-path hops with rustls
+
+Scope: `rust/qagent-llm` only, no commit/push, no other crate/app/Python source changes.
+Touched `src/transport.rs`, `tests/tls_loopback_test.rs`, `Cargo.toml`, `Cargo.lock`,
+`FIX-NOTES.md`, `PORT-NOTES.md`. `qagent-agent` source is unchanged; its generated
+`Cargo.lock` needs (and got, via `cargo check`) two dependency edges for `qagent-llm`'s new
+direct deps `tokio-rustls` + `webpki-roots` (both packages were already in its lock at the
+same versions; no version changes).
+
+### Verified on this worktree
+
+- `cargo test --offline`: **55 lib + 1 golden + 22 loopback + 7 TLS = 85 passed**, 0 failed.
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `tests/differential.py`: **545/545 matched**; golden 940,951 bytes, SHA-256
+  `EDA4E139…66009` unchanged.
+- `cargo check --offline` in `rust/qagent-agent` passes (only its lock gained the two edges).
+
+### Fixed
+
+- **REVIEW-4 P2-1 HTTPS raw-path.** `raw_hop_target` now accepts `https` as well as `http`;
+  raw-path hops whose request target contains `%2e` (any case) or `\` over HTTPS are sent as a
+  minimal HTTP/1.1 request over a rustls TLS stream instead of falling back to reqwest (whose
+  `url` crate normalizes the request line). The TLS client is built from the same trust roots
+  as the reqwest clients (`SSL_CERT_FILE` PEM bundle, hashed `SSL_CERT_DIR` with subject-hash
+  validation, or webpki built-ins), verified against the URL host (DNS SNI / IP SAN), ring
+  provider, HTTP/1.1, no client certs. The raw HTTP/1.1 parser, redirect chain, proxy/NO_PROXY
+  selection and body decoding are shared with the HTTP raw path.
+  - `TlsRoots` now stores validated DER roots shared by reqwest and rustls
+    (`valid_root_der` / `build_tls_config`); the previous reqwest-only `sanitize_roots`
+    workaround was replaced by validation at load time (same leniency for bad hashed-dir
+    entries, same strictness for `SSL_CERT_FILE`).
+  - Proxy support for raw HTTPS: plain `http://` proxies (from `HTTPS_PROXY`/`ALL_PROXY`,
+    `NO_PROXY` respected) get an httpx/httpcore-style `CONNECT host:port HTTP/1.1` request
+    with `Host`, `Accept: */*`, optional `Proxy-Authorization: Basic`, must answer `200`, then
+    TLS is negotiated inside the tunnel and the verbatim origin-form request is written. The
+    CONNECT header shape was captured from `httpx 0.28.1` (`CONNECT 127.0.0.1:9 HTTP/1.1`,
+    `Host: 127.0.0.1:9`, `Accept: */*`, `Proxy-Authorization: Basic dXNlcjpwYXNz`). HTTPS
+    targets through an `https://` proxy still fall back to reqwest (documented).
+  - Unclean TLS EOF (peer closes TCP without `close_notify`, as the loopback TLS server does)
+    is treated as end-of-response once bytes arrived, matching Python `ssl`'s default
+    `suppress_ragged_eofs`; handshake/tunnel failures map to `APIConnectionError` and read
+    stalls to `APITimeoutError`/`ReadTimeout` via the existing mappings.
+- **Tests** in `tests/tls_loopback_test.rs` (TlsServer now records request lines and can script
+  a `302 Location: /v1/%2e%2e/final` for `/v1/redirect`):
+  - `tls_raw_path_preserves_percent_dot_segments_and_backslashes`: HTTPS base with `%2e%2e`
+    → request line `POST /v1/%2e%2e/final/chat/completions HTTP/1.1`; HTTPS base with `\` →
+    `POST /v1\final/chat/completions HTTP/1.1`; normal HTTPS hop redirecting to a raw path →
+    `POST /v1/redirect/chat/completions` then raw `GET /v1/%2e%2e/final`; without the private
+    CA the raw HTTPS hop fails the handshake → `APIConnectionError` (no request reaches the
+    server).
+  - `tls_raw_path_uses_connect_proxy_and_respects_no_proxy`: local CONNECT proxy relays to the
+    TLS server; asserts the `CONNECT 127.0.0.1:<port> HTTP/1.1` line, `Host`,
+    `Accept: */*`, `Proxy-Authorization: Basic dXNlcjpwYXNz`, and the raw origin request line
+    inside TLS; then `NO_PROXY=127.0.0.1` goes direct (no second CONNECT) and still preserves
+    the raw target.
+
+### Remaining / boundaries
+
+- `https://` **proxy scheme** (TLS to the proxy) with a raw-path target still uses reqwest
+  (request line normalized); only plain `http://` proxies are handled for raw hops.
+- Raw HTTPS is HTTP/1.1 with no ALPN (servers that only speak HTTP/2 are not usable for raw
+  hops; the reqwest path is unaffected), no client certificates, no proxy `Proxy-Connection`
+  header; CONNECT accepts only `200`.
+- Hostname/SAN mismatch is enforced by rustls (same webpki verifier as reqwest); the loopback
+  fixture only exercises the IP-SAN success path and the missing-CA failure path.
+- Other previously documented boundaries unchanged (deep-nesting fixed thresholds,
+  multi-member gzip vs httpx first-member, `NO_PROXY=[::1]`, SOCKS/`ProxyOverride`, prompt
+  default cancellation, stacked-encoding reqwest-path streaming only single gzip/deflate).

@@ -23,7 +23,7 @@ use qagent_data::{
     PyDateTime, PyJson, ReqwestTransport, SystemClock, TransportError,
 };
 use qagent_planning::time::MarketTime;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use store::{Store, StoreError};
 
 /// The environment variable naming the fixture document; unset for production.
@@ -233,11 +233,24 @@ impl Fixture {
             Some(_) => return Err("quotes 须为对象".to_string()),
         }
         let paper_session_id = optional_string(obj.get("paper_session_id"), "paper_session_id")?;
+        // `{WORKDIR}` in scripted model responses is the per-run working directory: tool-call
+        // arguments carry it as JSON text, so the path is JSON-escaped there; every other
+        // string gets the raw path. The placeholder only exists in fixtures.
+        let workdir = std::env::current_dir()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let model_responses = match obj.get("model_responses") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(items)) => items
                 .iter()
-                .map(parse_model_response)
+                .map(|item| {
+                    let item = if workdir.is_empty() {
+                        item.clone()
+                    } else {
+                        substitute_workdir(item, &workdir)
+                    };
+                    parse_model_response(&item)
+                })
                 .collect::<Result<Vec<_>, _>>()?,
             Some(_) => return Err("model_responses 须为响应对象列表".to_string()),
         };
@@ -293,6 +306,40 @@ impl Fixture {
 ///   Python recording seam consumes the matching `chunks` from the same fixture item);
 /// * any other object — the raw non-streaming response body (`{"choices": [...]}`) returned by
 ///   `ScriptedModelClient::create` (and consumed by the agent loop like a `FakeClient` reply).
+///
+/// A response object may contain the `{WORKDIR}` placeholder, replaced by the process working
+/// directory before `ScriptedModelClient` is built by the calling unit. `arguments` is itself a
+/// JSON document, so the replacement there is JSON-escaped; other strings get the raw path.
+fn substitute_workdir(value: &Value, cwd: &str) -> Value {
+    match value {
+        Value::String(text) => Value::String(text.replace("{WORKDIR}", cwd)),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| substitute_workdir(item, cwd))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let escaped = serde_json::to_string(cwd).unwrap_or_else(|_| format!("\"{cwd}\""));
+            let escaped = escaped.trim_matches('"');
+            let mut out = Map::new();
+            for (key, item) in map {
+                let replaced = if key == "arguments" {
+                    match item {
+                        Value::String(text) => Value::String(text.replace("{WORKDIR}", escaped)),
+                        other => substitute_workdir(other, cwd),
+                    }
+                } else {
+                    substitute_workdir(item, cwd)
+                };
+                out.insert(key.clone(), replaced);
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
 fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
     let Some(object) = value.as_object() else {
         return Err("model_responses 的每一项须为对象".to_string());
@@ -576,5 +623,50 @@ mod tests {
         let run = store.get_run("run-1").unwrap();
         assert_eq!(run["updated_at"], "2026-09-21T08:00:02.123456+00:00");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_response_workdir_placeholder_is_substituted() {
+        let cwd = std::env::current_dir()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let value = serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {
+                "clock_base": "2026-09-21T08:00:00.123456+00:00",
+                "run_ids": ["a"]
+            },
+            "model_responses": [{
+                "choices": [{
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": "读取 {WORKDIR}/a.md",
+                        "tool_calls": [{
+                            "id": "read-0",
+                            "type": "function",
+                            "function": {
+                                "name": "read_material",
+                                "arguments": "{\"location\": \"{WORKDIR}/a.md\"}"
+                            }
+                        }]
+                    },
+                    "finish_reason": "tool_calls"
+                }]
+            }]
+        });
+        let fixture = Fixture::from_value(&value).unwrap();
+        let ScriptedResponse::Message(message) = &fixture.model_responses[0] else {
+            panic!("expected a message response");
+        };
+        let body = &message["choices"][0]["message"];
+        assert_eq!(body["content"], format!("读取 {cwd}/a.md"));
+        let arguments = body["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .unwrap();
+        let parsed: Value = serde_json::from_str(arguments).unwrap();
+        assert_eq!(parsed["location"], format!("{cwd}/a.md"));
     }
 }

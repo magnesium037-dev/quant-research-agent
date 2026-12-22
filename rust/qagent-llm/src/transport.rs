@@ -15,10 +15,12 @@
 //!   on cross-origin redirects except a direct HTTP→HTTPS upgrade of the same host and
 //!   default ports; `Content-Type` is kept; loop overflow / invalid Location become
 //!   `APIConnectionError` at the client layer (OpenAI wraps httpx's `TooManyRedirects` /
-//!   `RemoteProtocolError`). Plain-HTTP hops whose target contains `%2e` (any case) or a
-//!   literal backslash are sent through a raw HTTP/1.1 request so the request target stays
-//!   byte-identical to httpx (`reqwest`'s `url::Url` would normalize them); HTTPS raw-path
-//!   hops fall back to reqwest (documented deviation).
+//!   `RemoteProtocolError`). Hops (`http` or `https`) whose target contains `%2e` (any case) or
+//!   a literal backslash are sent through a raw HTTP/1.1 request so the request target stays
+//!   byte-identical to httpx (`reqwest`'s `url::Url` would normalize them); HTTPS raw hops use
+//!   rustls with the same trust roots as the reqwest clients (`SSL_CERT_FILE`/hashed
+//!   `SSL_CERT_DIR`/webpki built-ins), SNI/hostname verification, and HTTP-proxy CONNECT
+//!   tunnels.
 //! - **No retry**: one logical request chain (redirect hops only); 429/5xx are never retried.
 //! - **Compression**: `Accept-Encoding: gzip, deflate` like httpx; single-`gzip` responses are
 //!   decoded by reqwest, while `deflate` (zlib-wrapped or raw RFC 1951), raw-path and
@@ -38,7 +40,7 @@ use std::io::Read as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use bytes::Bytes;
 
@@ -200,8 +202,21 @@ fn file_not_found(message: impl Into<String>) -> ModelError {
     ModelError::exception("FileNotFoundError", message)
 }
 
-/// Parse a PEM bundle into reqwest root certificates (all `CERTIFICATE` blocks).
-fn parse_pem_bundle(pem: &str) -> Result<Vec<reqwest::Certificate>, ModelError> {
+/// Whether a DER blob is accepted by rustls' root store (same validity check OpenSSL applies
+/// when loading a CA file; used for both the reqwest and raw-TLS root stores).
+fn valid_root_der(der: &[u8]) -> bool {
+    let mut store = tokio_rustls::rustls::RootCertStore::empty();
+    store
+        .add(tokio_rustls::rustls::pki_types::CertificateDer::from(
+            der.to_vec(),
+        ))
+        .is_ok()
+}
+
+/// Parse a PEM bundle into validated DER root certificates (all `CERTIFICATE` blocks). Strict
+/// like the previous `reqwest::Certificate::from_pem` path: missing END marker, invalid
+/// base64/DER, or no block at all raise `SSLError`.
+fn parse_pem_bundle(pem: &str) -> Result<Vec<Vec<u8>>, ModelError> {
     const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
     const END: &str = "-----END CERTIFICATE-----";
     let mut certificates = Vec::new();
@@ -211,10 +226,11 @@ fn parse_pem_bundle(pem: &str) -> Result<Vec<reqwest::Certificate>, ModelError> 
         let Some(end) = after.find(END) else {
             return Err(ssl_error("unable to load certificate: missing END marker"));
         };
-        let block = &after[..end + END.len()];
-        let certificate = reqwest::Certificate::from_pem(block.as_bytes())
-            .map_err(|error| ssl_error(format!("unable to load certificate: {error}")))?;
-        certificates.push(certificate);
+        let block = &after[BEGIN.len()..end];
+        let der = crate::cert_hash::base64_decode(block)
+            .filter(|der| !der.is_empty() && valid_root_der(der))
+            .ok_or_else(|| ssl_error("unable to load certificate: invalid PEM block"))?;
+        certificates.push(der);
         rest = &after[end + END.len()..];
     }
     if certificates.is_empty() {
@@ -749,7 +765,7 @@ fn parse_certificate_entries(bytes: &[u8]) -> Vec<Vec<u8>> {
 /// Missing/unreadable directories and directories without matching hashed files yield no
 /// roots (the caller still disables built-ins, so behaviour stays fail-closed for
 /// unhashed/missing dirs as Python's handshake also fails).
-fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
+fn load_hashed_cert_dir(dir: &str) -> Vec<Vec<u8>> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -774,10 +790,8 @@ fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
         };
         for der in parse_certificate_entries(&bytes) {
             match crate::cert_hash::subject_hash_hex(&der) {
-                Some(actual) if actual == expected_hash => {
-                    if let Ok(certificate) = reqwest::Certificate::from_der(&der) {
-                        certificates.push(certificate);
-                    }
+                Some(actual) if actual == expected_hash && valid_root_der(&der) => {
+                    certificates.push(der);
                 }
                 _ => continue,
             }
@@ -788,7 +802,37 @@ fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
 
 struct TlsRoots {
     replace_builtin: bool,
-    certificates: Vec<reqwest::Certificate>,
+    /// DER-encoded roots already validated by rustls' `RootCertStore`; shared by the reqwest
+    /// clients and the raw HTTPS (rustls) client.
+    certificates: Vec<Vec<u8>>,
+}
+
+/// Build the rustls client configuration used by raw HTTPS hops: same trust roots as the
+/// reqwest clients (`SSL_CERT_FILE`/hashed `SSL_CERT_DIR` or the webpki built-ins), ring
+/// provider, default protocol versions, no client certificates.
+fn build_tls_config(tls: &TlsRoots) -> Result<Arc<tokio_rustls::rustls::ClientConfig>, ModelError> {
+    use tokio_rustls::rustls;
+    let mut roots = rustls::RootCertStore::empty();
+    if tls.replace_builtin {
+        for der in &tls.certificates {
+            roots
+                .add(rustls::pki_types::CertificateDer::from(der.clone()))
+                .map_err(|_| ssl_error("unable to load certificate"))?;
+        }
+    } else {
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    }
+    #[expect(
+        deprecated,
+        reason = "the crate enables only the ring provider; the post-quantum provider needs aws-lc-rs"
+    )]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| ssl_error(format!("unable to build TLS client: {error}")))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(config))
 }
 
 /// Production transport built on `reqwest` with rustls. Redirects are followed manually;
@@ -799,6 +843,8 @@ pub struct ReqwestTransport {
     direct: reqwest::Client,
     proxy_clients: Vec<(String, reqwest::Client)>,
     mounts: Vec<ProxyMount>,
+    /// rustls configuration for raw HTTPS hops (same roots as the reqwest clients).
+    tls_config: Arc<tokio_rustls::rustls::ClientConfig>,
     max_redirects: usize,
     connect_timeout: Duration,
     read_timeout: Duration,
@@ -831,36 +877,14 @@ impl ReqwestTransport {
         if tls.replace_builtin {
             builder = builder.tls_built_in_root_certs(false);
         }
-        for certificate in &tls.certificates {
-            builder = builder.add_root_certificate(certificate.clone());
+        for der in &tls.certificates {
+            let certificate = reqwest::Certificate::from_der(der)
+                .map_err(|error| ssl_error(format!("unable to load certificate: {error}")))?;
+            builder = builder.add_root_certificate(certificate);
         }
         builder
             .build()
             .map_err(|error| ssl_error(format!("unable to build TLS client: {error}")))
-    }
-
-    /// OpenSSL ignores unparseable/foreign files in a hashed `capath`; rustls rejects the
-    /// whole root store if any added cert is invalid. If the normal build fails, keep only
-    /// certificates that build successfully on their own.
-    fn sanitize_roots(tls: TlsRoots, options: &TransportOptions) -> TlsRoots {
-        if tls.certificates.is_empty() || Self::build_client(&tls, options, None).is_ok() {
-            return tls;
-        }
-        let mut valid: Vec<reqwest::Certificate> = Vec::new();
-        for certificate in tls.certificates {
-            let mut trial = TlsRoots {
-                replace_builtin: tls.replace_builtin,
-                certificates: valid.clone(),
-            };
-            trial.certificates.push(certificate.clone());
-            if Self::build_client(&trial, options, None).is_ok() {
-                valid.push(certificate);
-            }
-        }
-        TlsRoots {
-            replace_builtin: tls.replace_builtin,
-            certificates: valid,
-        }
     }
 
     pub fn new(options: TransportOptions) -> Result<Self, ModelError> {
@@ -922,7 +946,7 @@ impl ReqwestTransport {
                 certificates: Vec::new(),
             }
         };
-        let tls = Self::sanitize_roots(tls, &options);
+        let tls_config = build_tls_config(&tls)?;
 
         let proxy_config = if options.use_proxy {
             match &options.proxy {
@@ -955,6 +979,7 @@ impl ReqwestTransport {
             direct,
             proxy_clients,
             mounts,
+            tls_config,
             max_redirects: options.max_redirects,
             connect_timeout: options.connect_timeout,
             read_timeout: options.read_timeout,
@@ -987,10 +1012,11 @@ impl ReqwestTransport {
             // Hops whose request target contains percent-encoded dot segments (`%2e%2e`) or
             // literal backslashes cannot go through reqwest: `url::Url` normalizes both away
             // before sending, while httpx sends them verbatim. Use a raw HTTP/1.1 request for
-            // those hops (plain HTTP; HTTPS raw-path hops still fall back to reqwest below).
-            // Proxy selection applies here too: `NO_PROXY` -> direct; a plain `http://` proxy
-            // -> absolute-form forward with `Proxy-Authorization`; other proxy schemes fall
-            // back to the reqwest path (which still honours the proxy configuration).
+            // those hops (plain HTTP and HTTPS; HTTPS uses the same trust roots as the
+            // reqwest clients via rustls). Proxy selection applies here too: `NO_PROXY` ->
+            // direct; a plain `http://` proxy -> absolute-form forward for HTTP targets or a
+            // CONNECT tunnel for HTTPS targets, with `Proxy-Authorization`; other proxy
+            // schemes fall back to the reqwest path (which still honours the proxy config).
             let raw_forward =
                 raw_hop_target(&request_url).and_then(|raw_target| {
                     match select_proxy(&request_url, &self.mounts).as_deref() {
@@ -1008,6 +1034,7 @@ impl ReqwestTransport {
                     &headers,
                     body.as_deref(),
                     raw_proxy.as_ref(),
+                    &self.tls_config,
                     self.connect_timeout,
                     self.read_timeout,
                 )
@@ -1119,12 +1146,13 @@ impl FinalResponse {
     }
 }
 
-/// Request target for a redirect hop that must be sent verbatim: `Some(target)` when the URL is
-/// plain `http` and its path contains a literal backslash or a percent-encoded dot (`%2e`,
-/// any case). HTTPS raw-path hops are not implemented and use reqwest (documented deviation).
+/// Request target for a hop that must be sent verbatim: `Some(target)` when the URL is `http`
+/// or `https` and its path contains a literal backslash or a percent-encoded dot (`%2e`, any
+/// case). HTTPS hops are sent through the raw rustls HTTP/1.1 path (same trust roots, proxy
+/// and redirect rules as the reqwest path).
 fn raw_hop_target(request_url: &str) -> Option<String> {
     let (scheme, rest) = request_url.split_once("://")?;
-    if !scheme.eq_ignore_ascii_case("http") {
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
     let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -1248,9 +1276,119 @@ async fn tcp_connect(
         .map_err(|_| TransportError::connection())
 }
 
-/// Send one HTTP/1.1 request with a verbatim request target over a fresh loopback/TCP
+/// Write bytes to an async stream with a timeout (the connect/write timeout component).
+async fn raw_write<S: AsyncWrite + Unpin>(
+    stream: &mut S,
+    payload: &[u8],
+    timeout: Duration,
+) -> Result<(), TransportError> {
+    let write = async {
+        stream.write_all(payload).await?;
+        stream.flush().await
+    };
+    tokio::time::timeout(timeout, write)
+        .await
+        .map_err(|_| TransportError::timeout())?
+        .map_err(|_| TransportError::connection())
+}
+
+/// Read to EOF with the read-idle timeout (raw hops send `Connection: close`).
+async fn raw_read_to_end<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    read_timeout: Duration,
+) -> Result<Vec<u8>, TransportError> {
+    let mut raw = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        match tokio::time::timeout(read_timeout, stream.read(&mut buffer)).await {
+            Err(_) => return Err(TransportError::timeout()),
+            Ok(Ok(0)) => break,
+            Ok(Ok(read)) => raw.extend_from_slice(&buffer[..read]),
+            Ok(Err(error)) => {
+                // TLS peers commonly close with a bare TCP FIN instead of a TLS
+                // `close_notify` alert; Python's ssl treats that as EOF, and rustls reports
+                // `UnexpectedEof` (or a reset). Accept it once response bytes arrived.
+                if !raw.is_empty()
+                    && matches!(
+                        error.kind(),
+                        std::io::ErrorKind::UnexpectedEof
+                            | std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::ConnectionAborted
+                    )
+                {
+                    break;
+                }
+                return Err(TransportError::connection());
+            }
+        }
+    }
+    Ok(raw)
+}
+
+/// httpx/httpcore CONNECT tunnel for HTTPS targets through a plain-HTTP proxy:
+/// `CONNECT host:port HTTP/1.1`, `Host: host:port`, `Accept: */*`, optional
+/// `Proxy-Authorization`, then require a `200` response before starting TLS inside the tunnel.
+async fn proxy_connect_tunnel(
+    stream: &mut tokio::net::TcpStream,
+    host_header: &str,
+    proxy: &RawProxy,
+    read_timeout: Duration,
+) -> Result<(), TransportError> {
+    let mut request =
+        format!("CONNECT {host_header} HTTP/1.1\r\nHost: {host_header}\r\nAccept: */*\r\n");
+    if let Some(authorization) = &proxy.authorization {
+        request.push_str(&format!("Proxy-Authorization: {authorization}\r\n"));
+    }
+    request.push_str("\r\n");
+    raw_write(stream, request.as_bytes(), read_timeout).await?;
+    // Read the proxy response header one byte at a time so no TLS bytes are consumed.
+    let read_head = async {
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        loop {
+            if head.ends_with(b"\r\n\r\n") {
+                return Ok::<Vec<u8>, std::io::Error>(head);
+            }
+            if head.len() > 64 * 1024 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "tunnel header too large",
+                ));
+            }
+            match stream.read(&mut byte).await {
+                Ok(0) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "proxy closed the tunnel",
+                    ))
+                }
+                Ok(_) => head.push(byte[0]),
+                Err(error) => return Err(error),
+            }
+        }
+    };
+    let head = tokio::time::timeout(read_timeout, read_head)
+        .await
+        .map_err(|_| TransportError::timeout())?
+        .map_err(|_| TransportError::connection())?;
+    let head_text = String::from_utf8_lossy(&head);
+    let status = head_text
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or_else(TransportError::connection)?;
+    if status != 200 {
+        return Err(TransportError::connection());
+    }
+    Ok(())
+}
+
+/// Send one HTTP/1.1 request with a verbatim request target over a fresh loopback/TCP (or TLS)
 /// connection (`Connection: close`), reading the whole response. Used only for raw-path hops
-/// (plain HTTP); redirects, proxy forwarding, timeouts and body framing mirror the reqwest path.
+/// (`http` and `https`): redirects, proxy forwarding (absolute-form for HTTP targets, CONNECT
+/// for HTTPS targets), TLS roots/SNI verification, timeouts and body framing mirror the reqwest
+/// path.
 #[allow(clippy::too_many_arguments)]
 async fn raw_http_roundtrip(
     method: &str,
@@ -1259,10 +1397,12 @@ async fn raw_http_roundtrip(
     headers: &[(String, String)],
     body: Option<&[u8]>,
     proxy: Option<&RawProxy>,
+    tls_config: &Arc<tokio_rustls::rustls::ClientConfig>,
     connect_timeout: Duration,
     read_timeout: Duration,
 ) -> Result<RawHttpResponse, TransportError> {
     let parsed = url::Url::parse(request_url).map_err(|_| TransportError::connection())?;
+    let is_https = parsed.scheme().eq_ignore_ascii_case("https");
     let host = match parsed.host() {
         Some(url::Host::Ipv6(address)) => address.to_string(),
         Some(url::Host::Ipv4(address)) => address.to_string(),
@@ -1281,20 +1421,25 @@ async fn raw_http_roundtrip(
         Some(port) => format!("{host_display}:{port}"),
         None => host_display,
     };
-    // HTTP proxy: absolute-form request target (`POST http://host:port/path HTTP/1.1`), with
-    // the raw `%2e%2e`/backslash path preserved verbatim like httpx.
+    // HTTP target through an HTTP proxy: absolute-form request target
+    // (`POST http://host:port/path HTTP/1.1`) with the raw `%2e%2e`/backslash path preserved
+    // verbatim. HTTPS target through an HTTP proxy: CONNECT tunnel, then an origin-form request
+    // inside TLS (httpx/httpcore behaviour).
     let request_target = match proxy {
-        Some(_) => format!("{}://{host_header}{target}", parsed.scheme()),
-        None => target.to_string(),
+        Some(_) if !is_https => format!("{}://{host_header}{target}", parsed.scheme()),
+        _ => target.to_string(),
     };
 
     let mut payload = Vec::new();
     payload.extend_from_slice(format!("{method} {request_target} HTTP/1.1\r\n").as_bytes());
     payload.extend_from_slice(format!("Host: {host_header}\r\n").as_bytes());
     if let Some(proxy) = proxy {
-        if let Some(authorization) = &proxy.authorization {
-            payload
-                .extend_from_slice(format!("Proxy-Authorization: {authorization}\r\n").as_bytes());
+        if !is_https {
+            if let Some(authorization) = &proxy.authorization {
+                payload.extend_from_slice(
+                    format!("Proxy-Authorization: {authorization}\r\n").as_bytes(),
+                );
+            }
         }
     }
     for (name, value) in headers {
@@ -1321,26 +1466,26 @@ async fn raw_http_roundtrip(
         Some(proxy) => (proxy.host.as_str(), proxy.port),
         None => (host.as_str(), port),
     };
-    let mut stream = tcp_connect(connect_host, connect_port, connect_timeout).await?;
-    let write = async {
-        stream.write_all(&payload).await?;
-        stream.flush().await
-    };
-    tokio::time::timeout(connect_timeout, write)
-        .await
-        .map_err(|_| TransportError::timeout())?
-        .map_err(|_| TransportError::connection())?;
-
-    let mut raw = Vec::new();
-    let mut buffer = [0u8; 8192];
-    loop {
-        match tokio::time::timeout(read_timeout, stream.read(&mut buffer)).await {
-            Err(_) => return Err(TransportError::timeout()),
-            Ok(Ok(0)) => break,
-            Ok(Ok(read)) => raw.extend_from_slice(&buffer[..read]),
-            Ok(Err(_)) => return Err(TransportError::connection()),
+    let mut tcp = tcp_connect(connect_host, connect_port, connect_timeout).await?;
+    let raw = if is_https {
+        if let Some(proxy) = proxy {
+            proxy_connect_tunnel(&mut tcp, &host_header, proxy, read_timeout).await?;
         }
-    }
+        // SNI/hostname verification: rustls verifies the certificate against the URL host
+        // (DNS SAN for domains, IP SAN for literals) with the same trust roots as reqwest.
+        let server_name = tokio_rustls::rustls::pki_types::ServerName::try_from(host.clone())
+            .map_err(|_| TransportError::connection())?;
+        let connector = tokio_rustls::TlsConnector::from(tls_config.clone());
+        let mut tls = tokio::time::timeout(connect_timeout, connector.connect(server_name, tcp))
+            .await
+            .map_err(|_| TransportError::timeout())?
+            .map_err(|_| TransportError::connection())?;
+        raw_write(&mut tls, &payload, connect_timeout).await?;
+        raw_read_to_end(&mut tls, read_timeout).await?
+    } else {
+        raw_write(&mut tcp, &payload, connect_timeout).await?;
+        raw_read_to_end(&mut tcp, read_timeout).await?
+    };
     parse_raw_http_response(&raw)
 }
 

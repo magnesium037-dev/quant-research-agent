@@ -539,6 +539,18 @@
     "ask-file-fixture": {
       "digest": "ea0d1abcdf6c421ee48680802b5a5ed91b2e78780c43a23a5423ac765c0eef3e",
       "wild": []
+    },
+    "ask-file-read-material": {
+      "digest": "4a53130da0d46a3f5332d6f3a54df9b0f553c4415aa2e8731bf53350f4c5aad0",
+      "wild": []
+    },
+    "ask-file-unauthorized": {
+      "digest": "221faf7a55912d891d8e5b0368837a2a927d852570ebb589f526f48ee469b105",
+      "wild": []
+    },
+    "ask-file-unsupported-type": {
+      "digest": "e28d384e78cb665b53367921a6b42e6ef9fc369183f4413155de3ffe01d4cbbf",
+      "wild": []
     }
   }
 }

@@ -41,6 +41,28 @@ def _load_merged_fixture(path):
     return value
 
 
+def _substitute_workdir(value, cwd):
+    """Replace `{WORKDIR}` in fixture model responses with the current run directory.
+
+    Tool-call `arguments` is itself JSON text, so the path is JSON-escaped there; every
+    other string takes the raw path (mirrors `rust/app/src/units/fixture.rs`).
+    """
+    if isinstance(value, str):
+        return value.replace("{WORKDIR}", cwd)
+    if isinstance(value, list):
+        return [_substitute_workdir(item, cwd) for item in value]
+    if isinstance(value, dict):
+        escaped = json.dumps(cwd, ensure_ascii=False)[1:-1]
+        result = {}
+        for key, item in value.items():
+            if key == "arguments" and isinstance(item, str):
+                result[key] = item.replace("{WORKDIR}", escaped)
+            else:
+                result[key] = _substitute_workdir(item, cwd)
+        return result
+    return value
+
+
 def _fixture_patches(fixture):
     from qagent import agent as agent_mod
     from qagent import backtest as backtest_mod
@@ -184,6 +206,8 @@ def _fixture_patches(fixture):
             )
         )
     responses = fixture.get("model_responses") or []
+    if responses:
+        responses = _substitute_workdir(responses, os.getcwd())
     if responses:
         fake = FakeClient(responses)
         stack.enter_context(patch.object(agent_mod, "client_from_env", lambda: fake))

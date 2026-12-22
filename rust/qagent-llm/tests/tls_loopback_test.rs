@@ -12,10 +12,10 @@
 //! `127.0.0.1` (no real service/key). No external network is used.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use qagent_llm::{ChatRequest, ClientConfig, ClientOptions, Redactor, StreamRequest};
+use qagent_llm::{ChatRequest, ClientConfig, ClientOptions, ProxyConfig, Redactor, StreamRequest};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -31,6 +31,7 @@ struct TlsServer {
     port: u16,
     handle: tokio::task::JoinHandle<()>,
     requests: Arc<AtomicUsize>,
+    request_lines: Arc<Mutex<Vec<String>>>,
 }
 
 impl TlsServer {
@@ -53,6 +54,8 @@ impl TlsServer {
         let port = listener.local_addr().expect("addr").port();
         let requests = Arc::new(AtomicUsize::new(0));
         let counter = requests.clone();
+        let request_lines = Arc::new(Mutex::new(Vec::new()));
+        let lines = request_lines.clone();
         let handle = tokio::spawn(async move {
             loop {
                 let Ok((stream, _)) = listener.accept().await else {
@@ -60,6 +63,7 @@ impl TlsServer {
                 };
                 let acceptor = acceptor.clone();
                 let counter = counter.clone();
+                let lines = lines.clone();
                 tokio::spawn(async move {
                     let Ok(mut tls) = acceptor.accept(stream).await else {
                         return;
@@ -95,6 +99,20 @@ impl TlsServer {
                         }
                     }
                     counter.fetch_add(1, Ordering::SeqCst);
+                    let request_line = head.lines().next().unwrap_or_default().to_string();
+                    let request_path = request_line
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap_or_default()
+                        .to_string();
+                    lines.lock().unwrap().push(request_line);
+                    // Scripted redirect for the HTTPS raw-path redirect test.
+                    if request_path.starts_with("/v1/redirect") {
+                        let response = "HTTP/1.1 302 Found\r\nLocation: /v1/%2e%2e/final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        let _ = tls.write_all(response.as_bytes()).await;
+                        let _ = tls.flush().await;
+                        return;
+                    }
                     let request_text = String::from_utf8_lossy(&body);
                     let (content_type, payload): (&str, String) = if request_text
                         .contains("\"stream\":true")
@@ -122,11 +140,16 @@ impl TlsServer {
             port,
             handle,
             requests,
+            request_lines,
         }
     }
 
     fn base_url(&self) -> String {
         format!("https://127.0.0.1:{}/v1", self.port)
+    }
+
+    fn request_lines(&self) -> Vec<String> {
+        self.request_lines.lock().unwrap().clone()
     }
 }
 
@@ -286,4 +309,224 @@ async fn tls_cert_dir_hashed_entries_are_trusted_and_cert_file_dir_is_permission
         .unwrap_err();
     assert_eq!(error.class(), "APIConnectionError");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Own TLS `ClientConfig` with the fixture CA as the only root (analogous to `SSL_CERT_FILE`).
+fn raw_tls_options(cert_file: Option<&str>, proxy: Option<ProxyConfig>) -> ClientOptions {
+    let mut options = options(cert_file, None);
+    if proxy.is_some() {
+        options.use_proxy = true;
+    }
+    options.proxy = proxy;
+    options
+}
+
+#[tokio::test]
+async fn tls_raw_path_preserves_percent_dot_segments_and_backslashes() {
+    // (a) HTTPS base URL containing `%2e%2e`: the request line must stay verbatim, like httpx.
+    let server = TlsServer::start().await;
+    let base = format!("https://127.0.0.1:{}/v1/%2e%2e/final", server.port);
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client = qagent_llm::client_from_config(config, raw_tls_options(Some(CERT_PEM), None))
+        .expect("tls raw client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("raw HTTPS create with %2e%2e");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    assert_eq!(
+        server.request_lines(),
+        vec!["POST /v1/%2e%2e/final/chat/completions HTTP/1.1"]
+    );
+
+    // (b) HTTPS base URL containing a literal backslash.
+    let server = TlsServer::start().await;
+    let base = format!("https://127.0.0.1:{}/v1\\final", server.port);
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client = qagent_llm::client_from_config(config, raw_tls_options(Some(CERT_PEM), None))
+        .expect("tls raw client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("raw HTTPS create with backslash");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    assert_eq!(
+        server.request_lines(),
+        vec!["POST /v1\\final/chat/completions HTTP/1.1"]
+    );
+
+    // (c) Normal HTTPS hop redirecting to a raw path: the 302 Location is resolved and the
+    // second hop is a raw TLS GET with the `%2e%2e` target intact.
+    let server = TlsServer::start().await;
+    let base = format!("https://127.0.0.1:{}/v1/redirect", server.port);
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client = qagent_llm::client_from_config(config, raw_tls_options(Some(CERT_PEM), None))
+        .expect("tls raw client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("raw HTTPS redirect");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    assert_eq!(
+        server.request_lines(),
+        vec![
+            "POST /v1/redirect/chat/completions HTTP/1.1",
+            "GET /v1/%2e%2e/final HTTP/1.1"
+        ]
+    );
+
+    // (d) Without the private CA the raw HTTPS hop fails the TLS handshake and maps to
+    // APIConnectionError (same trust roots/error mapping as the reqwest path).
+    let server = TlsServer::start().await;
+    let base = format!("https://127.0.0.1:{}/v1/%2e%2e/final", server.port);
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client = qagent_llm::client_from_config(config, raw_tls_options(None, None))
+        .expect("client construction");
+    let error = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    assert!(server.request_lines().is_empty());
+}
+
+async fn start_connect_proxy(
+    captured: Arc<Mutex<Vec<String>>>,
+) -> (u16, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("proxy bind");
+    let port = listener.local_addr().expect("proxy addr").port();
+    let handle = tokio::spawn(async move {
+        loop {
+            let Ok((mut client, _)) = listener.accept().await else {
+                break;
+            };
+            let captured = captured.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buffer = [0u8; 1024];
+                loop {
+                    match client.read(&mut buffer).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => {
+                            head.extend_from_slice(&buffer[..read]);
+                            if head.windows(4).any(|window| window == b"\r\n\r\n") {
+                                break;
+                            }
+                        }
+                    }
+                }
+                let text = String::from_utf8_lossy(&head).to_string();
+                captured.lock().unwrap().push(text.clone());
+                let authority = text
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or_default()
+                    .to_string();
+                if !text.starts_with("CONNECT ") {
+                    return;
+                }
+                match tokio::net::TcpStream::connect(&authority).await {
+                    Ok(mut upstream) => {
+                        let _ = client
+                            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                            .await;
+                        let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+                    }
+                    Err(_) => {
+                        let _ = client
+                            .write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                            .await;
+                    }
+                }
+            });
+        }
+    });
+    (port, handle)
+}
+
+#[tokio::test]
+async fn tls_raw_path_uses_connect_proxy_and_respects_no_proxy() {
+    let server = TlsServer::start().await;
+    let connects: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let (proxy_port, proxy_handle) = start_connect_proxy(connects.clone()).await;
+    let base = format!("https://127.0.0.1:{}/v1/%2e%2e/final", server.port);
+    let proxy = ProxyConfig {
+        http: None,
+        https: Some(format!("http://user:pass@127.0.0.1:{proxy_port}")),
+        all: None,
+        no_proxy: None,
+    };
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client =
+        qagent_llm::client_from_config(config, raw_tls_options(Some(CERT_PEM), Some(proxy)))
+            .expect("tls proxy client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("raw HTTPS through CONNECT proxy");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    {
+        let recorded = connects.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 1, "expected one CONNECT request");
+        let connect = &recorded[0];
+        assert!(
+            connect.starts_with(&format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n", server.port)),
+            "CONNECT line was {connect:?}"
+        );
+        assert!(connect.contains(&format!("Host: 127.0.0.1:{}", server.port)));
+        assert!(connect.contains("Accept: */*"));
+        assert!(connect.contains("Proxy-Authorization: Basic dXNlcjpwYXNz"));
+        // The origin request inside the tunnel keeps the raw path and carries no
+        // Proxy-Authorization (that belongs to the CONNECT request only).
+        assert_eq!(
+            server.request_lines(),
+            vec!["POST /v1/%2e%2e/final/chat/completions HTTP/1.1"]
+        );
+    }
+
+    // NO_PROXY=127.0.0.1: the raw HTTPS hop goes direct (no CONNECT); proxy stays untouched.
+    let direct = ProxyConfig {
+        http: None,
+        https: Some(format!("http://127.0.0.1:{proxy_port}")),
+        all: None,
+        no_proxy: Some("127.0.0.1".to_string()),
+    };
+    let config = ClientConfig::new(&base, "m", KEY, "test").expect("config");
+    let client =
+        qagent_llm::client_from_config(config, raw_tls_options(Some(CERT_PEM), Some(direct)))
+            .expect("tls direct client");
+    let response = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .expect("raw HTTPS direct with NO_PROXY");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(serde_json::json!("hi"))
+    );
+    assert_eq!(
+        connects.lock().unwrap().len(),
+        1,
+        "NO_PROXY must bypass CONNECT"
+    );
+    assert_eq!(
+        server.request_lines(),
+        vec![
+            "POST /v1/%2e%2e/final/chat/completions HTTP/1.1",
+            "POST /v1/%2e%2e/final/chat/completions HTTP/1.1"
+        ]
+    );
+    proxy_handle.abort();
 }

@@ -260,10 +260,16 @@ hashed lookup, redirects, proxy/`NO_PROXY`, raw deflate, raw-path HTTP hops, gzi
 `MultiDecoder` stacking, non-string `model_value`, bounded deep-JSON parsing, and Python-compatible
 SSE/tool-index/usage/error projection. Remaining deliberate differences / boundaries:
 
-- **HTTPS raw-path not preserved.** Raw HTTP/1.1 hops exist only for plain `http` targets whose
-  path contains `%2e` (any case) or `\`; HTTPS base URLs or redirect targets are sent through
-  reqwest, whose `url` crate normalizes `%2e%2e` and backslashes. Python httpx sends them
-  verbatim. Endpoint strings keep the original path; only the request line differs.
+- **HTTPS raw-path.** Raw HTTP/1.1 hops exist for both `http` and `https` targets whose path
+  contains `%2e` (any case) or `\`. HTTPS raw hops use rustls with the same trust roots as the
+  reqwest clients (`SSL_CERT_FILE`/hashed `SSL_CERT_DIR`/webpki built-ins), SNI/hostname
+  verification, and plain-HTTP proxy CONNECT tunnels (`CONNECT host:port`, `Host`, `Accept:
+  */*`, `Proxy-Authorization`, require `200`, then the verbatim origin-form request inside
+  TLS); `NO_PROXY` and `HTTPS_PROXY`/`ALL_PROXY` selection apply as on the reqwest path.
+  Remaining boundaries: an `https://` proxy scheme (TLS-to-proxy) with a raw-path target falls
+  back to reqwest (path normalized); raw HTTPS is HTTP/1.1 only (no ALPN h2; no client
+  certificates); the CONNECT tunnel requires a `200` response; raw TLS handshake/tunnel use the
+  connect timeout component.
 - **Deep-nesting `RecursionError` threshold is fixed, not stack-adaptive.** Rust raises
   `RecursionError` at 2996 containers for response bytes and 2998 for JSON text (SSE/config),
   matching the differential frame depth; CPython's limit follows the live call stack and can

@@ -1,0 +1,14 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 1 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+尝试读取不支持的文件类型
+[调用工具] read_material
+[请求 2] [..]（非 token 数）；工具结果 1 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+拒绝不支持类型
+该文件类型不受支持，本次未读取。
+
+未完成事项：
+- read_material: Only authorized TXT, Markdown and PDF files are supported
+
+运行: run-ask-unsupported | partial | [..]\qhome\reports\run-ask-unsupported.md

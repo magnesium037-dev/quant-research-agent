@@ -285,6 +285,14 @@
 - 子 agent `app-agent-episode`（`{WORKDIR}` 占位 + `read_material`/未授权 case）与 `port-trajectory`（批准后 waive/attest 全流程模拟）本轮因 API `400 INVALID_REQUEST` 无产出；app-cases 仍 **134**，`OBLIGATIONS-APPROVAL-SIMULATION.md` 未生成。
 - CI：`bf33092` run 51160476331 结论 success；自 `51e5752` 修复起连续 push 均双平台绿。
 
+## 更新（2026-12-23 05:20）
+
+- `rust/app-cases` 134 → **137**：实现 fixture `{WORKDIR}` 占位（`rust/app/src/units/fixture.rs` `substitute_workdir`：对 `model_responses` 中 tool_call `arguments` 做 JSON 转义替换、其它字符串原样替换；`record_original.py` 对称用 `os.getcwd()`）；新增 `ask-file-read-material`（`read_material` 正向读取 `{WORKDIR}/evidence.md`、来源 `[S1]/[S2]`、DB tool event）、`ask-file-unauthorized`（未授权 `secret.md` → `Local file was not explicitly authorized with --file`，exit1/partial）、`ask-file-unsupported-type`（`data.csv` → `Only authorized TXT, Markdown and PDF files are supported`）。旧 134 case 字节不变；Rust/Python 均 **137/137、fallback 0/137**；app cargo test **64 passed**（53 unit + 11 集成各命令）、clippy/fmt clean。注意：新增 normalizer `fetched` 会全局匹配 `fetched_at` 值，旧 10 个 `.effects` 中的 `fetched_at` 不再逐字节比较（文件未改、137/137 通过）；如需保留确定性比对需 per-case normalizer。
+- `qagent-llm` HTTPS raw-path 实现（REVIEW-4 P2-1）：`raw_hop_target` 支持 `https`，路径含 `%2e`/反斜杠的 HTTPS hop 用自写 TLS HTTP/1.1 请求（原路径原样）；TLS 复用 `SSL_CERT_FILE`/带 subject-hash 的 `SSL_CERT_DIR`/webpki-roots，SNI/主机名/IP SAN 校验；`http://` 代理走 CONNECT（`CONNECT host:port`/Host/Accept/Proxy-Authorization，200 后隧道内 origin-form）+ `NO_PROXY` 直连；对端无 `close_notify` 兼容。新增 2 个 TLS loopback 测试（raw 路径保留、CONNECT/NO_PROXY）；**85 tests**（55 lib + golden + 22 loopback + 7 TLS）、差分 545/545。剩余：`https://` 代理协议下 raw-path 回退 reqwest、raw hop 仅 HTTP/1.1/无 ALPN/无客户端证书、CONNECT 仅 200；深嵌套固定阈值、NO_PROXY `[::1]`、SOCKS 等不变。
+- InfoHub `info-mcp` 阶段 2：新增 10 测试（8→**18**：6 单元 + 12 stdio 真实子进程集成）；修复 2 个校验 bug（`q: null` 被当默认空串、日期 `0000-01-01` 被接受）；覆盖 timeout（测试 seam）、2MiB 响应上限、300KB 输出 `output_too_large`、12600 字符 12 页 Unicode 分页重组、404/503/非 JSON/null/123、严格类型零 HTTP、坏端点零请求、JSON-RPC 错误/批量/通知；真实 `info-api` 空库调用前后 API 行与 SQLite 摘要不变自动通过。映射：adapter 59 中 53 covered / 6 partial；runtime 20 + launcher 1 待阶段 3/4（80/80 未达）。
+- obligations“批准后”模拟（`rust/OBLIGATIONS-APPROVAL-SIMULATION.md`，73KB）：134-case 副本 `683 block/677 uncovered` → 102 bindings `581` → 248 条 waive（39 组，0 被拒）`333` → 6 family attest `327 uncovered/0 family = 327 block`；账目 743 = matched 66 + bindings 102 + waived 248 + uncovered 327。剩余 327 为 error-path 251 + export 76；建议先补 unit-case 匹配、负向 CLI case、export 调用链绑定，再逐项 waive 内部项；真实仓库未激活任何绑定/waiver/attest（仍 683/677）。
+- `app-agent-episode` 再次 400 失败后由 `case-recorder` 完成其任务；`port-trajectory` 完成模拟；`infohub-rust-start`、`qagent-llm-fix2` 正常完成。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。
