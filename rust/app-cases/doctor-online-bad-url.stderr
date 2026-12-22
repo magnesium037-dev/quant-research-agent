@@ -1,0 +1,1 @@
+错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址

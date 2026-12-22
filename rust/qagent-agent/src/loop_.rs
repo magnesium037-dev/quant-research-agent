@@ -319,6 +319,35 @@ struct Emitter<'p, 'a> {
     pending_error: Option<AgentError>,
 }
 
+thread_local! {
+    /// Set while an `on_progress` callback is invoked so a captured panic is silent.
+    static SUPPRESS_PANIC_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Install a panic hook once that delegates to the previous hook except while an
+/// `on_progress` callback is being invoked (Python's `on_progress` exception prints no
+/// stderr; the captured panic becomes a normal failure instead of terminal noise).
+fn install_quiet_progress_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let suppressed = SUPPRESS_PANIC_HOOK.with(|flag| flag.get());
+            if !suppressed {
+                previous(info);
+            }
+        }));
+    });
+}
+
+fn catch_progress_panic(callback: impl FnOnce()) -> Result<(), Box<dyn std::any::Any + Send>> {
+    install_quiet_progress_hook();
+    SUPPRESS_PANIC_HOOK.with(|flag| flag.set(true));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(callback));
+    SUPPRESS_PANIC_HOOK.with(|flag| flag.set(false));
+    outcome
+}
+
 impl Emitter<'_, '_> {
     fn emit(&mut self, kind: &str, value: Value, redactor: &Redactor) {
         if kind == "tokens" && truthy(&value) {
@@ -332,9 +361,7 @@ impl Emitter<'_, '_> {
             // Python propagates an exception raised by `on_progress` through the loop's
             // try/except; a Rust callback signals it by panicking, which we capture and
             // surface as a ValueError failure at the next check point.
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                callback(kind, cleaned);
-            }));
+            let outcome = catch_progress_panic(|| callback(kind, cleaned));
             if let Err(payload) = outcome {
                 if self.pending_error.is_none() {
                     let message = payload
@@ -469,6 +496,11 @@ async fn compress_memory(
         // truthy in Python, so `tokens` is still emitted (token_usage skips falsy values).
         if let Some(usage) = usage {
             emitter.emit("tokens", usage, redactor);
+            // Python emits `tokens` inside compress_memory's try: a raising on_progress
+            // callback falls back to the extractive summary and the loop continues.
+            if let Some(error) = emitter.take_error() {
+                break 'compress Outcome::Failed(error.class, error.value_error);
+            }
         }
         if cancel.is_cancelled() {
             break 'compress Outcome::Cancelled;
@@ -602,6 +634,11 @@ async fn streamed_message(
     let _ = redactor;
     for (kind, value) in events {
         emitter.emit(&kind, value, redactor);
+        // Python emits stream events live inside the loop's try; a raising callback aborts
+        // immediately and no later event of the same stream is delivered.
+        if let Some(error) = emitter.take_error() {
+            return Err(error);
+        }
     }
     result.map_err(|error| {
         if error.is_cancelled() {
@@ -943,7 +980,7 @@ pub async fn run_research_async<'a>(
                 training_before: py_str(&training_before),
                 steps: Vec::new(),
                 case_ids: Vec::new(),
-                model: String::new(),
+                model: Value::Null,
             });
             intent = obj(vec![
                 ("intent", Value::String("paper_decision".to_string())),
@@ -1046,6 +1083,19 @@ pub async fn run_research_async<'a>(
                 failures.push(clean_detail(&error, &final_redactor));
                 break 'try_region;
             } else {
+                // Python `client_from_env` calls `model_config()` first, whose
+                // `os.environ.setdefault("LLM_API_KEY", str(apiKey))` takes effect before
+                // URL validation / transport construction. Inject a config-file key into
+                // the redactor *before* building the client so failures (bad URL/port/CA)
+                // still redact report/finished/working memory. An existing (even empty)
+                // LLM_API_KEY env value wins, matching `setdefault`.
+                if options.redactor.is_none() && std::env::var_os("LLM_API_KEY").is_none() {
+                    if let Ok(cfg) = qagent_llm::model_config(&qagent_llm::SystemConfigSource) {
+                        if let Some(key) = cfg.api_key_string() {
+                            final_redactor = final_redactor.with_api_key(key);
+                        }
+                    }
+                }
                 // Build via `resolve_client_config` + `client_from_config` so RunOptions'
                 // ClientOptions (proxy, TLS CA files/dirs, timeouts, redirects,
                 // cancel_after_chunk) reach the production transport.
@@ -1062,8 +1112,11 @@ pub async fn run_research_async<'a>(
                 // Python's `model_config` uses `os.environ.setdefault("LLM_API_KEY", ...)`, so
                 // a config-file key is injected only when LLM_API_KEY is *absent*, not when it
                 // is present as an empty string.
-                let mut redactor = options.redactor.clone().unwrap_or_else(Redactor::from_env);
-                if options.redactor.is_none() && std::env::var_os("LLM_API_KEY").is_none() {
+                let mut redactor = final_redactor.clone();
+                if options.redactor.is_none()
+                    && std::env::var_os("LLM_API_KEY").is_none()
+                    && !client.redactor().llm_api_key.is_empty()
+                {
                     redactor = redactor.with_api_key(client.redactor().llm_api_key.clone());
                 }
                 final_redactor = redactor.clone();
@@ -1097,7 +1150,8 @@ pub async fn run_research_async<'a>(
         }
         let client = client_arc.clone().expect("resolved");
         if let Some(paper) = paper_context.as_mut() {
-            paper.model = model_text.clone();
+            // Python: `paper_context["model"] = model` keeps the raw configured value.
+            paper.model = model_value.clone();
         }
         // The original sets these after client/model resolution (not inside make_context):
         // `episode_context["model"] = model` and `model_run = owned_client or
@@ -1425,6 +1479,9 @@ pub async fn run_research_async<'a>(
                 ]),
                 &final_redactor,
             );
+            // Python emits `request` before calling the model; a raising on_progress callback
+            // aborts without issuing the request.
+            check_progress!();
             let mut tool_names_from_raw: Option<Vec<Value>> = None;
             let raw_content: Value;
             let message: qagent_llm::AssistantMessage = if options.stream {
@@ -2721,6 +2778,54 @@ mod tests {
         assert_eq!(result["report"], "# 交易机会研究\n\n未完成初始化。");
         assert_eq!(result["episode_steps"], json!([]));
         assert_eq!(result["episode_phase"], Value::Null);
+        assert!(store.finished.is_some());
+    }
+
+    #[test]
+    fn stream_progress_panic_aborts_without_later_events_or_stderr() {
+        let mut store = MemoryStore::new();
+        let client = Arc::new(ScriptedModelClient::new(vec![ScriptedResponse::Stream {
+            events: vec![
+                (
+                    "stream".to_string(),
+                    json!({"content": "草稿", "reasoning": "", "pending_tools": []}),
+                ),
+                (
+                    "stream".to_string(),
+                    json!({"content": "后续", "reasoning": "", "pending_tools": []}),
+                ),
+                ("tokens".to_string(), json!({"total_tokens": 1})),
+            ],
+            message: json!({"content": "草稿后续", "reasoning_content": null, "tool_calls": []}),
+        }]));
+        let mut progress: Vec<(String, Value)> = Vec::new();
+        let mut binding = |kind: &str, value: Value| {
+            if kind == "stream" {
+                panic!("progress boom");
+            }
+            progress.push((kind.to_string(), value));
+        };
+        let options = RunOptions {
+            stream: true,
+            ..RunOptions::default()
+        }
+        .with_client(client.clone(), "fake")
+        .with_progress(&mut binding);
+        let result = run_research("测试", &mut store, options).unwrap();
+        drop(binding);
+        // First stream event raised before the progress list append; no later event was
+        // delivered (only context + request precede it).
+        assert_eq!(
+            progress
+                .iter()
+                .map(|(kind, _)| kind.as_str())
+                .collect::<Vec<_>>(),
+            vec!["context", "request"]
+        );
+        assert_eq!(result["status"], "partial", "{}", result["report"]);
+        let report = result["report"].as_str().unwrap();
+        assert!(report.contains("progress boom"), "{report}");
+        assert!(client.stream_requests().len() == 1);
         assert!(store.finished.is_some());
     }
 }

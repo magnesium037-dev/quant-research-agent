@@ -101,6 +101,7 @@ struct SynthMarket {
     quotes_mode: QuotesMode,
     mutate: Option<(String, Date, f64)>,
     integer_history: bool,
+    mixed_integer: bool,
     history_calls: Mutex<usize>,
     quote_calls: Mutex<usize>,
 }
@@ -123,6 +124,7 @@ impl SynthMarket {
             quotes_mode: QuotesMode::Auto,
             mutate: None,
             integer_history: false,
+            mixed_integer: false,
             history_calls: Mutex::new(0),
             quote_calls: Mutex::new(0),
         }
@@ -173,11 +175,18 @@ impl SynthMarket {
                     }
                 }
                 let _ = value;
-                let volume = if self.integer_history {
+                let volume = if self.integer_history || self.mixed_integer {
                     1000.0 + index as f64
                 } else {
                     1000.0
                 };
+                if self.mixed_integer {
+                    // float OHLC + integer Volume (numpy common dtype float64).
+                    open = value + 0.25;
+                    high = value + 1.5;
+                    low = value - 1.25;
+                    close = value + 0.75;
+                }
                 (*day, [open, high, low, close, volume])
             })
             .collect()
@@ -303,7 +312,13 @@ impl MarketData for SynthMarket {
             .map_err(DataError::from)?;
         Ok(HistoryFrame {
             frame,
-            integer_columns: [self.integer_history; 5],
+            integer_columns: if self.mixed_integer {
+                // Deliberately mixed per-column flags: the projection must still apply the
+                // common-dtype rule (all five int -> int, otherwise all float).
+                [false, false, false, false, true]
+            } else {
+                [self.integer_history; 5]
+            },
             attrs: HistoryAttrs {
                 source: "synthetic".to_string(),
                 fetched_at: self.clock.now_utc().isoformat(),
@@ -1331,6 +1346,29 @@ fn run(id: &str) -> PyJson {
             "2024-01-01",
             "2024-01-05",
         ),
+        "history_mixed_int_volume" => raw_history("etf_history_mixed.json"),
+        "parse_history_mixed_int_volume" => parse_history_case(
+            serde_json::json!([["2024-01-02", "1.0", "1.1", "1.2", "0.9", "100"]]),
+            "2024-01-01",
+            "2024-01-03",
+        ),
+        "alloc_integer_history_mixed" => alloc_case(
+            PyDateTime::new(2026, 9, 21, 18, 0, 0, 0, MARKET_OFFSET),
+            |market| market.mixed_integer = true,
+        )
+        .to_pyjson()
+        .clone(),
+        "research_numeric_unicode_digits" => raw_research(&[
+            "research_unicode_digits_initial.json",
+            "research_unicode_digits_page1.json",
+        ]),
+        "research_precision_ties_extended" => raw_research(&[
+            "research_precision_ties_initial.json",
+            "research_precision_ties_page1.json",
+        ]),
+        "calendar_quoted_payload" => {
+            raw_calendar("LC/j\"CI9C/ZAAAAAAAAAAAAAAAEAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAACA")
+        }
         "parse_history_format_leading_null" => parse_history_case(
             serde_json::json!([
                 [null, "10.0", "11.0", "12.0", "9.0", "100.0"],
@@ -1375,7 +1413,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 113] = [
+const CASES: [&str; 119] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1489,6 +1527,12 @@ const CASES: [&str; 113] = [
     "parse_history_format_extra_time",
     "parse_history_format_consistent_nonpadded",
     "parse_history_format_leading_null",
+    "history_mixed_int_volume",
+    "parse_history_mixed_int_volume",
+    "alloc_integer_history_mixed",
+    "research_numeric_unicode_digits",
+    "research_precision_ties_extended",
+    "calendar_quoted_payload",
 ];
 
 fn main() {

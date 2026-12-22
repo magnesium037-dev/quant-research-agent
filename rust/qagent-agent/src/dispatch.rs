@@ -47,7 +47,9 @@ pub struct PaperContext {
     pub training_before: String,
     pub steps: Vec<Value>,
     pub case_ids: Vec<String>,
-    pub model: String,
+    /// Raw `model` value from the loop (`paper_context["model"] = model`); paper_step's
+    /// audit context requires a valid string, so non-strings fail like Python.
+    pub model: Value,
 }
 
 /// Per-call context handed to [`ToolDispatcher::dispatch`]. Mirrors the keyword arguments
@@ -949,10 +951,33 @@ impl BuiltinDispatcher {
                     .home()
                     .map(PathBuf::from)
                     .ok_or_else(|| AgentError::value("虚拟盘存储缺少 home 目录"))?;
+                // Python `step_session` validates the audit context before touching state:
+                // run_id/model/protocol_id must be 1..=200-char strings with no control chars;
+                // a non-string model (e.g. 7/["m"]/true) raises this exact ValueError.
+                let valid_audit_text = |value: &str| -> bool {
+                    let length = value.chars().count();
+                    (1..=200).contains(&length) && !value.chars().any(|ch| (ch as u32) < 32)
+                };
+                let run_id_text = ctx.run_id.to_string();
+                if !valid_audit_text(&run_id_text) {
+                    return Err(AgentError::value("Invalid trusted paper audit context"));
+                }
+                let Some(paper_model_text) = paper
+                    .model
+                    .as_str()
+                    .filter(|text| valid_audit_text(text))
+                    .map(str::to_string)
+                else {
+                    return Err(AgentError::value("Invalid trusted paper audit context"));
+                };
+                let protocol_id = "expert_study_protocol_v1".to_string();
+                if !valid_audit_text(&protocol_id) {
+                    return Err(AgentError::value("Invalid trusted paper audit context"));
+                }
                 let audit = qagent_paper::AuditContext {
-                    run_id: ctx.run_id.to_string(),
-                    model: paper.model.clone(),
-                    protocol_id: "expert_study_protocol_v1".to_string(),
+                    run_id: run_id_text,
+                    model: paper_model_text,
+                    protocol_id,
                     prompt_version: 1,
                 };
                 let options = qagent_paper::StepOptions {
@@ -1237,7 +1262,7 @@ mod tests {
             training_before: "2026-09-18T00:00:00+08:00".into(),
             steps: Vec::new(),
             case_ids: Vec::new(),
-            model: "fake".into(),
+            model: Value::String("fake".to_string()),
         };
         let mut d = BuiltinDispatcher::paper_default();
         {

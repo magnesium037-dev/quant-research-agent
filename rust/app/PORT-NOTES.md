@@ -417,6 +417,88 @@ step` are unchanged. No commit/push by this wave.
 
 ---
 
+## Wave 2026-12-22 (later): `--help`/`-h` and `doctor --online`
+
+### What is wired
+
+- `-h` / `--help` (`units/help.rs` + `units/help_texts.rs`): print the original argparse help
+  screen and exit 0 for the root CLI, all 11 top-level subcommands and every nested
+  paper/episode/memory/runs action (34 screens). The text is generated from the ORIGINAL
+  `argparse` parser by `rust/app/tests/make_help_texts.py` (`format_help()` at the default
+  80-column width, one trailing newline removed; `write_stdout` adds the platform newline).
+  `help::dispatch` runs before the command parsers and resolves the parser path from the tokens
+  before the first `-h`/`--help`:
+  - `qagent --help`, `qagent -h`, `qagent --help <cmd>`, `qagent <cmd> --help`, nested
+    `qagent paper create --help`, and help after positionals/flags/unknown flags
+    (`ask q --help`, `paper create --start x --help`, `paper --bad create --help`,
+    `chat --plain --help`, `episode run x --help`, `memory approve x --help`,
+    `runs show x --help`) print the same screen as Python; `-h` before a subcommand prints the
+    root screen like argparse.
+  - Stays on the Python fallback (argparse's own usage errors / non-help behavior):
+    `--` before help (`ask -- --help`), a value-taking option immediately missing its value
+    (`ask --file --help`, `paper create --start --help`, `--portfolio --bad --help`), invalid
+    nested actions (`paper nope --help`, `runs nope --help`), non-help shapes and help tokens
+    inside option values/inline forms. `main.rs` rejects dispatch when a `--` precedes a help
+    token (clap would otherwise strip `--` and misread `--help` as a flag).
+- `doctor --online` (`units/doctor.rs`): claims `--online` (repeated `--online` accepted like
+  argparse `store_true`; `--onl`/`--online=1`/extra positionals fall back). After printing the
+  configuration report: if any of `LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` is absent it still
+  exits 1 without constructing a client (same as `doctor`); otherwise it calls
+  `qagent_llm::client_from_env()` (production) or, only when `QAGENT_APP_FIXTURE` carries
+  `model_responses`, a `ScriptedModelClient` (offline), runs
+  `qagent_llm::probe_tools` (`capability_probe`, `tool_choice=auto`, `max_tokens=4096`) on a
+  current-thread Tokio runtime (`tokio` `rt`+`time` added to the app manifest), closes the
+  client, prints `工具调用能力验证成功。` and exits 0. `client_from_env` and probe errors use
+  `错误: <clean(model_error_detail)>` (exit 1) with the config report already on stdout.
+- `scripts/record_original.py`: when a fixture has `model_responses`, it now also patches
+  `cli.client_from_env` (the name `cli.doctor(online=True)` calls directly) with the same
+  offline FakeClient; `agent.client_from_env` stays patched for `ask`/`chat`/`episode run`/
+  `paper run`. Non-fixture/doctor-offline recordings are unaffected.
+
+### New app cases (70 → 77)
+
+| case | covered behavior |
+|---|---|
+| `help-root` | `--help` root screen, exit 0 |
+| `help-paper-create` | nested `paper create --help`, exit 0 |
+| `help-doctor` | `doctor --help`, exit 0 |
+| `doctor-online-fixture` | complete env config + fixture `ScriptedModelClient` probe success: config report + `工具调用能力验证成功。`, exit 0 (no network/model) |
+| `doctor-online-probe-fail-fixture` | fixture replies with plain text (no `capability_probe`): config report, stderr `错误: 模型未通过工具调用能力检查`, exit 1 |
+| `doctor-online-missing-config` | `--online` with missing API key: report only, exit 1, no client/probe |
+| `doctor-online-bad-url` | complete env with non-loopback `http://` base URL: report + `client_from_env` error `LLM_BASE_URL 须为…`, exit 1, no network |
+
+All 7 were probed Python↔Rust (stdout/stderr/exit equal) and recorded in staging; only the new
+files were merged. The pre-existing 70 case files are byte-identical (hash check 0 diffs); all
+new entries have `wild: []`.
+
+### Verification (2026-12-22)
+
+- Rust replay `app replay . --build rust\app\target\debug\qagent.exe`: **77/77 passed, fallback
+  0.0% (0/77)**; Python replay `app replay .`: **77/77 passed**.
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **57 passed, 0 failed** (46 unit +
+  11 integration; new unit tests: help path resolution / argparse error shapes / dispatch,
+  generated help table reachability, doctor offline+online claim shapes).
+- `cargo clippy --all-targets --offline -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- No network and no real model were used. `doctor --online` production path is exercised only
+  through `client_from_env` validation errors; the probe itself runs against the fixture
+  `ScriptedModelClient`.
+
+### Declared limits / not covered
+
+- Help text is static at argparse's default 80-column layout. If a caller sets `COLUMNS` (or a
+  real tty with a different width) Python argparse re-wraps its help while the Rust path prints
+  the stored 80-column screen; app cases run with the default width (no `COLUMNS`) and compare
+  exactly. `-h`/`--help` inside attached/abbreviated forms, unknown top-level commands, and
+  argparse usage-error shapes remain Python fallback.
+- `doctor --online` production probe (real loopback/HTTPS gateway, TLS, timeouts, close error
+  overriding a probe error) is not app-cased; only config presence, `client_from_env`
+  validation error, and scripted probe success/failure are. The fixture injects the client only
+  under `QAGENT_APP_FIXTURE`; production still uses `qagent_llm::client_from_env()` unchanged.
+- Regenerating `help_texts.rs` requires running `cargo fmt` afterwards for `fmt --check` to
+  match the script's unformatted match arms.
+
+---
+
 ## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
 
 Status: wired into the Rust front door; golden-tested against the original Python CLI. The

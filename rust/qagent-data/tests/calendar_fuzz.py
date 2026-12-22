@@ -29,7 +29,7 @@ CRATE = HERE.parent
 FIXTURES = HERE / "fixtures"
 DRIVER = CRATE / "target" / "debug" / "data-driver.exe"
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-ILLEGAL = "#!._-~@[]{}:;=?&%$ "
+ILLEGAL = '#!._-~@[]{}:;=?&%$ "\\\x00'
 
 
 def seed_payload():
@@ -67,7 +67,7 @@ def mutations(seed):
         add("LC/" + "z" * length)
         add(seed + ch * length)  # append after truncated streams
     # 5. wrong dispatch / version headers and random alphabet + illegal mixes.
-    for value in ("AAAA", "BBBB", "CCCC", "A" * 3, "LC", "L", "C", "", "\x00", "\u00ff"):
+    for value in ("AAAA", "BBBB", "CCCC", "A" * 3, "LC", "L", "C", "", "\x00", "\u00ff", "LC/j\"CI9C/ZAAAAAAAAAAAAAAAEAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAACA"):
         add(value)
     rng = random.Random(20261221)
     while len(payloads) < 721:

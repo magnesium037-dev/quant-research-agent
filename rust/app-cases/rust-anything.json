@@ -86,6 +86,13 @@
     "paper-run-fixture",
     "paper-run-steps2-fixture",
     "episode-run-review-success",
-    "episode-run-continue-after-partial"
+    "episode-run-continue-after-partial",
+    "help-root",
+    "help-paper-create",
+    "help-doctor",
+    "doctor-online-fixture",
+    "doctor-online-probe-fail-fixture",
+    "doctor-online-missing-config",
+    "doctor-online-bad-url"
   ]
 }

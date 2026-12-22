@@ -40,7 +40,11 @@ GOLDEN_EXPECTED = GOLDEN_DIR / "expected.jsonl"
 GOLDEN_SCENARIOS = GOLDEN_DIR / "scenarios.json"
 DRIVER = HERE.parent / "target" / "debug" / "agent-driver.exe"
 
-ENV_KEYS = ("LLM_API_KEY", "FEISHU_APP_SECRET", "QAGENT_CONFIG", "LLM_MODEL", "LLM_BASE_URL")
+ENV_KEYS = (
+    "LLM_API_KEY", "FEISHU_APP_SECRET", "QAGENT_CONFIG", "LLM_MODEL", "LLM_BASE_URL",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+)
 ISO_UTC = __import__("re").compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+00:00$")
 ISO_UTC_ANY = __import__("re").compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+00:00")
 FETCHED_EMBEDDED = __import__("re").compile(r'("fetched_at":\s*")\d{4}-\d{2}-\d{2}T[^"]*?\+00:00"')
@@ -522,7 +526,14 @@ def run_python(scenario):
             kwargs["stream"] = True
         kwargs["cancel_event"] = cancel_event
         progress_raise = options.get("progress_raise")
-        if progress_raise is not None:
+        if isinstance(progress_raise, dict):
+            _kind = progress_raise.get("kind")
+            _message = progress_raise.get("message", "progress boom")
+            def on_progress(*event, _k=_kind, _m=_message):
+                if _k is None or event[0] == _k:
+                    raise ValueError(_m)
+                progress.append(event)
+        elif progress_raise is not None:
             def on_progress(*event, _m=progress_raise):
                 raise ValueError(_m)
         else:
@@ -1365,6 +1376,45 @@ def scenarios():
     add("model_config_int", "测试", [resp_reply("配置模型 7 的回复。")],
         options={"model": None},
         env={"QAGENT_CONFIG": "rust/qagent-agent/tests/fixtures/reasonix-model-7.json"})
+    # ---- REVIEW-3 G8/G9/G10 --------------------------------------------------
+
+    # G8: default client construction failure must still redact the config apiKey
+    # (Python's model_config setdefault happens before URL/transport validation).
+    for label, config_file, question, extra_env in [
+        ("default_bad_url_config_key", "reasonix-bad-url.json",
+         "请核对 cfg-secret-key-123456 是否泄露", {}),
+        ("default_bad_url_config_key_empty_env", "reasonix-bad-url.json",
+         "请核对 cfg-secret-key-123456 是否泄露", {"LLM_API_KEY": ""}),
+        ("default_bad_url_short_key", "reasonix-bad-url-k.json",
+         "k 是否泄露", {}),
+        ("default_missing_ca_config_key", "reasonix-ca-missing.json",
+         "请核对 cfg-secret-key-123456 是否泄露",
+         {"SSL_CERT_FILE": "rust/qagent-agent/tests/fixtures/missing-ca.pem"}),
+    ]:
+        env = {"QAGENT_CONFIG": f"rust/qagent-agent/tests/fixtures/{config_file}"}
+        env.update(extra_env)
+        add(label, question, [], options={"client": "env", "model": None}, env=env)
+
+    # G9: non-string model in paper audit context is rejected before state advance.
+    for label, model_value in [("paper_model_int", 7),
+                               ("paper_model_list", ["m"]),
+                               ("paper_model_true", True)]:
+        add(label, "请完成一次虚拟盘决策",
+            [resp_tool("call-0", "paper_step", {"action": "hold", "decision_summary": "等待"}),
+             resp_text("等待。")],
+            options=paper_opts(model=model_value))
+
+    # G10: on_progress exceptions at request emit / compression tokens.
+    add("progress_raise_request", "测试", [resp_reply("你好。")],
+        options={"progress_raise": {"kind": "request", "message": "progress boom"}})
+    summary_with_usage = {"message": {
+        "choices": [{"message": {"content": json.dumps({"summary": "摘要"}, ensure_ascii=False)}}],
+        "usage": {"prompt_tokens": 1},
+    }}
+    add("compress_progress_raise_tokens", "继续任务",
+        [summary_with_usage, resp_reply("继续。")],
+        options={"previous": copy.deepcopy(LONG_HISTORY),
+                 "progress_raise": {"kind": "tokens", "message": "progress boom"}})
     return cases
 
 # ---------------------------------------------------------------------------
@@ -1439,13 +1489,75 @@ def main():
     )
     if completed.returncode != 0:
         raise SystemExit(f"driver failed ({completed.returncode}): {completed.stderr}")
+    if completed.stderr.strip():
+        raise SystemExit(
+            f"driver wrote stderr for a progress callback panic (G10): {completed.stderr!r}"
+        )
     rust_lines = [line for line in completed.stdout.splitlines() if line.strip()]
     if len(rust_lines) != len(python_observations):
         raise SystemExit(f"line count: python {len(python_observations)} != rust {len(rust_lines)}")
     rust_observations = [json.loads(line) for line in rust_lines]
 
     mismatches = []
+
+    def assert_blackbox(name, observation):
+        # Black-box checks that both sides agree on the redaction/G9 semantics (matching
+        # Python alone would not catch a shared leak).
+        report = observation.get("result", {}).get("report", "")
+        # The pre-try `clean(question)` runs before model_config, so the fake store's
+        # create_calls question keeps the plaintext key exactly like Python; the G8 contract
+        # is about report / finished / working_memory / error text.
+        checked = {
+            "report": report,
+            "finished": serialize(observation.get("finished")),
+            "result_wo_create_calls": serialize(
+                {k: v for k, v in observation.get("result", {}).items() if k != "create_calls"}
+            ),
+            "working_memory": serialize(observation.get("result", {}).get("working_memory")),
+            "events": serialize(observation.get("events")),
+        }
+        if name in ("default_bad_url_config_key", "default_missing_ca_config_key"):
+            for label, value in checked.items():
+                assert "cfg-secret-key-123456" not in value, f"{name}: config key leaked in {label}: {value[:300]}"
+            assert "[REDACTED]" in report, f"{name}: missing [REDACTED] in report"
+            assert "cfg-secret-key-123456" in serialize(observation.get("create_calls")), (
+                f"{name}: Python pre-try clean should not redact create_run question"
+            )
+        elif name == "default_bad_url_config_key_empty_env":
+            # LLM_API_KEY="" wins over the config key (`setdefault`), so no redaction.
+            assert "cfg-secret-key-123456" in report, f"{name}: unexpectedly redacted"
+        elif name == "default_bad_url_short_key":
+            assert "k" not in report and "[REDACTED]" in report, f"{name}: short key not redacted: {report[:200]}"
+        elif name.startswith("paper_model_"):
+            assert "Invalid trusted paper audit context" in report, f"{name}: {report[:200]}"
+            assert observation["result"]["paper_steps"] == [], f"{name}: state advanced"
+            assert observation["result"]["status"] == "partial", f"{name}: status"
+        elif name == "progress_raise_request":
+            # Request-emit callback panic aborts outside the model call: the error text is a
+            # failure, no model request is issued, and no panic text reaches the observation.
+            assert "progress boom" in report, name
+            assert observation["requests"] == [], name
+            assert observation["result"]["usage"]["model_calls"] == 1, name
+            assert "panicked" not in serialize(observation), name
+        elif name == "compress_progress_raise_tokens":
+            # Tokens emitted inside compress_memory: the callback failure becomes a warning
+            # (class name only) and the extractive summary fallback lets the run complete.
+            result = observation["result"]
+            working = result["working_memory"]
+            summary = working["summary"]
+            warnings = working.get("warnings", [])
+            assert any("摘要压缩失败（ValueError）" in item for item in warnings), warnings
+            assert summary["method"] == "extractive", summary.get("method")
+            assert result["status"] == "completed", result["status"]
+            assert "progress boom" not in serialize(result), name
+            assert "panicked" not in serialize(observation), name
+
     for case, python_obs, rust_obs, rust_line in zip(cases, python_observations, rust_observations, rust_lines):
+        try:
+            assert_blackbox(case["name"], python_obs)
+            assert_blackbox(case["name"], rust_obs)
+        except AssertionError as error:
+            raise SystemExit(f"black-box assertion failed: {case.get('name')}: {error}") from error
         python_line = serialize(python_obs)
         if python_line == rust_line:
             continue

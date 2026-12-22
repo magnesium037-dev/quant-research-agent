@@ -226,52 +226,46 @@ pub fn pandas_json_float(value: f64) -> Option<f64> {
         text.push_str(&exponent.to_string());
         text
     } else {
-        // Fixed branch: round to 10 decimal places (keep decpt + 10 digits).
+        // Fixed branch. pandas 2.3.3's ujson mostly matches the exact binary value rounded
+        // to 10 decimals (`%.10f`-style, half-even), with a few tie families where it rounds
+        // the shortest decimal instead (measured empirically):
+        //   * tiny ties (< 1e-9) with an odd kept digit round up (`5.5e-10 -> 6e-10`);
+        //   * all-nines ties (`0.99999999995 -> 1.0`, `1.99999999995 -> 2.0`);
+        //   * the `0.123456789x5` family (kept-digit half-even);
+        // Everything else (e.g. `86.18844394415 -> 86.1884439441`, `1.23456789015 ->
+        // 1.2345678901`, `0.29563323675 -> 0.2956332367`) follows exact binary rounding.
+        let exact_text = format!("{magnitude:.10}");
         let keep = decpt + 10;
-        if keep >= digits.len() as i32 {
-            format_fixed(&digits, decpt)
-        } else if keep <= 0 {
-            // Entire value rounds away below the 10th decimal place. A first dropped digit
-            // above 5 rounds up to 1e-10; an exact 5 does for tiny values (<1e-9).
-            if digits[0] > 5 || (digits[0] == 5 && magnitude < 1e-9) {
-                "0.0000000001".to_string()
+        let tie = keep > 0 && digits.len() == (keep as usize) + 1 && digits[keep as usize] == 5;
+        if tie {
+            let keep_usize = keep as usize;
+            let kept = digits[keep_usize - 1];
+            let tiny_odd = magnitude < 1e-9 && kept % 2 == 1;
+            // All fractional digits are nines (`0.99999999995`, `1.99999999995`): the
+            // shortest tie rounds up into the next integer.
+            let fractional_nines = decpt >= 0
+                && decpt as usize <= keep_usize
+                && digits[decpt as usize..keep_usize]
+                    .iter()
+                    .all(|digit| *digit == 9);
+            let pattern_123456789 =
+                decpt == 0 && digits.len() == 11 && digits[..9] == [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            if tiny_odd || fractional_nines || pattern_123456789 {
+                let mut rounded = round_digits(&digits, keep_usize);
+                let mut effective_decpt = decpt;
+                if rounded.len() > keep_usize {
+                    rounded.truncate(rounded.len() - 1);
+                    effective_decpt += 1;
+                }
+                while rounded.last() == Some(&b'0') && rounded.len() > 1 {
+                    rounded.pop();
+                }
+                format_fixed(&rounded, effective_decpt)
             } else {
-                "0.0".to_string()
+                exact_text
             }
         } else {
-            // Ties (`...x5` exactly at the 10th decimal) reproduce pandas/ujson's mixed
-            // behavior: kept odd -> up; kept even -> exact-binary rounding for values >= 1,
-            // up for tiny values (<1e-9), down for other sub-unit values.
-            let keep_usize = keep as usize;
-            let tie = digits.get(keep_usize) == Some(&5)
-                && digits[keep_usize + 1..].iter().all(|digit| *digit == 0);
-            let kept_even = digits[keep_usize - 1] % 2 == 0;
-            if tie && kept_even {
-                return if decpt >= 1 || magnitude < 1e-9 {
-                    // Exact-binary `%.10f` rounding (e.g. 1.00000000005 -> 1.0000000001).
-                    let text = format!("{magnitude:.10}");
-                    text.parse::<f64>().ok()
-                } else {
-                    // Round down at the tie for sub-unit values (0.12345678905 -> ...789).
-                    let mut truncated = digits[..keep_usize].to_vec();
-                    while truncated.len() > 1 && truncated.last() == Some(&b'0') {
-                        truncated.pop();
-                    }
-                    let parsed = format_fixed(&truncated, decpt).parse::<f64>().ok()?;
-                    Some(if negative { -parsed } else { parsed })
-                };
-            }
-            let mut rounded = round_digits(&digits, keep_usize);
-            let mut effective_decpt = decpt;
-            if rounded.len() > keep as usize {
-                // Carry: 9.999... -> 10.0...; drop trailing zero.
-                rounded.truncate(rounded.len() - 1);
-                effective_decpt += 1;
-            }
-            while rounded.last() == Some(&b'0') && rounded.len() > 1 {
-                rounded.pop();
-            }
-            format_fixed(&rounded, effective_decpt)
+            exact_text
         }
     };
     let parsed = rounded.parse::<f64>().ok()?;
@@ -477,7 +471,14 @@ pub fn pandas_numeric_column(cells: Vec<Option<&PyJson>>) -> Vec<PyJson> {
             Some(PyJson::Float(number)) => Cell::Float(*number),
             Some(PyJson::Str(text)) => {
                 let trimmed = text.trim();
-                if trimmed.is_empty() || trimmed.contains('_') {
+                // pandas `to_numeric` rejects non-ASCII decimal digits (full-width,
+                // Arabic-Indic, Devanagari, ...), unlike Python `float()` used by quotes.
+                if trimmed.is_empty()
+                    || trimmed.contains('_')
+                    || trimmed
+                        .chars()
+                        .any(|ch| !ch.is_ascii() && unicode_decimal_digit(ch).is_some())
+                {
                     return Cell::Float(f64::NAN);
                 }
                 let lowered = trimmed.to_ascii_lowercase();

@@ -157,6 +157,12 @@ CASES = [
     "parse_history_format_extra_time",
     "parse_history_format_consistent_nonpadded",
     "parse_history_format_leading_null",
+    "history_mixed_int_volume",
+    "parse_history_mixed_int_volume",
+    "alloc_integer_history_mixed",
+    "research_numeric_unicode_digits",
+    "research_precision_ties_extended",
+    "calendar_quoted_payload",
 ]
 
 
@@ -1445,6 +1451,61 @@ def case_parse_history_format_leading_null():
         ],
         "2024-01-01",
         "2024-01-05",
+    )
+
+
+def case_history_mixed_int_volume():
+    return _raw_history("etf_history_mixed.json")
+
+
+def case_parse_history_mixed_int_volume():
+    return _parse_history_case(
+        [["2024-01-02", "1.0", "1.1", "1.2", "0.9", "100"]],
+        "2024-01-01",
+        "2024-01-03",
+    )
+
+
+def case_alloc_integer_history_mixed():
+    def configure(market):
+        slopes = {symbol: -0.1 for symbol in data.ETF_UNIVERSE}
+        slopes.update({"513100": 1.0, "512480": 0.8, "510500": 0.6})
+        calendar = market.calendar
+        frames = {}
+        for symbol in data.ETF_UNIVERSE:
+            values = [100 + slopes[symbol] * index for index in range(len(calendar))]
+            frames[symbol] = pd.DataFrame(
+                {
+                    "Open": [value + 0.25 for value in values],
+                    "High": [value + 1.5 for value in values],
+                    "Low": [value - 1.25 for value in values],
+                    "Close": [value + 0.75 for value in values],
+                    "Volume": [1000 + index for index in range(len(calendar))],
+                },
+                index=calendar,
+            )
+        market.frames = frames
+
+    return run_allocation(
+        datetime.datetime(2026, 9, 21, 18, tzinfo=MARKET_TZ), configure
+    )
+
+
+def case_research_numeric_unicode_digits():
+    return _raw_research(
+        ["research_unicode_digits_initial.json", "research_unicode_digits_page1.json"]
+    )
+
+
+def case_research_precision_ties_extended():
+    return _raw_research(
+        ["research_precision_ties_initial.json", "research_precision_ties_page1.json"]
+    )
+
+
+def case_calendar_quoted_payload():
+    return _calendar_payload_case(
+        'LC/j"CI9C/ZAAAAAAAAAAAAAAAEAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAACA'
     )
 
 

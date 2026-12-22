@@ -1,0 +1,5 @@
+usage: qagent doctor [-h] [--online]
+
+options:
+  -h, --help  show this help message and exit
+  --online

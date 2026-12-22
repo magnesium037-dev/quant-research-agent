@@ -1,0 +1,11 @@
+{
+  "python": "3.12.10",
+  "configuration_present": {
+    "LLM_BASE_URL": true,
+    "LLM_MODEL": true,
+    "LLM_API_KEY": true
+  },
+  "configuration_source": "environment",
+  "model": "deepseek-flash"
+}
+工具调用能力验证成功。

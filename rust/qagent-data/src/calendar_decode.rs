@@ -238,11 +238,10 @@ pub fn decode_trade_dates(payload: &str) -> Result<Vec<Date>, DecodeError> {
             if reader.read_y() {
                 run_length += reader.read_n();
             }
-            let width = if run_length <= 0.0 {
-                0.0
-            } else {
-                3.0 * run_length
-            };
+            // JS computes `3 * r.l` even when `r.l` is negative: a negative width is
+            // truthy, so `w([negative])` checks end-of-stream first and returns [] (undefined
+            // -> NaN countdown) at the end, while width 0 skips the end check and yields 0.
+            let width = 3.0 * run_length;
             // `w([3 * r.l], [0])[0] + 1`: missing/partial -> undefined -> NaN.
             let run = reader.read_fields(&[width], &[false]).first().copied();
             countdown = run.map_or(f64::NAN, |value| value + 1.0);

@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / ".venv" / "Lib" / "site-packages"))
 sys.path.insert(0, str(ROOT / "src"))
 
 from qagent.cli import main
+from qagent import cli as cli_mod
 
 
 def _load_merged_fixture(path):
@@ -165,6 +166,9 @@ def _fixture_patches(fixture):
     if responses:
         fake = FakeClient(responses)
         stack.enter_context(patch.object(agent_mod, "client_from_env", lambda: fake))
+        # `cli.doctor(online=True)` calls `cli.client_from_env` directly (bound at import);
+        # `ask`/`chat`/`episode run`/`paper run` go through `agent.client_from_env` above.
+        stack.enter_context(patch.object(cli_mod, "client_from_env", lambda: fake))
     episode_ids = list(fixture.get("episode_ids") or [])
     if episode_ids:
         episode_iter = iter(episode_ids)

@@ -283,6 +283,34 @@
     "episode-run-continue-after-partial": {
       "digest": "4aaecb353f252fe49b8427dd6dfc945a4567900b58bf3e8d8227af91a8250f65",
       "wild": []
+    },
+    "help-root": {
+      "digest": "bf33d05a8f83361b73abdee31fea3d5e268c24cee26a22a25626070ce18c9c5d",
+      "wild": []
+    },
+    "help-paper-create": {
+      "digest": "36f9051c03f3451228037c4544521343f1b211c4577c951609dfc2d175beec8a",
+      "wild": []
+    },
+    "help-doctor": {
+      "digest": "ed8c1556269eefe87d049593243c76949d043ac8549b288a8a8ffb40f9e9b6ad",
+      "wild": []
+    },
+    "doctor-online-fixture": {
+      "digest": "f3709859a47e3b25c55cdf7ebc5d67aceeb615d56310ae3aed4e798264d01e00",
+      "wild": []
+    },
+    "doctor-online-probe-fail-fixture": {
+      "digest": "b8956c911541bbbc20623e03e091f92c454ad1476f27ec9f282114fbb77b4ccd",
+      "wild": []
+    },
+    "doctor-online-missing-config": {
+      "digest": "032060e1bfb0fe884cba08fbcb308c220d732c2d3eeffea38ece00ac4fba705c",
+      "wild": []
+    },
+    "doctor-online-bad-url": {
+      "digest": "a901bcc5569efc85e95446a1cdd2c16277714c2f8b91621e75cf997bca2c0ca9",
+      "wild": []
     }
   }
 }

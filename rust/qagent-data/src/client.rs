@@ -512,14 +512,16 @@ impl HistoryFrame {
         let PyJson::Object(mut entries) = frame else {
             unreachable!("DailyFrame::to_pyjson returns an object");
         };
-        if self.integer_columns.iter().any(|flag| *flag) {
+        // `to_numpy()` common dtype: any float column promotes all five to float64.
+        let integer_frame = self.integer_columns.iter().all(|flag| *flag);
+        if integer_frame {
             if let Some((_, PyJson::Array(rows))) =
                 entries.iter_mut().find(|(key, _)| key == "values")
             {
                 for row in rows {
                     if let PyJson::Array(values) = row {
-                        for (column, value) in values.iter_mut().enumerate() {
-                            if self.integer_columns[column] {
+                        for value in values.iter_mut() {
+                            if integer_frame {
                                 if let PyJson::Float(number) = value {
                                     if number.is_finite() && number.fract() == 0.0 {
                                         *value = PyJson::Int(*number as i128);
@@ -1294,15 +1296,19 @@ impl DataClient {
             order.iter().map(|index| volume[*index]).collect(),
         )
         .map_err(DataError::from)?;
-        // pandas integer dtype per column: all cells are JSON ints (no nulls/floats).
-        let integer_columns = ["开盘", "最高", "最低", "收盘", "成交量"].map(|column| {
-            rows.iter().all(|row| {
-                matches!(
-                    crate::value::get_raw(row, column),
-                    Some(crate::value::PyJson::Int(_))
-                )
-            })
-        });
+        // Python `frame.to_numpy().tolist()` uses one common dtype: only all-int frames
+        // (five columns, null-free) stay int; float OHLC + int Volume becomes float64.
+        let all_integer = ["开盘", "最高", "最低", "收盘", "成交量"]
+            .iter()
+            .all(|column| {
+                rows.iter().all(|row| {
+                    matches!(
+                        crate::value::get_raw(row, column),
+                        Some(crate::value::PyJson::Int(_))
+                    )
+                })
+            });
+        let integer_columns = [all_integer; 5];
         Ok(HistoryFrame {
             frame,
             integer_columns,

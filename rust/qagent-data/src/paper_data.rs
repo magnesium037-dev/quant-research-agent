@@ -394,8 +394,12 @@ pub fn parse_history(
             _ => false,
         }
     };
-    let integer_columns =
-        [1usize, 3, 4, 2, 5].map(|source| cells.iter().all(|row| integer_literal(&row[source])));
+    // `to_numpy()` common dtype: only all-int frames stay int; float OHLC + int Volume is
+    // float64 (Python's normal mixed kline shape).
+    let all_integer = [1usize, 3, 4, 2, 5]
+        .iter()
+        .all(|source| cells.iter().all(|row| integer_literal(&row[*source])));
+    let integer_columns = [all_integer; 5];
     Ok(HistoryFrame {
         frame,
         integer_columns,

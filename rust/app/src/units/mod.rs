@@ -12,6 +12,8 @@ mod commands;
 mod doctor;
 mod episode;
 mod fixture;
+mod help;
+mod help_texts;
 mod home;
 mod market;
 mod output;
@@ -29,6 +31,9 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         .get_many::<OsString>("args")
         .map(|values| values.cloned().collect())
         .unwrap_or_default();
+    if let Some(code) = help::dispatch(command, &args) {
+        return Some(code);
+    }
     if let Some(request) = doctor::parse(command, &args) {
         return Some(doctor::run(request));
     }

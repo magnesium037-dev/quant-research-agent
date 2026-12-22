@@ -43,6 +43,16 @@ fn env_reset() {
         "QAGENT_CONFIG",
         "LLM_MODEL",
         "LLM_BASE_URL",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
     ] {
         std::env::remove_var(key);
     }
@@ -449,11 +459,22 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
     let mut progress: Vec<(String, Value)> = Vec::new();
     let progress_raise = options_value
         .get("progress_raise")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+        .and_then(|value| match value {
+            Value::String(message) => Some((None::<String>, message.clone())),
+            Value::Object(map) => Some((
+                map.get("kind").and_then(Value::as_str).map(str::to_string),
+                map.get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("progress boom")
+                    .to_string(),
+            )),
+            _ => None,
+        });
     let mut binding = |kind: &str, value: Value| {
-        if let Some(message) = &progress_raise {
-            panic!("{message}");
+        if let Some((kind_filter, message)) = &progress_raise {
+            if kind_filter.as_deref().is_none_or(|wanted| wanted == kind) {
+                panic!("{message}");
+            }
         }
         progress.push((kind.to_string(), value));
     };

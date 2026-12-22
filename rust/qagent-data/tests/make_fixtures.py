@@ -728,6 +728,55 @@ def main():
         ('v_sh510300="%s";\n' % "~".join(qf)).encode("gbk")
     )
 
+    # --- REVIEW-3 P0 fixtures --------------------------------------------------------
+    # Mixed kline: float OHLC + integer Volume -> numpy common dtype float64.
+    write_json(
+        "etf_history_mixed.json",
+        {"data": {"klines": ["2024-01-02,1.0,1.1,1.2,0.9,100,1000,0,0,0,0"]}},
+    )
+    # Research numeric strings: non-ASCII Nd must coerce to NaN/null; ASCII tokens stay numeric.
+    unicode_counts = ["１２", "١٢", "१२", "12", " 12 ", "1_0", "1e3", "１２.５", "١٢.٥"]
+    write_json(
+        "research_unicode_digits_initial.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": []},
+    )
+    write_json(
+        "research_unicode_digits_page1.json",
+        {
+            "TotalPage": 1,
+            "currentYear": 2026,
+            "data": [
+                report("Unicode%d" % (i + 1), count=value)
+                for i, value in enumerate(unicode_counts)
+            ],
+        },
+    )
+    # ujson double_precision tie values (REVIEW-3 §2.2).
+    tie_values = [
+        86.18844394415,
+        72.39060875415,
+        0.29563323675,
+        15.68062271455,
+        1.23456789015,
+        0.12345678915,
+        0.12345678945,
+        1.00000000005,
+    ]
+    write_json(
+        "research_precision_ties_initial.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": []},
+    )
+    write_json(
+        "research_precision_ties_page1.json",
+        {
+            "TotalPage": 1,
+            "currentYear": 2026,
+            "data": [
+                report("Tie%d" % (i + 1), predictThisYearEps=value, count=value)
+                for i, value in enumerate(tie_values)
+            ],
+        },
+    )
     print("fixtures written:", sorted(p.name for p in FIXTURES.iterdir()))
 
 

@@ -1,18 +1,25 @@
-//! `qagent doctor`: offline configuration report from `qagent-llm::model_config`.
+//! `qagent doctor`: configuration report from `qagent-llm::model_config`, plus the optional
+//! `--online` capability probe.
 //!
 //! Mirrors `cli.doctor(online=False)`: resolve the model configuration (environment variables,
 //! then `QAGENT_CONFIG` / `~/.reasonix/config.json`), print the cleaned JSON report with the
 //! original key order, and exit 1 when any of `LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` is
-//! absent. No client is constructed and no key is printed. `doctor --online` performs a real
-//! capability probe and stays on the original Python path for now.
+//! absent. No client is constructed and no key is printed in the offline form.
+//! `doctor --online` constructs `qagent_llm::client_from_env()` (production) or the fixture
+//! `ScriptedModelClient`, runs `qagent_llm::probe_tools` (`capability_probe`, one non-streaming
+//! tool call), prints `工具调用能力验证成功。` and closes the client; probe/config errors follow
+//! `cli.main`'s `错误: <clean(detail)>` rule (exit 1) with the report already on stdout.
 
 use std::ffi::OsString;
 use std::process::ExitCode;
+use std::sync::Arc;
 
-use qagent_llm::{ModelError, SystemConfigSource, model_config};
+use qagent_agent::testing::ScriptedModelClient;
+use qagent_llm::{ModelClient, ModelError, SystemConfigSource, client_from_env, model_config};
 use serde_json::{Value, json};
 
 use super::commands::{self, redaction_keys};
+use super::fixture;
 use super::output::{clean_text, render_output, write_stderr, write_stdout};
 
 /// `sys.version.split()[0]` in the original report. The pure-Rust CLI has no interpreter, so
@@ -22,12 +29,21 @@ pub const PYTHON_COMPAT_VERSION: &str = "3.12.10";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     Offline,
+    Online,
 }
 
-/// Claims `doctor` without arguments; `--online` and malformed shapes fall back to Python.
+/// Claims `doctor` (offline) and `doctor --online` (repeated `--online` is accepted by
+/// argparse's `store_true`); argument spellings argparse owns stay on the Python path.
 pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
-    if command == "doctor" && args.is_empty() {
-        Some(Request::Offline)
+    if command != "doctor" {
+        return None;
+    }
+    if args.is_empty() {
+        return Some(Request::Offline);
+    }
+    let words: Vec<&str> = args.iter().map(|arg| arg.to_str()).collect::<Option<_>>()?;
+    if words.iter().all(|word| *word == "--online") {
+        Some(Request::Online)
     } else {
         None
     }
@@ -51,9 +67,6 @@ pub fn model_error_detail(error: &ModelError) -> String {
 /// `doctor(online=False)`; returns the process exit code.
 pub fn run(request: Request) -> ExitCode {
     let keys = redaction_keys();
-    if request != Request::Offline {
-        return ExitCode::from(1);
-    }
     let config = match model_config(&SystemConfigSource) {
         Ok(config) => config,
         Err(error) => {
@@ -75,7 +88,7 @@ pub fn run(request: Request) -> ExitCode {
             "LLM_API_KEY": api_key,
         },
         "configuration_source": config.source,
-        "model": config.model,
+        "model": config.model.clone(),
     });
     match render_output(&report, &keys) {
         Ok(text) => write_stdout(&text),
@@ -87,10 +100,66 @@ pub fn run(request: Request) -> ExitCode {
             return ExitCode::from(1);
         }
     }
-    if base_url && model && api_key {
+    if !(base_url && model && api_key) {
+        ExitCode::from(1)
+    } else if request == Request::Offline {
         ExitCode::SUCCESS
     } else {
-        ExitCode::from(1)
+        run_online(&config.model, &keys)
+    }
+}
+
+fn fail_model(error: &ModelError, keys: &[String]) -> ExitCode {
+    write_stderr(&format!(
+        "错误: {}",
+        clean_text(&model_error_detail(error), keys)
+    ));
+    ExitCode::from(1)
+}
+
+/// `doctor(online=True)` after the configuration report: one real capability probe.
+fn run_online(model: &Value, keys: &[String]) -> ExitCode {
+    let fixture = match fixture::load_from_env() {
+        Ok(fixture) => fixture,
+        Err(error) => {
+            write_stderr(&format!(
+                "错误: {}",
+                clean_text(&commands::error_detail(&error), keys)
+            ));
+            return ExitCode::from(1);
+        }
+    };
+    let client: Arc<dyn ModelClient> = match fixture
+        .as_ref()
+        .filter(|fixture| !fixture.model_responses.is_empty())
+    {
+        Some(fixture) => Arc::new(ScriptedModelClient::new(fixture.model_responses.clone())),
+        None => match client_from_env() {
+            Ok(client) => Arc::new(client),
+            Err(error) => return fail_model(&error, keys),
+        },
+    };
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            return fail_model(
+                &ModelError::exception("RuntimeError", error.to_string()),
+                keys,
+            );
+        }
+    };
+    let probe = runtime.block_on(qagent_llm::probe_tools(client.as_ref(), model.clone()));
+    // Python `finally: client.close()`; both production and fixture close are no-ops.
+    runtime.block_on(client.close());
+    match probe {
+        Ok(()) => {
+            write_stdout(&clean_text("工具调用能力验证成功。", keys));
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail_model(&error, keys),
     }
 }
 
@@ -103,10 +172,19 @@ mod tests {
     }
 
     #[test]
-    fn claims_only_the_offline_form() {
+    fn claims_offline_and_online_forms_only() {
         assert_eq!(parse("doctor", &words(&[])), Some(Request::Offline));
-        assert_eq!(parse("doctor", &words(&["--online"])), None);
+        assert_eq!(
+            parse("doctor", &words(&["--online"])),
+            Some(Request::Online)
+        );
+        assert_eq!(
+            parse("doctor", &words(&["--online", "--online"])),
+            Some(Request::Online)
+        );
         assert_eq!(parse("doctor", &words(&["--onl"])), None);
+        assert_eq!(parse("doctor", &words(&["--online=1"])), None);
+        assert_eq!(parse("doctor", &words(&["--online", "x"])), None);
         assert_eq!(parse("doctor", &words(&["x"])), None);
         assert_eq!(parse("ask", &words(&[])), None);
     }

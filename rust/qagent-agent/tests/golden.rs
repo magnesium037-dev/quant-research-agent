@@ -26,6 +26,12 @@ fn golden_observations_match_byte_for_byte() {
         "driver failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+    // G10: on_progress callback panics are captured silently (no panic-hook stderr).
+    assert!(
+        output.stderr.is_empty(),
+        "driver wrote stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let actual = String::from_utf8(output.stdout).expect("utf-8 driver output");
     let expected_lines: Vec<&str> = expected.lines().collect();
     let actual_lines: Vec<&str> = actual.lines().collect();

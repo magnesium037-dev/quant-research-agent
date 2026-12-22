@@ -23,5 +23,6 @@ qagent-paper = { path = "../qagent-paper" }
 qagent-planning = { path = "../qagent-planning" }
 serde_json = { version = "1", features = ["preserve_order"] }
 store = { path = "../store" }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [workspace]

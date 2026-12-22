@@ -458,6 +458,8 @@ fn allocation_inner(
         .collect();
     let mut prices_entries: Vec<(String, PyJson)> = Vec::with_capacity(frames.len());
     for (symbol, (frame, integer_columns)) in &frames {
+        // `to_numpy()` common dtype: any float column promotes the whole frame to float64.
+        let integer_frame = integer_columns.iter().all(|flag| *flag);
         let rows: Vec<PyJson> = (0..frame.len())
             .map(|row| {
                 // Python `to_numpy().tolist()`: int columns emit JSON ints, float columns
@@ -470,11 +472,11 @@ fn allocation_inner(
                     }
                 };
                 PyJson::Array(vec![
-                    cell(frame.open()[row], integer_columns[0]),
-                    cell(frame.high()[row], integer_columns[1]),
-                    cell(frame.low()[row], integer_columns[2]),
-                    cell(frame.close()[row], integer_columns[3]),
-                    cell(frame.volume()[row], integer_columns[4]),
+                    cell(frame.open()[row], integer_frame),
+                    cell(frame.high()[row], integer_frame),
+                    cell(frame.low()[row], integer_frame),
+                    cell(frame.close()[row], integer_frame),
+                    cell(frame.volume()[row], integer_frame),
                 ])
             })
             .collect();

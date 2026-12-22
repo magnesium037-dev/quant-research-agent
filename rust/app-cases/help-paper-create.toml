@@ -1,0 +1,6 @@
+bin.name = "qagent"
+args = ["paper", "create", "--help"]
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 0
+fs.sandbox = true
