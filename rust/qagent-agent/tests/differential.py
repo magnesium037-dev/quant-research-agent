@@ -1352,6 +1352,19 @@ def scenarios():
     add("plan_override_int", "今天买什么",
         [resp_tool("call-0", "plan_rebalance", {}), resp_text("按程序清单执行。")],
         dispatcher={"default": {"result": 5}})
+    # ---- REVIEW-3 P1-3: raw non-string model values in requests / context -----
+
+    for label, model_value in [("model_int", 7), ("model_true", True),
+                               ("model_float", 1.5), ("model_list", ["m"]),
+                               ("model_dict", {"a": 1})]:
+        add(label, "测试", [resp_reply("你好。")], options={"model": model_value})
+    add("model_int_compression", "继续任务",
+        [resp_text(json.dumps({"summary": "模型 7 的摘要"}, ensure_ascii=False)),
+         resp_reply("继续。")],
+        options={"model": 7, "previous": copy.deepcopy(LONG_HISTORY)})
+    add("model_config_int", "测试", [resp_reply("配置模型 7 的回复。")],
+        options={"model": None},
+        env={"QAGENT_CONFIG": "rust/qagent-agent/tests/fixtures/reasonix-model-7.json"})
     return cases
 
 # ---------------------------------------------------------------------------

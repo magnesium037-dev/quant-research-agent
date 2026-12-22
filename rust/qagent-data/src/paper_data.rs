@@ -22,8 +22,7 @@ use crate::error::DataError;
 use crate::time::{format_date, parse_py_date, parse_python_time, validate_civil, PyDateTime};
 use crate::transport::{HttpRequest, ReqwestTransport};
 use crate::value::{
-    get_raw, pandas_numeric_raise, pandas_timestamp, parse_json_bytes, python_str,
-    python_type_name, PyJson,
+    get_raw, pandas_numeric_raise, parse_json_bytes, python_str, python_type_name, PyJson,
 };
 
 /// Maximum `hfqday` rows for one request (`len(rows) > 640` is rejected).
@@ -302,10 +301,8 @@ pub fn parse_history(
         ]);
     }
     // 3. Date index conversion (DatetimeIndex(pd.to_datetime(..., errors="raise"))).
-    let mut stamps = Vec::with_capacity(cells.len());
-    for (position, row) in cells.iter().enumerate() {
-        stamps.push(pandas_timestamp(&row[0], position)?);
-    }
+    let date_values: Vec<&PyJson> = cells.iter().map(|row| &row[0]).collect();
+    let stamps = crate::value::pandas_series_timestamps(&date_values)?;
     // 4. Numeric coercion happens before the combined validation predicate. Columns after
     // reorder: Open (row[1]), High (row[3]), Low (row[4]), Close (row[2]), Volume (row[5]).
     let order = [1usize, 3, 4, 2, 5];

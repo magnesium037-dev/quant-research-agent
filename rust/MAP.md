@@ -183,6 +183,15 @@
 - `qagent-llm` 第三次复审 `rust/qagent-llm/REVIEW-3.md`：常规修复大体对，但新 raw-path 分支缺代理（P1-1）与 gzip 解码（P1-2）；P1-3 agent 默认链路仍未接 `model_value`/`cancel_after_chunk`；P2 深嵌套阈值依赖栈帧、宿主 NO_PROXY `[::1]` 差异（差分删代理隐藏）、SSL_CERT_DIR 未校验 subject hash。
 - 纯 Rust lift 审计 `rust/LIFT-BLOCKERS.md`：`obligations --check` 仍有 **687** 项 block `app lift`（681 uncovered + 6 family blocker）；in-scope 555（export 172、error-path 320、flag 50、command 8、env 5），out-of-scope 126（tui/feishu/scripts/Node 启动器等）；粗估 obligations 收口 3–6 人日 + 移除 fallback/argparse 4–7 人日 + 打包 1–2 人日 + 复审债 2–4 人日，合计约 9–16 人日并依赖用户 waiver/attest 决定。
 
+## 更新（2026-12-22 17:45）
+
+- `rust/app` / paper：`paper run ID --steps N` 已接 Rust（`AppPaperBackend` 经 `qagent_paper::runner` + `qagent_agent::run_research(paper_session_id)`，使用真实 SQLite/paper mode 工具，fixture 脚本化模型）；新增 `paper-run-fixture` app case，总数 **67**，Rust 与 Python 均 67/67、fallback 0/67；app 53 tests、clippy/fmt 干净。未加 `--steps>1`/hold/partial/缺 session 等 app 级 case；生产真实 client/model 未测。
+- `qagent-agent`: P1-3 修复——`RunOptions.model_value`/`with_model_value` 把原始 JSON model 传给请求/probe，默认 client 改 `resolve_client_config`+`client_from_config(ClientOptions)`（CA/proxy/超时/重定向/`cancel_after_chunk` 透传），错误分类修正（token 已置位但 ReadTimeout 仍按失败 partial）；差分 **166/166**、cargo **43 tests**（34 lib + golden + 3 integration + 5 `llm_wiring_test`）、clippy/fmt clean。默认 `cancel_after_chunk` 仍 None/false（及时取消）；CA/proxy 仅 loopback/缺失 CA 验证。
+- `qagent-paper`: 正溢出 `decimal.Overflow` 建模（粘性溢出、CLI `错误: Overflow`、step try 内溢出失败不泄异常）；外部 3,358 极端 Decimal fuzz 重建重跑 **mismatches=0 / overflow_untrapped=0**（F3 全过）；49 tests、332/332 差分、golden 未变。F7 agent paper 共享 state 字节对拍未闭合（agent-driver 删除临时 home 的副作用；F6 结构严格拒绝未变）。
+- `qagent-data`: Series 首元素格式推断（`%Y/%m/%d`/`%Y-%m-%d`/`%Y%m%d` + 月名/basic，后续不匹配时按 pandas 原文报错），新增 5 差分 case；**113/113**、55 tests、下游 backtest 31/paper 34/episode 13+1 ignored；带时区/ISO `T`+tz/周日期/月名+时间等推断未建模。
+- InfoHub: 空库 `create_all`（六表/8 索引/约束/trigger/FK）与 keyring（`SecretStore`/`MemorySecretStore`/`SystemSecretStore` 基于 keyring 3 Windows 原生）接入；settings PATCH/Clears 语义、env key 不可覆盖、回滚/tmp 禁用；`reliability` 5/5、`keyring_settings` 3/3、共 **50** 个测试函数、197/197 golden。真实 Windows Credential Manager/空目录启动/双进程锁/备份 CLI 未实跑进程。
+- `qagent-llm` 修复 P1-1/P1-2 的子 agent 再次因 503 中断，无代码产出；REVIEW-3 的 raw-path 代理绕过/gzip 问题仍在。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

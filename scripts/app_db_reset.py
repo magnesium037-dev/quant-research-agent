@@ -35,6 +35,19 @@ def main():
             target = home / "episodes" / f"{episode_ids[0]}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+    paper_seed = document.get("paper_seed")
+    paper_session_id = document.get("paper_session_id")
+    if (
+        isinstance(paper_seed, str)
+        and paper_seed
+        and isinstance(paper_session_id, str)
+        and paper_session_id
+    ):
+        source = cwd / paper_seed
+        if source.exists():
+            target = home / "paper" / f"{paper_session_id}.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
     run_ids = (document.get("store") or {}).get("run_ids") or []
     if not run_ids:
         return

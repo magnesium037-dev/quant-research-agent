@@ -3,7 +3,9 @@
 //! `list`, `status`, `export` (and the local `create`/`step` flows) run through
 //! `qagent_paper::cli::{dispatch, dispatch_with_ledger}` with the same `QAGENT_HOME`, SQLite
 //! ledger, redaction, export writer and error/exit-code rules as `src/qagent/cli.py` L251-282.
-//! `paper run` (agent-driven) is not claimed and stays on the original Python path.
+//! `paper run` is wired through `qagent_paper::runner::run_session` and the real
+//! `qagent_agent::run_research` paper mode (`paper_observe`/`paper_step` over the shared
+//! SQLite `Store`; fixture `ScriptedModelClient` offline, production `client_from_env`).
 //!
 //! Only the argument shapes mirrored here are claimed; anything else (including argparse
 //! usage errors, `--`, abbreviations, unknown flags) returns `None` from [`parse`] so `main.rs`
@@ -12,14 +14,19 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
+use qagent_agent::RunOptions as AgentRunOptions;
+use qagent_agent::testing::ScriptedModelClient;
 use qagent_data::time::{Clock, FixedClock, PyDateTime};
+use qagent_llm::ModelClient;
+use qagent_paper::runner::{ResearchCall, ResearchReply, RunnerBackend, run_session};
 use qagent_paper::{
-    CliDeps, DataClientProvider, PaperError, StoreLedger, dispatch, dispatch_with_ledger,
+    CliDeps, DataClientProvider, Json, PaperError, StoreLedger, dispatch, dispatch_with_ledger,
+    status_session,
 };
-use store::StoreError;
+use store::{Store, StoreError};
 
 use super::commands::{format_error, redaction_keys};
 use super::fixture::{self, Fixture};
@@ -60,9 +67,53 @@ fn validate(words: &[&str]) -> Option<()> {
         "export" => validate_export(rest),
         "create" => validate_create(rest),
         "step" => validate_step(rest),
-        // `run` needs the research agent backend; leave it to the original.
+        "run" => validate_run(rest),
         _ => None,
     }
+}
+
+/// `paper run ID [--steps N]` (argparse options in any order; canonical ASCII ints only).
+fn validate_run(rest: &[&str]) -> Option<()> {
+    let mut positionals = Vec::new();
+    let mut index = 0usize;
+    while index < rest.len() {
+        let word = rest[index];
+        if match_option(word, "--steps") {
+            let value = take_option(rest, &mut index, "--steps")?;
+            int_value(value)?;
+        } else if word.starts_with('-') && word != "-" {
+            return None;
+        } else {
+            positionals.push(word);
+            index += 1;
+        }
+    }
+    (positionals.len() == 1 && is_positional(positionals[0])).then_some(())
+}
+
+fn parse_run_request(args: &[String]) -> Option<(String, i64)> {
+    let rest = args.get(1..)?;
+    let mut id: Option<String> = None;
+    let mut steps: Option<i64> = None;
+    let mut index = 0usize;
+    while index < rest.len() {
+        let word = rest[index].as_str();
+        if word == "--steps" || word.starts_with("--steps=") {
+            let raw = if let Some(value) = word.strip_prefix("--steps=") {
+                index += 1;
+                value
+            } else {
+                let value = rest.get(index + 1)?.as_str();
+                index += 2;
+                value
+            };
+            steps = Some(int_value(raw)?);
+        } else {
+            id = Some(rest[index].clone());
+            index += 1;
+        }
+    }
+    Some((id?, steps.unwrap_or(1)))
 }
 
 fn is_positional(word: &str) -> bool {
@@ -241,6 +292,53 @@ fn ledger_hooks(
     Ok((id_fn, now_fn))
 }
 
+/// `qagent_paper::runner::RunnerBackend` over the real SQLite `Store` and real
+/// `qagent_agent::run_research` paper mode (`paper_observe`/`paper_step` bound to the
+/// session id). Fixture mode injects the shared scripted model client; production leaves
+/// `client` unset so `run_research` resolves `client_from_env`/`model_config`.
+struct AppPaperBackend {
+    store: Mutex<Store>,
+    client: Option<Arc<dyn ModelClient>>,
+    fixture_client: bool,
+}
+
+impl RunnerBackend for AppPaperBackend {
+    fn status_session(&mut self, home: &Path, session_id: &str) -> Result<Json, PaperError> {
+        status_session(home, session_id)
+    }
+
+    fn run_research(
+        &mut self,
+        _home: &Path,
+        call: &ResearchCall,
+    ) -> Result<ResearchReply, PaperError> {
+        let options = AgentRunOptions {
+            client: self.client.clone(),
+            paper_session_id: Some(call.session_id.clone()),
+            client_is_openai: self.fixture_client,
+            ..AgentRunOptions::default()
+        };
+        let mut store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let outcome = qagent_agent::run_research(&call.question, &mut *store, options);
+        drop(store);
+        let result = outcome.map_err(|error| PaperError::new(error.class, error.message))?;
+        let run_id = result
+            .get("run_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let status = result
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("partial")
+            .to_string();
+        Ok(ResearchReply { run_id, status })
+    }
+}
+
 /// Runs one claimed paper request against `home`, translating captured output to the
 /// platform's text-mode newlines (`print` / `sys.stderr` behaviour on Windows).
 pub fn run(home: &Path, args: &[String]) -> ExitCode {
@@ -248,6 +346,55 @@ pub fn run(home: &Path, args: &[String]) -> ExitCode {
         Ok(fixture) => fixture,
         Err(error) => return fail(&error),
     };
+    if args.first().map(String::as_str) == Some("run") {
+        let Some((id, steps)) = parse_run_request(args) else {
+            return fail(&StoreError::value("无效的 paper run 参数"));
+        };
+        let store = match fixture::open_store(home, fixture.as_ref()) {
+            Ok(store) => store,
+            Err(error) => return fail(&error),
+        };
+        let (client, fixture_client) = match fixture
+            .as_ref()
+            .filter(|fixture| !fixture.model_responses.is_empty())
+        {
+            Some(fixture) => (
+                Some(
+                    Arc::new(ScriptedModelClient::new(fixture.model_responses.clone()))
+                        as Arc<dyn ModelClient>,
+                ),
+                true,
+            ),
+            None => (None, false),
+        };
+        let mut backend = AppPaperBackend {
+            store: Mutex::new(store),
+            client,
+            fixture_client,
+        };
+        let result = match run_session(&mut backend, home, &id, steps) {
+            Ok(result) => result,
+            Err(error) => return fail_paper(&error),
+        };
+        let value = match result.to_serde() {
+            Ok(value) => value,
+            Err(_) => {
+                return fail_paper(&PaperError::value(
+                    "Out of range float values are not JSON compliant",
+                ));
+            }
+        };
+        let keys = redaction_keys();
+        match super::output::render_output(&value, &keys) {
+            Ok(text) => super::output::write_stdout(&text),
+            Err(error) => return fail(&error),
+        }
+        return if matches!(result.get_str("status"), Some("partial") | Some("failed")) {
+            ExitCode::from(1)
+        } else {
+            ExitCode::SUCCESS
+        };
+    }
     let is_create = args.first().map(String::as_str) == Some("create");
     let mut out: Vec<u8> = Vec::new();
     let mut err: Vec<u8> = Vec::new();
@@ -370,14 +517,37 @@ mod tests {
             "--action=execute",
             "0123456789abcdef0123456789abcdef"
         ]));
+        assert!(claimed(&["run", "0123456789abcdef0123456789abcdef"]));
+        assert!(claimed(&[
+            "run",
+            "0123456789abcdef0123456789abcdef",
+            "--steps",
+            "2"
+        ]));
+        assert!(claimed(&[
+            "run",
+            "--steps=1",
+            "0123456789abcdef0123456789abcdef"
+        ]));
     }
 
     #[test]
     fn unclaimed_or_argparse_owned_shapes_fall_back() {
         let bad: &[&[&str]] = &[
             &[],
-            &["run", "0123456789abcdef0123456789abcdef"],
-            &["run", "0123456789abcdef0123456789abcdef", "--steps", "1"],
+            &["run"],
+            &["run", "a", "b"],
+            &["run", "0123456789abcdef0123456789abcdef", "--steps"],
+            &["run", "0123456789abcdef0123456789abcdef", "--steps", "x"],
+            &["run", "0123456789abcdef0123456789abcdef", "--steps", "1_0"],
+            &[
+                "run",
+                "0123456789abcdef0123456789abcdef",
+                "--steps=1",
+                "extra",
+            ],
+            &["run", "0123456789abcdef0123456789abcdef", "--"],
+            &["run", "0123456789abcdef0123456789abcdef", "--stream"],
             &["list", "--x"],
             &["list", "--"],
             &["status"],

@@ -162,6 +162,24 @@ impl Dec {
         self.digits.is_empty()
     }
 
+    /// Positive overflow (`decimal.Overflow` in Python's default context) is a sticky
+    /// `±Infinity` marker: non-fallible `add`/`sub`/`mul` keep their signatures for existing
+    /// callers (`qagent-episode`), and paper maps `is_overflow()` to
+    /// `Overflow: [<class 'decimal.Overflow'>]` at its boundaries. It propagates through
+    /// further arithmetic; `to_f64()` yields `±inf` and `to_py_string()` `Infinity`/`-Infinity`
+    /// (Python traps before stringifying).
+    pub fn is_overflow(&self) -> bool {
+        self.digits.len() == 1 && self.digits[0] == 0
+    }
+
+    pub fn overflow(neg: bool) -> Dec {
+        Dec {
+            neg,
+            digits: vec![0],
+            exp: 0,
+        }
+    }
+
     /// Numerically negative (`-0.0` is not negative for comparisons).
     pub fn is_negative(&self) -> bool {
         self.neg && !self.digits.is_empty()
@@ -182,6 +200,13 @@ impl Dec {
 
     /// `str(self)` — Python's `to-scientific-string`.
     pub fn to_py_string(&self) -> String {
+        if self.is_overflow() {
+            return if self.neg {
+                "-Infinity".to_string()
+            } else {
+                "Infinity".to_string()
+            };
+        }
         let mut out = String::new();
         if self.neg {
             out.push('-');
@@ -228,6 +253,13 @@ impl Dec {
 
     /// `float(self)`: correctly rounded nearest `f64` (`-0.0` preserved).
     pub fn to_f64(&self) -> f64 {
+        if self.is_overflow() {
+            return if self.neg {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            };
+        }
         if self.digits.is_empty() {
             return if self.neg { -0.0 } else { 0.0 };
         }
@@ -253,6 +285,24 @@ impl Dec {
     }
 
     pub fn cmp_value(&self, other: &Dec) -> Ordering {
+        if self.is_overflow() || other.is_overflow() {
+            let rank = |value: &Dec| -> i8 {
+                if value.is_overflow() {
+                    if value.neg {
+                        -2
+                    } else {
+                        2
+                    }
+                } else if value.is_zero() {
+                    0
+                } else if value.neg {
+                    -1
+                } else {
+                    1
+                }
+            };
+            return rank(self).cmp(&rank(other));
+        }
         let sa = if self.is_zero() {
             0
         } else if self.neg {
@@ -322,6 +372,13 @@ impl Dec {
     }
 
     fn add_raw(&self, other: &Dec, prec: usize) -> Dec {
+        if self.is_overflow() || other.is_overflow() {
+            return Dec::overflow(if self.is_overflow() {
+                self.neg
+            } else {
+                other.neg
+            });
+        }
         let exp = self.exp.min(other.exp);
         if !self.is_zero() && !other.is_zero() {
             let top = (self.exp + self.digits.len() as i64 - 1)
@@ -459,6 +516,9 @@ impl Dec {
 
     fn mul_raw(&self, other: &Dec, prec: usize) -> Dec {
         let neg = self.neg ^ other.neg;
+        if self.is_overflow() || other.is_overflow() {
+            return Dec::overflow(neg);
+        }
         let exp = self.exp.saturating_add(other.exp);
         if self.is_zero() || other.is_zero() {
             return Dec::zero_with(neg, exp);
@@ -497,10 +557,13 @@ impl Dec {
     }
 
     fn div_raw(&self, other: &Dec, prec: usize) -> Result<Dec, DecError> {
+        let neg = self.neg ^ other.neg;
+        if self.is_overflow() || other.is_overflow() {
+            return Ok(Dec::overflow(neg));
+        }
         if other.is_zero() {
             return Err(DecError::DivisionByZero);
         }
-        let neg = self.neg ^ other.neg;
         let preferred = self.exp - other.exp;
         if self.is_zero() {
             return Ok(Dec::zero_with(neg, preferred));
@@ -576,6 +639,9 @@ impl Dec {
     /// `Into<i64>` so the existing direct-port callers keep compiling.
     pub fn quantize_down<E: Into<i64>>(&self, target_exp: E, prec: usize) -> Result<Dec, DecError> {
         let target_exp = target_exp.into();
+        if self.is_overflow() {
+            return Err(DecError::InvalidOperation);
+        }
         if self.is_zero() {
             return Ok(Dec::zero_with(self.neg, target_exp));
         }
@@ -634,6 +700,9 @@ const EMAX: i64 = 999_999;
 /// modelled here (documented extreme domain).
 fn apply_context(mut value: Dec, prec: usize) -> Dec {
     let etiny = EMIN - prec as i64 + 1;
+    if value.is_overflow() {
+        return value;
+    }
     if value.is_zero() {
         if value.exp < etiny {
             value.exp = etiny;
@@ -664,6 +733,13 @@ fn apply_context(mut value: Dec, prec: usize) -> Dec {
         value.exp = etiny;
         if value.digits.iter().all(|d| *d == 0) {
             return Dec::zero_with(value.neg, etiny);
+        }
+    }
+    // Default context traps Overflow when a nonzero result's adjusted exponent exceeds Emax.
+    if !value.is_zero() {
+        let adjusted = value.exp + value.digits.len() as i64 - 1;
+        if adjusted > EMAX {
+            return Dec::overflow(value.neg);
         }
     }
     value
@@ -1214,5 +1290,66 @@ mod tests {
             };
             assert_eq!(result.to_py_string(), expected, "{op} {a} {b} p{prec}");
         }
+    }
+    #[test]
+    fn positive_overflow_matches_python_context() {
+        // Python default context traps Overflow when the adjusted exponent exceeds Emax=999999.
+        // Cases from the review's extreme fuzz where Python raises `decimal.Overflow`.
+        let overflow_cases = [
+            ("0", "15e999999", 28, "add"),
+            ("9e30", "15e1000001", 28, "add"),
+            (
+                "25e4097",
+                "-1234567890123456789012345678901234567890e-999998",
+                28,
+                "div",
+            ),
+            (
+                "123456789012345678901234567890e1000001",
+                "1234567890123456789012345678901234567890e4096",
+                40,
+                "mul",
+            ),
+            ("9999999999999999999999999999e999999", "0", 40, "add"),
+            (
+                "1e1000000",
+                "1000000000000000000000000001e1000001",
+                40,
+                "add",
+            ),
+        ];
+        for (a, b, prec, op) in overflow_cases {
+            let result = match op {
+                "add" => d(a).add(&d(b), prec),
+                "sub" => d(a).sub(&d(b), prec),
+                "mul" => d(a).mul(&d(b), prec),
+                _ => d(a).div(&d(b), prec).unwrap(),
+            };
+            assert!(result.is_overflow(), "{op} {a} {b} p{prec} should overflow");
+            assert!(result.to_f64().is_infinite(), "{op} {a} {b}: to_f64");
+            assert!(result.is_overflow());
+        }
+        assert_eq!(d("0").add(&d("15e999999"), 28).to_f64(), f64::INFINITY);
+        assert_eq!(d("0").sub(&d("15e999999"), 28).to_f64(), f64::NEG_INFINITY);
+        assert_eq!(d("0").add(&d("15e999999"), 28).to_py_string(), "Infinity");
+        // 9e999999 stays inside Emax (adjusted 999999); x10 overflows; mul/div overflow too.
+        let edge = d("9e999999").add(&d("0"), 40);
+        assert!(!edge.is_overflow());
+        // `9e999999 + 0` at prec 40 keeps 40 significant digits (exponent aligned to 0):
+        assert_eq!(
+            edge.to_py_string(),
+            "9.000000000000000000000000000000000000000E+999999"
+        );
+        assert!(d("9e999999").mul(&d("10"), 40).is_overflow());
+        assert!(d("1e1000000").div(&d("1e-1"), 40).unwrap().is_overflow());
+        assert!(d("2").mul(&d("5e999999"), 40).is_overflow());
+        // Sticky propagation through further arithmetic and quantize.
+        let ov = d("9e30").add(&d("15e1000001"), 28);
+        assert!(ov.add(&d("1"), 28).is_overflow());
+        assert!(ov.sub(&d("1"), 28).is_overflow());
+        assert!(ov.mul(&d("2"), 28).is_overflow());
+        assert!(ov.div(&d("2"), 28).unwrap().is_overflow());
+        assert!(ov.quantize_down(-12, 40).is_err());
+        assert!(ov.negated().is_overflow() && ov.negated().to_f64() == f64::NEG_INFINITY);
     }
 }

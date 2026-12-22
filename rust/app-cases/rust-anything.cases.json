@@ -267,6 +267,10 @@
     "episode-create-invalid-cash": {
       "digest": "9dabdcae3bb298830cf5879bb6e8a3cdff16b9d6f155a7a2a6e2101b3351a730",
       "wild": []
+    },
+    "paper-run-fixture": {
+      "digest": "536efee5d584332e376be01b30b4196d09042677090d3baa474088f8ba99ca2d",
+      "wild": []
     }
   }
 }

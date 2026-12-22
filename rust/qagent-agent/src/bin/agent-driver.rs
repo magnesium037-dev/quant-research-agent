@@ -152,7 +152,14 @@ fn request_to_value(request: &qagent_llm::ChatRequest) -> Value {
     // main loop: model, messages, tools, max_tokens; compression: model, messages,
     // response_format, max_tokens.
     let mut map = Map::new();
-    map.insert("model".to_string(), Value::String(request.model.clone()));
+    // Python FakeClient records the raw `model=` kwarg (7/true/1.5/list/dict kept verbatim).
+    map.insert(
+        "model".to_string(),
+        request
+            .model_value
+            .clone()
+            .unwrap_or_else(|| Value::String(request.model.clone())),
+    );
     map.insert(
         "messages".to_string(),
         Value::Array(request.messages.clone()),
@@ -354,11 +361,14 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
     if options_value.get("client").and_then(Value::as_str) != Some("env") {
         run_options.client = Some(client.clone() as Arc<dyn ModelClient>);
     }
-    run_options.model = match options_value.get("model") {
-        Some(Value::Null) => None,
-        Some(value) => Some(value.as_str().unwrap_or("fake").to_string()),
-        None => Some("fake".to_string()),
-    };
+    match options_value.get("model") {
+        Some(Value::Null) => {}
+        Some(value) => {
+            // Raw configured model (non-string values are sent verbatim).
+            run_options.model_value = Some(value.clone());
+        }
+        None => run_options.model = Some("fake".to_string()),
+    }
     run_options.expert_paths = expert_paths;
     if let Some(previous) = options_value.get("previous") {
         if !previous.is_null() {

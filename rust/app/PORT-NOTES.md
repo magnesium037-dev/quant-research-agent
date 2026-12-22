@@ -313,6 +313,70 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 
 ---
 
+## Wave 2026-12-22 (later): `paper run` wired through the real paper-mode agent loop
+
+Status: `paper run ID [--steps N]` is now answered by Rust; `paper list/status/export/create/
+step` are unchanged. No commit/push by this wave.
+
+### What is wired
+
+- `units/paper.rs`: `parse` claims only `run ID` plus optional `--steps` with a canonical ASCII
+  integer (any option order, `=` form; missing/extra args, unknown/abbreviated flags, `--`,
+  non-canonical ints such as `1_0`/`1.5` and negative/overflow forms stay with argparse). The
+  handler opens the shared real SQLite `Store` (`fixture::open_store` in fixture mode, with the
+  same pinned run-id/clock hooks as the paper-creation cases), then runs
+  `qagent_paper::runner::run_session` with `AppPaperBackend`:
+  - `status_session` is the real `qagent_paper::status_session(home, id)`;
+  - `run_research` calls the real `qagent_agent::run_research` with
+    `paper_session_id=Some(session_id)` (paper mode: `paper_observe`/`paper_step` bound to the
+    session, `BuiltinDispatcher::paper_default`), the shared store, and either the fixture
+    `ScriptedModelClient` (`model_responses`) or no client (production `client_from_env` /
+    `model_config` resolved inside `run_research`). `client_is_openai` mirrors the fixture
+    stand-in; the CLI passes no `on_progress`/`client`/`model` (same as Python).
+  - `run_session` supplies all orchestration: `1..150` validation before I/O, completed
+    short-circuit, "did not advance" / "run incomplete" errors, result key order
+    (`status`, `session_id`, `requested_steps`, `generated_steps`, `runs`, `errors`,
+    `account`), and account snapshot at the end.
+- Output is the cleaned pretty JSON (`render_output`) and exit 1 only for result `status`
+  `partial`/`failed`; errors use the existing `错误: <clean(paper.cli_detail)>` path (e.g.
+  invalid/missing session id, steps out of range).
+- `scripts/app_db_reset.py`: fixture `paper_seed` + `paper_session_id` seeds
+  `../qhome/paper/<id>.json` before the case (mirrors `episode_seed`). `record_original.py`'s
+  existing `paper_session_id`/`model_responses`/store seams are reused unchanged.
+
+### New app case and numbers
+
+- `paper-run-fixture`: `paper run 0a000000000000000000000000000001 --steps 1` on the seeded
+  active state from `paper-step-execute.in` (planned 5 sessions, cursor 0); pinned run id
+  `run-paper-run-1`; scripted model calls `paper_observe` + `paper_step execute` then gives a
+  final answer. Output is the completed run-session report (`generated_steps=1`,
+  `runs=[{run_id, status: completed}]`, account after one step), exit 0. The DB dump effect
+  verifies the run/event rows, paper state file, `memory/` export and normalized
+  `memory_exports`/`updated_at`; no `[..]` noise wildcards (`wild: []`).
+- Total cases: **67** (`episode-*`, `paper-*`, old 61 unchanged); the pre-existing 66 case
+  files are byte-identical (hash check 0 diffs).
+- `app replay --build rust\app\target\debug\qagent.exe`: **67/67 passed, fallback 0.0% (0/67)**;
+  original Python replay (no `--build`): **67/67 passed**.
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **53 passed, 0 failed** (42 unit +
+  11 integration; `paper.rs` unit tests cover the new claimed/unclaimed `run` shapes); clippy
+  `-D warnings` clean; fmt clean.
+
+### Declared limits / not covered
+
+- Only `--steps 1` on a seeded active session is app-cased. `--steps` >1, `hold`, the
+  "agent did not advance" error, "paper step saved but run incomplete" (`partial` exit 1),
+  invalid `steps` (0/151), completed-session short-circuit, and invalid/missing session ids
+  are covered structurally by `qagent-paper`'s runner tests / `run_session`, not by an app
+  case.
+- Production `paper run` (`client=None` → `client_from_env`/real OpenAI-compatible gateway) is
+  compile-checked only; no network/model was used. Fixture mode injects `ScriptedModelClient`
+  and deeper `model_responses`; model events/streaming are not printed by `paper run` in the
+  original CLI and are not app-cased.
+- `paper run` requires an existing seeded/created session state under `QAGENT_HOME/paper/`; it
+  does not create one (same as Python).
+
+---
+
 ## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
 
 Status: wired into the Rust front door; golden-tested against the original Python CLI. The

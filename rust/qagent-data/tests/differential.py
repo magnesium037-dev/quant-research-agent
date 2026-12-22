@@ -152,6 +152,11 @@ CASES = [
     "parse_history_short_years",
     "parse_history_short_years_mdy",
     "parse_history_bound_month_names",
+    "parse_history_format_mismatch_slash_dash",
+    "parse_history_format_mismatch_month_order",
+    "parse_history_format_extra_time",
+    "parse_history_format_consistent_nonpadded",
+    "parse_history_format_leading_null",
 ]
 
 
@@ -1385,6 +1390,62 @@ def case_parse_history_bound_month_names():
         ("Jan 1 2024", "Jan 5 2024"),
     ]
     return [_parse_history_case(payload, start, end) for start, end in bounds]
+
+
+def case_parse_history_format_mismatch_slash_dash():
+    return _parse_history_case(
+        [
+            ["2024/01/02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2024-1-3", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_format_mismatch_month_order():
+    return _parse_history_case(
+        [
+            ["Jan 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2 Jan 2024", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_format_extra_time():
+    return _parse_history_case(
+        [
+            ["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2024-01-03 12:00:00", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_format_consistent_nonpadded():
+    return _parse_history_case(
+        [
+            ["2024-1-3", "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2024-1-4", "10.5", "11.5", "12.5", "9.5", "101.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
+
+
+def case_parse_history_format_leading_null():
+    return _parse_history_case(
+        [
+            [None, "10.0", "11.0", "12.0", "9.0", "100.0"],
+            ["2024/01/02", "10.5", "11.5", "12.5", "9.5", "101.0"],
+            ["2024-01-03", "10.5", "11.5", "12.5", "9.5", "102.0"],
+        ],
+        "2024-01-01",
+        "2024-01-05",
+    )
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

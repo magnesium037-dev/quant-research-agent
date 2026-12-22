@@ -166,6 +166,64 @@ commits/pushes.
   CLI are covered indirectly by the paper-level tests (`clean` on trajectory), not by new
   differential scenarios (the 20-scenario fixture/golden is unchanged).
 
+## 2026-12-22 follow-up (extreme fuzz rerun, `decimal.Overflow`, agent shared state)
+
+Final numbers after this pass: **cargo test 49 passed / 0 failed / 0 ignored** (lib 13, cli 8,
+golden 1, paper 18, runner 9); clippy `-D warnings` clean; `cargo fmt --check` clean;
+differential **20 scenarios / 332 lines / 332 byte-exact / 0 mismatches / 241 assertions**,
+golden 3,417,048 bytes unchanged; `cargo check --offline` for `qagent-episode`,
+`qagent-agent`, `rust/app` pass. No edits outside `qagent-paper` (external review probes live
+in `E:\Users\Desktop\qa\paper-review-probe`, outside the repo; nothing committed/pushed).
+
+- **F3 fuzz rerun (3,358 cases) — verified 0 add/sub mismatches**: rebuilt the external
+  `paper-probe` (source in the probe dir) against the fixed crate using this crate's target
+  dir, and patched the probe's decimal op to report `Dec::is_overflow()` as
+  `{"err":"Overflow"}` (matches Python's `decimal.Overflow`; the probe itself is external and
+  not part of the repository). `fuzz_decimal_extreme.py` now reports
+  `cases=3358 mismatches=0 overflow_untrapped=0 by_op: Counter()`; before the overflow patch
+  it was `mismatches=0 overflow_untrapped=300`. The `add_window` carry/sticky/borrow fix from
+  the previous pass is therefore validated across the full 3,358-case extreme set (all
+  non-overflow add/sub results byte-identical; the 300 positive-overflow cases now agree as
+  Overflow).
+- **Positive overflow (`decimal.Overflow`) — modelled**: `Dec` now carries a sticky
+  `±Infinity` overflow marker (`is_overflow()`, `overflow(neg)`, `to_f64() = ±inf`,
+  `to_py_string() = Infinity`; `add`/`sub`/`mul` keep their signatures for
+  `qagent-episode`, `div` returns the marker via `Ok`, `quantize_down` rejects it).
+  `apply_context` turns any nonzero result whose adjusted exponent exceeds `Emax = 999999`
+  into the marker; arithmetic on a marker propagates it (comparisons treat it as `±inf`).
+  Paper maps `is_overflow()` at its boundaries to `PaperError::new("Overflow",
+  "[<class 'decimal.Overflow'>]")`: `_account_view` (`equity / initial`), `_target`
+  momentum, `_execute`, `_mark`. Verified against Python: `status_session`/pre-step
+  observation propagate `Overflow` (CLI `错误: Overflow`, exit 1; export/trajectory still
+  succeed); an overflow inside the step's `try` (execution-day close `1e999999` in a
+  re-hashed 5-column snapshot) is caught as `failed` with the account/state unchanged and the
+  exception text hidden. Tests: `decimal::positive_overflow_matches_python_context` (the
+  review fuzz overflow cases incl. add/mul/div, 9e999999 boundary, sticky propagation),
+  `paper_test::decimal_overflow_matches_python_behavior`,
+  `cli_test::cli_reports_decimal_overflow_with_python_class_name`.
+  Limit: direct `Dec` callers must check `is_overflow()` (no `Result` for `add`/`sub`/`mul`
+  because `qagent-episode` matches the existing `DecError` variants exhaustively and uses
+  the non-fallible API); `qagent-episode` itself does not map overflow (out of scope).
+- **Agent shared paper-state byte comparison — attempted, still open (F7)**: external
+  `agent_state_compare.py` in the probe dir imports `rust/qagent-agent/tests/differential.py`
+  read-only (with `PYTHONDONTWRITEBYTECODE=1`), runs the 9 `paper_*` scenarios on the Python
+  harness with patched `mkdtemp`/`rmtree` to keep its home, runs the rebuilt `agent-driver`
+  per scenario, and compares `paper/<sid>.json` bytes. The Rust driver creates
+  `%TEMP%\qagent-agent-case-<pid>-<counter>` and deletes it at the end of each case; a
+  capture lock on the state file blocks its atomic rename (first run: 4/9 equal, the other
+  five were artifacts of the capture: Rust state stayed at the initial fixture or was
+  missing, while stdout reports showed the step result in memory), and the later file
+  sampling attempt stalled and was killed/cleaned. **No valid byte-level comparison was
+  obtained in this pass**; `agent-driver` was rebuilt only to confirm it compiles against the
+  new crate. Recommendation: agent owner adds a keep-home option or exposes the paper state
+  path in the observation; then `agent_state_compare.py` can compare the 9 states directly.
+  Until then F7 remains open and the 46→49 Rust tests + 332-line differential are this
+  crate's evidence.
+- **Unchanged / remaining**: F6 structural strictness; positive overflow in `qagent-episode`
+  paths; `Dec::add` extreme equal-window/zero-difference edge beyond the short-tail path;
+  `paper create`/`paper run` keep Python fallback (R9); no new differential fixture/golden
+  scenarios (new coverage is unit/integration tests).
+
 ## Files
 
 - `Cargo.toml`, `Cargo.lock`, `.gitignore` — standalone workspace. Deps: `qagent-core`

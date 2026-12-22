@@ -84,21 +84,42 @@ fn dec_f64(value: f64) -> PaperResult<Dec> {
 }
 
 fn div(a: &Dec, b: &Dec, prec: usize) -> PaperResult<Dec> {
-    a.div(b, prec).map_err(|error| match error {
+    let result = a.div(b, prec).map_err(|error| match error {
         DecError::DivisionByZero => PaperError::new("decimal.DivisionByZero", "division by zero"),
         DecError::InvalidOperation => {
             PaperError::new("decimal.InvalidOperation", "decimal.InvalidOperation")
         }
-    })
+    })?;
+    ensure_finite(&result)?;
+    Ok(result)
 }
 
 fn quantize_down(value: &Dec, target_exp: i64, prec: usize) -> PaperResult<Dec> {
-    value.quantize_down(target_exp, prec).map_err(|_| {
+    ensure_finite(value)?;
+    let result = value.quantize_down(target_exp, prec).map_err(|_| {
         PaperError::new(
             "decimal.InvalidOperation",
             "[<class 'decimal.InvalidOperation'>]",
         )
-    })
+    })?;
+    ensure_finite(&result)?;
+    Ok(result)
+}
+
+/// Python's default decimal context traps positive overflow (`adjusted > Emax = 999999`) as
+/// `decimal.Overflow` (`ArithmeticError` subclass, `__name__ == "Overflow"`,
+/// `str(exc) == "[<class 'decimal.Overflow'>]"`). `Dec` marks it stickily; paper checks at
+/// each boundary so a step catches it as `failed` and `status`/`public` propagates it.
+fn overflow_error() -> PaperError {
+    PaperError::new("Overflow", "[<class 'decimal.Overflow'>]")
+}
+
+fn ensure_finite(value: &Dec) -> PaperResult<()> {
+    if value.is_overflow() {
+        Err(overflow_error())
+    } else {
+        Ok(())
+    }
 }
 
 fn json_object(entries: Vec<(&str, Json)>) -> Json {
@@ -690,7 +711,9 @@ fn target(state: &State, observed: &str, execution: Option<&str>) -> PaperResult
     for (symbol_index, symbol) in SYMBOLS.iter().enumerate() {
         let current = dec_json(state.snapshot.cell(symbol_index, index, 3)?)?;
         let base = dec_json(state.snapshot.cell(symbol_index, lookback_index, 3)?)?;
-        let momentum = div(&current, &base, PREC)?.sub(&Dec::one(), PREC).to_f64();
+        let momentum_dec = div(&current, &base, PREC)?.sub(&Dec::one(), PREC);
+        ensure_finite(&momentum_dec)?;
+        let momentum = momentum_dec.to_f64();
         pairs.push(((*symbol).to_string(), momentum));
     }
     let series = qagent_core::MomentumSeries::from_pairs(pairs);
@@ -803,6 +826,11 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
         total = total.add(value, prec);
     }
     let equity = cash.add(&total, prec);
+    for value in &values {
+        ensure_finite(value)?;
+    }
+    ensure_finite(&total)?;
+    ensure_finite(&equity)?;
     let mut positions = Vec::with_capacity(SYMBOLS.len());
     for symbol in SYMBOLS {
         positions.push((
@@ -821,6 +849,8 @@ fn account_view(state: &State, account: &Account, day: &str, prec: usize) -> Pap
     }
     let net_value_ratio = div(&equity, &initial, prec)?;
     let total_return = net_value_ratio.sub(&Dec::one(), prec);
+    ensure_finite(&net_value_ratio)?;
+    ensure_finite(&total_return)?;
     let turnover = div(&account.dec("notional")?, &initial, prec)?;
     Ok(json_object(vec![
         ("as_of", Json::str(day)),
@@ -1335,6 +1365,12 @@ fn execute(
             ]));
         }
     }
+    ensure_finite(&cash)?;
+    ensure_finite(&fees)?;
+    ensure_finite(&notional)?;
+    for quantity in positions.iter().chain(desired.iter()) {
+        ensure_finite(quantity)?;
+    }
     if cash.is_negative() || positions.iter().any(|quantity| quantity.is_negative()) {
         return Err(PaperError::arithmetic("Paper account constraint violated"));
     }
@@ -1380,12 +1416,15 @@ fn mark(account: &mut Account, day_bars: &[Vec<Option<Dec>>]) -> PaperResult<()>
         let close = bar_required(&day_bars[symbol_index], 3)?;
         equity = equity.add(&position.mul(close, prec), prec);
     }
+    ensure_finite(&equity)?;
     let old_peak = account.dec("peak_equity")?;
     let peak = Dec::max_value(&old_peak, &equity).clone();
+    ensure_finite(&peak)?;
     account.set("peak_equity", Json::str(peak.to_py_string()));
     let old_drawdown = account.dec("max_drawdown")?;
     let ratio = div(&equity, &peak, prec)?;
     let new_drawdown = Dec::one().sub(&ratio, prec);
+    ensure_finite(&new_drawdown)?;
     let drawdown = Dec::max_value(&old_drawdown, &new_drawdown).clone();
     account.set("max_drawdown", Json::str(drawdown.to_py_string()));
     Ok(())

@@ -28,8 +28,8 @@ use crate::time::{
 };
 use crate::transport::{http_get, HttpRequest, HttpTransport};
 use crate::value::{
-    dedupe_preserve_order, is_truthy, pandas_numeric_raise, pandas_timestamp, pick, py_obj,
-    python_str, sorted_unique, Row,
+    dedupe_preserve_order, is_truthy, pandas_numeric_raise, pick, py_obj, python_str,
+    sorted_unique, Row,
 };
 
 /// `ETF_UNIVERSE` in original insertion order.
@@ -1214,12 +1214,18 @@ impl DataClient {
             }
         }
         // Index conversion and rejection: NaT, duplicates, timezone or non-midnight.
-        let mut stamps = Vec::with_capacity(rows.len());
-        for (position, row) in rows.iter().enumerate() {
-            let value = crate::value::get_raw(row, "日期")
-                .cloned()
-                .unwrap_or(crate::value::PyJson::Null);
-            let stamp = pandas_timestamp(&value, position)?;
+        let date_values: Vec<crate::value::PyJson> = rows
+            .iter()
+            .map(|row| {
+                crate::value::get_raw(row, "日期")
+                    .cloned()
+                    .unwrap_or(crate::value::PyJson::Null)
+            })
+            .collect();
+        let date_refs: Vec<&crate::value::PyJson> = date_values.iter().collect();
+        let parsed_stamps = crate::value::pandas_series_timestamps(&date_refs)?;
+        let mut stamps = Vec::with_capacity(parsed_stamps.len());
+        for stamp in parsed_stamps {
             if stamp.nat || !stamp.midnight || stamp.tz_aware {
                 return Err(DataError::value("Invalid or duplicate daily dates"));
             }

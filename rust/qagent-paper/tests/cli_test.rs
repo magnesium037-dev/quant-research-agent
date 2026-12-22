@@ -548,3 +548,43 @@ fn clean_failure_text_uses_cpython_messages_and_traceback_final_line() {
         .message()
         .starts_with("Invalid \\escape: line 1 column "));
 }
+
+#[test]
+fn cli_reports_decimal_overflow_with_python_class_name() {
+    let _env = env_guard();
+    let home = common::temp_home("cli-overflow");
+    let sid = session_id(0x29);
+    create_injected(&home, &sid, "2024-01-01", "2024-01-02");
+    let path = home.join("paper").join(format!("{sid}.json"));
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    state["initial_cash"] = serde_json::json!("1e-999999");
+    std::fs::write(&path, serde_json::to_string(&state).unwrap()).unwrap();
+    let mut ledger = new_ledger(&home, Arc::new(AtomicUsize::new(600)));
+    let mut deps = CliDeps::default();
+    // Python: `type(exc).__name__` = "Overflow" for a non-ValueError -> `错误: Overflow`.
+    let (code, stdout, stderr) = run(&home, &["status", &sid], &mut deps, &mut ledger);
+    assert_eq!(code, 1);
+    assert!(stdout.is_empty());
+    assert_eq!(stderr, "错误: Overflow\n");
+    let (code, _, stderr) = run(
+        &home,
+        &["export", &sid, "--limit", "150"],
+        &mut deps,
+        &mut ledger,
+    );
+    assert_eq!(code, 0);
+    assert!(stderr.is_empty());
+    let (code, _, stderr) = run(
+        &home,
+        &["step", &sid, "--action", "hold", "--summary", "x"],
+        &mut deps,
+        &mut ledger,
+    );
+    assert_eq!(code, 1);
+    assert_eq!(stderr, "错误: Overflow\n");
+    // State stayed at cursor 0 (the pre-step observation overflowed before the try block).
+    let state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(state["cursor"], 0);
+}

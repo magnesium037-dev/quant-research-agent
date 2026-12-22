@@ -955,6 +955,471 @@ fn epoch_nanos_stamp(nanos: i128, position: usize) -> Result<Stamp, DataError> {
     })
 }
 
+const PANDAS_FORMAT_SUGGESTION: &str = "You might want to try:\n    - passing `format` if your strings have a consistent format;\n    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;\n    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.";
+
+#[derive(Clone, Copy)]
+struct SeriesTimeFormat {
+    sep: char,
+    seconds: bool,
+    fraction: bool,
+}
+
+#[derive(Clone)]
+enum SeriesKind {
+    Numeric {
+        sep: char,
+        basic: bool,
+        time: Option<SeriesTimeFormat>,
+    },
+    Month {
+        roles: [char; 3],
+        sep: char,
+        comma: bool,
+    },
+}
+
+#[derive(Clone)]
+struct SeriesFormat {
+    fmt: String,
+    kind: SeriesKind,
+}
+
+enum FormatMismatch {
+    TimeData,
+    Remainder(String),
+}
+
+fn infer_series_time(text: &str, sep: char) -> Option<SeriesTimeFormat> {
+    if text.is_empty()
+        || text.contains('+')
+        || text.contains('-')
+        || text.ends_with('Z')
+        || text.ends_with('z')
+    {
+        return None;
+    }
+    let (clock, fraction) = match text.split_once('.') {
+        Some((clock, fraction)) => (clock, Some(fraction)),
+        None => (text, None),
+    };
+    let parts: Vec<&str> = clock.split(':').collect();
+    if !(2..=3).contains(&parts.len())
+        || parts.iter().any(|part| {
+            part.is_empty() || part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        return None;
+    }
+    if let Some(fraction) = fraction {
+        if fraction.is_empty()
+            || fraction.len() > 6
+            || !fraction.bytes().all(|b| b.is_ascii_digit())
+            || parts.len() != 3
+        {
+            return None;
+        }
+    }
+    Some(SeriesTimeFormat {
+        sep,
+        seconds: parts.len() == 3,
+        fraction: fraction.is_some(),
+    })
+}
+
+/// pandas `_guess_datetime_format` approximation for the formats this port supports.
+fn infer_series_format(text: &str) -> Option<SeriesFormat> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    // --- month-name layouts (`Jan 2 2024`, `2-Jan-2024`, ...), no time part ---
+    if !trimmed.contains(':')
+        && trimmed.chars().any(|ch| ch.is_ascii_alphabetic())
+        && trimmed.chars().all(|ch| {
+            ch.is_ascii_digit() || ch.is_ascii_alphabetic() || matches!(ch, ' ' | '-' | ',' | '.')
+        })
+    {
+        const MONTHS: [&str; 12] = [
+            "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+        ];
+        let comma = trimmed.contains(',');
+        let cleaned = trimmed.replace(',', " ");
+        let mut tokens: Vec<String> = Vec::new();
+        for token in cleaned.split_whitespace() {
+            if token.contains('-') && token.chars().any(|ch| ch.is_ascii_alphabetic()) {
+                tokens.extend(
+                    token
+                        .split('-')
+                        .filter(|part| !part.is_empty())
+                        .map(str::to_string),
+                );
+            } else {
+                tokens.push(token.to_string());
+            }
+        }
+        if tokens.len() == 3 {
+            let mut roles = [' '; 3];
+            for (index, token) in tokens.iter().enumerate() {
+                let lower = token.to_ascii_lowercase();
+                if MONTHS.contains(&lower.as_str()) {
+                    roles[index] = 'M';
+                } else if token.len() == 4 && token.bytes().all(|b| b.is_ascii_digit()) {
+                    roles[index] = 'Y';
+                } else if token.len() <= 2
+                    && !token.is_empty()
+                    && token.bytes().all(|b| b.is_ascii_digit())
+                {
+                    roles[index] = 'D';
+                }
+            }
+            let sep = if trimmed.contains('-') { '-' } else { ' ' };
+            let fmt = match (roles, sep, comma) {
+                (['M', 'D', 'Y'], '-', false) => Some("%b-%d-%Y".to_string()),
+                (['M', 'D', 'Y'], _, true) => Some("%b %d, %Y".to_string()),
+                (['M', 'D', 'Y'], ' ', false) => Some("%b %d %Y".to_string()),
+                (['D', 'M', 'Y'], '-', false) => Some("%d-%b-%Y".to_string()),
+                (['D', 'M', 'Y'], ' ', false) => Some("%d %b %Y".to_string()),
+                (['Y', 'M', 'D'], '-', false) => Some("%Y-%b-%d".to_string()),
+                _ => None,
+            };
+            if let Some(fmt) = fmt {
+                return Some(SeriesFormat {
+                    fmt,
+                    kind: SeriesKind::Month { roles, sep, comma },
+                });
+            }
+        }
+        return None;
+    }
+    // --- numeric year-first layouts ---
+    let (date_part, rest, time_sep) = match trimmed.find([' ', 'T']) {
+        Some(index) => (
+            &trimmed[..index],
+            Some(&trimmed[index + 1..]),
+            trimmed.as_bytes()[index] as char,
+        ),
+        None => (trimmed, None, ' '),
+    };
+    let time = match rest {
+        Some(time_text) => Some(infer_series_time(time_text, time_sep)?),
+        None => None,
+    };
+    if date_part.len() == 8 && date_part.bytes().all(|b| b.is_ascii_digit()) {
+        if time.is_some() {
+            return None;
+        }
+        return Some(SeriesFormat {
+            fmt: "%Y%m%d".to_string(),
+            kind: SeriesKind::Numeric {
+                sep: ' ',
+                basic: true,
+                time: None,
+            },
+        });
+    }
+    let sep = *date_part.as_bytes().get(4)? as char;
+    if sep != '-' && sep != '/' {
+        return None;
+    }
+    let parts: Vec<&str> = date_part.split(sep).collect();
+    if parts.len() != 3
+        || parts[0].len() != 4
+        || parts[1].len() > 2
+        || parts[2].len() > 2
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let mut fmt = format!("%Y{sep}%m{sep}%d");
+    if let Some(time) = time {
+        fmt.push(time.sep);
+        fmt.push_str(if time.seconds { "%H:%M:%S" } else { "%H:%M" });
+        if time.fraction {
+            fmt.push_str(".%f");
+        }
+    }
+    Some(SeriesFormat {
+        fmt,
+        kind: SeriesKind::Numeric {
+            sep,
+            basic: false,
+            time,
+        },
+    })
+}
+
+fn parse_month_format(
+    value: &str,
+    roles: [char; 3],
+    sep: char,
+    comma: bool,
+) -> Result<Stamp, FormatMismatch> {
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let trimmed = value.trim();
+    let tokens: Vec<String> = if sep == '-' {
+        trimmed.split('-').map(str::to_string).collect()
+    } else {
+        if comma != trimmed.contains(',') {
+            return Err(FormatMismatch::TimeData);
+        }
+        trimmed
+            .replace(',', " ")
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    if tokens.len() != 3 {
+        return Err(FormatMismatch::TimeData);
+    }
+    let mut month: Option<u8> = None;
+    let mut day: Option<u8> = None;
+    let mut year: Option<i32> = None;
+    for (index, token) in tokens.iter().enumerate() {
+        match roles[index] {
+            'M' => {
+                let lower = token.to_ascii_lowercase();
+                let m = MONTHS
+                    .iter()
+                    .position(|name| *name == lower)
+                    .ok_or(FormatMismatch::TimeData)?;
+                month = Some(m as u8 + 1);
+            }
+            'D' => {
+                if token.is_empty() || token.len() > 2 || !token.bytes().all(|b| b.is_ascii_digit())
+                {
+                    return Err(FormatMismatch::TimeData);
+                }
+                day = Some(token.parse::<u8>().map_err(|_| FormatMismatch::TimeData)?);
+            }
+            'Y' => {
+                if token.len() != 4 || !token.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(FormatMismatch::TimeData);
+                }
+                year = Some(token.parse::<i32>().map_err(|_| FormatMismatch::TimeData)?);
+            }
+            _ => return Err(FormatMismatch::TimeData),
+        }
+    }
+    let (month, day, year) = (
+        month.ok_or(FormatMismatch::TimeData)?,
+        day.ok_or(FormatMismatch::TimeData)?,
+        year.ok_or(FormatMismatch::TimeData)?,
+    );
+    let (y, m, d) =
+        crate::time::validate_civil(year, month, day).map_err(|_| FormatMismatch::TimeData)?;
+    Ok(Stamp {
+        nat: false,
+        date: Date::new(y, m as i8, d as i8).map_err(|_| FormatMismatch::TimeData)?,
+        midnight: true,
+        tz_aware: false,
+    })
+}
+
+fn parse_numeric_format(
+    value: &str,
+    sep: char,
+    basic: bool,
+    time: Option<SeriesTimeFormat>,
+) -> Result<Stamp, FormatMismatch> {
+    let trimmed = value.trim();
+    if basic {
+        if trimmed.len() != 8 || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(FormatMismatch::TimeData);
+        }
+        let year = trimmed[0..4]
+            .parse::<i32>()
+            .map_err(|_| FormatMismatch::TimeData)?;
+        let month = trimmed[4..6]
+            .parse::<u8>()
+            .map_err(|_| FormatMismatch::TimeData)?;
+        let day = trimmed[6..8]
+            .parse::<u8>()
+            .map_err(|_| FormatMismatch::TimeData)?;
+        let (y, m, d) =
+            crate::time::validate_civil(year, month, day).map_err(|_| FormatMismatch::TimeData)?;
+        return Ok(Stamp {
+            nat: false,
+            date: Date::new(y, m as i8, d as i8).map_err(|_| FormatMismatch::TimeData)?,
+            midnight: true,
+            tz_aware: false,
+        });
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 8 || !bytes[..4].iter().all(u8::is_ascii_digit) || bytes[4] as char != sep {
+        return Err(FormatMismatch::TimeData);
+    }
+    let year = trimmed[0..4]
+        .parse::<i32>()
+        .map_err(|_| FormatMismatch::TimeData)?;
+    let mut at = 5usize;
+    let mut digits = 0usize;
+    while at < bytes.len() && bytes[at].is_ascii_digit() && digits < 2 {
+        at += 1;
+        digits += 1;
+    }
+    if digits == 0 || at >= bytes.len() || bytes[at] as char != sep {
+        return Err(FormatMismatch::TimeData);
+    }
+    let month = trimmed[5..at]
+        .parse::<u8>()
+        .map_err(|_| FormatMismatch::TimeData)?;
+    at += 1;
+    let day_start = at;
+    digits = 0;
+    while at < bytes.len() && bytes[at].is_ascii_digit() && digits < 2 {
+        at += 1;
+        digits += 1;
+    }
+    if digits == 0 {
+        return Err(FormatMismatch::TimeData);
+    }
+    let day = trimmed[day_start..at]
+        .parse::<u8>()
+        .map_err(|_| FormatMismatch::TimeData)?;
+    let rest = &trimmed[at..];
+    let (y, m, d) =
+        crate::time::validate_civil(year, month, day).map_err(|_| FormatMismatch::TimeData)?;
+    let date = Date::new(y, m as i8, d as i8).map_err(|_| FormatMismatch::TimeData)?;
+    let Some(time) = time else {
+        if rest.is_empty() {
+            return Ok(Stamp {
+                nat: false,
+                date,
+                midnight: true,
+                tz_aware: false,
+            });
+        }
+        return Err(FormatMismatch::Remainder(rest.to_string()));
+    };
+    let Some(after_sep) = rest.strip_prefix(time.sep) else {
+        return Err(FormatMismatch::TimeData);
+    };
+    let (clock, fraction) = match after_sep.split_once('.') {
+        Some((clock, fraction)) => (clock, Some(fraction)),
+        None => (after_sep, None),
+    };
+    if fraction.is_some() != time.fraction {
+        return Err(FormatMismatch::TimeData);
+    }
+    let parts: Vec<&str> = clock.split(':').collect();
+    if parts.len() != if time.seconds { 3 } else { 2 }
+        || parts.iter().any(|part| {
+            part.is_empty() || part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        return Err(FormatMismatch::TimeData);
+    }
+    let mut microsecond = 0u32;
+    if let Some(fraction) = fraction {
+        if fraction.is_empty()
+            || fraction.len() > 6
+            || !fraction.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(FormatMismatch::TimeData);
+        }
+        let padded = format!("{fraction:0<6}");
+        microsecond = padded
+            .parse::<u32>()
+            .map_err(|_| FormatMismatch::TimeData)?;
+    }
+    let hour = parts[0]
+        .parse::<u8>()
+        .map_err(|_| FormatMismatch::TimeData)?;
+    let minute = parts[1]
+        .parse::<u8>()
+        .map_err(|_| FormatMismatch::TimeData)?;
+    let second = if parts.len() == 3 {
+        parts[2]
+            .parse::<u8>()
+            .map_err(|_| FormatMismatch::TimeData)?
+    } else {
+        0
+    };
+    if hour > 23 || minute > 59 || second > 59 {
+        return Err(FormatMismatch::TimeData);
+    }
+    Ok(Stamp {
+        nat: false,
+        date,
+        midnight: hour == 0 && minute == 0 && second == 0 && microsecond == 0,
+        tz_aware: false,
+    })
+}
+
+fn parse_with_series_format(value: &str, format: &SeriesFormat) -> Result<Stamp, FormatMismatch> {
+    match &format.kind {
+        SeriesKind::Numeric { sep, basic, time } => {
+            parse_numeric_format(value, *sep, *basic, *time)
+        }
+        SeriesKind::Month { roles, sep, comma } => parse_month_format(value, *roles, *sep, *comma),
+    }
+}
+
+fn pandas_format_error(value: &str, fmt: &str, position: usize) -> DataError {
+    DataError::value(format!(
+        "time data \"{value}\" doesn't match format \"{fmt}\", at position {position}. {PANDAS_FORMAT_SUGGESTION}"
+    ))
+}
+
+fn pandas_remainder_error(value: &str, fmt: &str, remainder: &str, position: usize) -> DataError {
+    let _ = value;
+    DataError::value(format!(
+        "unconverted data remains when parsing with format \"{fmt}\": \"{remainder}\", at position {position}. {PANDAS_FORMAT_SUGGESTION}"
+    ))
+}
+
+/// Series-level date conversion mirroring `pd.to_datetime(series, errors="raise")`:
+/// the format is inferred from the first non-null/non-empty string; if it is inferable
+/// (`YYYY</>MM</>DD`, `YYYYMMDD`, or an optional `HH:MM[:SS[.fff]]` part, or a month-name
+/// layout), later strings must match that format or pandas raises its `ValueError`.
+/// Short-year/month-name layouts that pandas cannot infer (e.g. `24-01-02`) fall back to
+/// per-row dateutil parsing, like `pandas_timestamp`.
+pub fn pandas_series_timestamps(values: &[&PyJson]) -> Result<Vec<Stamp>, DataError> {
+    let first = values.iter().position(|value| match value {
+        PyJson::Null => false,
+        PyJson::Str(text) => !text.is_empty(),
+        _ => true,
+    });
+    let format = first.and_then(|index| match values[index] {
+        PyJson::Str(text) => infer_series_format(text),
+        _ => None,
+    });
+    let Some(format) = format else {
+        return values
+            .iter()
+            .enumerate()
+            .map(|(position, value)| pandas_timestamp(value, position))
+            .collect();
+    };
+    let mut stamps = Vec::with_capacity(values.len());
+    for (position, value) in values.iter().enumerate() {
+        match value {
+            PyJson::Null => stamps.push(Stamp::nat()),
+            PyJson::Str(text) if text.is_empty() => stamps.push(Stamp::nat()),
+            PyJson::Str(text) => match parse_with_series_format(text, &format) {
+                Ok(stamp) => stamps.push(stamp),
+                Err(FormatMismatch::TimeData) => {
+                    return Err(pandas_format_error(text, &format.fmt, position));
+                }
+                Err(FormatMismatch::Remainder(remainder)) => {
+                    return Err(pandas_remainder_error(
+                        text,
+                        &format.fmt,
+                        &remainder,
+                        position,
+                    ));
+                }
+            },
+            other => stamps.push(pandas_timestamp(other, position)?),
+        }
+    }
+    Ok(stamps)
+}
+
 fn date_parse_error(text: &str, position: usize) -> DataError {
     DataError::other(
         "DateParseError",

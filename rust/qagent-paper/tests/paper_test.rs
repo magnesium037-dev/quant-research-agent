@@ -948,6 +948,18 @@ fn rehash_state(home: &std::path::Path, id: &str, case: &str, backup: &str) {
             state["snapshot"].as_object_mut().unwrap().remove("source");
         }
         "snapshot_extra" => state["snapshot"]["extra"] = serde_json::json!({"a": 1}),
+        "overflow_initial" => state["initial_cash"] = serde_json::json!("1e-999999"),
+        "extreme_price" => {
+            let dates = state["snapshot"]["dates"].as_array().unwrap().clone();
+            let index = dates
+                .iter()
+                .position(|date| date.as_str() == Some("2024-01-02"))
+                .unwrap();
+            for symbol in SYMBOLS {
+                state["snapshot"]["prices"][symbol][index] =
+                    serde_json::json!(["1e999999", "1e999999", "1e999999", "1e999999", "1e999999"]);
+            }
+        }
         other => panic!("unknown case {other}"),
     }
     let snapshot = Json::from_serde(&state["snapshot"]).unwrap();
@@ -1562,4 +1574,86 @@ fn sentinel_like_summaries_and_python_nonfinite_tokens() {
         "Paper session unavailable or invalid"
     );
     let _ = clean(&Json::object(vec![("k", Json::str("v \" z"))]));
+}
+
+#[test]
+fn decimal_overflow_matches_python_behavior() {
+    let home = common::temp_home("overflow");
+    let histories = base_histories("synthetic fixture");
+    let id = session_id(0x49);
+    create_injected(
+        &home,
+        &histories,
+        &base_calendar(),
+        "2024-01-01",
+        "2024-01-05",
+        CashValue::Int(100000),
+        &id,
+    )
+    .unwrap();
+    let backup = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    // `_account_view`: equity 100000 / initial 1e-999999 -> 1e1000004 (adjusted > Emax):
+    // Python raises decimal.Overflow from status (`Overflow: [<class 'decimal.Overflow'>]`)
+    // and from the pre-step observation; export (trajectory only) still succeeds.
+    rehash_state(&home, &id, "overflow_initial", &backup);
+    let error = status_session(&home, &id).unwrap_err();
+    assert_eq!(error.class_name(), "Overflow");
+    assert_eq!(error.message(), "[<class 'decimal.Overflow'>]");
+    assert_eq!(error.cli_detail(), "Overflow");
+    let step_error =
+        step_session(&home, &id, "hold", "x", None, &StepOptions::default()).unwrap_err();
+    assert_eq!(step_error.class_name(), "Overflow");
+    assert_eq!(step_error.message(), "[<class 'decimal.Overflow'>]");
+    assert!(
+        get_trajectory(&home, &id, 20).is_ok(),
+        "export/trajectory only needs the load"
+    );
+    let state = read_state(&home, &id);
+    assert_eq!(state.get("cursor").unwrap().as_i64(), Some(0));
+    assert_eq!(
+        state.get("trajectory").unwrap().as_array().unwrap().len(),
+        0
+    );
+    // Restore the original (non-overflowing) state before advancing normally.
+    std::fs::write(home.join("paper").join(format!("{id}.json")), &backup).unwrap();
+
+    // Overflow inside the step's try block: advance once normally, then make the next
+    // execution-day close 1e999999 (string price in a re-hashed snapshot). `_mark` overflows;
+    // Python catches it and records `failed` (state did not advance), hiding the exception.
+    let _ = execute(&home, &id);
+    let before_public = status_session(&home, &id).unwrap();
+    let backup1 = fs::read_to_string(home.join("paper").join(format!("{id}.json"))).unwrap();
+    rehash_state(&home, &id, "extreme_price", &backup1);
+    let result =
+        step_session(&home, &id, "hold", "extreme", None, &StepOptions::default()).unwrap();
+    assert_eq!(
+        at(&result, &["last_step", "outcome"]).as_str(),
+        Some("failed")
+    );
+    assert_eq!(
+        at(&result, &["last_step", "error"]).as_str(),
+        Some("Paper execution failed; state did not advance")
+    );
+    assert_eq!(at(&result, &["completed_steps"]).as_i64(), Some(1));
+    assert_eq!(
+        at(&result, &["account"]).canonical(),
+        before_public.get("account").unwrap().canonical()
+    );
+    assert!(!result.dumps().contains("Overflow"));
+    let after = read_state(&home, &id);
+    assert_eq!(after.get("cursor").unwrap().as_i64(), Some(1));
+    assert_eq!(
+        after.get("trajectory").unwrap().as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(
+        get_trajectory(&home, &id, 20)
+            .unwrap()
+            .get("items")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }

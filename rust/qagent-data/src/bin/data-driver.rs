@@ -1292,6 +1292,54 @@ fn run(id: &str) -> PyJson {
                     .collect(),
             )
         }
+        "parse_history_format_mismatch_slash_dash" => parse_history_case(
+            serde_json::json!([
+                ["2024/01/02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["2024-1-3", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_format_mismatch_month_order" => parse_history_case(
+            serde_json::json!([
+                ["Jan 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["2 Jan 2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_format_extra_time" => parse_history_case(
+            serde_json::json!([
+                ["2024-01-02", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                [
+                    "2024-01-03 12:00:00",
+                    "10.5",
+                    "11.5",
+                    "12.5",
+                    "9.5",
+                    "101.0"
+                ]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_format_consistent_nonpadded" => parse_history_case(
+            serde_json::json!([
+                ["2024-1-3", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["2024-1-4", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_format_leading_null" => parse_history_case(
+            serde_json::json!([
+                [null, "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["2024/01/02", "10.5", "11.5", "12.5", "9.5", "101.0"],
+                ["2024-01-03", "10.5", "11.5", "12.5", "9.5", "102.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
         other => panic!("unknown case {other}"),
     }
 }
@@ -1327,7 +1375,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 108] = [
+const CASES: [&str; 113] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1436,6 +1484,11 @@ const CASES: [&str; 108] = [
     "parse_history_short_years",
     "parse_history_short_years_mdy",
     "parse_history_bound_month_names",
+    "parse_history_format_mismatch_slash_dash",
+    "parse_history_format_mismatch_month_order",
+    "parse_history_format_extra_time",
+    "parse_history_format_consistent_nonpadded",
+    "parse_history_format_leading_null",
 ];
 
 fn main() {

@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use qagent_llm::runtime::CancelToken;
 use qagent_llm::streamed_request;
-use qagent_llm::{ChatRequest, ModelClient, Redactor, StreamRequest};
+use qagent_llm::{ChatRequest, ClientOptions, ModelClient, Redactor, StreamRequest};
 use qagent_memory::{
     apply_summary, compact_input, empty_memory, fallback_summary, finalize_memory, prepare_memory,
     utc_now_iso,
@@ -132,6 +132,14 @@ pub trait EpisodeBridge: Send + Sync {
 /// injectable clocks/paths and bounded-budget overrides for tests).
 pub struct RunOptions<'a> {
     pub model: Option<String>,
+    /// Raw `model` value (from the caller or `model_config().model`); sent verbatim in
+    /// request bodies while `model`/display/log fields use its `str()` form.
+    pub model_value: Option<Value>,
+    /// `ClientOptions` passed to `client_from_config` (proxy, TLS CA, timeouts, redirects).
+    pub client_options: ClientOptions,
+    /// Override for `ClientOptions.cancel_after_chunk`; `None` keeps the prompt default
+    /// (`false`, immediate cancellation).
+    pub cancel_after_chunk: Option<bool>,
     pub client: Option<Arc<dyn ModelClient>>,
     pub redactor: Option<Redactor>,
     pub allowed_files: Vec<String>,
@@ -173,6 +181,9 @@ impl<'a> Default for RunOptions<'a> {
     fn default() -> Self {
         Self {
             model: None,
+            model_value: None,
+            client_options: ClientOptions::default(),
+            cancel_after_chunk: None,
             client: None,
             redactor: None,
             allowed_files: Vec::new(),
@@ -217,6 +228,25 @@ impl<'a> RunOptions<'a> {
 
     pub fn with_model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// Set the raw configured model value (non-string values are sent verbatim).
+    pub fn with_model_value(mut self, model: Value) -> Self {
+        self.model_value = Some(model);
+        self
+    }
+
+    /// Pass transport options (proxy, TLS CA files/dirs, timeouts, redirect limit) to the
+    /// client built by `run_research` when no injected client is supplied.
+    pub fn with_client_options(mut self, options: ClientOptions) -> Self {
+        self.client_options = options;
+        self
+    }
+
+    /// Select Python-compatible cancellation timing (`true`: only after the next chunk).
+    pub fn with_cancel_after_chunk(mut self, enabled: bool) -> Self {
+        self.cancel_after_chunk = Some(enabled);
         self
     }
 
@@ -361,11 +391,16 @@ fn set_working_goal(working: &mut Value, goal: &str) {
 }
 
 /// `compress_memory(working, overflow, client, model, emit, cancelled)`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors compress_memory's original parameter list plus the raw model value"
+)]
 async fn compress_memory(
     working: &mut Value,
     overflow: &[Value],
     client: &dyn ModelClient,
-    model: &str,
+    model_text: &str,
+    model_value: &Value,
     emitter: &mut Emitter<'_, '_>,
     cancel: &CancelToken,
     redactor: &Redactor,
@@ -398,7 +433,8 @@ async fn compress_memory(
             ),
         ]),
     ];
-    let request = ChatRequest::new(model, prompt)
+    let request = ChatRequest::new(model_text, prompt)
+        .with_model_value(model_value.clone())
         .with_response_format(serde_json::json!({"type": "json_object"}))
         .with_max_tokens(4096);
     enum Outcome {
@@ -413,7 +449,9 @@ async fn compress_memory(
         let response = match client.create(&request).await {
             Ok(response) => response,
             Err(error) => {
-                if error.is_cancelled() || cancel.is_cancelled() {
+                // Only an actual KeyboardInterrupt maps to cancellation; a transport error
+                // such as ReadTimeout stays a normal failure even if the token is set.
+                if error.is_cancelled() {
                     break 'compress Outcome::Cancelled;
                 }
                 let mapped = AgentError::from_model(&error);
@@ -423,9 +461,6 @@ async fn compress_memory(
         let usage = match response.usage_dump() {
             Ok(usage) => usage,
             Err(error) => {
-                if cancel.is_cancelled() {
-                    break 'compress Outcome::Cancelled;
-                }
                 let mapped = AgentError::from_model(&error);
                 break 'compress Outcome::Failed(mapped.class, mapped.value_error);
             }
@@ -528,16 +563,22 @@ async fn compress_memory(
 /// `streamed_message(client, model, messages, emit, cancelled, tools=None)`: delegates
 /// SSE assembly/redaction to `qagent-llm` and forwards its stream/tokens events to the
 /// loop's `emit`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors streamed_message's original parameter list plus the raw model value"
+)]
 async fn streamed_message(
     client: &dyn ModelClient,
-    model: &str,
+    model_text: &str,
+    model_value: &Value,
     messages: Vec<Value>,
     available_tools: Vec<Value>,
     emitter: &mut Emitter<'_, '_>,
     cancel: &CancelToken,
     redactor: &Redactor,
 ) -> Result<qagent_llm::AssistantMessage, AgentError> {
-    let request: StreamRequest = streamed_request(model, messages, available_tools);
+    let request: StreamRequest = streamed_request(model_text, messages, available_tools)
+        .with_model_value(model_value.clone());
     let collected: Arc<std::sync::Mutex<Vec<(String, Value)>>> =
         Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = {
@@ -574,9 +615,9 @@ async fn streamed_message(
 /// `probe_tools(client, model)`: one `capability_probe` tool call.
 pub async fn probe_tools<C: ModelClient + ?Sized>(
     client: &C,
-    model: &str,
+    model: impl Into<Value>,
 ) -> Result<(), AgentError> {
-    qagent_llm::probe_tools(client, model)
+    qagent_llm::probe_tools(client, model.into())
         .await
         .map_err(|error| AgentError::from_model(&error))
 }
@@ -730,7 +771,18 @@ pub async fn run_research_async<'a>(
     // The redactor may be replaced after config resolution (`model_config`'s setdefault).
     let mut final_redactor = base_redactor.clone();
     let mut client_arc: Option<Arc<dyn ModelClient>> = options.client.clone();
-    let mut model_owned: Option<String> = options.model.clone();
+    // Raw configured model value: `model or model_config()["model"]`. Requests send the raw
+    // value (`with_model_value`); display/audit fields use Python `str(model)`.
+    let mut model_value: Value = match (&options.model_value, &options.model) {
+        (Some(value), _) => value.clone(),
+        (None, Some(text)) if !text.is_empty() => Value::String(text.clone()),
+        _ => Value::Null,
+    };
+    let initial_model_text = if qagent_llm::py_truthy(&model_value) {
+        qagent_llm::py_str(&model_value)
+    } else {
+        String::new()
+    };
     let mut initial_compacted_turns = Value::Null;
 
     // `try:` region of the original.
@@ -771,7 +823,7 @@ pub async fn run_research_async<'a>(
                     &mut *store,
                     session_id,
                     &run_id,
-                    model_owned.as_deref().unwrap_or(""),
+                    &initial_model_text,
                     model_run,
                 ))
             };
@@ -994,9 +1046,19 @@ pub async fn run_research_async<'a>(
                 failures.push(clean_detail(&error, &final_redactor));
                 break 'try_region;
             } else {
-                let client =
-                    caught!(qagent_llm::client_from_env()
-                        .map_err(|error| AgentError::from_model(&error)));
+                // Build via `resolve_client_config` + `client_from_config` so RunOptions'
+                // ClientOptions (proxy, TLS CA files/dirs, timeouts, redirects,
+                // cancel_after_chunk) reach the production transport.
+                let mut client_options = options.client_options.clone();
+                if let Some(enabled) = options.cancel_after_chunk {
+                    client_options.cancel_after_chunk = enabled;
+                }
+                let config = caught!(qagent_llm::resolve_client_config(
+                    &qagent_llm::SystemConfigSource
+                )
+                .map_err(|error| AgentError::from_model(&error)));
+                let client = caught!(qagent_llm::client_from_config(config, client_options)
+                    .map_err(|error| AgentError::from_model(&error)));
                 // Python's `model_config` uses `os.environ.setdefault("LLM_API_KEY", ...)`, so
                 // a config-file key is injected only when LLM_API_KEY is *absent*, not when it
                 // is present as an empty string.
@@ -1010,14 +1072,10 @@ pub async fn run_research_async<'a>(
         } else if let Some(redactor) = options.redactor.clone() {
             final_redactor = redactor;
         }
-        if model_owned.as_deref().map(str::is_empty).unwrap_or(true) {
+        if !qagent_llm::py_truthy(&model_value) {
             let config = caught!(qagent_llm::model_config(&qagent_llm::SystemConfigSource)
                 .map_err(|error| AgentError::from_model(&error)));
-            model_owned = Some(if qagent_llm::py_truthy(&config.model) {
-                qagent_llm::py_str(&config.model)
-            } else {
-                String::new()
-            });
+            model_value = config.model.clone();
             if let Some(key) = config.api_key_string() {
                 // Only when LLM_API_KEY is absent from the environment (`setdefault`).
                 if final_redactor.llm_api_key.is_empty()
@@ -1027,21 +1085,25 @@ pub async fn run_research_async<'a>(
                 }
             }
         }
-        let model = model_owned.clone().unwrap_or_default();
-        if model.is_empty() {
+        let model_text = if qagent_llm::py_truthy(&model_value) {
+            qagent_llm::py_str(&model_value)
+        } else {
+            String::new()
+        };
+        if !qagent_llm::py_truthy(&model_value) {
             let error = AgentError::value("缺少 LLM_MODEL");
             failures.push(clean_detail(&error, &final_redactor));
             break 'try_region;
         }
         let client = client_arc.clone().expect("resolved");
         if let Some(paper) = paper_context.as_mut() {
-            paper.model = model.clone();
+            paper.model = model_text.clone();
         }
         // The original sets these after client/model resolution (not inside make_context):
         // `episode_context["model"] = model` and `model_run = owned_client or
         // type(client).__module__.startswith("openai")`.
         if let Some(context) = episode_context.as_mut().and_then(Value::as_object_mut) {
-            context.insert("model".to_string(), Value::String(model.clone()));
+            context.insert("model".to_string(), model_value.clone());
             context.insert(
                 "model_run".to_string(),
                 Value::Bool(options.client.is_none() || options.client_is_openai),
@@ -1084,7 +1146,8 @@ pub async fn run_research_async<'a>(
                 &mut working,
                 &overflow,
                 client.as_ref(),
-                &model,
+                &model_text,
+                &model_value,
                 &mut emitter,
                 &options.cancel,
                 &final_redactor,
@@ -1238,7 +1301,7 @@ pub async fn run_research_async<'a>(
         let summary = path_value(&working, &["summary"]);
         let working_state = path_value(&working, &["state"]);
         let mut context_map: Vec<(&str, Value)> = vec![
-            ("model", Value::String(model.clone())),
+            ("model", model_value.clone()),
             ("messages", messages_clean),
             (
                 "tools",
@@ -1367,7 +1430,8 @@ pub async fn run_research_async<'a>(
             let message: qagent_llm::AssistantMessage = if options.stream {
                 let result = streamed_message(
                     client.as_ref(),
-                    &model,
+                    &model_text,
+                    &model_value,
                     messages.clone(),
                     available_tools.clone(),
                     &mut emitter,
@@ -1381,7 +1445,7 @@ pub async fn run_research_async<'a>(
                         message
                     }
                     Err(error) => {
-                        if error.is_cancelled() || options.cancel.is_cancelled() {
+                        if error.is_cancelled() {
                             status = "cancelled".to_string();
                             failures.push("用户取消，保留已完成工作。".to_string());
                         } else {
@@ -1391,13 +1455,14 @@ pub async fn run_research_async<'a>(
                     }
                 }
             } else {
-                let request = ChatRequest::new(model.clone(), messages.clone())
+                let request = ChatRequest::new(model_text.clone(), messages.clone())
+                    .with_model_value(model_value.clone())
                     .with_tools(available_tools.clone())
                     .with_max_tokens(8192);
                 let response = match client.create(&request).await {
                     Ok(response) => response,
                     Err(error) => {
-                        if error.is_cancelled() || options.cancel.is_cancelled() {
+                        if error.is_cancelled() {
                             status = "cancelled".to_string();
                             failures.push("用户取消，保留已完成工作。".to_string());
                         } else {

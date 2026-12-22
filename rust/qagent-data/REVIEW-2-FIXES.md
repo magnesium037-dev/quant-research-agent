@@ -272,3 +272,65 @@
   （如 `2024/01/02` + `2024-1-3`，或 `Jan 2 2024` + `2 Jan 2024`）会因首元素格式不匹配而
   `ValueError` 或回退 dateutil 逐元素解析（有 UserWarning）；Rust 逐行宽松解析仍可能接受。
   月名与数字混排、带时区/时间歧义、2 位年的其它 dateutil 歧义未穷举。
+
+## 7. 第六轮：Series 格式推断 + rows()/整型投影审计 + D15/strict 文档（2026-12-22 凌晨）
+
+### 验证数字（真实）
+- qagent-data：`cargo test` **55 passed, 0 failed, 0 ignored**（lib 12、data 21、golden 1、
+  http 16、transport 5）；`clippy --all-targets -D warnings` clean；`fmt --check` exit 0。
+- `differential.py`：**113 cases / 113 ok / 38 error cases / 0 mismatches**；113/113 行逐字节一致；
+  `store_hash_checked: 3`；golden 113 行 / 292,704 字节；fixtures 112 个 / 2,035,776 字节。
+  新增 5 个 case：`parse_history_format_mismatch_slash_dash`、
+  `parse_history_format_mismatch_month_order`、`parse_history_format_extra_time`、
+  `parse_history_format_consistent_nonpadded`、`parse_history_format_leading_null`。
+- `calendar_fuzz.py` 721 payload：status 0 / date 0 / detail 0。
+- 下游 `cargo test`：qagent-backtest **31 passed**（9+20+2）、qagent-paper **34 passed**
+  （7+1+17+9）、qagent-episode **13 passed + 1 ignored**；0 failed。仍无 `qagent-core` 改动。
+
+### 7.1 `pd.to_datetime(series)` 格式推断（已实现可对齐部分）
+- 新 `value::pandas_series_timestamps`：取首个非 null/非空字符串推断格式（近似 pandas
+  `_guess_datetime_format`），后续字符串必须匹配同一格式，否则返回 pandas 原文
+  `ValueError`（`time data "..." doesn't match format "...", at position N.` 或
+  `unconverted data remains when parsing with format "...": "...", at position N.` + 完整
+  `You might want to try:` 建议块）；Null/空串按 NaT 跳过仍占 position。
+- 支持推断的布局：`%Y-%m-%d`、`%Y/%m/%d`、`%Y%m%d`（1–2 位月/日、非零填充同类），
+  可选时间 ` %H:%M` / ` %H:%M:%S` / `T` 分隔 / `.f%f`；月名布局 `%b %d %Y`、`%d %b %Y`、
+  `%b %d, %Y`、`%d-%b-%Y`、`%Y-%b-%d`。短 2 位年（`24-01-02`）与其它不可推断写法的首元素
+  → 不设格式，回退逐行宽松解析（pandas dateutil 逐元素，含 warning；warning 文本未建模）。
+- 接入：`parse_history` 行日期（`paper_data.rs`）与 `get_history` 索引（`client.rs`）都改为
+  Series 级 `pandas_series_timestamps`；`parse_bound` 是标量 `pd.Timestamp`，仍走逐值日期规范化
+  （月名/2 位年/时间已有），不做 Series 推断。
+- 差分覆盖：slash+dash → 消息逐字节一致（含 position 与建议块）；`Jan 2 2024` + `2 Jan 2024` →
+  `"Jan 2 2024"` 推断 `%b %d %Y`、`"2 Jan 2024"` 报错；日期-only 首元素 + 带时间后元素 →
+  `unconverted data remains ... " 12:00:00"`；`2024-1-3`+`2024-1-4` 同类非零填充成功；首元素
+  null → 推断从第二元素开始、错误 position=2。
+- 仍保留：`get_history` 的混合格式错误未单列差分（代码已接入同一函数，间接由单元/现有
+  get_history case 覆盖）；带时区（`+08:00`/`Z`）、ISO8601 `T`+tz、周日期、月名+时间、带
+  `%z` 的格式推断未建模，统一回退逐行解析（pandas 可能推断出 `%z` 并对后续不匹配报错）；
+  月名大小写/逗号/空白细节、`dayfirst`、2 位年 dateutil 的其它歧义未穷举；pandas 的
+  `UserWarning` 文本未输出。
+
+### 7.2 整型历史 snapshot 其它入口排查
+- 生产路径检索：`HistoryFrame.integer_columns` 只在 `client::get_history`/`paper_data::parse_history`
+  生成，`allocation.rs` 的 `fetch_symbol → frames → _snapshot["prices"]` 消费（含 `screen_etfs`
+  复用 `get_etf_allocation` 的 base 结果）；`HistoryFrame::to_pyjson/to_json` 已按列输出 int。
+- `HistoryFrame::rows()` 仅测试（`data_test`、`http_adapter_test`）与文档使用，生产 snapshot 不再
+  经由它；backtest/paper/episode 不读 `integer_columns`，仍消费 f64 `DailyFrame`。结论：影响
+  `_snapshot`/`snapshot_id` 的生产入口已修；自定义 `MarketData` 若自行从 `rows()` 造哈希仍是
+  f64（当前无此路径），已在文档标注；`alloc_integer_history` 覆盖 `get_etf_allocation`；
+  `screen_etfs` 的整型历史变体未单列 e2e（其 base snapshot 逻辑相同），列入下一批可补。
+- 代码级类型别名 `FetchedHistory` 避免 clippy 复杂类型告警；未改 `qagent-core`。
+
+### 7.3 D15 / strict 边界文档清理
+- `DataClient::get_calendar() -> TradingCalendar`：严格 typed 边界（仅归一化、naive、去重、升序），
+  allocation 与 backtest/paper/episode 继续使用它；非零点/带时区/整数 epoch ns 会被拒绝
+  （`Invalid trading calendar`），这是设计边界，不是缺陷。
+- `DataClient::get_calendar_index() -> CalendarIndex`：Python `pd.DatetimeIndex` 的精确 pass-through
+  （非零点、tz-aware、整数/浮点 epoch ns、ns 小数、NaT/重复按 instant 拒绝、升序）；需要 Python
+  直接调用语义的调用方用它。`CalendarStamp::isoformat` 对齐 `Timestamp.isoformat`。
+- `get_calendar_index` 目前仍是逐值宽松解析（未套用 `pandas_series_timestamps`；`trade_date` 列
+  混合格式的 pandas 格式推断/错误位置未建模）；合法/常见 D15 三类（nonmidnight/tz/int）已有差分；
+  malformed 日历由 `decode_calendar_response`（digest 对齐 JS）处理。
+- 仍保留的严格边界：`get_calendar` 不承载非归一化/tz（类型限制）；`get_history`/`parse_history`
+  的 Series 格式推断仅覆盖 §7.1 布局；`parse_bound` 仅标量、无 Series 推断；`DailyFrame` f64
+  类型不变；所有 D15/strict 边界已在 `PORT-NOTES` 与本节列明。
