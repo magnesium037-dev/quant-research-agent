@@ -293,6 +293,13 @@
 - obligations“批准后”模拟（`rust/OBLIGATIONS-APPROVAL-SIMULATION.md`，73KB）：134-case 副本 `683 block/677 uncovered` → 102 bindings `581` → 248 条 waive（39 组，0 被拒）`333` → 6 family attest `327 uncovered/0 family = 327 block`；账目 743 = matched 66 + bindings 102 + waived 248 + uncovered 327。剩余 327 为 error-path 251 + export 76；建议先补 unit-case 匹配、负向 CLI case、export 调用链绑定，再逐项 waive 内部项；真实仓库未激活任何绑定/waiver/attest（仍 683/677）。
 - `app-agent-episode` 再次 400 失败后由 `case-recorder` 完成其任务；`port-trajectory` 完成模拟；`infohub-rust-start`、`qagent-llm-fix2` 正常完成。
 
+## 更新（2026-12-23 05:45）
+
+- `rust/app-cases` 137 → **146**：新增 9 个 app-level episode/paper 错误面——`episode-run-first-buy-single-source`、`episode-run-unobserved-metric`、`episode-run-bad-decision-shape`、`episode-run-research-after-decision`（“本轮决策已执行，新的研究在下一轮进行”）、`episode-run-review-before-result`、`episode-run-review-immutable`（合成 `public_review={}` 占位状态触发 `Saved public review is immutable`，Python/Rust 一致但属人为不一致状态，审阅项）、`episode-create-insufficient-warmup`、`paper-create-calendar-error`、`paper-create-history-error`；旧 137 case 字节不变；Rust/Python 均 **146/146、fallback 0/146**；证据已按 146 刷新，`--check` 仍 677 uncovered + 6 family。
+- proposed bindings 第二批：102 → **164 条**（新增 1 条 unit error `trajectory validate_decision→_text` + 61 条 export 调用链：cli 5、agent 17、store 11、data 5、episode 7、episode_runtime 8、memory 6、paper_runner 1、paper_data 1）；在 137-case 副本实测 **164/164 接受**、uncovered **575→513**、block **581→519**；未绑 15 条 export 原因（需 overflow/未用 tool/无调用者等）与未匹配 unit（expert 26、strategy 7、planning 5 等）记录在 `OBLIGATIONS-PROPOSAL.md` §10。若沿用 248 waive + 6 attest，arithmetic 剩余 **265 uncovered（error 250 + export 15）**；真实仓库仍无 active bindings/waivers/attest。
+- 安装态 R3-1 续：`scripts/package-rust.ps1` 新增 `ask-file-read-material`、`ask-file-unauthorized`、`ask-file-unsupported-type` 三条安装态重放（`{WORKDIR}` 在 release exe 生效）；**45 PASS / 0 FAIL、VERIFY 48 行**、22 条命令形态/场景；`dist/rust/qagent/` 7 文件 18,069,520 B（exe sha256 `ac9c076c…a594`）。注意 `-SkipBuild` 仅在 release 已按当前源码构建时可用（旧二进制会缺 `{WORKDIR}`）。
+- InfoHub `info-mcp` 阶段 3（离线 runtime/vault/发现/身份）：新增 `runtime.rs`/`lib.rs`，可注入 `Vault`（MemoryVault/SystemVault=keyring 3）/`ProcessTable`（Win32 FILETIME 启动时间）、descriptor 校验、env/CLI/descriptor 优先级、publish/revoke 与 LockFileEx；**34 默认测试 + 1 ignored**；映射 runtime 20/20 offline、adapter 58/59（cross-session cursor 1 partial）、launcher 1 pending，总 78 covered + 1 partial + 1 pending。未实测：真实 Windows vault roundtrip（ignored）、存活 PID 启动时间、跨进程锁争用、DACL；阶段 4 launcher/SDK 互操作剩余。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

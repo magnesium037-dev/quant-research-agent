@@ -155,6 +155,15 @@
     "ask-file-fixture",
     "ask-file-read-material",
     "ask-file-unauthorized",
-    "ask-file-unsupported-type"
+    "ask-file-unsupported-type",
+    "episode-run-first-buy-single-source",
+    "episode-run-unobserved-metric",
+    "episode-run-bad-decision-shape",
+    "episode-run-research-after-decision",
+    "episode-run-review-before-result",
+    "episode-run-review-immutable",
+    "episode-create-insufficient-warmup",
+    "paper-create-calendar-error",
+    "paper-create-history-error"
   ]
 }

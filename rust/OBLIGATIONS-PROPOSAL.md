@@ -828,40 +828,23 @@ rust-anything obligations attest error-path --reason 'error-path family 仍为 p
 文件：`rust/obligations-bindings.proposed.toml`（带 `proposed` 后缀，**不是** active `rust/obligations-bindings.toml`；未生效）。15 条 obligation 在当前 680 uncovered 集合内且互不重复；每个 `cli:` case 存在并已核对录制输出/argv/退出码，每个 `unit:rust/<crate>:<line>` 已核对该行 `cases.jsonl` 的 error 文本确实包含 obligation 的消息。绑定 schema 已按 `OBLIGATIONS-PLAN.md` §1 在 scratch 验证（合法绑定使 uncovered 680→679；显式绑定允许 exit≠0 的 failed case，前提是确实到达该 raise）。
 
 预期效果（若 ledger 不变且用户批准后复制为 active）：在 101-case 初稿快照为 uncovered **680 → 665**；在 109-case 复核快照实测为 **677 → 662**（15/15 消去，无新增 uncovered，见 §8）。flag 全部 66 条因“声明未读”必须显式绑定，本草案只示范 8 条最确定 flag。其余可绑定候选（37 flags、5 commands、~21 CLI error、6 unit error、export 映射）见 PLAN §2，待下一批扩展。
-
 | # | obligation id | case ref | 核实依据 |
 |---|---|---|---|
-
 | 1 | `flag:src/qagent/cli.py#backtest/--symbols` | `cli:backtest-default-fixture` | 该 case argv 为 `backtest --symbols 510300 513100 512480 --start … --end …`，exit 0；实参包含 --symbols。 |
-
 | 2 | `flag:src/qagent/cli.py#backtest/--start` | `cli:backtest-default-fixture` | 同上 argv 实参包含 `--start 2026-07-01`，exit 0。 |
-
 | 3 | `flag:src/qagent/cli.py#backtest/--end` | `cli:backtest-default-fixture` | 同上 argv 实参包含 `--end 2026-09-30`，exit 0。 |
-
 | 4 | `flag:src/qagent/cli.py#plan/--cash` | `cli:plan-rebalance-fixture` | argv 为 `plan --cash 10000 --position …`，exit 0；实参包含 --cash。 |
-
 | 5 | `flag:src/qagent/cli.py#paper run/--steps` | `cli:paper-run-fixture` | argv 为 `paper run <id> --steps 1`，exit 0；实参包含 --steps。 |
-
 | 6 | `flag:src/qagent/cli.py#paper run/<id>` | `cli:paper-run-fixture` | 同上 argv 的位置参数 `<id>` 被 `paper run` 使用，exit 0。 |
-
 | 7 | `flag:src/qagent/cli.py#episode run/--stream` | `cli:episode-run-stream-fixture` | argv 为 `episode run … --stream`，exit 0；实参包含 --stream。 |
-
 | 8 | `flag:src/qagent/cli.py#runs show/<id>` | `cli:runs-show-seeded-fixture` | argv 为 `runs show run-mem-valid`，exit 0；位置参数 `<id>` 被 `runs show` 使用。 |
-
 | 9 | `command:src/qagent/cli.py#runs` | `cli:runs-list-empty` | 执行 `runs list`（runs 命令的子命令，exit 0）；parent 条目未被自动读，因 ledger 未把 list/show 视为 parent 自动匹配证据。 |
-
 | 10 | `command:src/qagent/cli.py#paper` | `cli:paper-list-empty` | 执行 `paper list`（paper 命令的子命令，exit 0）；parent 条目只因仅有 exit 2 help case 未被自动读。 |
-
 | 11 | `error:src/qagent/agent.py#run_research:raise ValueError("问题须为 1–12000 字符")` | `cli:ask-empty-question` | ask-empty-question argv 为 `ask ''`；stderr 为 `错误: 问题须为 1–12000 字符`，exit 1，确证到达 run_research 的该 raise。 |
-
 | 12 | `error:src/qagent/episode.py#_path:raise ValueError("Invalid episode ID")` | `cli:episode-status-missing` | episode-status-missing stderr 为 `错误: Invalid episode ID`，exit 1，确证到达 episode._path 该 raise。 |
-
 | 13 | `error:src/qagent/paper.py#_path:raise ValueError("Invalid paper session ID")` | `cli:paper-status-missing` | paper-status-missing stderr 为 `错误: Invalid paper session ID`，exit 1，确证到达 paper._path 该 raise。 |
-
 | 14 | `error:src/qagent/store.py#Store.get_run:raise ValueError("运行不存在")` | `cli:runs-show-missing` | runs-show-missing stderr 为 `错误: 运行不存在`，exit 1，确证到达 Store.get_run 该 raise。 |
-
 | 15 | `error:src/qagent/planning.py#validate_portfolio:raise ValueError("as_of 须为带时区的 ISO 时间") from None` | `unit:rust/planning:254` | planning/cases.jsonl 第 254 行的 error 为 `ValueError: as_of 须为带时区的 ISO 时间`，对应本条 error 记录。 |
-
 
 应用步骤（需用户批准）：
 
@@ -890,7 +873,6 @@ rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_a
 ```
 
 **快照与总变化**（exe 直接调用、PATH 前置 `F:\环境\rust\cargo\bin`、清代理）：
-
 | 项目 | baseline（副本，未加 bindings） | 应用 proposed bindings 后（副本） | 真实仓库（未加 bindings） |
 |---|---:|---:|---:|
 | CLI app cases | 109 | 109 | 109 |
@@ -905,7 +887,6 @@ rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_a
 - 快照变化：复核时 app-agent 已把 cases 从 101 增到 109；command 自动匹配增加（ask、memory add、memory edit 等现为 matched），复核前 command uncovered 为 `episode`、`memory`、`paper`、`runs` 4 条；本节两条 command 绑定（`paper`、`runs`）仍在 baseline 中为 uncovered，绑定后消去，剩余 command uncovered 为 `episode`、`memory`（需后续绑定现有 episode/memory case 或补 case）。初稿 101 快照的 680/686 与复核 677/683 的差异来自 app-agent 新 case，非本 plan 修改。
 
 **逐条核对（15/15 有效；args/退出码/stderr 来自 109-case 快照录制，unit 行来自 planning/cases.jsonl 当前 447 行）**：
-
 | # | obligation id | case ref | 核实证据（实际录制） | 绑定后 |
 |---|---|---|---|---|
 | 1 | `flag:src/qagent/cli.py#backtest/--symbols` | `cli:backtest-default-fixture` | args=`backtest --symbols 510300 513100 512480 --start 2026-07-01 --end 2026-09-30`，exit 0 | removed |
@@ -939,7 +920,6 @@ rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_a
 **快照漂移**：case-recorder 在本任务期间继续加 case：101 → 109 → 125 → **134**（本轮开始时 125；写入 TOML 时仓库 134；验证副本已重建为 134）。最终 evidence 仍为 **677 uncovered / 683 block / 66 matched / 134 CLI cases**（新增负向 case 多为 exit≠0，不自动 matched）。§8 的 15 条结果对应旧 109 快照；本节 §9 取代之。
 
 ### 9.1 构成
-
 | 类别 | 条数 | 说明 |
 |---|---:|---|
 | flag | 50 | qagent cli.py 全部 50 条 listed flag/位置参数；45 条 exit-0 case 正向行使，5 条由失败 case 行使（见下） |
@@ -950,7 +930,6 @@ rust-anything obligations "%TEMP%\oblig-bind-verify\repo" --check --json > vfy_a
 | **合计** | **102** | 覆盖 67 个不同 case；其中 32 条使用 exit≠0 case（27 error + 5 flag） |
 
 **验证方式**：从最新仓库（134 cases）复制 `src/scripts/bin/tests/rust` 到 `%TEMP%\oblig-bind-verify\repo` → baseline `obligations --check --json`（677 uncovered/683 block）→ 仅在副本复制 proposed 为 `rust/obligations-bindings.toml` → 再 `--check --json` → 差集核对 → 删除副本 active bindings。中间第一次用 125-case 旧副本 check 时报 3 个 `case does not exist`（`backtest-short-evaluation`、`episode-run-steps-too-many`、`memory-export-legacy-no-state`，均为 recorder 在 125 快照后新增），同步副本到 134 后即全部通过；这 3 条绑定依赖新 case 存在。
-
 | 项目 | baseline（副本，未加 bindings） | 应用 102 条后（副本） | 真实仓库（未加 bindings） |
 |---|---:|---:|---:|
 | CLI app cases | 134 | 134 | 134 |
@@ -978,138 +957,78 @@ TOML 中每条 reason 都写明 case argv、exit code、以及 flag 是否在实
 其余 45 条（exit 0）映射摘要：`--no-thinking`→`cli:chat-file-fixture`；`ask/<question>`→`cli:ask-fixture`；`backtest/--end`→`cli:backtest-default-fixture`；`backtest/--initial-cash`→`cli:backtest-options-fixture`；`backtest/--rebalance`→`cli:backtest-options-fixture`；`backtest/--start`→`cli:backtest-default-fixture`；`backtest/--symbols`→`cli:backtest-default-fixture`；`backtest/--top-k`→`cli:backtest-options-fixture`；`chat/--file`→`cli:chat-file-fixture`；`chat/--plain`→`cli:chat-file-fixture`；`doctor/--online`→`cli:doctor-online-fixture`；`episode create/--end`→`cli:episode-create-fixture`；`episode create/--event`→`cli:episode-create-fixture`；`episode create/--hypothesis`→`cli:episode-create-fixture`；`episode create/--source`→`cli:episode-create-fixture`；`episode create/--source-packet`→`cli:episode-create-options-fixture`；`episode create/--start`→`cli:episode-create-fixture`；`episode create/--symbols`→`cli:episode-create-options-fixture`；`episode run/--steps`→`cli:episode-run-fixture`；`episode run/--stream`→`cli:episode-run-stream-fixture`；`episode run/<id>`→`cli:episode-run-fixture`；`episode/<id>`→`cli:episode-assess-active`；`memory add/--category`→`cli:memory-add-fixture`；`memory add/<text>`→`cli:memory-add-fixture`；`memory edit/<id>`→`cli:memory-edit-fixture`；`memory edit/<text>`→`cli:memory-edit-fixture`；`memory/<id>`→`cli:memory-delete-seeded-fixture`；`paper create/--end`→`cli:paper-create-default-fixture`；`paper create/--initial-cash`→`cli:paper-create-options-fixture`；`paper create/--source`→`cli:paper-create-options-fixture`；`paper create/--start`→`cli:paper-create-default-fixture`；`paper export/--limit`→`cli:paper-export-progress-limit-one`；`paper export/<id>`→`cli:paper-export-active`；`paper run/--steps`→`cli:paper-run-fixture`；`paper run/<id>`→`cli:paper-run-fixture`；`paper status/<id>`→`cli:paper-status-active`；`paper step/--action`→`cli:paper-step-completed`；`paper step/--summary`→`cli:paper-step-completed`；`paper step/<id>`→`cli:paper-step-completed`；`plan/--cash`→`cli:plan-fees-fixture`；`plan/--fee-bps`→`cli:plan-fees-fixture`；`plan/--min-fee`→`cli:plan-fees-fixture`；`plan/--position`→`cli:plan-fees-fixture`；`review/<id>`→`cli:review-success-fixture`；`runs show/<id>`→`cli:runs-show-seeded-fixture`。
 
 #### 9.2.2 command（4/4）
-
 | obligation | case | 验证 |
 |---|---|---|
-
 | `command:src/qagent/cli.py#episode` | `cli:episode-status-active` | args=`['episode', 'status', 'a1000000000000000000000000000001']`，exit 0；argv=['episode','status','a1000000000000000000000000000001']，exit 0；执行 episode 命令（status 是 cli.py:68 循环声明子命令，ledger 未把 loop 子命令作为 parent 自动匹配证据）。 |
-
 | `command:src/qagent/cli.py#memory` | `cli:memory-list-empty` | args=`['memory', 'list']`，exit 0；argv=['memory','list']，exit 0；执行 memory 命令（list 是 cli.py:81 循环声明子命令，未进 ledger 自动匹配）。 |
-
 | `command:src/qagent/cli.py#paper` | `cli:paper-list-empty` | args=`['paper', 'list']`，exit 0；argv=['paper','list']，exit 0；执行 paper 命令（list 子命令已声明；parent 只因仅有 exit 2 help case 未被自动读）。 |
-
 | `command:src/qagent/cli.py#runs` | `cli:runs-list-empty` | args=`['runs', 'list']`，exit 0；argv=['runs','list']，exit 0；执行 runs 命令（list 子命令已声明；parent 未被自动读）。 |
-
 
 语义判断：4 条都用“子命令 exit-0 case 行使 parent 命令入口”的方式绑定；扫描器未把 loop 声明的子命令（episode status、memory list 等）当作 parent 自动匹配证据。若审阅者不接受 parent 级绑定，可改为逐条 waive 或补裸命令 case（本副本验证无法替代该判断）。
 
 #### 9.2.3 error-path（CLI，27 条）
-
 | obligation id | case | exit | 证据（stderr 最后一行 / 到达路径） |
 |---|---|---:|---|
-
 | `error:src/qagent/agent.py#run_research:raise ValueError("问题须为 1–12000 字符")` | `cli:ask-empty-question` | 1 | `错误: 问题须为 1–12000 字符`；cli.py:324 ask 调 run_research，agent.py:662 raise。 |
-
 | `error:src/qagent/agent.py#client_from_env:raise ValueError("LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP ` | `cli:doctor-online-bad-url` | 1 | `错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；cli.py:121 doctor online 调 client_from_env；agent.py:86 起校验。 |
-
 | `error:src/qagent/agent.py#probe_tools:raise ValueError("模型未通过工具调用能力检查")` | `cli:doctor-online-probe-fail-fixture` | 1 | `错误: 模型未通过工具调用能力检查`；cli.py:124 doctor online 调 probe_tools。 |
-
 | `error:src/qagent/backtest.py#run_backtest:raise ValueError("Invalid rebalance or initial cash")` | `cli:backtest-invalid-cash-zero` | 1 | `错误: Invalid rebalance or initial cash`；cli.py:426-430 backtest 调 run_backtest。 |
-
 | `error:src/qagent/backtest.py#run_backtest:raise ValueError("Need at least four completed evaluation se` | `cli:backtest-short-evaluation` | 1 | `错误: Need at least four completed evaluation sessions`；cli.py:430。 |
-
 | `error:src/qagent/backtest.py#run_backtest:raise ValueError("Specify 2..20 distinct six-digit ETF codes` | `cli:backtest-invalid-symbols-duplicate` | 1 | `错误: Specify 2..20 distinct six-digit ETF codes`；cli.py:430。 |
-
 | `error:src/qagent/backtest.py#run_backtest:raise ValueError("Trading calendar has insufficient warmup")` | `cli:backtest-insufficient-warmup` | 1 | `错误: Trading calendar has insufficient warmup`；cli.py:430。 |
-
 | `error:src/qagent/backtest.py#run_backtest:raise ValueError("start must not exceed end")` | `cli:backtest-start-after-end` | 1 | `错误: start must not exceed end`；cli.py:430（同文案 data.get_disclosures 未被该 case 调用，未绑）。 |
-
 | `error:src/qagent/episode.py#_source_snapshot:raise ValueError("Evidence must be a bounded source list")` | `cli:episode-create-bad-source-packet` | 1 | `错误: Evidence must be a bounded source list`；episode.create_episode 读取 --source-packet → _source_snapshot。 |
-
 | `error:src/qagent/episode.py#create_episode:raise ValueError("Dates must use YYYY-MM-DD") from None` | `cli:episode-create-bad-dates` | 1 | `错误: Dates must use YYYY-MM-DD`；cli.py:242 episode create 调 create_episode。 |
-
 | `error:src/qagent/episode.py#create_episode:raise ValueError("Require 1..5 unique explicit ETF symbols")` | `cli:episode-create-bad-symbols` | 1 | `错误: Require 1..5 unique explicit ETF symbols`；cli.py:242。 |
-
 | `error:src/qagent/episode.py#create_episode:raise ValueError("initial_cash must be positive and at most ` | `cli:episode-create-invalid-cash` | 1 | `错误: initial_cash must be positive and at most 1000000000`；cli.py:242。 |
-
 | `error:src/qagent/episode.py#_load:raise ValueError("Episode unavailable or invalid") from None` | `cli:episode-assess-valid-missing` | 1 | `错误: Episode unavailable or invalid`；cli.py:258 assess 调 episode_trajectory→_load。 |
-
 | `error:src/qagent/episode.py#_path:raise ValueError("Invalid episode ID")` | `cli:episode-status-missing` | 1 | `错误: Invalid episode ID`；argv=['episode', 'status', 'nonexistent']，exit 1，stderr=`错误: Invalid episode ID`；episode._path 对非法 ID 抛此消息。 |
-
 | `error:src/qagent/episode_runner.py#run_episode:raise ValueError("steps must be an integer in 1..150")` | `cli:episode-run-steps-too-many` | 1 | `错误: steps must be an integer in 1..150`；cli.py:260 episode run 调 run_episode。 |
-
 | `error:src/qagent/memory.py#export_memory:raise ValueError("无效的运行 ID")` | `cli:memory-export-empty-id` | 1 | `错误: 无效的运行 ID`；cli.py:418-419 memory export 调 export_memory（同文案 cli.write_report 未被该失败 case 调用，未绑）。 |
-
 | `error:src/qagent/memory.py#export_memory:raise ValueError("这条旧记录没有会话状态")` | `cli:memory-export-legacy-no-state` | 1 | `错误: 这条旧记录没有会话状态`；cli.py:419。 |
-
 | `error:src/qagent/memory.py#_snapshot:raise ValueError("会话状态格式无效，已从运行原文恢复")` | `cli:memory-export-bad-snapshot` | 1 | `错误: 会话状态格式无效，已从运行原文恢复`；export_memory 解析 working_memory 调 _snapshot。 |
-
 | `error:src/qagent/paper.py#_path:raise ValueError("Invalid paper session ID")` | `cli:paper-status-missing` | 1 | `错误: Invalid paper session ID`；cli.py:280 paper status 调 status_session→_path。 |
-
 | `error:src/qagent/paper.py#_load:raise ValueError("Paper session unavailable or invalid") fro` | `cli:paper-status-valid-missing` | 1 | `错误: Paper session unavailable or invalid`；cli.py:280 status_session→_load。 |
-
 | `error:src/qagent/paper.py#get_trajectory:raise ValueError("trajectory limit must be 1..2000")` | `cli:paper-export-limit-zero` | 1 | `错误: trajectory limit must be 1..2000`；cli.py:284 paper export 调 get_trajectory。 |
-
 | `error:src/qagent/paper.py#create_session:raise ValueError(f"{symbol}: paper history unavailable, inco` | `cli:paper-create-tencent-error` | 1 | `错误: 159915: paper history unavailable, incomplete, or invalid; no session created`；paper.py:212-213 create_session 选 --source tencent → get_tencent_history 失败。 |
-
 | `error:src/qagent/planning.py#_number:raise ValueError(f"{label} 必须是有限的非负数，且不超过 {maximum:g}")` | `cli:ask-invalid-portfolio-cash` | 1 | `错误: cash 必须是有限的非负数，且不超过 1e+10`；cli.py:300 ask --portfolio → parse_portfolio 校验 cash。 |
-
 | `error:src/qagent/planning.py#parse_portfolio:raise ValueError('请输入 JSON，例如 {"cash":10000,"positions":[]}'` | `cli:ask-invalid-portfolio-json` | 1 | `错误: 请输入 JSON，例如 {"cash":10000,"positions":[]}`；cli.py:300 parse_portfolio。 |
-
 | `error:src/qagent/store.py#Store._memory:raise ValueError("记忆不存在")` | `cli:memory-approve-missing` | 1 | `错误: 记忆不存在`；argv=['memory', 'approve', 'missing']，exit 1，stderr=`错误: 记忆不存在`；cli memory approve 分支调 store.memory_approve→_memory 抛此消息。 |
-
 | `error:src/qagent/store.py#Store.memory_edit:raise ValueError("记忆不存在")` | `cli:memory-edit-missing` | 1 | `错误: 记忆不存在`；cli.py:413 memory edit 调 memory_edit。 |
-
 | `error:src/qagent/store.py#Store.get_run:raise ValueError("运行不存在")` | `cli:runs-show-missing` | 1 | `错误: 运行不存在`；cli.py:424 runs show 调 store.get_run；同文案 finish_run 未被该 case 调用，未绑。 |
-
 
 排除的假匹配（未绑定）：`agent.validate` 的 `: expected`/`: invalid choice`（匹配到 argparse 输出，非 validate）；`paper.create_session` 的 Dates 错误（匹配到 episode create case，未调用 paper）；`paper_runner.run_session` steps（匹配到 episode run case）；`cli.write_report` 无效运行 ID（由 memory export 抛，write_report 未被调用）；`data.get_disclosures` start>end（同文案来自 backtest）；`ask-invalid-portfolio-extra` 的“持仓字段仅支持…”（无对应 ledger obligation，`positions` 只是子串碰撞）；`Store.finish_run` 运行不存在（runs show 调 get_run，不调 finish_run）；`Store.memory_edit` 记忆不存在（memory approve 调的是 memory_approve/_memory，不是 memory_edit）；`episode._path`/`paper._path` 的重复匹配（同 obligation 已各绑一次）。
 
 #### 9.2.4 error-path（unit，6 条）
-
 | obligation id | unit ref | cases.jsonl 核实 |
 |---|---|---|
-
 | `error:src/qagent/planning.py#validate_portfolio:raise ValueError("as_of 须为带时区的 ISO 时间") from None` | `unit:rust/planning:254` | `rust/planning/cases.jsonl` 共 447 行；第 254 行 fn=validate_portfolio，error=`ValueError: as_of 须为带时区的 ISO 时间`；消息匹配 obligations 的 raise 文本（validate_portfolio:raise ValueError("as_of），行号/内容均为当前录制。 |
-
 | `error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: invalid daily history")` | `unit:rust/strategy:172` | `rust/strategy/cases.jsonl` 共 354 行；第 172 行 fn=validate_frame，error=`ValueError: x: invalid daily history`；消息匹配 obligations 的 raise 文本（validate_frame:raise ValueError(f"{symbol}: invalid daily history），行号/内容均为当前录制。 |
-
 | `error:src/qagent/trajectory.py#_number:raise ValueError(f"{label}: expected finite number in {low}.` | `unit:rust/trajectory:150` | `rust/trajectory/cases.jsonl` 共 338 行；第 150 行 fn=validate_decision，error=`ValueError: risk_plan.max_loss_pct: expected finite number in 0..100`；消息匹配 obligations 的 raise 文本（_number:raise ValueError(f"{label}: expected finite number），行号/内容均为当前录制。 |
-
 | `error:src/qagent/trajectory.py#_object:raise ValueError(f"{label}: unknown or missing fields")` | `unit:rust/trajectory:1` | `rust/trajectory/cases.jsonl` 共 338 行；第 1 行 fn=validate_decision，error=`ValueError: decision: unknown or missing fields`；消息匹配 obligations 的 raise 文本（_object:raise ValueError(f"{label}: unknown or missing fields），行号/内容均为当前录制。 |
-
 | `error:src/qagent/trajectory.py#_refs:raise ValueError(f"{label}: duplicated or unobserved referen` | `unit:rust/trajectory:171` | `rust/trajectory/cases.jsonl` 共 338 行；第 171 行 fn=validate_decision，error=`ValueError: evidence_ids: duplicated or unobserved reference`；消息匹配 obligations 的 raise 文本（_refs:raise ValueError(f"{label}: duplicated），行号/内容均为当前录制。 |
-
 | `error:src/qagent/trajectory.py#_texts:raise ValueError(f"{label}: invalid list length")` | `unit:rust/trajectory:143` | `rust/trajectory/cases.jsonl` 共 338 行；第 143 行 fn=validate_decision，error=`ValueError: evidence_ids: invalid list length`；消息匹配 obligations 的 raise 文本（_texts:raise ValueError(f"{label}: invalid list length），行号/内容均为当前录制。 |
-
 
 说明：planning `_number`（3-?）与 `parse_portfolio`（请输入 JSON）已分别由 CLI 失败 case `ask-invalid-portfolio-cash`/`ask-invalid-portfolio-json` 绑定（更强：CLI 直达），故 `unit:rust/planning:7`/`:17` 不再重复绑定；expert 未绑（按指示只用 planning/strategy/trajectory）；unit 行号均按当前 `cases.jsonl` 复核（planning 447 行、strategy 354 行、trajectory 338 行）。
 
 #### 9.2.5 export（15 条；仅 CLI 调用链明确行使的函数）
-
 | obligation id | case | 调用链证据（静态源码行） |
 |---|---|---|
-
 | `export:src/qagent/backtest.py#run_backtest` | `cli:backtest-default-fixture` | cli.py:426-430 backtest 分支 import 并调用 run_backtest；case argv=['backtest','--symbols',...]，exit 0。 |
-
 | `export:src/qagent/backtest.py#simulate` | `cli:backtest-default-fixture` | backtest.py:129 run_backtest 内调用 simulate(prices, opens, allocation, initial_cash, bps/10000)；由 backtest-default-fixture 的 backtest 调用链行使。 |
-
 | `export:src/qagent/paper.py#create_session` | `cli:paper-create-default-fixture` | cli.py:269 paper create 调 paper.create_session(...)；exit 0。 |
-
 | `export:src/qagent/paper.py#list_sessions` | `cli:paper-list-seeded` | cli.py:278 paper list 调 paper.list_sessions(home)；exit 0。 |
-
 | `export:src/qagent/paper.py#status_session` | `cli:paper-status-active` | cli.py:280 paper status 调 paper.status_session(home, args.id)；exit 0。 |
-
 | `export:src/qagent/paper.py#step_session` | `cli:paper-step-execute` | cli.py:282 paper step 调 paper.step_session(home, args.id, action, summary)；exit 0。 |
-
 | `export:src/qagent/paper.py#get_trajectory` | `cli:paper-export-active` | cli.py:284 paper 调 paper.get_trajectory(home, args.id, limit=args.limit)；exit 0。 |
-
 | `export:src/qagent/episode.py#create_episode` | `cli:episode-create-fixture` | cli.py:242 episode create 调 episode.create_episode(...)；exit 0。 |
-
 | `export:src/qagent/episode.py#episode_trajectory` | `cli:episode-assess-active` | cli.py:258 episode assess 调 episode.episode_trajectory(home, args.id)；exit 0。 |
-
 | `export:src/qagent/episode_runner.py#run_episode` | `cli:episode-run-fixture` | cli.py:260 episode run import 并调用 episode_runner.run_episode(store, args.id, steps=...）；exit 0。 |
-
 | `export:src/qagent/episode_runner.py#export_episode` | `cli:episode-export-active` | cli.py:256 episode 调 episode_runner.export_episode(home, args.id)；exit 0。 |
-
 | `export:src/qagent/store.py#Store.memory_add` | `cli:memory-add-fixture` | cli.py:411 store.memory_add(clean(args.text), category=args.category)；exit 0。 |
-
 | `export:src/qagent/store.py#Store.memory_edit` | `cli:memory-edit-fixture` | cli.py:413 store.memory_edit(args.id, clean(args.text))；exit 0。 |
-
 | `export:src/qagent/agent.py#model_config` | `cli:doctor-env-complete` | cli.py:114 doctor() 调 model_config()；doctor-env-complete exit 0。 |
-
 | `export:src/qagent/agent.py#run_research` | `cli:ask-fixture` | cli.py:324 ask 分支调 run_research(args.question, store, ...)；ask-fixture exit 0。 |
-
 
 未绑 export：73 常量（建议 waive）、Feishu-only Store 8 方法、内部 helper/未被当前 case 行使的函数（如 materials.read_material 的 chat-file-fixture 模型响应未发起工具调用，故未绑；episode_runtime/episode.py 部分函数未在本批逐一验证调用链）；export 证明是静态调用链（cli.py/handler/下一层函数），不是运行时调用 trace。
 
@@ -1131,3 +1050,170 @@ TOML 中每条 reason 都写明 case argv、exit code、以及 flag 是否在实
 - **parent command 语义**：4 条 command 绑定见 §9.2.2；若审阅者不接受子命令 case 覆盖 parent，则这 4 条需替换/waive（不影响其余 98 条）。
 - **export 证明为静态调用链**，非运行时 trace；且 15 条只覆盖最确定函数。
 - **未执行** waive/attest（§1–§5 仍为草案）；`attest` 指纹随 ledger 变化，须最后做；真实仓库无 active bindings，`--check` 仍为 683/677。
+
+## 10. 第二批绑定扩展（2026-12-23；137-case 快照；新增 62 条并实测）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 102 → **164 条**（+62，proposed，仍未激活）；真实仓库无 active bindings/decisions，未 waive/attest，未改源码/case。本节取代 §9 的 102 条数字；§9 仍为第一批 102 条的 134-case 验证记录。
+
+### 10.1 快照与验证结果
+
+- 快照：真实仓库 **137 CLI cases**；evidence 仍 **677 uncovered / 683 block / 66 matched**；旧 102 条 bindings 应用后为 **575 uncovered + 6 family = 581 block**（本轮副本 baseline）。
+- 验证副本：`%TEMP%\oblig-bind-verify2\repo`（按 137 cases 复制，排除 target）；把最新 proposed 复制为 active `rust/obligations-bindings.toml` 后运行：
+  ```powershell
+  & $ra obligations "%TEMP%\oblig-bind-verify2\repo" --check --json
+  ```
+- 结果：`--check` exit **1**（仍有未清项）；**无 validation error**；uncovered **575 → 513**、block **581 → 519**；`before−after` 差集 = **62 个新增绑定 id**（恰好等于新增集合），`after−before` = **0**；family 仍为 6 个 partial/unknown（binding 不改变 family）。
+- 新增 62 条均为“当前 327（模拟批准后剩余）中的未关闭项”：`new ids ⊆ simulation remaining 327` = True（unit 1 + export 61）。**没有**绑定 out-of-scope、常量、Feishu-only、internal/已 waive 项。
+- 真实仓库未应用，仍为 **683 block / 677 uncovered**；`rust/` 下仅有 `obligations-bindings.proposed.toml`（164 条，parsed OK）。
+| 项目 | 旧 102 bindings 后（副本） | +第二批 62 后（副本） | 真实仓库 |
+|---|---:|---:|---:|
+| CLI app cases | 137 | 137 | 137 |
+| matched | 168 | 230（+62） | 66 |
+| **uncovered** | **575** | **513** | 677 |
+| family blockers | 6 | 6 | 6 |
+| **block `app lift`** | **581** | **519** | 683 |
+| validation error | 0 | **0** | — |
+| `--check` exit | 1 | 1（剩余项） | 1 |
+
+### 10.2 新增构成
+| 类别 | 新增 | 明细 |
+|---|---:|---|
+| unit error-path | 1 | `trajectory.py#_text`，cases array 引用 4 条 unit 行（173/174/178/338） |
+| export | 61 | cli 5 + agent 17 + store 11 + data 5 + episode 7 + episode_runtime 8 + memory 6 + paper_runner 1 + paper_data 1 |
+| **合计** | **62** | 覆盖多个现有 CLI case 与 4 个 unit refs（见 10.3–10.4） |
+
+### 10.3 unit-case error 匹配结果（逐条 fn/行号/错误类/文案）
+
+方法与核对：对剩余 bridged-unit error obligation，用 evidence `candidate` 取得**完整 raise 表达式**（不依赖被截断的 id），构造 `^错误类: 消息正则$`（f-string 占位符→`.*?`，保留字面量）；再逐行匹配 `rust/<crate>/cases.jsonl` 的 `error` 字段，要求**整条错误类+消息完全匹配**（不是子串），并要求 obligation 函数属于该行 `fn` 的同模块调用闭包（Python AST call graph）。模糊/空消息/字面量过短一律排除。
+| crate | 剩余 error obligation | cases.jsonl 中 error 行/不同文案 | 精确匹配并绑定 | 未绑定原因 |
+|---|---:|---:|---:|---|
+| expert | 26 | 104 行 / 仅 **3** 种文案（`案例查询须为至多 200 字符，limit 为 1..3` 98；`案例截止时间无效` 5；`训练案例截止时间无效` 1） | 0 | 26 个剩余 obligation 文案（`_evidence`/`_sources`/`_read_json`/`get_historical_cases`/`_url`/`_time` 等）均未出现在任何 expert error 行；不是匹配失败而是录制输入未触发这些 raise |
+| strategy | 7 | 331 行 / 58 种 | 0 | 剩余文案 `invalid daily dates`/`illegal OHLC`/`missing OHLCV columns`/`missing or unexpected trading dates`/`nonfinite, nonpositive price...`/`Invalid momentum schedule`/`Price dates must follow...` 均不在 331 error 行中；唯一命中的 `invalid daily history` 已在第一批绑定（`unit:rust/strategy:172`） |
+| planning | 5 | 301 行 / 51 种 | 0 | 剩余为 `_prices:raise ValueError()`（裸，无消息）、`validate_portfolio:raise ValueError()`、`build_plan ArithmeticError("计划违反现金或只做多约束")`、`review_plan ValueError("该运行没有已留档的行动方案")`；cases 无对应错误类/文案（仅有 `非法目标权重` 等） |
+| trajectory | 1 | 161 行 / 34 种 | **1**（4 行） | 无（该 crate 剩余 1 条已关闭）；`_text` 文案 `{label}: expected nonempty text up to {limit} characters` 精确匹配 L173/174/178/338 |
+
+- **已绑定**：`error:src/qagent/trajectory.py#_text:raise ValueError(f"{label}: expected nonempty text up to {limit} characters")` → cases `["unit:rust/trajectory:173", "unit:rust/trajectory:174", "unit:rust/trajectory:178", "unit:rust/trajectory:338"]`。4 行均 `fn=validate_decision`（AST：validate_decision 调 `_text`），error 分别为 `hypothesis: …1000`、`management.what_changed: …1500`、`risk_plan.invalidation: …1000`、`metric_refs: …160`，错误类均 ValueError、消息与 raise 模板逐字匹配。
+- **模糊碰撞排除示例**：expert `_time:raise ValueError(label + "无效")` 与 `label + "须含时区"` 字面量过短（无固定前缀，易与任意 `…无效` 碰撞）→ 排除；`planning.py#_prices:raise ValueError()`/`validate_portfolio:raise ValueError()` 无消息、无法与具体错误行区分 → 排除；`validate_frame` 的 `missing or unexpected trading dates` 无完整 candidate raise → 排除；未使用子串/`: expected`/`: invalid choice` 类会与 argparse 碰撞的规则（§9.2.3 已记录）。
+
+### 10.4 新增 export 绑定（61 条；仅静态调用链可证明）
+
+原则：只绑“现有 137 case 的 CLI 调用链会执行该函数”的项；每条 reason 写明 `cli.py`/runner/agent/planning 等源码行与 case 名；未证明的一律不绑（列表见 10.5）。`definition`/`text_schema`（模块 import 时 `TOOLS` 调用的两项）虽可静态证明 import 期调用，但为保持“case 运行期行使”口径，本批**不绑**。
+| # | obligation | case ref | 调用链证据 |
+|---:|---|---|---|
+| 1 | `export:src/qagent/cli.py#doctor` | `cli:doctor-env-complete` | cli.py:212 `if args.command == 'doctor': return doctor(args.online)`；doctor-env-complete exit 0。 |
+| 2 | `export:src/qagent/cli.py#main` | `cli:doctor-env-complete` | cli.py:199 `def main(argv=None)` 为 CLI 入口（__main__.py 调 main()）；doctor-env-complete 正常执行 main→doctor，exit 0。 |
+| 3 | `export:src/qagent/cli.py#parser` | `cli:doctor-env-complete` | cli.py:221 `args = parser().parse_args(argv)`；doctor-env-complete 经 parser() 解析 `doctor`，exit 0。 |
+| 4 | `export:src/qagent/cli.py#output` | `cli:doctor-env-complete` | cli.py:116/126 doctor() 调 output(...) 打印配置与在线探测结果；doctor-env-complete exit 0。 |
+| 5 | `export:src/qagent/cli.py#write_report` | `cli:plan-rebalance-fixture` | cli.py:193 `_direct_plan` 调 write_report(home, result)；plan-rebalance-fixture 走 allocation/plan/review 分支，exit 0。 |
+| 6 | `export:src/qagent/agent.py#clean` | `cli:plan-rebalance-fixture` | cli.py:192 `store.finish_run(run_id, clean(result), status=status)`；plan-rebalance-fixture 经 _direct_plan，exit 0。 |
+| 7 | `export:src/qagent/agent.py#backtest_report` | `cli:backtest-default-fixture` | cli.py:432 `write_report(home, {... 'report': backtest_report(result)})`；backtest-default-fixture exit 0。 |
+| 8 | `export:src/qagent/agent.py#client_from_env` | `cli:doctor-online-fixture` | cli.py:121 doctor(online=True) 调 `client_from_env()`；doctor-online-fixture 为 `doctor --online`，exit 0。 |
+| 9 | `export:src/qagent/agent.py#probe_tools` | `cli:doctor-online-fixture` | cli.py:124 doctor(online=True) 调 `probe_tools(client, config['model'])`；doctor-online-fixture exit 0。 |
+| 10 | `export:src/qagent/agent.py#dispatch` | `cli:paper-run-fixture` | agent.py:908 run_research 在 paper_mode 工具调用时 `payload = dispatch(name, arguments, store, run_id, ..., paper_context=paper_context)`；paper-run-fixture 模型调 paper_observe/paper_step，exit 0。 |
+| 11 | `export:src/qagent/agent.py#validate` | `cli:episode-run-fixture` | agent.py:902 episode 工具分支对每组参数 `validate(arguments, schema)`；episode-run-fixture 模型调 episode_observe/search/analyze/decide，exit 0。 |
+| 12 | `export:src/qagent/agent.py#add_sources` | `cli:episode-run-fixture` | agent.py:913-915 `if name in (..., 'episode_search'): payload = add_sources(...)`；episode-run-fixture 模型调 episode_search，exit 0。 |
+| 13 | `export:src/qagent/agent.py#model_tool_payload` | `cli:episode-run-fixture` | agent.py:946 每个工具结果 `summary = encoded(model_tool_payload(name, payload))`；episode-run-fixture 有工具结果，exit 0。 |
+| 14 | `export:src/qagent/agent.py#render_paper_report` | `cli:paper-run-fixture` | agent.py:981-982 `elif paper_mode: report = render_paper_report(answer, paper_steps, sources, failures)`；paper-run-fixture paper_mode 且有 paper_observe/paper_step 步骤，exit 0。 |
+| 15 | `export:src/qagent/agent.py#streamed_message` | `cli:ask-fixture` | agent.py:848 每轮 `message = streamed_message(client, model, messages, emit, cancelled, tools=available_tools)`；ask-fixture 输出 `[请求 1]`/模型推理，exit 0。 |
+| 16 | `export:src/qagent/agent.py#stream_preview` | `cli:ask-fixture` | agent.py:416/426 streamed_message 对内容/推理调 `stream_preview(...)`（含末尾无条件 emit）；ask-fixture 显示模型推理片段，exit 0。 |
+| 17 | `export:src/qagent/agent.py#render_report` | `cli:ask-fixture` | agent.py:985 `... if action_mode else render_report(question, answer, sources, failures, experiments, pending_memories)`；ask-fixture 问题为能力询问，route_intent 返回 general（agent.py:379-380），action_mode=False → render_report；exit 0。 |
+| 18 | `export:src/qagent/agent.py#parse_sections` | `cli:ask-fixture` | render_report 内 agent.py:485 `answer = json.dumps(parse_sections(answer, failures) or {}, ...)`；ask-fixture 走 render_report，exit 0。 |
+| 19 | `export:src/qagent/agent.py#framework_core` | `cli:ask-fixture` | agent.py:771 `business_core = '' if simulation_mode else framework_core()`；ask-fixture 非 simulation_mode，输出 `商业方法 1068 字符`，exit 0。 |
+| 20 | `export:src/qagent/agent.py#encoded` | `cli:ask-fixture` | agent.py:761 `emit('request', {... len(encoded(compact_input(working, overflow))) ...})`；ask-fixture 输出 `[请求 1]`，exit 0。 |
+| 21 | `export:src/qagent/agent.py#route_intent` | `cli:ask-fixture` | agent.py:677 `intent = route_intent(question)`（run_research 入口无条件调用）；ask-fixture exit 0。 |
+| 22 | `export:src/qagent/store.py#Store.close` | `cli:runs-list-empty` | cli.py:445-446 `finally: if store is not None: store.close()`；runs-list-empty 创建 store 并正常退出，exit 0。 |
+| 23 | `export:src/qagent/store.py#Store.create_run` | `cli:backtest-default-fixture` | cli.py:427 `run_id = store.create_run('momentum_rotation', kind='backtest')`；backtest-default-fixture exit 0。 |
+| 24 | `export:src/qagent/store.py#Store.finish_run` | `cli:backtest-default-fixture` | cli.py:431 `store.finish_run(run_id, clean(result), status='completed')`；backtest-default-fixture exit 0。 |
+| 25 | `export:src/qagent/store.py#Store.get_run` | `cli:runs-show-seeded-fixture` | cli.py:424 `output(... else store.get_run(args.id))`；runs-show-seeded-fixture 为 `runs show run-mem-valid`，exit 0。 |
+| 26 | `export:src/qagent/store.py#Store.list_runs` | `cli:runs-list-seeded-fixture` | cli.py:424 `store.list_runs()` for runs list；runs-list-seeded-fixture exit 0。 |
+| 27 | `export:src/qagent/store.py#Store.event` | `cli:episode-run-fixture` | agent.py:944 每个模型工具调用后 `store.event(run_id, 'tool', clean({...}))`；episode-run-fixture 有工具调用，exit 0。 |
+| 28 | `export:src/qagent/store.py#Store.memory_approve` | `cli:memory-approve-missing` | cli.py:422 `result = getattr(store, f'memory_{action}')(args.id)`（approve）；memory-approve-missing exit 1 且 stderr=`错误: 记忆不存在`，证明到达 memory_approve。 |
+| 29 | `export:src/qagent/store.py#Store.memory_delete` | `cli:memory-delete-seeded-fixture` | cli.py:422 `getattr(store, 'memory_delete')(args.id)`；memory-delete-seeded-fixture 为 `memory delete mem-02`，exit 0。 |
+| 30 | `export:src/qagent/store.py#Store.memory_list` | `cli:memory-list-seeded-fixture` | cli.py:407 `result = store.memory_list(status=...)`；memory-list-seeded-fixture exit 0。 |
+| 31 | `export:src/qagent/store.py#Store.save_snapshot` | `cli:backtest-default-fixture` | backtest.py:111 `snapshot_id = store.save_snapshot(payload)`；backtest-default-fixture 跑 run_backtest 成功，exit 0。 |
+| 32 | `export:src/qagent/store.py#Store.record_experiment` | `cli:backtest-default-fixture` | backtest.py:144/148 `store.record_experiment(run_id, params, snapshot_id, result)`；backtest-default-fixture exit 0。 |
+| 33 | `export:src/qagent/data.py#get_calendar` | `cli:episode-create-fixture` | episode.py:220 `days = validate_calendar(get_calendar() if calendar is None else calendar)`；cli.py:242 episode create 调 create_episode，episode-create-fixture exit 0。 |
+| 34 | `export:src/qagent/data.py#get_history` | `cli:episode-create-fixture` | episode.py:232 `provider = get_history` 且后续按 source=fetch 取行情；episode-create-fixture（--source akshare）exit 0。 |
+| 35 | `export:src/qagent/data.py#get_etf_allocation` | `cli:plan-rebalance-fixture` | planning.py:214 `allocation = data.get_etf_allocation(now=now)`（plan_rebalance）；cli.py:296/189 allocation/plan 调 plan_rebalance，plan-rebalance-fixture exit 0。 |
+| 36 | `export:src/qagent/data.py#get_quotes` | `cli:plan-rebalance-fixture` | planning.py:224 `quotes = data.get_quotes(symbols)`（plan_rebalance 内，portfolio 有持仓时）；plan-rebalance-fixture 带 --position 且 exit 0。 |
+| 37 | `export:src/qagent/data.py#format_quotes_for_llm` | `cli:plan-rebalance-fixture` | data.py:239 get_quotes 成功返回 `format_quotes_for_llm(...)`；plan-rebalance-fixture 读取持仓报价并 exit 0（若取价失败状态会 partial/exit1）。 |
+| 38 | `export:src/qagent/episode.py#observe_episode` | `cli:episode-run-fixture` | episode_runner.py:32/52 `observe_episode(store.home, episode_id)`；episode-run-fixture exit 0。 |
+| 39 | `export:src/qagent/episode.py#search_episode_evidence` | `cli:episode-run-fixture` | episode_runtime.py:143 dispatch_episode 处理 episode_search 调 `episode.search_episode_evidence`；episode-run-fixture 模型调用 episode_search，exit 0。 |
+| 40 | `export:src/qagent/episode.py#analyze_episode` | `cli:episode-run-fixture` | episode_runtime.py:149 dispatch_episode 处理 episode_analyze 调 `episode.analyze_episode`；episode-run-fixture 模型调用 episode_analyze，exit 0。 |
+| 41 | `export:src/qagent/episode.py#decide_episode` | `cli:episode-run-fixture` | episode_runtime.py:178 dispatch_episode 处理 episode_decide 调 `episode.decide_episode`；episode-run-fixture 模型调用 episode_decide，exit 0。 |
+| 42 | `export:src/qagent/episode.py#review_episode` | `cli:episode-run-review-success` | episode_runtime.py:187 处理 episode_submit_review 调 `episode.review_episode(home, episode_id)`；episode-run-review-success 模型调用 episode_submit_review，exit 0。 |
+| 43 | `export:src/qagent/episode.py#save_episode_review` | `cli:episode-run-review-success` | episode_runtime.py:195 `episode.save_episode_review(...)`；episode-run-review-success 有 episode_submit_review，exit 0。 |
+| 44 | `export:src/qagent/episode.py#attach_episode_audit` | `cli:episode-run-fixture` | episode_runtime.py:244-248 finalize_context 对每步 `attach_episode_audit(...)`；agent.py:970-971 episode_context 收尾调 finalize_context；episode-run-fixture exit 0。 |
+| 45 | `export:src/qagent/episode_runtime.py#make_context` | `cli:episode-run-fixture` | agent.py:700-701 `from .episode_runtime import make_context; episode_context = make_context(store, episode_session_id)`；episode-run-fixture 传 episode_session_id，exit 0。 |
+| 46 | `export:src/qagent/episode_runtime.py#episode_tools` | `cli:episode-run-fixture` | agent.py:689-690 `available_tools = episode_tools(definition)`（episode_mode）；episode-run-fixture exit 0。 |
+| 47 | `export:src/qagent/episode_runtime.py#initial_messages` | `cli:episode-run-fixture` | agent.py:814-815 `messages = initial_messages(episode_context, question, encoded)`；episode-run-fixture exit 0。 |
+| 48 | `export:src/qagent/episode_runtime.py#dispatch_episode` | `cli:episode-run-fixture` | agent.py:905-906 episode 工具分支 `payload = dispatch_episode(episode_context, name, arguments)`；episode-run-fixture 有工具调用，exit 0。 |
+| 49 | `export:src/qagent/episode_runtime.py#record_tool` | `cli:episode-run-fixture` | agent.py:940-941 `record_tool(episode_context, tool.id, name, ...)` 每个工具调用；episode-run-fixture 有工具调用，exit 0。 |
+| 50 | `export:src/qagent/episode_runtime.py#finalize_context` | `cli:episode-run-fixture` | agent.py:970-971 `if episode_context is not None: finalize_context(episode_context)`；episode-run-fixture exit 0。 |
+| 51 | `export:src/qagent/episode_runtime.py#render_run` | `cli:episode-run-fixture` | agent.py:979-980 `if episode_mode: report = render_run(episode_context, answer, failures)`；episode-run-fixture exit 0。 |
+| 52 | `export:src/qagent/episode_runtime.py#review_projection` | `cli:episode-run-review-success` | episode_runtime.py:188 `projected = review_projection(episode.episode_trajectory(...), payload)`；episode-run-review-success 调 episode_submit_review，exit 0。 |
+| 53 | `export:src/qagent/memory.py#export_memory` | `cli:memory-export-seeded-fixture` | cli.py:418-419 `from .memory import export_memory; result = export_memory(store, args.id)`；memory-export-seeded-fixture exit 0。 |
+| 54 | `export:src/qagent/memory.py#render_memory` | `cli:memory-export-seeded-fixture` | memory.py:259 export_memory 内 `_atomic_write(paths['text'], render_memory(working))`；memory-export-seeded-fixture exit 0。 |
+| 55 | `export:src/qagent/memory.py#empty_memory` | `cli:ask-fixture` | agent.py:683 run_research 入口 `working = empty_memory(run_id, parent_run_id)`；ask-fixture exit 0。 |
+| 56 | `export:src/qagent/memory.py#prepare_memory` | `cli:ask-fixture` | agent.py:736 `working, overflow = prepare_memory(...)`；ask-fixture exit 0。 |
+| 57 | `export:src/qagent/memory.py#compact_input` | `cli:ask-fixture` | agent.py:761 emit request 时 `compact_input(working, overflow)`；ask-fixture 输出 `[请求 1]`，exit 0。 |
+| 58 | `export:src/qagent/memory.py#finalize_memory` | `cli:ask-fixture` | agent.py:988 `working = finalize_memory(working, run_id, question, report, status)`；ask-fixture exit 0。 |
+| 59 | `export:src/qagent/paper_runner.py#run_session` | `cli:paper-run-fixture` | cli.py:292-293 `from .paper_runner import run_session; result = run_session(store, args.id, steps=args.steps)`；paper-run-fixture exit 0。 |
+| 60 | `export:src/qagent/paper_data.py#get_tencent_history` | `cli:paper-create-options-fixture` | paper.py:212-213 `from .paper_data import get_tencent_history; provider = get_tencent_history`（--source tencent）；paper-create-options-fixture 为 `paper create ... --source tencent`，exit 0。 |
+| 61 | `export:src/qagent/agent.py#experiment_summary` | `cli:backtest-default-fixture` | agent.py:361-364 backtest_report() 内 xperiment_summary(result)；cli.py:432 backtest-default-fixture 调 backtest_report(result)，exit 0。 |
+
+共 61 条 export；另有 1 条 unit（见 10.3），合计 62。
+
+### 10.5 第二批后仍未绑定的 export（15 条）与原因
+
+剩余 export 15 = 原 76 − 新增 61。未绑清单与原因：
+| 文件 | 未绑函数/方法 | 原因（不能静态证明由现有 case 行使） |
+|---|---|---|
+| `agent.py` | `compress_memory` | 仅在 `overflow` 时调用（agent.py:757-764）；ask-fixture 记忆 2 字符、无 overflow，未行使 |
+| `agent.py` | `apply_summary`、`fallback_summary`（memory 归属，见下） | 同上，`overflow` 分支；ask-fixture 未触发 |
+| `agent.py` | `definition`、`text_schema` | 两者在 agent.py:127-155 模块级 `TOOLS` 构造时执行（import 期）；本批按“运行期 case 行使”口径不绑（若接受 import 链可另绑） |
+| `agent.py` | `experiment_summary` | **已在第二批补绑**（backtest_report→experiment_summary，backtest-default-fixture） |
+| `agent.py` | `framework_section` | 仅 `get_opportunity_framework` 工具调用（agent.py:254）；episode-run-fixture/paper-run-fixture/ask-fixture 的模型响应均未调用该工具 |
+| `agent.py` | `render_action_report` | 仅 `action_mode=True`（agent.py:984-985）；ask-fixture 走 general→render_report；plan/review 走 planning.plan_render，不经该分支 |
+| `store.py` | `Store.get_snapshot` | `src/qagent` 内无调用者（grep），无 case 可证明 |
+| `store.py` | `Store.memory_reject` | `memory reject` 无对应 app case（只有 approve/delete/edit/add/list/state/export；也无 memory-reject-missing） |
+| `data.py` | `get_news`、`get_research_reports`、`get_disclosures`、`screen_etfs` | 只能经 agent 数据工具调用（agent.py:255-256）；现有 fixtures 的模型响应只调 episode_*/paper_* 工具，无这些 tool_calls |
+| `episode.py` | `set_episode_opportunity` | `src/qagent` 内无调用者（grep），无 case 可证明 |
+| `memory.py` | `apply_summary`、`fallback_summary` | 只在 overflow/compression 分支（agent.py:651/655/757/975）；ask-fixture 无 overflow（见上） |
+| `materials.py` | `read_material` | 仅 `read_material` 工具调用（agent.py:270-272）；chat-file-fixture 的模型响应 `tool_calls:null`，未调用该工具（`--file` 只提供授权列表）；故不绑 |
+
+### 10.6 剩余与若批准后的推算
+
+- 真实仓库未应用时仍 **677 uncovered + 6 family = 683 block**；仅 bindings 应用到 137-case 副本后 **513 uncovered + 6 = 519 block**。
+- 若沿用 §9 的全部 waive（248：out-of-scope 131 + 常量 73 + Feishu 8 + internal 36）并完成 6 family attest，且 ledger 不变：`513 − 248 = 265 uncovered`（error-path **250** + export **15**）、waived 248、attested 6、family 0；账目 `743 = matched 66 + bound 164 + waived 248 + uncovered 265`。**这是按 §9 waive 集合的算术推算（62 条新增均属 §9 模拟剩余 327，且与 248 waive 不交）；本轮未重跑 waive/attest 全流程。**
+- 剩余 265 的分布：
+  - error-path `src/qagent/episode.py`：64 条
+  - error-path `src/qagent/agent.py`：36 条
+  - error-path `src/qagent/expert.py`：26 条
+  - error-path `src/qagent/data.py`：24 条
+  - error-path `src/qagent/paper.py`：22 条
+  - error-path `src/qagent/materials.py`：21 条
+  - error-path `src/qagent/store.py`：15 条
+  - error-path `src/qagent/episode_runtime.py`：12 条
+  - error-path `src/qagent/strategy.py`：7 条
+  - error-path `src/qagent/paper_data.py`：7 条
+  - error-path `src/qagent/planning.py`：5 条
+  - error-path `src/qagent/cli.py`：5 条
+  - error-path `src/qagent/memory.py`：3 条
+  - error-path `src/qagent/backtest.py`：2 条
+  - error-path `src/qagent/paper_runner.py`：1 条
+  - export `src/qagent/agent.py`：5 条
+  - export `src/qagent/data.py`：4 条
+  - export `src/qagent/memory.py`：2 条
+  - export `src/qagent/store.py`：2 条
+  - export `src/qagent/episode.py`：1 条
+  - export `src/qagent/materials.py`：1 条
+- 结论：第二批后已绑 export 76 条（第一批 15 + 第二批 61，剩余 15），error-path（CLI+unit）已绑 34 条（第一批 33 + 第二批 1）。剩余 error 250 主要是 expert 26（需要在 expert knowledge fixtures 中新增触发输入或 waive）、strategy/planning/trajectory 的未触发消息、其他模块的负向 case 缺口与 internal 候选；剩余 export 15 如上，均需新 case/fixture（如 overflow 记忆、数据工具调用、memory reject、action_mode 问题）或人工判断后 waive。
+### 10.7 风险与执行前复核
+
+- **快照漂移**：本任务期间 recorder 把 cases 从 134 增到 **137**（本轮所有验证基于 137-case 副本；`--evidence --write` 时 137、677 uncovered/66 matched）。执行前必须重新 `--evidence --write` + `--check`；新增 case 可能让某些绑定变 matched（不再产生下降，需从 proposed 移出/替换）。
+- **unit 行号**：`unit:rust/trajectory:173/174/178/338` 依赖 `rust/trajectory/cases.jsonl`（当前 338 行）内容与行号；重录/插行需复核；`unit:rust/planning:254`、`strategy:172` 等第一批行号同理。
+- **static export 证明**：61 条 export 是源码调用链证明（cli.py/runner/agent 分支 + case argv/exit 0），不是运行时 trace；其中 `ask-fixture` 的 `route_intent` 判别（general→render_report）、`paper-data tencent` provider、`get_quotes`/`format_quotes_for_llm` 依赖 plan-rebalance-fixture 成功取价（stdout 参考价可证）；已逐条在 reason 写出来源行。若审阅者要求运行时 trace/覆盖率，可再抽样验证。
+- **审批语义**：`definition`/`text_schema` 的 import 期调用、parent command 绑定（§9）、以及 `memory-approve-missing`（exit 1 失败 case 绑定 export memory_approve）属于边界项；若审阅者不接受，可剔除/改补 case，不影响其余绑定。
+- **attest 失效**：若后续再新增 case/绑定/waive 改变 ledger listed/unlisted 或 state，§9 的 6 个 attestation 可能失效，必须最后重新 attest；真实仓库当前无 active bindings/decisions，未执行任何 waive/attest。
+- **验证**：`rust/obligations-bindings.proposed.toml` 164 条 TOML 解析 OK；副本 `--check` 513 uncovered/519 block、62/62 removed、0 new、0 validation error。

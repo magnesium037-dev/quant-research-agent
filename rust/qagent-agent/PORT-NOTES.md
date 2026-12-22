@@ -354,3 +354,10 @@ state (adds `ask-file-fixture`, `episode-create-default-sources` proving package
 `episode-run-forged-reference` and `episode-run-early-outcome` expected exit 1/partial). VERIFY.txt =
 39 PASS / 0 FAIL (old 31 retained); final package 7 files / 17,925,523 bytes; agent code/tests unchanged
 (185/185 differential, 48 tests).
+
+Packaging R3-1 续（2026-12-23）：`scripts/package-rust.ps1` 增加 `ask-file-read-material`（exit0，
+read_material 成功）、`ask-file-unauthorized`（exit1，未授权文案）、`ask-file-unsupported-type`（exit1，
+类型不支持文案）三条安装态重放；fixture 的 `{WORKDIR}` 占位由 app fixture 层替换为进程 cwd，需用
+当前源码重建 release（旧 05:14 二进制不含该支持会误报未授权）。VERIFY.txt = 45 PASS / 0 FAIL
+（旧 39 不回归）；最终包 7 文件 18,069,520 字节，`qagent.exe` 17,717,760 字节 sha256 `ac9c076c…`。
+agent 代码/测试未改；差分 185/185，既有测试保持。

@@ -551,6 +551,42 @@
     "ask-file-unsupported-type": {
       "digest": "e28d384e78cb665b53367921a6b42e6ef9fc369183f4413155de3ffe01d4cbbf",
       "wild": []
+    },
+    "episode-run-first-buy-single-source": {
+      "digest": "55c51fb6fbceb5b52688fbd86b3b6e2df2993c489c354533d8b7e3365504c5c0",
+      "wild": []
+    },
+    "episode-run-unobserved-metric": {
+      "digest": "e45aafcb92a99e140281c6a09a87719a21617143cc5e1c9eb4cc3f594c942a12",
+      "wild": []
+    },
+    "episode-run-bad-decision-shape": {
+      "digest": "ee3adcece834f74492bea62dbbc7c7b22bf309b0ee4f1d02450ad4162785da4d",
+      "wild": []
+    },
+    "episode-run-research-after-decision": {
+      "digest": "30c607657210f634e0017ab4b5d61c6cf3a7df7cba820200903983d39c77d215",
+      "wild": []
+    },
+    "episode-run-review-before-result": {
+      "digest": "1316a1dedb9c579a002c0a846ea2dc6c20a2e1b79785e201eb42d4afcea96a9b",
+      "wild": []
+    },
+    "episode-run-review-immutable": {
+      "digest": "0ef0b258a49717b7b5f8dfd73054c1d140eddc86e262524859f1d3a50105e4ec",
+      "wild": []
+    },
+    "episode-create-insufficient-warmup": {
+      "digest": "a19a489397c0ca42b6f47693d99ac22f880b55184ac6bd3139c0909819fc590b",
+      "wild": []
+    },
+    "paper-create-calendar-error": {
+      "digest": "333d2b23f290bb756c143eb5d50215487134bb85e8954edf367fda9585846e2c",
+      "wild": []
+    },
+    "paper-create-history-error": {
+      "digest": "d955b887ae917b2a89199830654aa7e40fe733cc2e3d7f7677443263a3c375fc",
+      "wild": []
     }
   }
 }

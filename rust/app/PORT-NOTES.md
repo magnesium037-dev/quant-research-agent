@@ -1152,3 +1152,22 @@ a relocated package outside the repo with fallback log 0 bytes:
 proven by the default-sources create snapshot. Still not replayed install-state: review/memory/runs seeded
 cases (missing seed DB in `.in`), paper status/step/export, chat, other episode-run model/stream shapes,
 argparse/error shapes, `doctor --online`, real network/model.
+
+### R3-1 续：read_material / ask --file 三形态（2026-12-23）
+
+`scripts/package-rust.ps1` 现重放 17 条 app-cases 安装态场景（前 14 + 3 条新 `ask --file`），
+VERIFY.txt = **45 PASS / 0 FAIL / ALL PASS**：`ask-file-read-material`（`--file evidence.md`，fixture
+tool call `{WORKDIR}/evidence.md`）exit 0、stderr 空、stdout 含 `[调用工具] read_material` /
+`已通过 read_material 读取授权文件 [S1]：合成授权材料，仅用于离线验证。` / `运行: run-ask-read-material | completed`、
+报告生成；`ask-file-unauthorized`（fixture 读未授权的 `{WORKDIR}/secret.md`）exit 1、stderr 空、stdout 含
+`未授权文件不在 --file 列表中，本次未读取该材料。` 与 `read_material: Local file was not explicitly authorized with --file`、
+`运行: run-ask-unauthorized | partial`；`ask-file-unsupported-type`（`--file data.csv`）exit 1、stderr 空、stdout 含
+`该文件类型不受支持，本次未读取。` 与 `read_material: Only authorized TXT, Markdown and PDF files are supported`、
+`运行: run-ask-unsupported | partial`；三者 fallback 日志均 0 字节。
+`{WORKDIR}` 由 app fixture 加载层替换为进程 cwd（release 中已可用）；本次发现旧的 05:14 release 二进制
+（提交 `076f21b` 之前）缺少该替换导致 read-material 误报未授权，**完整 `pwsh -File scripts\package-rust.ps1`
+重建后全部通过**；`-SkipBuild` 仅应在 release 已按当前源码构建时使用。最终包：7 文件 **18,069,520 字节**；
+`qagent.exe` 17,717,760 字节（sha256 `ac9c076ceb6603000cdee29be7eda790ffecb8a1acbcb9e69e310ac97fbea594`）；
+资产哈希不变；MANIFEST staged 2026-12-23 05:14:37；VERIFY 5,235 字节。仍不纳入：review/memory/runs
+seeded（缺 seed DB）、paper status/step/export、chat、其它 episode-run 模型/流式形态、argparse/error、
+`doctor --online`、真实网络/模型。

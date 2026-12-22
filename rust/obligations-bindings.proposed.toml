@@ -1,7 +1,9 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Verified 2026-12-23 in a fresh throwaway copy (%TEMP%\oblig-bind-verify\repo) against the 134-case snapshot:
-# baseline 677 uncovered / 683 block -> 575 uncovered / 581 block (102/102 bindings removed, 0 new, no validation error);
-# see rust/OBLIGATIONS-PROPOSAL.md section 9 for per-group evidence, caveats and unbound reasons.
+# Second batch verified 2026-12-23 in %TEMP%\oblig-bind-verify2\repo against the 137-case snapshot:
+# with the first 102 bindings baseline was 575 uncovered / 581 block; adding the 62 bindings of section 10
+# gives 513 uncovered / 519 block (62/62 removed, 0 new, no validation error).
+# Section 9 = first 102 bindings (134-case snapshot: 677 -> 575); section 10 = second batch (62: unit 1 + export 61).
+# See rust/OBLIGATIONS-PROPOSAL.md sections 9-10 for evidence, caveats, exclusions and unbound reasons.
 # NOTE: 3 bindings rely on cases added by the recorder after the 125-case snapshot (backtest-short-evaluation,
 # episode-run-steps-too-many, memory-export-legacy-no-state); all three are present in the 134-case snapshot.
 # All obligation ids below were uncovered in that snapshot and are closed by these explicit bindings.
@@ -621,3 +623,376 @@ reason = "export cli.py:114 doctor() 调 model_config()；doctor-env-complete ex
 obligation = "export:src/qagent/agent.py#run_research"
 cases = ["cli:ask-fixture"]
 reason = "export cli.py:324 ask 分支调 run_research(args.question, store, ...)；ask-fixture exit 0。"
+
+# ===== second batch (2026-12-23; 137-case snapshot; section 10) =====
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/trajectory.py#_text:raise ValueError(f\"{label}: expected nonempty text up to {li"
+cases = ["unit:rust/trajectory:173", "unit:rust/trajectory:174", "unit:rust/trajectory:178", "unit:rust/trajectory:338"]
+reason = "trajectory.py `_text` 的 raise 文案 `{label}: expected nonempty text up to {limit} characters`；4 条录制行均为 fn=validate_decision、error 文本完全匹配：L173=ValueError: hypothesis: expected nonempty text up to 1000 characters；L174=ValueError: management.what_changed: expected nonempty text up to 1500 characters；L178=ValueError: risk_plan.invalidation: expected nonempty text up to 1000 characters；L338=ValueError: metric_refs: expected nonempty text up to 160 characters。validate_decision 在 trajectory.py 内调用 _text（同模块调用链），逐行核对通过。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/cli.py#doctor"
+cases = ["cli:doctor-env-complete"]
+reason = "export 由 CLI 调用链行使：cli.py:212 `if args.command == 'doctor': return doctor(args.online)`；doctor-env-complete exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/cli.py#main"
+cases = ["cli:doctor-env-complete"]
+reason = "export 由 CLI 调用链行使：cli.py:199 `def main(argv=None)` 为 CLI 入口（__main__.py 调 main()）；doctor-env-complete 正常执行 main→doctor，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/cli.py#parser"
+cases = ["cli:doctor-env-complete"]
+reason = "export 由 CLI 调用链行使：cli.py:221 `args = parser().parse_args(argv)`；doctor-env-complete 经 parser() 解析 `doctor`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/cli.py#output"
+cases = ["cli:doctor-env-complete"]
+reason = "export 由 CLI 调用链行使：cli.py:116/126 doctor() 调 output(...) 打印配置与在线探测结果；doctor-env-complete exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/cli.py#write_report"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:193 `_direct_plan` 调 write_report(home, result)；plan-rebalance-fixture 走 allocation/plan/review 分支，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#clean"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:192 `store.finish_run(run_id, clean(result), status=status)`；plan-rebalance-fixture 经 _direct_plan，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#backtest_report"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:432 `write_report(home, {... 'report': backtest_report(result)})`；backtest-default-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#client_from_env"
+cases = ["cli:doctor-online-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:121 doctor(online=True) 调 `client_from_env()`；doctor-online-fixture 为 `doctor --online`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#probe_tools"
+cases = ["cli:doctor-online-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:124 doctor(online=True) 调 `probe_tools(client, config['model'])`；doctor-online-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#dispatch"
+cases = ["cli:paper-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:908 run_research 在 paper_mode 工具调用时 `payload = dispatch(name, arguments, store, run_id, ..., paper_context=paper_context)`；paper-run-fixture 模型调 paper_observe/paper_step，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#validate"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:902 episode 工具分支对每组参数 `validate(arguments, schema)`；episode-run-fixture 模型调 episode_observe/search/analyze/decide，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#add_sources"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:913-915 `if name in (..., 'episode_search'): payload = add_sources(...)`；episode-run-fixture 模型调 episode_search，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#model_tool_payload"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:946 每个工具结果 `summary = encoded(model_tool_payload(name, payload))`；episode-run-fixture 有工具结果，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#render_paper_report"
+cases = ["cli:paper-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:981-982 `elif paper_mode: report = render_paper_report(answer, paper_steps, sources, failures)`；paper-run-fixture paper_mode 且有 paper_observe/paper_step 步骤，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#streamed_message"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:848 每轮 `message = streamed_message(client, model, messages, emit, cancelled, tools=available_tools)`；ask-fixture 输出 `[请求 1]`/模型推理，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#stream_preview"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:416/426 streamed_message 对内容/推理调 `stream_preview(...)`（含末尾无条件 emit）；ask-fixture 显示模型推理片段，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#render_report"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:985 `... if action_mode else render_report(question, answer, sources, failures, experiments, pending_memories)`；ask-fixture 问题为能力询问，route_intent 返回 general（agent.py:379-380），action_mode=False → render_report；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#parse_sections"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：render_report 内 agent.py:485 `answer = json.dumps(parse_sections(answer, failures) or {}, ...)`；ask-fixture 走 render_report，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#framework_core"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:771 `business_core = '' if simulation_mode else framework_core()`；ask-fixture 非 simulation_mode，输出 `商业方法 1068 字符`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#encoded"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:761 `emit('request', {... len(encoded(compact_input(working, overflow))) ...})`；ask-fixture 输出 `[请求 1]`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#route_intent"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:677 `intent = route_intent(question)`（run_research 入口无条件调用）；ask-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.close"
+cases = ["cli:runs-list-empty"]
+reason = "export 由 CLI 调用链行使：cli.py:445-446 `finally: if store is not None: store.close()`；runs-list-empty 创建 store 并正常退出，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.create_run"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:427 `run_id = store.create_run('momentum_rotation', kind='backtest')`；backtest-default-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.finish_run"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:431 `store.finish_run(run_id, clean(result), status='completed')`；backtest-default-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.get_run"
+cases = ["cli:runs-show-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:424 `output(... else store.get_run(args.id))`；runs-show-seeded-fixture 为 `runs show run-mem-valid`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.list_runs"
+cases = ["cli:runs-list-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:424 `store.list_runs()` for runs list；runs-list-seeded-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.event"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:944 每个模型工具调用后 `store.event(run_id, 'tool', clean({...}))`；episode-run-fixture 有工具调用，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_approve"
+cases = ["cli:memory-approve-missing"]
+reason = "export 由 CLI 调用链行使：cli.py:422 `result = getattr(store, f'memory_{action}')(args.id)`（approve）；memory-approve-missing exit 1 且 stderr=`错误: 记忆不存在`，证明到达 memory_approve。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_delete"
+cases = ["cli:memory-delete-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:422 `getattr(store, 'memory_delete')(args.id)`；memory-delete-seeded-fixture 为 `memory delete mem-02`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_list"
+cases = ["cli:memory-list-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:407 `result = store.memory_list(status=...)`；memory-list-seeded-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.save_snapshot"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：backtest.py:111 `snapshot_id = store.save_snapshot(payload)`；backtest-default-fixture 跑 run_backtest 成功，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.record_experiment"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：backtest.py:144/148 `store.record_experiment(run_id, params, snapshot_id, result)`；backtest-default-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_calendar"
+cases = ["cli:episode-create-fixture"]
+reason = "export 由 CLI 调用链行使：episode.py:220 `days = validate_calendar(get_calendar() if calendar is None else calendar)`；cli.py:242 episode create 调 create_episode，episode-create-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_history"
+cases = ["cli:episode-create-fixture"]
+reason = "export 由 CLI 调用链行使：episode.py:232 `provider = get_history` 且后续按 source=fetch 取行情；episode-create-fixture（--source akshare）exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_etf_allocation"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "export 由 CLI 调用链行使：planning.py:214 `allocation = data.get_etf_allocation(now=now)`（plan_rebalance）；cli.py:296/189 allocation/plan 调 plan_rebalance，plan-rebalance-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_quotes"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "export 由 CLI 调用链行使：planning.py:224 `quotes = data.get_quotes(symbols)`（plan_rebalance 内，portfolio 有持仓时）；plan-rebalance-fixture 带 --position 且 exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#format_quotes_for_llm"
+cases = ["cli:plan-rebalance-fixture"]
+reason = "export 由 CLI 调用链行使：data.py:239 get_quotes 成功返回 `format_quotes_for_llm(...)`；plan-rebalance-fixture 读取持仓报价并 exit 0（若取价失败状态会 partial/exit1）。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#observe_episode"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：episode_runner.py:32/52 `observe_episode(store.home, episode_id)`；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#search_episode_evidence"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:143 dispatch_episode 处理 episode_search 调 `episode.search_episode_evidence`；episode-run-fixture 模型调用 episode_search，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#analyze_episode"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:149 dispatch_episode 处理 episode_analyze 调 `episode.analyze_episode`；episode-run-fixture 模型调用 episode_analyze，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#decide_episode"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:178 dispatch_episode 处理 episode_decide 调 `episode.decide_episode`；episode-run-fixture 模型调用 episode_decide，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#review_episode"
+cases = ["cli:episode-run-review-success"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:187 处理 episode_submit_review 调 `episode.review_episode(home, episode_id)`；episode-run-review-success 模型调用 episode_submit_review，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#save_episode_review"
+cases = ["cli:episode-run-review-success"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:195 `episode.save_episode_review(...)`；episode-run-review-success 有 episode_submit_review，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#attach_episode_audit"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:244-248 finalize_context 对每步 `attach_episode_audit(...)`；agent.py:970-971 episode_context 收尾调 finalize_context；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#make_context"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:700-701 `from .episode_runtime import make_context; episode_context = make_context(store, episode_session_id)`；episode-run-fixture 传 episode_session_id，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#episode_tools"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:689-690 `available_tools = episode_tools(definition)`（episode_mode）；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#initial_messages"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:814-815 `messages = initial_messages(episode_context, question, encoded)`；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#dispatch_episode"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:905-906 episode 工具分支 `payload = dispatch_episode(episode_context, name, arguments)`；episode-run-fixture 有工具调用，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#record_tool"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:940-941 `record_tool(episode_context, tool.id, name, ...)` 每个工具调用；episode-run-fixture 有工具调用，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#finalize_context"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:970-971 `if episode_context is not None: finalize_context(episode_context)`；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#render_run"
+cases = ["cli:episode-run-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:979-980 `if episode_mode: report = render_run(episode_context, answer, failures)`；episode-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runtime.py#review_projection"
+cases = ["cli:episode-run-review-success"]
+reason = "export 由 CLI 调用链行使：episode_runtime.py:188 `projected = review_projection(episode.episode_trajectory(...), payload)`；episode-run-review-success 调 episode_submit_review，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#export_memory"
+cases = ["cli:memory-export-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:418-419 `from .memory import export_memory; result = export_memory(store, args.id)`；memory-export-seeded-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#render_memory"
+cases = ["cli:memory-export-seeded-fixture"]
+reason = "export 由 CLI 调用链行使：memory.py:259 export_memory 内 `_atomic_write(paths['text'], render_memory(working))`；memory-export-seeded-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#empty_memory"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:683 run_research 入口 `working = empty_memory(run_id, parent_run_id)`；ask-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#prepare_memory"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:736 `working, overflow = prepare_memory(...)`；ask-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#compact_input"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:761 emit request 时 `compact_input(working, overflow)`；ask-fixture 输出 `[请求 1]`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/memory.py#finalize_memory"
+cases = ["cli:ask-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:988 `working = finalize_memory(working, run_id, question, report, status)`；ask-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper_runner.py#run_session"
+cases = ["cli:paper-run-fixture"]
+reason = "export 由 CLI 调用链行使：cli.py:292-293 `from .paper_runner import run_session; result = run_session(store, args.id, steps=args.steps)`；paper-run-fixture exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper_data.py#get_tencent_history"
+cases = ["cli:paper-create-options-fixture"]
+reason = "export 由 CLI 调用链行使：paper.py:212-213 `from .paper_data import get_tencent_history; provider = get_tencent_history`（--source tencent）；paper-create-options-fixture 为 `paper create ... --source tencent`，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#experiment_summary"
+cases = ["cli:backtest-default-fixture"]
+reason = "export 由 CLI 调用链行使：agent.py:361-364 backtest_report() 内 \u001bxperiment_summary(result)；cli.py:432 backtest-default-fixture 调 backtest_report(result)，exit 0。"
