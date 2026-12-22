@@ -199,6 +199,19 @@ def _direct_plan(args, store, home):
 
 
 def main(argv=None):
+    # Redirected Windows consoles default to the ANSI code page (cp1252 on CI and
+    # some shells), which cannot encode the Chinese help/error text. The npm launcher
+    # already runs Python in UTF-8 mode; make direct console-script invocations
+    # ("uv run qagent --help") behave the same without touching StringIO test captures.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if (getattr(stream, "encoding", "") or "").lower().replace("-", "") != "utf8":
+                reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
     # Like Reasonix, a bare executable opens the interactive session. Explicit
     # subcommands remain available for scripts and automation.
     if argv is None:
