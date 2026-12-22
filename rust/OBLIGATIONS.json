@@ -44,8 +44,8 @@
     {
       "family": "env",
       "completeness": "partial",
-      "count": 14,
-      "reason": "21 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "count": 15,
+      "reason": "22 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface",
         "os",
@@ -2955,7 +2955,7 @@
       "id": "env:QAGENT_APP_FIXTURE",
       "family": "env",
       "name": "QAGENT_APP_FIXTURE",
-      "site": "scripts/record_original.py:244",
+      "site": "scripts/record_original.py:258",
       "unit": "scripts/",
       "detail": null
     },
@@ -2980,6 +2980,14 @@
       "family": "env",
       "name": "QAGENT_HOME",
       "site": "scripts/check_expert_paper.py:167",
+      "unit": "scripts/",
+      "detail": null
+    },
+    {
+      "id": "env:QAGENT_KNOWLEDGE_DIR",
+      "family": "env",
+      "name": "QAGENT_KNOWLEDGE_DIR",
+      "site": "scripts/record_original.py:192",
       "unit": "scripts/",
       "detail": null
     },
@@ -3043,7 +3051,7 @@
       "id": "error:scripts/record_original.py#(module):raise SystemExit(_run())",
       "family": "error-path",
       "name": "(module)",
-      "site": "scripts/record_original.py:253",
+      "site": "scripts/record_original.py:267",
       "unit": "scripts/",
       "detail": "raise SystemExit(_run())"
     },
@@ -6223,6 +6231,11 @@
       "family": "env",
       "site": "scripts/package-rust.ps1:1",
       "reason": "2 PowerShell files are not read by the Python scan (scripts/package-rust.ps1, scripts/replay-app-cases.ps1)"
+    },
+    {
+      "family": "env",
+      "site": "scripts/record_original.py:196",
+      "reason": "a path is expanded with expanduser; whether it reads the home directory variable is not known"
     },
     {
       "family": "env",

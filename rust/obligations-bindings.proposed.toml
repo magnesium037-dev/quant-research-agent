@@ -1,17 +1,15 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Third batch verified 2026-12-23 in %TEMP%\oblig-bind-verify3\repo against the 146-case snapshot:
-# with the first 164 bindings baseline was 513 uncovered / 519 block; adding 7 error bindings of section 11
-# gives 506 uncovered / 512 block (7/7 removed, 0 new, no validation error). Total binds = 171.
-# Section 9 = first 102 (134-case: 677 -> 575); section 10 = second batch 62 (137-case: 575 -> 513);
-# section 11 = third batch 7 error bindings (146-case: 513 -> 506). See OBLIGATIONS-PROPOSAL.md sections 9-11.
-# NOTE: 3 bindings rely on cases added by the recorder after the 125-case snapshot (backtest-short-evaluation,
-# episode-run-steps-too-many, memory-export-legacy-no-state); all three are present in the 134-case snapshot.
-# All obligation ids below were uncovered in that snapshot and are closed by these explicit bindings.
-# Apply only after user review and a fresh `obligations --evidence --write`; then copy this file to
-# rust/obligations-bindings.toml and run `obligations --check --json`.
-# Schema (verified): only [[bind]] tables with obligation / cases / reason; cases may be cli:<app-case>
-# (including failed/exit!=0 cases when proven to reach the raise) or unit:rust/<crate>:<1-based cases.jsonl line>.
+# Fifth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify5\repo against the 170-case snapshot:
+# with the first 176 bindings baseline was 502 uncovered / 508 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 12 expert error bindings of section 13 gives 490 uncovered / 496 block
+# (12/12 removed, 0 new, no validation error). Total binds = 188.
+# Sections: 9 = first 102 (134-case: 677 -> 575); 10 = second 62 (137-case: 575 -> 513); 11 = third 7 (146-case: 513 -> 506);
+# 12 = fourth 5 + 2 strengthened (158-case: 506 -> 501); 13 = fifth 12 expert error (170-case: 502 -> 490).
+# See rust/OBLIGATIONS-PROPOSAL.md sections 9-13 for evidence, caveats, exclusions and unbound reasons.
+# LEDGER: 744 entries; real current check 678 uncovered / 684 block (env drift env:QAGENT_KNOWLEDGE_DIR included);
+# with these 188 bindings real is 490 uncovered / 496 block. Re-run --evidence --write before applying.
 
+# ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
 # kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#--no-thinking"
@@ -471,8 +469,8 @@ reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/planning.py#_number:raise ValueError(f\"{label} 必须是有限的非负数，且不超过 {maximum:g}\")"
-cases = ["cli:ask-invalid-portfolio-cash"]
-reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，stderr=`错误: cash 必须是有限的非负数，且不超过 1e+10`；确证到达该 raise。cli.py:300 ask --portfolio → parse_portfolio 校验 cash。"
+cases = ["cli:ask-invalid-portfolio-cash", "cli:ask-invalid-portfolio-fee-bps"]
+reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，stderr=`错误: cash 必须是有限的非负数，且不超过 1e+10`；确证到达该 raise。cli.py:300 ask --portfolio → parse_portfolio 校验 cash。；补充新 case cli:ask-invalid-portfolio-fee-bps：argv=`ask 调仓 --portfolio {\"cash\":10000,\"positions\":[],\"fee_bps\":1001}`，exit 1，stderr=`错误: fee_bps 必须是有限的非负数，且不超过 1000`；planning._number(label='fee_bps', maximum=1000) 同一 raise 模板，cli.py:300→planning.py:17/validate_portfolio。"
 
 # kind: error
 [[bind]]
@@ -501,8 +499,8 @@ reason = "argv=['runs', 'show', 'nonexistent']，exit 1，stderr=`错误: 运行
 # kind: unit
 [[bind]]
 obligation = "error:src/qagent/planning.py#validate_portfolio:raise ValueError(\"as_of 须为带时区的 ISO 时间\") from None"
-cases = ["unit:rust/planning:254"]
-reason = "`rust/planning/cases.jsonl` 共 447 行；第 254 行 fn=validate_portfolio，error=`ValueError: as_of 须为带时区的 ISO 时间`；消息匹配 obligations 的 raise 文本（validate_portfolio:raise ValueError(\"as_of），行号/内容均为当前录制。"
+cases = ["unit:rust/planning:254", "cli:ask-invalid-portfolio-asof-naive"]
+reason = "`rust/planning/cases.jsonl` 共 447 行；第 254 行 fn=validate_portfolio，error=`ValueError: as_of 须为带时区的 ISO 时间`；消息匹配 obligations 的 raise 文本（validate_portfolio:raise ValueError(\"as_of），行号/内容均为当前录制。；补充新 case cli:ask-invalid-portfolio-asof-naive：argv=`ask 调仓 --portfolio {\"cash\":10000,...,\"as_of\":\"2026-04-27T10:00:00\"}`，exit 1，stderr=`错误: as_of 须为带时区的 ISO 时间`；cli.py:300 parse_portfolio→planning.validate_portfolio，planning.py:48 raise。"
 
 # kind: unit
 [[bind]]
@@ -624,7 +622,7 @@ obligation = "export:src/qagent/agent.py#run_research"
 cases = ["cli:ask-fixture"]
 reason = "export cli.py:324 ask 分支调 run_research(args.question, store, ...)；ask-fixture exit 0。"
 
-# ===== second batch (2026-12-23; 137-case snapshot; section 10) =====
+# ===== second batch (137-case snapshot; +62 = unit 1 + export 61; 575 -> 513) =====
 # kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_text:raise ValueError(f\"{label}: expected nonempty text up to {li"
@@ -997,7 +995,7 @@ obligation = "export:src/qagent/agent.py#experiment_summary"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:361-364 backtest_report() 内 \u001bxperiment_summary(result)；cli.py:432 backtest-default-fixture 调 backtest_report(result)，exit 0。"
 
-# ===== third batch (2026-12-23; 146-case snapshot; section 11) =====
+# ===== third batch (146-case snapshot; +7 error bindings; 513 -> 506) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"首次买入须交叉核查至少两个已实际读取的来源\")"
@@ -1039,3 +1037,107 @@ reason = "cli:episode-create-insufficient-warmup（exit 1）stderr 含 `Insuffic
 obligation = "error:src/qagent/data.py#_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data"
 cases = ["cli:paper-create-calendar-error"]
 reason = "cli:paper-create-calendar-error（exit 1）stderr 含 `AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available`；data.py:55 `_call` 在提供方抛 ConnectionError 时 `raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")`；调用链 paper.py:191 `validate_calendar(get_calendar())` → data.py:416 get_calendar → data.py:31 `_call('tool_trade_date_hist_sina')`；该 case stderr 完全匹配；exit 1，CLI 直接呈现。"
+
+# ===== fourth batch (158-case snapshot; +5 error bindings; 506 -> 501; 2 existing bindings strengthened) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Invalid OHLC range\")"
+cases = ["cli:backtest-history-illegal-ohlc"]
+reason = "第三批后新增负向 case：cli:backtest-history-illegal-ohlc（exit 1，stderr 含 `Invalid OHLC range`）；data.py:408 `raise ValueError(\"Invalid OHLC range\")`；backtest.py:102 `get_history(...)` 读取行情→data.py validate（该 case stderr=`错误: Invalid OHLC range`，.effects 也有同文案）；未绑 strategy.validate_frame（本 case 并未到 `validate_frame`，lead 已指出该错误分支实际属于 data.get_history）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/strategy.py#validate_frame:raise ValueError(f\"{symbol}: missing or unexpected trading d"
+cases = ["cli:backtest-history-missing"]
+reason = "第三批后新增负向 case：cli:backtest-history-missing（exit 1，stderr 含 `missing or unexpected trading dates / insufficient warmup`）；strategy.py:77 `raise ValueError(f\"{symbol}: missing or unexpected trading dates / insufficient warmup\")`；backtest.py:102 get_history→:104 `_validate_frame(frame, expected, symbol)`（import 自 strategy.validate_frame）；该 case stderr=`错误: 510300: missing or unexpected trading dates / insufficient warmup`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Provider returned dates outside requested "
+cases = ["cli:backtest-history-out-of-range"]
+reason = "第三批后新增负向 case：cli:backtest-history-out-of-range（exit 1，stderr 含 `Provider returned dates outside requested range`）；data.py:410 `raise ValueError(\"Provider returned dates outside requested range\")`；backtest.py:102 get_history→data.py（该 case stderr 完全匹配；.effects 同文案）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Nonpositive, zero-volume, or nonfinite his"
+cases = ["cli:backtest-history-zero-volume"]
+reason = "第三批后新增负向 case：cli:backtest-history-zero-volume（exit 1，stderr 含 `Nonpositive, zero-volume, or nonfinite history`）；data.py:405 `raise ValueError(\"Nonpositive, zero-volume, or nonfinite history\")`；backtest.py:102 get_history→data.py（该 case stderr 完全匹配）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: unknown or missing properties\")"
+cases = ["cli:episode-run-missing-decision-fields", "cli:episode-run-review-missing-fields"]
+reason = "第三批后新增负向 case：cli:episode-run-missing-decision-fields / episode-run-review-missing-fields（exit 1，effects/DB events 含 `unknown or missing properties`）；agent.py:181 `raise ValueError(f\"{path}: unknown or missing properties\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`；两个 case 的 .effects DB events（episode_decide / episode_submit_review）result.error 分别为 `arguments.decision: unknown or missing properties`、`arguments.review: unknown or missing properties`，path 由 validate 拼接；工具 error 非 stderr；未误配 trajectory.validate_decision（带 `arguments.` 前缀即 agent JSON-schema 校验层，§9.2.3 同类排除规则）"
+
+# ===== fifth batch (170-case snapshot; +12 expert error bindings from ask-knowledge-* cases; 502 -> 490) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料不是有效 UTF-8 JSON\") from exc"
+cases = ["cli:ask-knowledge-bad-json"]
+reason = "cli:ask-knowledge-bad-json（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料不是有效 UTF-8 JSON`；.effects tool event 含 `研究资料不是有效 UTF-8 JSON`）；触发输入：historical_cases.json 仅 41 字节、是截断 JSON（`{\"schema_version\": 1, \"source_records\": [`），JSON/UTF-8 解析失败；expert.py:25 `raise ValueError(\"研究资料不是有效 UTF-8 JSON\") from exc`（`_read_json` 读取 CASES_PATH；QAGENT_KNOWLEDGE_DIR seam 将 CASES_PATH 指向 .in/knowledge/historical_cases.json）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料版本无效\")"
+cases = ["cli:ask-knowledge-bad-version"]
+reason = "cli:ask-knowledge-bad-version（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料版本无效`；.effects tool event 含 `研究资料版本无效`）；触发输入：historical_cases.json 的 `schema_version=2`（期望 1）；expert.py:27 `raise ValueError(\"研究资料版本无效\")`（schema_version 校验，`_read_json`）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料超过大小上限\")"
+cases = ["cli:ask-knowledge-too-large"]
+reason = "cli:ask-knowledge-too-large（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料超过大小上限`；.effects tool event 含 `研究资料超过大小上限`）；触发输入：historical_cases.json 为 2,000,001 字节（全 `a`，> MAX_FILE_BYTES）；因大小检查先于 JSON 解析，仅触发本 raise，不绑 bad-json；expert.py:21 `raise ValueError(\"研究资料超过大小上限\")`（`_read_json` 在解码/解析前先查文件大小）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源 ID 重复\")"
+cases = ["cli:ask-knowledge-duplicate-source-id"]
+reason = "cli:ask-knowledge-duplicate-source-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 来源 ID 重复`；.effects tool event 含 `来源 ID 重复`）；触发输入：source_records=[S1,S1]（重复 id）；expert.py:96 `raise ValueError(\"来源 ID 重复\")`（`_sources` 遍历 source_records，重复 id 即抛）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_url:raise ValueError(\"研究资料 URL 无效\")~2"
+cases = ["cli:ask-knowledge-source-url-invalid"]
+reason = "cli:ask-knowledge-source-url-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料 URL 无效`；.effects tool event 含 `研究资料 URL 无效`）；触发输入：source_records[0].url=`ftp://example.test/s1`（字符串且 ≤2000，但 scheme=ftp 非 http/https，命中第二分支）；expert.py:68 的第二个 `raise ValueError(\"研究资料 URL 无效\")`（obligation 后缀 `~2`）：`_sources` 第 97 行 `_url(row.get(\"url\"))`；`_url` 第 64 行先过 `isinstance/len<=2000`，随后第 66-68 行校验 scheme/hostname/凭据；未绑第 65 行第一个同名 raise"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例 ID 重复\")"
+cases = ["cli:ask-knowledge-duplicate-case-id"]
+reason = "cli:ask-knowledge-duplicate-case-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 ID 重复`；.effects tool event 含 `案例 ID 重复`）；触发输入：cases=[CASE-1, CASE-1]（重复 id）；expert.py:176 `raise ValueError(\"案例 ID 重复\")`（get_historical_cases 遍历 cases 去重）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例 provenance 无效\")"
+cases = ["cli:ask-knowledge-provenance-invalid"]
+reason = "cli:ask-knowledge-provenance-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 provenance 无效`；.effects tool event 含 `案例 provenance 无效`）；触发输入：cases[0].provenance=`bad`（字符串而非对象）；expert.py:181 `raise ValueError(\"案例 provenance 无效\")`（get_historical_cases 校验 provenance 须为对象）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例证据数量无效\")"
+cases = ["cli:ask-knowledge-evidence-count-invalid"]
+reason = "cli:ask-knowledge-evidence-count-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例证据数量无效`；.effects tool event 含 `案例证据数量无效`）；触发输入：cases[0].evidence=[]（长度 0，不在 1..20）；expert.py:190-191 `if not isinstance(raw_evidence, list) or not 1 <= len(raw_evidence) <= 20: raise ValueError(\"案例证据数量无效\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"案例引用了未登记来源\")"
+cases = ["cli:ask-knowledge-unregistered-source"]
+reason = "cli:ask-knowledge-unregistered-source（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例引用了未登记来源`；.effects tool event 含 `案例引用了未登记来源`）；触发输入：evidence[0].source_id=`S2`，但 source_records 只有 `S1`；expert.py:107 `raise ValueError(\"案例引用了未登记来源\")`（`_evidence` 校验 source_id 必须在 source_records）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据时间精度无效\")"
+cases = ["cli:ask-knowledge-evidence-precision-invalid"]
+reason = "cli:ask-knowledge-evidence-precision-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 证据时间精度无效`；.effects tool event 含 `证据时间精度无效`）；触发输入：evidence[0].published_at_precision=`hour`（不在允许精度集合）；expert.py:115 `raise ValueError(\"证据时间精度无效\")`（`_evidence` 校验 published_at_precision）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"须含时区\")"
+cases = ["cli:ask-knowledge-decision-time-naive"]
+reason = "cli:ask-knowledge-decision-time-naive（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间须含时区`；.effects tool event 含 `案例决策时间须含时区`）；触发输入：cases[0].decision_at=`2026-04-24T00:00:00`（无时区偏移）；不绑两条 `_time:...无效`（未触发）；expert.py:178 `decision_at = _time(row.get(\"decision_at\"), \"案例决策时间\")`，`_time` 第 41 行对 naive 时间 `raise ValueError(label + \"须含时区\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例标的无效\")"
+cases = ["cli:ask-knowledge-symbols-invalid"]
+reason = "cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError(\"案例标的无效\")`（get_historical_cases 校验 symbols 须为非空列表/合法代码）"

@@ -1428,3 +1428,89 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 风险：recorder 仍可能加 case（本轮 146；本次 `--evidence --write` 时 137→146）；任何新增 case/绑定/waive 都可能改变 attested 指纹或使旧绑定变为已 matched；`episode-run-*` 的 tool error 依赖 `.effects` DB events（不是 stderr），重录格式变化需重核；export 为静态调用链证明；真实仓库无 active decisions，未执行任何 waive/attest。
 
 （第二次模拟的 39 组 waive exact id 与第一次 §附录 A 相同，仍为 248 个 id；本次同样零跳过/零拒绝，ADRs 009–047 + 048–053。）
+
+## 第三次全批准模拟（2026-12-23；158 cases；176 bindings；第四批后）
+
+仅在 `%TEMP%\oblig-full-sim3\repo`（158-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest。本次沿用 §1–§5 的 248 条 waive + 6 family attest（未改），把第四批 5 条新 error bindings（+2 条强化既有 binding）纳入（171→176）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库（含新增 env 漂移） |
+| 副本 baseline（176 bindings，未 waive） | **502** | 6 | **508** | 0 | 0 | 含漂移 env:QAGENT_KNOWLEDGE_DIR；158-case 无漂移时为 501/507 |
+| ① 248 条 waive 后 | **254** | 6 | **260** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **254** | **0** | **254** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 254**（error-path **238** / export **15** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `258?` → 实际 `254 block app lift`。CLI 无 `clear` 字段；按 blocking 非空判断 clear=false。
+- 账目：**744 = matched 66 + bound 176 + waived 248 + uncovered 254**。
+- 相对第二次模拟（146 快照、171 bindings、最终 258）：**258 → 254（−4）** = 第四批 −5 bindings + 新 env 漂移 +1；若用户批准把新 `env:QAGENT_KNOWLEDGE_DIR` 加入 out-of-scope waive，则最终 **253**（−5）；预计的“约 245”未达到，原因是 12 个新 case 中只有 5 条对应此前 uncovered 的 obligation（portfolio 4 条已被旧绑定/已 matched 覆盖；episode reduce/sell 已 matched），其余为强化/无需新增。
+### 执行命令与结果
+
+```powershell
+# 1) 副本激活 176 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim3\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim3\repo" --check --json   # 502 uncovered + 6 = 508 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim3\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim3\repo"
+& $ra obligations "%TEMP%\oblig-full-sim3\repo" --check --json   # exit 1；254 / 0 / 254；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → 均 exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（502 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 对 176 bindings 后的 blocking（502）求交：**全部仍 blocking → skipped 0**；39 组 exit 0、被拒 0；ADRs 009–047。
+- **attest**：6/6 exit 0（ADRs 048–053）；state listed/unlisted 同 §9（export 266/2、command 23/14、flag 66/14、route 0/8、env 14/21、error-path 374/2）；无 fingerprint 错误。
+- **注意**：本副本中 `env:QAGENT_KNOWLEDGE_DIR` 未被 waive（不在用户已审阅的 §1 list），故留 1 条；它来自 `scripts/record_original.py:192`（录制 harness，out-of-scope 候选），建议用户批准后按 §1 同方式追加 waiver（需重跑 check；不影响其余决定的合法性）。
+### 最终仍 blocking 的 254 条（分组）
+
+- error-path（238）：`src/qagent/episode.py` 62、`src/qagent/agent.py` 34、`src/qagent/expert.py` 26、`src/qagent/paper.py` 22、`src/qagent/materials.py` 21、`src/qagent/data.py` 20、`src/qagent/store.py` 15、`src/qagent/episode_runtime.py` 9、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/cli.py` 5、`src/qagent/planning.py` 5、`src/qagent/memory.py` 3、`src/qagent/backtest.py` 2、`src/qagent/paper_runner.py` 1。
+- export（15）：`src/qagent/agent.py` 5、`src/qagent/data.py` 4、`src/qagent/memory.py` 2、`src/qagent/store.py` 2、`src/qagent/episode.py` 1、`src/qagent/materials.py` 1。
+- env（1）：`ENV` 1。
+- export 15 清单同 §10.5（agent 5、data 4、store 2、memory 2、materials 1、episode 1）；error 238 减少自 243（第四批新增 error 绑定 5 条：agent.validate unknown-properties 同时关 2 个 case 的同一 obligation；data.get_history 3 条；strategy.validate_frame 1 条），剩余主因仍是 expert 26 无可匹配 unit 文案、其余未录负向输入/内部候选未纳入 36、以及 export 15 的 case 缺口/内部项。
+### 结论与建议
+
+- 若用户批准当前 176 bindings + 248 waive + 6 attest：真实 684 block → **254 block**（254 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 254 = error 238 + export 15 + env 1。若同时批准新 env 的 out-of-scope waive → **253**；再关闭 export 15 与 error 238 才能到 0。
+- 下一步优先：① 批准 `env:QAGENT_KNOWLEDGE_DIR` waive（1 条，录制脚本项）；② 补 expert knowledge fixture 触发 26 条 error；③ 录剩余负向输入（episode/paper/agent/data/materials/store）；④ 对 export 15：补 overflow/tool_call/action_mode/memory_reject case 或 waive `get_snapshot`/`set_episode_opportunity`，并决定 `definition`/`text_schema` 是否接受 import 期证明；⑤ 每次 ledger 变更后刷新 evidence/check，attest 放最后。
+- 风险：recorder 仍可能加 case/源码；`episode-run-*` tool error 在 `.effects` DB events（非 stderr）；export 为静态调用链证明；unit 行号随 cases.jsonl 变化；attest 指纹随 ledger 变化；真实仓库无 active decisions，未执行任何 waive/attest。
+## 第四次全批准模拟（2026-12-23；170 cases；188 bindings；第五批后）
+
+仅在 `%TEMP%\oblig-full-sim4\repo`（170-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest。沿用 §1–§5 的 248 条 waive + 6 family attest，纳入第五批 12 条 expert bindings（176→188）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（188 bindings，未 waive） | **490** | 6 | **496** | 0 | 0 | 含 env 漂移；env 9 中 QAGENT_KNOWLEDGE_DIR 留待 waiver |
+| ① 248 条 waive 后 | **242** | 6 | **248** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **242** | **0** | **242** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 242**（error-path **226** / export **15** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 242 block app lift`。CLI 无 `clear` 字段；按 blocking 非空判断 clear=false。
+- 账目：**744 = matched 66 + bound 188 + waived 248 + uncovered 242**。
+- 相对第三次模拟（158 快照、176 bindings、最终 254）：**254 → 242（−12）** = 第五批 12 条 expert bindings；若用户批准 `env:QAGENT_KNOWLEDGE_DIR` 的 out-of-scope waiver，则最终 **241**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本激活 188 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim4\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim4\repo" --check --json   # 490 uncovered + 6 = 496 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim4\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim4\repo"
+& $ra obligations "%TEMP%\oblig-full-sim4\repo" --check --json   # exit 1；242 / 0 / 242；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → 均 exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（490 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 188 bindings 后的 blocking（490）求交：**全部仍 blocking → skipped 0**；39 组 exit 0、被拒 0；ADRs 009–047。
+- **attest**：6/6 exit 0（ADRs 048–053）；state listed/unlisted 同前（export 266/2、command 23/14、flag 66/14、route 0/8、env 14/21、error-path 374/2）；无 fingerprint 错误。
+### 最终仍 blocking 的 242 条（分组）
+
+- error-path（226）：`src/qagent/episode.py` 62、`src/qagent/agent.py` 34、`src/qagent/paper.py` 22、`src/qagent/materials.py` 21、`src/qagent/data.py` 20、`src/qagent/store.py` 15、`src/qagent/expert.py` 14、`src/qagent/episode_runtime.py` 9、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/cli.py` 5、`src/qagent/planning.py` 5、`src/qagent/memory.py` 3、`src/qagent/backtest.py` 2、`src/qagent/paper_runner.py` 1。
+- export（15）：`src/qagent/agent.py` 5、`src/qagent/data.py` 4、`src/qagent/memory.py` 2、`src/qagent/store.py` 2、`src/qagent/episode.py` 1、`src/qagent/materials.py` 1。
+- env（1）：`ENV` 1。
+- error 226 中 expert 14 条：`证据与来源 URL 不一致`、`证据与来源发布时间不一致`、`证据记录无效`、`案例或来源 ID 无效`、`来源记录数量无效`、`来源记录无效`×2、`研究资料文本无效`、`研究资料列表无效`、`_time label+无效`×2、`_url 第一个`、`案例数量无效`、`案例记录无效`（未触发分支/重复 raise；不绑）。export 15 同 §10.5；env 1=`env:QAGENT_KNOWLEDGE_DIR`（录制 harness seam；建议按 out-of-scope waive）。
+### 结论与建议
+
+- 若用户批准当前 188 bindings + 248 waive + 6 attest：真实 684 block → **242 block**（242 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 242 = error 226 + export 15 + env 1；另批准 env waiver → **241**。
+- 下一步：① 批准 `env:QAGENT_KNOWLEDGE_DIR` waive（1 条）；② 继续补 expert 14 的 knowledge fixture 输入（注意重复/未触发 raise 的区分）与其余 error 226 的负向输入；③ export 15：补 overflow/tool_call/action_mode/memory_reject case 或对无调用者项/接受 import 期证明做决定；④ 每次 ledger 变化后刷新 evidence/check，attest 放最后。
+- 风险：recorder 仍可能增 case/改 seam；12 条新绑定依赖 `ask-knowledge-*` 的 exit1、stdout 未完成事项/effects tool event 与坏 fixture；`episode-run-*` 工具错误在 `.effects` DB events；export 静态证明；unit 行号脆弱；真实仓库无 active decisions。

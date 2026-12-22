@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 158,
+    "cli_cases": 170,
     "http_cases": 0,
     "units": [
       {
@@ -57,10 +57,10 @@
     },
     {
       "family": "env",
-      "total": 14,
+      "total": 15,
       "matched": 6,
       "declared": 0,
-      "uncovered": 8
+      "uncovered": 9
     },
     {
       "family": "error-path",
@@ -3503,6 +3503,15 @@
         "cli:backtest-default-fixture"
       ],
       "case_count": 44
+    },
+    {
+      "id": "env:QAGENT_KNOWLEDGE_DIR",
+      "family": "env",
+      "state": "uncovered",
+      "cases": [],
+      "case_count": 0,
+      "note": "cli:ask-knowledge-bad-json is not read: it records exit code 1; cli:ask-knowledge-bad-version is not read: it records exit code 1; cli:ask-knowledge-decision-time-naive is not read: it records exit code 1 (and 9 more): bind a case",
+      "candidate": "{\"args\":[],\"env\":{\"QAGENT_KNOWLEDGE_DIR\":\"<value>\"}}"
     },
     {
       "id": "env:TEMP",

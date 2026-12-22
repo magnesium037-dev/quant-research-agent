@@ -187,6 +187,20 @@ def _fixture_patches(fixture):
             self.closed = True
 
     stack = contextlib.ExitStack()
+    # Test seam for the read-only expert knowledge library: the Rust app resolves
+    # `QAGENT_KNOWLEDGE_DIR` itself; the original module keeps its paths as constants.
+    knowledge_raw = os.environ.get("QAGENT_KNOWLEDGE_DIR")
+    if knowledge_raw:
+        from qagent import expert as expert_mod
+
+        knowledge = Path(knowledge_raw).expanduser().resolve()
+        stack.enter_context(patch.object(expert_mod, "KNOWLEDGE", knowledge))
+        stack.enter_context(
+            patch.object(expert_mod, "PROTOCOL_PATH", knowledge / "expert_protocol.json")
+        )
+        stack.enter_context(
+            patch.object(expert_mod, "CASES_PATH", knowledge / "historical_cases.json")
+        )
     stack.enter_context(patch.object(store_mod, "uuid4", next_id))
     stack.enter_context(patch.object(store_mod, "_now", clock))
     stack.enter_context(patch.object(data, "_now", lambda: now.astimezone(timezone.utc)))

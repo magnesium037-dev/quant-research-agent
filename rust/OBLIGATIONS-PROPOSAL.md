@@ -1264,3 +1264,151 @@ TOML 中每条 reason 都写明 case argv、exit code、以及 flag 是否在实
 - 最终 258 分组：error-path 243（episode 62、agent 35、expert 26、data 23、paper 22、materials 21、store 15、episode_runtime 9、paper_data 7、strategy 7、cli 5、planning 5、memory 3、backtest 2、paper_runner 1）；export 15（agent 5：compress_memory/definition/framework_section/render_action_report/text_schema；data 4：get_news/get_research_reports/get_disclosures/screen_etfs；store 2：Store.get_snapshot/Store.memory_reject；memory 2：apply_summary/fallback_summary；materials 1：read_material；episode 1：set_episode_opportunity）。
 - 剩余原因与建议（更新）：① error 243：expert 26 仍无匹配 unit error 文案（需向 knowledge fixtures 增输入或 waive）；新 9 case 已关闭 7 条后，其余仍是“负向 case 未录/unit 文案未触发/internal 未纳入 36”的组合；下一轮优先补 expert fixtures、episode review/decide/data/materials/store 的剩余负向输入，以及对 §4 之外内部 raise 逐条复核。② export 15：`definition`/`text_schema` 可考虑接受 import 期证明；`compress_memory`/`apply_summary`/`fallback_summary` 需 overflow 记忆 case；`get_news` 等需模型调用对应工具；`read_material` 需 chat-file 模型 tool_call；`render_action_report` 需 action_mode 问题；`Store.memory_reject` 需 reject case；`get_snapshot`/`set_episode_opportunity` 无调用者（可 waive）。
 - 风险：recorder 可能继续加 case（本轮 137→146；执行前以最新 evidence 复核；本次 `--evidence --write` 时 146）；工具 error 依赖 `.effects` DB 记录与 agent 捕获行为，若重录导致 `.effects` 格式/事件变更需重核；unit 行号（trajectory 171/173/174/178/338 等）与 CLI case 名/args 变化需复核；attestation 指纹随 ledger 变化，须最后执行；`definition`/`text_schema` import 期、parent command 等仍为审阅边界项。
+## 12. 第四批绑定扩展（2026-12-23；158-case 快照；新增 5 条 + 强化 2 条）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 171 → **176 条**（+5 error bindings；另 2 条既有 binding 增加新 case 引用），proposed，仍未激活；真实仓库无 active bindings/decisions，未 waive/attest，未改源码/case。**真实仓库只更新 proposed + 本文件 + `OBLIGATIONS-APPROVAL-SIMULATION.md`**（诊断 OBLIGATIONS*.json 的刷新已还原，见 12.4）。
+
+### 12.1 12 个新 error case 的逐条归属（含“已绑/已 matched”不重复）
+
+前三批后基线：158-case 快照（未出现后述 env 漂移时）171 bindings = **506 uncovered + 6 family = 512 block**。12 个新 case 全部为 exit 1、error-path；其中 **5 条对应此前 uncovered 的 error obligation（新增绑定）**，**2 条强化既有绑定**，**4 条对应已 matched 的 obligation（无需/不能新增）**，另 1 条（portfolio duplicate 等）细分见下：
+| 组 | 新 case | stderr / effects 证据 | 对应 obligation 与源码 raise | 处理 |
+|---|---|---|---|---|
+| portfolio | `ask-invalid-portfolio-asof-naive` | stderr=`错误: as_of 须为带时区的 ISO 时间` | `planning.validate_portfolio` as_of（planning.py:48；cli.py:300 parse_portfolio） | 已绑（第一批 `unit:rust/planning:254`）→ **强化**：cases 加 `cli:ask-invalid-portfolio-asof-naive` |
+| portfolio | `ask-invalid-portfolio-duplicate-symbol` | stderr=`错误: 持仓代码须为不重复的六位代码` | `planning.validate_portfolio` 重复代码（planning.py:37） | 已 **matched**（不新增；无绑定必要） |
+| portfolio | `ask-invalid-portfolio-fee-bps` | stderr=`错误: fee_bps 必须是有限的非负数，且不超过 1000` | `planning._number`（planning.py:17 模板 `{label} 必须是有限的非负数，且不超过 {maximum:g}`；label=fee_bps, maximum=1000；validate_portfolio 调用） | 已绑（第一批 `cli:ask-invalid-portfolio-cash`）→ **强化**：cases 加 `cli:ask-invalid-portfolio-fee-bps` |
+| portfolio | `ask-invalid-portfolio-too-many-positions` | stderr=`错误: positions 须为最多 20 项的列表；空仓使用 []` | `planning.validate_portfolio` positions 数量（planning.py:30） | 已 **matched**（不新增） |
+| backtest | `backtest-history-illegal-ohlc` | stderr=`错误: Invalid OHLC range`；effects 同文案 | `data.get_history`（data.py:408；backtest.py:102 get_history→校验） | **新增绑定**（未误绑 strategy.validate_frame——该 case 未到 validate_frame） |
+| backtest | `backtest-history-missing` | stderr=`错误: 510300: missing or unexpected trading dates / insufficient warmup` | `strategy.validate_frame`（strategy.py:77；backtest.py:104 `_validate_frame`，import 自 strategy） | **新增绑定**（obligation id 被截断为 `...trading d`，按源码/全文匹配） |
+| backtest | `backtest-history-out-of-range` | stderr=`错误: Provider returned dates outside requested range` | `data.get_history`（data.py:410；backtest.py:102） | **新增绑定** |
+| backtest | `backtest-history-zero-volume` | stderr=`错误: Nonpositive, zero-volume, or nonfinite history` | `data.get_history`（data.py:405；backtest.py:102） | **新增绑定** |
+| episode | `episode-run-missing-decision-fields` | stderr 空；exit 1；`.effects` DB events `episode_decide` result.error=`arguments.decision: unknown or missing properties` | `agent.validate` `{path}: unknown or missing properties`（agent.py:181；agent.py:902 episode 分支先 validate(arguments,schema)） | **新增绑定**（同一 obligation 含 `episode-run-review-missing-fields` 两个 case refs） |
+| episode | `episode-run-review-missing-fields` | `.effects` DB events `episode_submit_review` result.error=`arguments.review: unknown or missing properties` | 同上 `agent.validate`（path=arguments.review） | 同上（并入同一绑定） |
+| episode | `episode-run-reduce-too-much` | `.effects` `episode_decide` error=`target_weight: reduce must be below current weight` | `trajectory.validate_decision` target_weight: reduce（trajectory.py） | 已 **matched**（不新增） |
+| episode | `episode-run-sell-without-position` | `.effects` `episode_decide` error=`action: no position to manage` | `trajectory.validate_decision` action: no position（trajectory.py） | 已 **matched**（不新增） |
+
+**结论：新增 5 条**（不是 12 条）：backtest 4 条（data.get_history×3 + strategy.validate_frame×1）+ episode 1 条（agent.validate unknown properties，2 个 case refs）。portfolio 4 条全部已被旧绑定/已 matched 覆盖；episode reduce/sell 2 条已 matched；故“预计 180+”实际为 176（5 条新增 + 2 条强化）。**未新增 flag/command/export**（新 case 使用的 flag 与 command 已全部绑定；新触达的 export 如 agent.validate、data.get_history、strategy.validate_frame、planning.validate_portfolio 等均已在早批绑定或已 matched，且 `strategy.validate_frame`/`planning.validate_portfolio` 的 error 文案对应 obligation 已 matched 的分支不受影响）。
+
+### 12.2 第四批验证（`%TEMP%\oblig-bind-verify4\repo`，158 cases）
+
+命令：复制 proposed 为 active 后 `rust-anything obligations "%TEMP%\oblig-bind-verify4\repo" --check --json`（副本为 158-case、677-uncovered 快照，未含 12.4 的 env 漂移）。
+| 项目 | 旧 171 bindings | +第四批 5 后 |
+|---|---:|---:|
+| uncovered | **506** | **501** |
+| family blockers | 6 | 6 |
+| block `app lift` | **512** | **507** |
+| validation error | 0 | **0** |
+| removed | — | **5（恰为新 id 集合）** |
+| new uncovered | — | **0** |
+
+- `before−after` 差集 = 5 个新增 obligation id，`after−before` = 0；既有 171 条 + 新增 5 条共 176 条全部被接受；`after` 中无新增 id；`--check` exit 1（仍有剩余）。
+- 强化 2 条既有 binding（`planning.validate_portfolio as_of` cases 加 asof-naive；`planning._number` cases 加 fee-bps）均被接受，不改变差集；这两条旧 obligation 在强化前已绑定/关闭，新增的只是更直接的 CLI 证据。
+
+### 12.3 158-case 全批准模拟（第三次）
+
+在全新副本 `%TEMP%\oblig-full-sim3\repo`（158 cases，171→176 bindings）按顺序执行：176 bindings → 248 waive（39 组，§1–§4）→ 6 family attest：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，含 env 漂移） | 678 | 6 | 684 | 0 | 0 | 未动真实仓库；678/684；744 ledger |
+| 副本 baseline（未加 waive，176 bindings） | **502** | 6 | **508** | 0 | 0 | 含漂移 env:QAGENT_KNOWLEDGE_DIR（原 158 快照为 501/507） |
+| ① 248 条 waive 后 | **254** | 6 | **260** | **248** | 0 | 39 组 exit 0、跳过 0、被拒 0；ADRs 009–047；剩余 error 238 + export 15 + env 1 |
+| ② 6 family attest 后（最终） | **254** | **0** | **254** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 模拟最终 **254 uncovered（error-path 238 + export 15 + env 1）**、family 0、waived 248、attested 6、block 254；`--check` exit 1。**若把漂移新增的 `env:QAGENT_KNOWLEDGE_DIR` 按 out-of-scope 加入 waive（需用户批准；site `scripts/record_original.py:192`）则为 253**；预计的“约 245”未达到，原因是第四批实际只新增 5 条可绑 id（不是 9–12 条），且账本新增 1 条 env（258 − 5 + 1 = 254）。
+- 账目：**744 = matched 66 + bound 176 + waived 248 + uncovered 254**（env 漂移使 ledger 由 743→744）。
+- 39 组 waive 在 176 bindings 后仍全部 blocking（skipped 0）；探针 `command:runs`/`#ask` 仍 exit 2 `nothing to waive: … has a recorded case`；attest 6/6 exit 0；副本生成 active bindings/decisions + ADR-009…053，**仅副本**。
+- 剩余 error 238 分布（模拟最终）：episode 62、agent 35、expert 26、data 23、paper 22、materials 21、store 15、episode_runtime 9、paper_data 7、strategy 7、cli 5、planning 5、memory 3、backtest 2、paper_runner 1；export 15 不变（§10.5）；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+- 相对于第二次模拟（146 快照 171 bindings，最终 258）：**258 → 254（−4）**：第四批 −5 bindings，加 env 漂移 +1；同口径（不计新 env）为 253。
+### 12.4 账本漂移与风险（重要）
+
+- **新 env 漂移**：在 158-case 验证之后，仓库 `scripts/record_original.py` 增加读取 `QAGENT_KNOWLEDGE_DIR`（录制 harness 支持；第 192 行注释/读取），`--check` 新增 **`env:QAGENT_KNOWLEDGE_DIR`**（1 条，uncovered），真实账本 743→**744**、真实 uncovered 677→**678**、block 683→**684**；176 bindings 下真实为 **502/508**。按早前范围（scripts/ 不移植），建议用户批准将其加入 §1 out-of-scope waive（`env:QAGENT_KNOWLEDGE_DIR`，reason：录制脚本支持项，纯 Rust CLI/安装态不读取）；**本次未 waive**。
+- **验证与漂移时点**：verify4 的 501/507 是 158-case/677-uncovered（含 171 bindings 序列）时的结果；模拟 sim3 的 502/508 与最终 254 含上述 env 漂移。两者差值仅这 1 条 env；错误/导出新增 5 条在两种时点均成立（可在漂移后的 `--check` 再复核）。
+- **诊断文件**：本轮刷新过 `rust/OBLIGATIONS*.json` 以确认 744/678 与 env site，但为遵守“真实仓库只更新 3 个文件”，已把 `OBLIGATIONS.json`/`OBLIGATIONS.evidence.json` 还原到 HEAD；报告中的 744/678 为依据最新源码/`--check` 的漂移后数字，执行前请重跑 `--evidence --write`。
+- 其它风险：recorder 可能继续增 case；`episode-run-*` tool error 在 `.effects` DB events（非 stderr）依赖录制格式；`unit:` 行号（trajectory 171/173/174/178/338、planning:254 等）与 CLI case 名变化需复核；export 61 条为静态调用链证明；attest 指纹随 ledger 变化须最后执行；`definition`/`text_schema` import 期、parent command 等审阅边界项仍开放。
+## 13. 第五批绑定扩展（2026-12-23；170-case 快照；新增 12 条 expert error 绑定）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 176 → **188 条**（+12 expert error bindings；proposed，仍未激活）。真实仓库无 active bindings/decisions，未 waive/attest，未改源码/case；只更新 proposed + 本文件 + `OBLIGATIONS-APPROVAL-SIMULATION.md`。
+
+### 13.1 12 个 `ask-knowledge-*` case 的触发点逐条核对
+
+新 case 机制：case argv 均为 `ask 看看历史案例`，exit 1、stderr 空；scripted model 在 `app-fixture.json` 中调用 `get_historical_cases` 工具；`QAGENT_KNOWLEDGE_DIR=knowledge`（`env.add.QAGENT_KNOWLEDGE_DIR = "knowledge"`）触发 `scripts/record_original.py:191-192` 的 seam（仅当进程 env 存在时 patch `qagent.expert.KNOWLEDGE/PROTOCOL_PATH/CASES_PATH`），`expert.get_historical_cases` 读取 `.in/knowledge/historical_cases.json`；错误由 agent 工具循环捕获并写入 `.effects` tool event（`name=get_historical_cases`、`result.error`），并在 stdout 的 `未完成事项：- get_historical_cases: <msg>` 与 `历史案例读取失败，错误已记录。` 中呈现。全部 12 条只按 stdout/effects 中**实际出现的那一条**文案与 expert.py raise 行对齐；未按“可能触发”过绑。
+| # | obligation | case | 触发输入（`.in/knowledge/historical_cases.json`） | raise 路径 / 证据 |
+|---:|---|---|---|---|
+| 1 | `error:src/qagent/expert.py#_read_json:raise ValueError("研究资料不是有效 UTF-8 JSON") from exc` | `cli:ask-knowledge-bad-json` | 41 字节截断 JSON（`{"schema_version": 1, "source_records": [`），解析失败 | cli:ask-knowledge-bad-json（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料不是有效 UTF-8 JSON`；.effects tool event 含 `研究资料不是有效 UTF-8 JSON`）；触发输入：historical_cases.json 仅 41 字节、是截断 JSON（`{"schema_version": 1, "source_records": [`），JSON/UTF-8 解析失败；expert.py:25 `raise ValueError("研究资料不是有效 UTF-8 JSON") from exc`（`_read_json` 读取 CASES_PATH；QAGENT_KNOWLEDGE_DIR seam 将 CASES_PATH 指向 .in/knowledge/historical_cases.json） |
+| 2 | `error:src/qagent/expert.py#_read_json:raise ValueError("研究资料版本无效")` | `cli:ask-knowledge-bad-version` | `schema_version=2`（期望 1） | cli:ask-knowledge-bad-version（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料版本无效`；.effects tool event 含 `研究资料版本无效`）；触发输入：historical_cases.json 的 `schema_version=2`（期望 1）；expert.py:27 `raise ValueError("研究资料版本无效")`（schema_version 校验，`_read_json`） |
+| 3 | `error:src/qagent/expert.py#_read_json:raise ValueError("研究资料超过大小上限")` | `cli:ask-knowledge-too-large` | 文件 2,000,001 字节（全 `a`）；大小检查先于 JSON 解析，仅触发本 raise | cli:ask-knowledge-too-large（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料超过大小上限`；.effects tool event 含 `研究资料超过大小上限`）；触发输入：historical_cases.json 为 2,000,001 字节（全 `a`，> MAX_FILE_BYTES）；因大小检查先于 JSON 解析，仅触发本 raise，不绑 bad-json；expert.py:21 `raise ValueError("研究资料超过大小上限")`（`_read_json` 在解码/解析前先查文件大小） |
+| 4 | `error:src/qagent/expert.py#_sources:raise ValueError("来源 ID 重复")` | `cli:ask-knowledge-duplicate-source-id` | `source_records=[S1, S1]`（重复 id） | cli:ask-knowledge-duplicate-source-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 来源 ID 重复`；.effects tool event 含 `来源 ID 重复`）；触发输入：source_records=[S1,S1]（重复 id）；expert.py:96 `raise ValueError("来源 ID 重复")`（`_sources` 遍历 source_records，重复 id 即抛） |
+| 5 | `error:src/qagent/expert.py#_url:raise ValueError("研究资料 URL 无效")~2` | `cli:ask-knowledge-source-url-invalid` | `source_records[0].url=ftp://example.test/s1`；字符串且 ≤2000，scheme 非 http/https → 命中 `_url` **第二个** raise（后缀 `~2`，expert.py:68），未绑第 65 行第一个同名 raise | cli:ask-knowledge-source-url-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料 URL 无效`；.effects tool event 含 `研究资料 URL 无效`）；触发输入：source_records[0].url=`ftp://example.test/s1`（字符串且 ≤2000，但 scheme=ftp 非 http/https，命中第二分支）；expert.py:68 的第二个 `raise ValueError("研究资料 URL 无效")`（obligation 后缀 `~2`）：`_sources` 第 97 行 `_url(row.get("url"))`；`_url` 第 64 行先过 `isinstance/len<=2000`，随后第 66-68 行校验 scheme/hostname/凭据；未绑第 65 行第一个同名 raise |
+| 6 | `error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例 ID 重复")` | `cli:ask-knowledge-duplicate-case-id` | `cases=[CASE-1, CASE-1]`（重复 id） | cli:ask-knowledge-duplicate-case-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 ID 重复`；.effects tool event 含 `案例 ID 重复`）；触发输入：cases=[CASE-1, CASE-1]（重复 id）；expert.py:176 `raise ValueError("案例 ID 重复")`（get_historical_cases 遍历 cases 去重） |
+| 7 | `error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例 provenance 无效")` | `cli:ask-knowledge-provenance-invalid` | `cases[0].provenance=bad`（字符串而非对象） | cli:ask-knowledge-provenance-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 provenance 无效`；.effects tool event 含 `案例 provenance 无效`）；触发输入：cases[0].provenance=`bad`（字符串而非对象）；expert.py:181 `raise ValueError("案例 provenance 无效")`（get_historical_cases 校验 provenance 须为对象） |
+| 8 | `error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例证据数量无效")` | `cli:ask-knowledge-evidence-count-invalid` | `cases[0].evidence=[]`（长度 0，不在 1..20） | cli:ask-knowledge-evidence-count-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例证据数量无效`；.effects tool event 含 `案例证据数量无效`）；触发输入：cases[0].evidence=[]（长度 0，不在 1..20）；expert.py:190-191 `if not isinstance(raw_evidence, list) or not 1 <= len(raw_evidence) <= 20: raise ValueError("案例证据数量无效")` |
+| 9 | `error:src/qagent/expert.py#_evidence:raise ValueError("案例引用了未登记来源")` | `cli:ask-knowledge-unregistered-source` | `evidence[0].source_id=S2`，但 source_records 只有 S1 | cli:ask-knowledge-unregistered-source（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例引用了未登记来源`；.effects tool event 含 `案例引用了未登记来源`）；触发输入：evidence[0].source_id=`S2`，但 source_records 只有 `S1`；expert.py:107 `raise ValueError("案例引用了未登记来源")`（`_evidence` 校验 source_id 必须在 source_records） |
+| 10 | `error:src/qagent/expert.py#_evidence:raise ValueError("证据时间精度无效")` | `cli:ask-knowledge-evidence-precision-invalid` | `evidence[0].published_at_precision=hour`（不在允许精度） | cli:ask-knowledge-evidence-precision-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 证据时间精度无效`；.effects tool event 含 `证据时间精度无效`）；触发输入：evidence[0].published_at_precision=`hour`（不在允许精度集合）；expert.py:115 `raise ValueError("证据时间精度无效")`（`_evidence` 校验 published_at_precision） |
+| 11 | `error:src/qagent/expert.py#_time:raise ValueError(label + "须含时区")` | `cli:ask-knowledge-decision-time-naive` | `cases[0].decision_at=2026-04-24T00:00:00`（无时区）→ `_time(...,"案例决策时间")` → `label + "须含时区"`；未绑 `_time:...无效` | cli:ask-knowledge-decision-time-naive（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间须含时区`；.effects tool event 含 `案例决策时间须含时区`）；触发输入：cases[0].decision_at=`2026-04-24T00:00:00`（无时区偏移）；不绑两条 `_time:...无效`（未触发）；expert.py:178 `decision_at = _time(row.get("decision_at"), "案例决策时间")`，`_time` 第 41 行对 naive 时间 `raise ValueError(label + "须含时区")` |
+| 12 | `error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例标的无效")` | `cli:ask-knowledge-symbols-invalid` | `cases[0].symbols=510300`（字符串而非列表） | cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError("案例标的无效")`（get_historical_cases 校验 symbols 须为非空列表/合法代码） |
+
+- 触发证据格式（所有 12 条一致）：stdout 含 `未完成事项：` → `- get_historical_cases: <文案>` 与 `历史案例读取失败，错误已记录。`；`.effects` 的 DB `events` `tool` 行（`cases-0`/`get_historical_cases`）`result.error=<文案>`；exit 1。由于 exit≠0，这些 CLI case **不会自动 matched**（env note 也显示 `cli:ask-knowledge-… is not read: it records exit code 1`），必须显式 `[[bind]]`；这正是为什么 170-case 下 `--check` 仍 678 uncovered。
+
+### 13.2 未纳入/不绑的 expert error（残余 14 条）与原因
+
+26 条 expert uncovered 中，本轮绑 12 条；余 14 条及不绑原因：
+
+```text
+error:src/qagent/expert.py#_evidence:raise ValueError("证据与来源 URL 不一致")
+error:src/qagent/expert.py#_evidence:raise ValueError("证据与来源发布时间不一致")
+error:src/qagent/expert.py#_evidence:raise ValueError("证据记录无效")
+error:src/qagent/expert.py#_identifier:raise ValueError("案例或来源 ID 无效")
+error:src/qagent/expert.py#_sources:raise ValueError("来源记录数量无效")
+error:src/qagent/expert.py#_sources:raise ValueError("来源记录无效")
+error:src/qagent/expert.py#_sources:raise ValueError("来源记录无效")~2
+error:src/qagent/expert.py#_text:raise ValueError("研究资料文本无效")
+error:src/qagent/expert.py#_texts:raise ValueError("研究资料列表无效")
+error:src/qagent/expert.py#_time:raise ValueError(label + "无效")
+error:src/qagent/expert.py#_time:raise ValueError(label + "无效") from exc
+error:src/qagent/expert.py#_url:raise ValueError("研究资料 URL 无效")
+error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例数量无效")
+error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录无效")
+```
+
+- `_url` 剩余 1 条（expert.py:65 第一个 `研究资料 URL 无效`）：`source-url-invalid` 输入 `ftp://` 走的是第二个（scheme 分支，~2），第一个分支（非字符串/超 2000 长度）无 case 触发；**不绑**。
+- `_time:raise ValueError(label + "无效")` 两条（expert.py:33 与 :37 `from exc`）：12 个 case 中无触发“无效”文案的时间（`decision-time-naive` 只触发“须含时区”）；**不绑**。
+- `_sources` 的 `来源记录无效` 两条（expert.py:86 与 :93）：duplicate-source-id 触发的是 `来源 ID 重复`（:96）；source-url-invalid 触发的是 `_url`（:68），均未走来源记录无效分支；**不绑**。
+- 其余 9 条（`_evidence` 证据与来源 URL 不一致/发布时间不一致/证据记录无效、`_identifier` 案例或来源 ID 无效、`_sources` 来源记录数量无效、`_text` 研究资料文本无效、`_texts` 研究资料列表无效、`get_historical_cases` 案例数量无效/案例记录无效）没有对应新 case 的 stdout/effects 文案；**不绑**（需再补 knowledge fixture 输入或按用户审批 waive）。
+- **未过绑**：`bad-json` 只报 `研究资料不是有效 UTF-8 JSON`（未同时绑版本/大小）；`too-large` 只报 `研究资料超过大小上限`（大小检查先于解析，未绑 bad-json）；`source-url-invalid` 只绑 `_url` 第二个 raise；`decision-time-naive` 只绑 `须含时区`；其余 case 各只对应其实际输出的单条 raise。
+
+### 13.3 第五批验证（`%TEMP%\oblig-bind-verify5\repo`，170 cases）
+| 项目 | 旧 176 bindings（副本 baseline） | +第五批 12 后 |
+|---|---:|---:|
+| uncovered | **502** | **490** |
+| family blockers | 6 | 6 |
+| block `app lift` | **508** | **496** |
+| validation error | 0 | **0** |
+| removed | — | **12（恰为新 id 集合）** |
+| new uncovered | — | **0** |
+
+- 命令：把 proposed 复制为副本 active `rust/obligations-bindings.toml` 后 `rust-anything obligations "%TEMP%\oblig-bind-verify5\repo" --check --json` → exit 1、无 validation error、uncovered 502→490、block 508→496、差集恰为 12 个新增 obligation id、new 0；188 条全部被接受。
+
+### 13.4 170-case 全批准模拟（第四次）
+
+在全新副本 `%TEMP%\oblig-full-sim4\repo`（170 cases，188 bindings）按顺序执行 188 bindings → 248 waive（39 组，同 §1–§4）→ 6 family attest：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（188 bindings，未 waive） | **490** | 6 | **496** | 0 | 0 | 含 env 漂移（env 9：expert 错误的 QAGENT_KNOWLEDGE_DIR 仍 1 条） |
+| ① 248 条 waive 后 | **242** | 6 | **248** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **242** | **0** | **242** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 242（error-path 226 + export 15 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 242 block app lift`。
+- 账目：**744 = matched 66 + bound 188 + waived 248 + uncovered 242**。
+- 相对第三次模拟 254（error 238 + export 15 + env 1）：**254 → 242（−12 = 第五批 12 条 expert bindings）**；env:QAGENT_KNOWLEDGE_DIR 仍留 1（见 13.5）；若用户批准该 env 的 out-of-scope waiver，则最终 **241**。
+- error 226 分布：episode 62、agent 34、paper 22、materials 21、data 20、store 15、expert 14、episode_runtime 9、paper_data 7、strategy 6、cli 5、planning 5、memory 3、backtest 2、paper_runner 1；export 15 同 §10.5；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+### 13.5 env:QAGENT_KNOWLEDGE_DIR（1 条）的处理建议
+
+- 新 12 个 ask-knowledge 用例通过 `env.add.QAGENT_KNOWLEDGE_DIR` 设置该变量，但读取它的只有 `scripts/record_original.py:192`（录制 harness 的 expert 路径 seam；用于生成历史案例知识 fixture），qagent CLI 运行期并不读取它；且这些 case exit 1，env 不会被 CLI 自动读取。故 **不建议**用 ask-knowledge case 绑定 env obligation（会把录制 harness 的变量误当 qagent 行为）。
+- 按既有 ADR-001/MAP 范围（scripts/ 不移植），建议用户批准把 `env:QAGENT_KNOWLEDGE_DIR` 加入 out-of-scope waive（reason：录制 harness 的 knowledge fixture 目录 seam，非 qagent CLI/安装态读取项）；批准后模拟最终 242→241。
+
+### 13.6 风险与复核
+
+- **快照/账本**：170 cases、744 ledger、真实 678/684；执行前必须重跑 `--evidence --write` + `--check`；若 recorder 再增 case 或 `QAGENT_KNOWLEDGE_DIR` seam 改动，需复核 12 条绑定与 14 条残余 expert error。
+- **绑定依赖**：12 条都依赖 `ask-knowledge-*` 的 exit 1、stdout `未完成事项`/effects tool event 与 `.in/knowledge/historical_cases.json` 特定坏输入；若重录/改输入或 seam 行为变化，文案/路径可能改变，需重新核对。
+- **残余 expert 14**：多为未触发分支/重复 raise；下一轮可补 `bad-url-type`（非字符串/超长 URL → `_url` 第一个）、`bad-time`（`label + 无效` 两分支难以区分，可只选一个或按源码可达性）、`source-invalid`（来源记录无效的两种结构）、`identifier-invalid`、`case-count`/`case-record`/`evidence-url-mismatch`/`published-mismatch`/`text-invalid`/`texts-invalid` 等 knowledge fixture；或对真正不可达/重复项经用户批准 waive。
+- **其它**：export 15 与 env 1 的未关闭原因不变（§10.5/13.5）；attest 指纹随 ledger 变化须最后执行；历史批次的审阅边界项（parent command、definition/text_schema import 期、memory-approve-missing exit1 等）仍开放；真实仓库无 active bindings/decisions。

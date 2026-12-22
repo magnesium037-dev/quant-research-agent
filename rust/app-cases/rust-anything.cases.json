@@ -635,6 +635,54 @@
     "episode-run-review-missing-fields": {
       "digest": "b1cf2ea879ec2b6afe96472c7bb552ae99b402be6c73b4d5d8c26dda87033f34",
       "wild": []
+    },
+    "ask-knowledge-bad-json": {
+      "digest": "a8d34eb35a2bfaf7ee5b827a5e1e01b63e17fc6ba87c929f27ec6e4d68896e7f",
+      "wild": []
+    },
+    "ask-knowledge-too-large": {
+      "digest": "7f50e7700d9340e0cf257e666d8e1abf1832c6c0d01acf7aa5460dd68274f513",
+      "wild": []
+    },
+    "ask-knowledge-bad-version": {
+      "digest": "361c097985e3674c446cb73f45524b03b484f6bd0faeac1bb29c08bfff702ecf",
+      "wild": []
+    },
+    "ask-knowledge-duplicate-source-id": {
+      "digest": "f6833dc8f9df028e3f43cbec968fcd5d0ce237373d56462aead70528afdc46d9",
+      "wild": []
+    },
+    "ask-knowledge-source-url-invalid": {
+      "digest": "0a7d4d057a004d0deaed61ed36bf25656f3c819ff15a03b4b0e13f9c605cb101",
+      "wild": []
+    },
+    "ask-knowledge-duplicate-case-id": {
+      "digest": "882a32e805f27fc0d50c3d790279702441c8b09ee2b1bda1d729a6b381487530",
+      "wild": []
+    },
+    "ask-knowledge-provenance-invalid": {
+      "digest": "e93b943a2d12ff216cd151a2ed648f25ae2f6f8066d80f86d48e3da47f237573",
+      "wild": []
+    },
+    "ask-knowledge-evidence-count-invalid": {
+      "digest": "b73751d05dd1c78b3e05d4c2c985e53577d80dac552d7d137c3f7bc7f927dfbb",
+      "wild": []
+    },
+    "ask-knowledge-unregistered-source": {
+      "digest": "f55b778c9350bf8e5008a8c55c747581e611595a7e1e65e7c8a4ea88a7f38b69",
+      "wild": []
+    },
+    "ask-knowledge-evidence-precision-invalid": {
+      "digest": "7837f60b015170e006cffe4f7a2edccb39e1729bcdb646773d9ededeb5a9d910",
+      "wild": []
+    },
+    "ask-knowledge-decision-time-naive": {
+      "digest": "888005a22027f0531bd809f1f4626c298966f3fdb76e57d65ff05e196ad884c8",
+      "wild": []
+    },
+    "ask-knowledge-symbols-invalid": {
+      "digest": "f595f8ad8ac7aa94cd5b6b44bdb7332ed01a85af377e2cb9053f5b477c488c24",
+      "wild": []
     }
   }
 }
