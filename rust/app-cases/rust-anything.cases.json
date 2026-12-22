@@ -683,6 +683,62 @@
     "ask-knowledge-symbols-invalid": {
       "digest": "f595f8ad8ac7aa94cd5b6b44bdb7332ed01a85af377e2cb9053f5b477c488c24",
       "wild": []
+    },
+    "ask-knowledge-evidence-url-mismatch": {
+      "digest": "d4e03b3e3ee9f2ee3fa25cdfa3fb78366904c5f8da4e037821605f468fd411ba",
+      "wild": []
+    },
+    "ask-knowledge-evidence-time-mismatch": {
+      "digest": "54122080f72327ecc81d636d2c00847716e413182216927cdae3eff026589e73",
+      "wild": []
+    },
+    "ask-knowledge-evidence-record-invalid": {
+      "digest": "47eeb7d66d723ce553b95898264b130a78d258789ddefea99ccfbf818f3baf94",
+      "wild": []
+    },
+    "ask-knowledge-identifier-invalid": {
+      "digest": "3fd6bcb2db090f77858cfd2347ea3b6a68167c882c9261ef49f39739ee912865",
+      "wild": []
+    },
+    "ask-knowledge-source-count-invalid": {
+      "digest": "3befa9e3eb03af5a1b5ad7e920cb1946efb468d5d63abb73c13af2a658adb325",
+      "wild": []
+    },
+    "ask-knowledge-source-record-invalid-dict": {
+      "digest": "a0ed464a2213817c26c31a6b010625af4512e14790fe2fbb45fd97f75fd943a1",
+      "wild": []
+    },
+    "ask-knowledge-source-record-invalid-list": {
+      "digest": "d586d3babbf944a7e0b1e05731862bf3160477c63d0f7ada38b57b8a5081178e",
+      "wild": []
+    },
+    "ask-knowledge-text-invalid": {
+      "digest": "293cf9ef4b3758b39010cd250cf1da306ab4a61393ac0cf336f1831fd45e8148",
+      "wild": []
+    },
+    "ask-knowledge-texts-invalid": {
+      "digest": "40fd0cadf8f558b62d169e11ebf0710e539eaeff8042a9286d62bec5994234ed",
+      "wild": []
+    },
+    "ask-knowledge-time-nonstring": {
+      "digest": "ba7d7f09d7e3edf271fbcd75f553927f3915fee5d5521f8271c554dd44bdde1e",
+      "wild": []
+    },
+    "ask-knowledge-time-unparseable": {
+      "digest": "373afbb12d7bc417cc6be4f7241e4ea93dd444f1e1ae7459bef7a40c27d85f21",
+      "wild": []
+    },
+    "ask-knowledge-url-nonstring": {
+      "digest": "d8f3bd1016fc70c7162ae3ad5f2b4cf23364018e5a3b2360b73b646a62ce5490",
+      "wild": []
+    },
+    "ask-knowledge-cases-count-invalid": {
+      "digest": "b6b25f91fb145e7db6601e706cd8065d601d9c5b2b7eba2caa52a1e56d8e9b58",
+      "wild": []
+    },
+    "ask-knowledge-case-record-invalid": {
+      "digest": "76524883fd3bbeb2cfbf22712e47a2eea819bc2c1ed48e36437c487a2479a2e8",
+      "wild": []
     }
   }
 }

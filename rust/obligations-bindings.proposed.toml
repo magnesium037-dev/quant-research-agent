@@ -1,13 +1,14 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Fifth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify5\repo against the 170-case snapshot:
-# with the first 176 bindings baseline was 502 uncovered / 508 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 12 expert error bindings of section 13 gives 490 uncovered / 496 block
-# (12/12 removed, 0 new, no validation error). Total binds = 188.
+# Sixth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify6\repo against the 184-case snapshot:
+# with the first 188 bindings baseline was 490 uncovered / 496 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 19 bindings of section 14 gives 471 uncovered / 489 block
+# (19/19 removed: 18 error + 1 export, 0 new, no validation error). Total binds = 207.
 # Sections: 9 = first 102 (134-case: 677 -> 575); 10 = second 62 (137-case: 575 -> 513); 11 = third 7 (146-case: 513 -> 506);
-# 12 = fourth 5 + 2 strengthened (158-case: 506 -> 501); 13 = fifth 12 expert error (170-case: 502 -> 490).
-# See rust/OBLIGATIONS-PROPOSAL.md sections 9-13 for evidence, caveats, exclusions and unbound reasons.
-# LEDGER: 744 entries; real current check 678 uncovered / 684 block (env drift env:QAGENT_KNOWLEDGE_DIR included);
-# with these 188 bindings real is 490 uncovered / 496 block. Re-run --evidence --write before applying.
+# 12 = fourth 5 + 2 strengthened (158-case: 506 -> 501); 13 = fifth 12 expert (170-case: 502 -> 490);
+# 14 = sixth 19 = 14 expert + 2 materials error + paper initial_cash + agent whitelist + export read_material (184-case: 490 -> 471).
+# Fifth full approval simulation (184 cases, 207 binds, 248 waive, 6 attest): final 223 uncovered = error 208 + export 14 + env 1
+# (waived 248, attested 6, block 223; 744 = 66 matched + 207 bound + 248 waived + 223 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 222.
+# Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
 # kind: flag
@@ -1069,7 +1070,7 @@ obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: unk
 cases = ["cli:episode-run-missing-decision-fields", "cli:episode-run-review-missing-fields"]
 reason = "第三批后新增负向 case：cli:episode-run-missing-decision-fields / episode-run-review-missing-fields（exit 1，effects/DB events 含 `unknown or missing properties`）；agent.py:181 `raise ValueError(f\"{path}: unknown or missing properties\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`；两个 case 的 .effects DB events（episode_decide / episode_submit_review）result.error 分别为 `arguments.decision: unknown or missing properties`、`arguments.review: unknown or missing properties`，path 由 validate 拼接；工具 error 非 stderr；未误配 trajectory.validate_decision（带 `arguments.` 前缀即 agent JSON-schema 校验层，§9.2.3 同类排除规则）"
 
-# ===== fifth batch (170-case snapshot; +12 expert error bindings from ask-knowledge-* cases; 502 -> 490) =====
+# ===== fifth batch (170-case snapshot; +12 expert error bindings; 502 -> 490) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料不是有效 UTF-8 JSON\") from exc"
@@ -1141,3 +1142,118 @@ reason = "cli:ask-knowledge-decision-time-naive（argv=['ask', '看看历史案�
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例标的无效\")"
 cases = ["cli:ask-knowledge-symbols-invalid"]
 reason = "cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError(\"案例标的无效\")`（get_historical_cases 校验 symbols 须为非空列表/合法代码）"
+
+# ===== sixth batch (184-case snapshot; +14 expert error from ask-knowledge-* + materials x2 + paper initial_cash + agent whitelist + export read_material; 490 -> 471) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源 URL 不一致\")"
+cases = ["cli:ask-knowledge-evidence-url-mismatch"]
+reason = "cli:ask-knowledge-evidence-url-mismatch（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据与来源 URL 不一致`；.effects tool event（get_historical_cases）result.error=`证据与来源 URL 不一致`）；触发输入：source_records[0].url=`https://example.test/s1`，evidence[0].url=`https://example.test/s2`；expert.py:109-111 `_evidence` 校验 url 与登记来源一致，`另一方面 url != record.get(\"url\")` 即抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源发布时间不一致\")"
+cases = ["cli:ask-knowledge-evidence-time-mismatch"]
+reason = "cli:ask-knowledge-evidence-time-mismatch（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据与来源发布时间不一致`；.effects tool event（get_historical_cases）result.error=`证据与来源发布时间不一致`）；触发输入：source_records[0].published_at=`2026-04-20T00:00:00+00:00`，evidence[0].published_at=`2026-04-21T00:00:00+00:00`；expert.py:112-119 `_evidence` 解析 published 后与来源发布时间比对，不等即抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据记录无效\")"
+cases = ["cli:ask-knowledge-evidence-record-invalid"]
+reason = "cli:ask-knowledge-evidence-record-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据记录无效`；.effects tool event（get_historical_cases）result.error=`证据记录无效`）；触发输入：cases[0].evidence=[`S1`]（字符串而非对象）；expert.py:104 `if not isinstance(row, dict): raise ValueError(\"证据记录无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_identifier:raise ValueError(\"案例或来源 ID 无效\")"
+cases = ["cli:ask-knowledge-identifier-invalid"]
+reason = "cli:ask-knowledge-identifier-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例或来源 ID 无效`；.effects tool event（get_historical_cases）result.error=`案例或来源 ID 无效`）；触发输入：cases[0].id=`bad id`（不匹配 IDENTIFIER 正则）；expert.py:174 `_identifier(row.get(\"id\"))` → :45-47 抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录数量无效\")"
+cases = ["cli:ask-knowledge-source-count-invalid"]
+reason = "cli:ask-knowledge-source-count-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录数量无效`；.effects tool event（get_historical_cases）result.error=`来源记录数量无效`）；触发输入：source_records=`S1`（字符串，既非 list 也非 dict，`_sources` 第 89 行 `not isinstance(rows, list)`）；expert.py:82-89 `_sources` 数量校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录无效\")"
+cases = ["cli:ask-knowledge-source-record-invalid-dict"]
+reason = "cli:ask-knowledge-source-record-invalid-dict（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录无效`；.effects tool event（get_historical_cases）result.error=`来源记录无效`）；触发输入：source_records={`S1`: `x`}（dict 且 value 非 dict，命中 :86 的 dict-values 分支）；expert.py:85-86 `if isinstance(rows, dict): if any(not isinstance(row, dict) ...): raise ValueError(\"来源记录无效\")`（**第一个** 来源记录无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录无效\")~2"
+cases = ["cli:ask-knowledge-source-record-invalid-list"]
+reason = "cli:ask-knowledge-source-record-invalid-list（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录无效`；.effects tool event（get_historical_cases）result.error=`来源记录无效`）；触发输入：source_records=[`S1`]（list 且元素为字符串，命中 :93 的逐行类型分支）；expert.py:92-93 `for row in rows: if not isinstance(row, dict): raise ValueError(\"来源记录无效\")`（**第二个** 来源记录无效 raise，后缀 `~2`）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_text:raise ValueError(\"研究资料文本无效\")"
+cases = ["cli:ask-knowledge-text-invalid"]
+reason = "cli:ask-knowledge-text-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料文本无效`；.effects tool event（get_historical_cases）result.error=`研究资料文本无效`）；触发输入：cases[0].evidence[0].summary=123（非字符串；_evidence:138 `_text(row.get(\"summary\"))`）；expert.py:138 → `_text` :51-53 `if not isinstance(value, str) or ...: raise ValueError(\"研究资料文本无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_texts:raise ValueError(\"研究资料列表无效\")"
+cases = ["cli:ask-knowledge-texts-invalid"]
+reason = "cli:ask-knowledge-texts-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料列表无效`；.effects tool event（get_historical_cases）result.error=`研究资料列表无效`）；触发输入：cases[0].alternatives=`x`（非字符串列表；get_historical_cases 后续 view :202 `_texts(row.get(\"alternatives\", []), 3)`）；expert.py:57-59 `_texts` 类型/长度校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"无效\")"
+cases = ["cli:ask-knowledge-time-nonstring"]
+reason = "cli:ask-knowledge-time-nonstring（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间无效`；.effects tool event（get_historical_cases）result.error=`案例决策时间无效`）；触发输入：cases[0].decision_at=20260424（JSON number，非字符串）；expert.py:178 `_time(row.get(\"decision_at\"), \"案例决策时间\")`；`_time` :32-33 `if not isinstance(value, str) ...: raise ValueError(label + \"无效\")`（**第一个** label+无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"无效\") from exc"
+cases = ["cli:ask-knowledge-time-unparseable"]
+reason = "cli:ask-knowledge-time-unparseable（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间无效`；.effects tool event（get_historical_cases）result.error=`案例决策时间无效`）；触发输入：cases[0].decision_at=`not-a-timestamp`（字符串但 datetime.fromisoformat 抛 ValueError）；expert.py:178 → `_time` :34-37 `except ValueError as exc: raise ValueError(label + \"无效\") from exc`（**第二个** label+无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#_url:raise ValueError(\"研究资料 URL 无效\")"
+cases = ["cli:ask-knowledge-url-nonstring"]
+reason = "cli:ask-knowledge-url-nonstring（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料 URL 无效`；.effects tool event（get_historical_cases）result.error=`研究资料 URL 无效`）；触发输入：source_records[0].url=123（非字符串；_sources:97 `_url(row.get(\"url\"))`）；expert.py:63-65 `_url`: `if not isinstance(value, str) or len(value) > 2000: raise ValueError(\"研究资料 URL 无效\")`（**第一个** _url raise；未绑 scheme 分支 `~2`）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例数量无效\")"
+cases = ["cli:ask-knowledge-cases-count-invalid"]
+reason = "cli:ask-knowledge-cases-count-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例数量无效`；.effects tool event（get_historical_cases）result.error=`案例数量无效`）；触发输入：cases=`CASE`（字符串而非 list）；expert.py:165-168 `_sources` 之后 `if not isinstance(rows, list) or ...` 案例数量校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例记录无效\")"
+cases = ["cli:ask-knowledge-case-record-invalid"]
+reason = "cli:ask-knowledge-case-record-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例记录无效`；.effects tool event（get_historical_cases）result.error=`案例记录无效`）；触发输入：cases=[`CASE-1`]（list 元素为字符串而非对象）；expert.py:172-173 `for row in cases: if not isinstance(row, dict): raise ValueError(\"案例记录无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#read_material:raise ValueError(\"Local file was not explicitly authorized w"
+cases = ["cli:ask-file-unauthorized"]
+reason = "cli:ask-file-unauthorized（argv=['ask', '看看材料', '--file', 'evidence.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Local file was not explicitly authorized with --file`；.effects tool event（read_material）result.error=`Local file was not explicitly authorized with --file`）；触发输入：argv=[ask, 看看材料, --file, evidence.md]（仅 evidence.md 授权；.in/secret.md 存在但不在列表）；scripted model tool_call read_material location=`{WORKDIR}/secret.md`（call_id=read-secret-0）；materials.py:174-177 `read_material` 对已存在本地文件校验 `path not in allowed_files` → raise；stdout `未完成事项：- read_material: Local file was not explicitly authorized with --file`；exit 1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#read_material:raise ValueError(\"Only authorized TXT, Markdown and PDF file"
+cases = ["cli:ask-file-unsupported-type"]
+reason = "cli:ask-file-unsupported-type（argv=['ask', '看看材料', '--file', 'data.csv']，exit 1；stderr 空；stdout `未完成事项：- read_material: Only authorized TXT, Markdown and PDF files are supported`；.effects tool event（read_material）result.error=`Only authorized TXT, Markdown and PDF files are supported`）；触发输入：argv=[ask, 看看材料, --file, data.csv]；数据文件 data.csv 已在 --file 列表但后缀 .csv 不在允许集合；scripted model tool_call read_material location=`{WORKDIR}/data.csv`（call_id=read-csv-0）；materials.py:178-180 `if path.suffix.lower() not in (\".txt\", \".md\", \".pdf\") or not path.is_file(): raise`；stdout `未完成事项：- read_material: Only authorized TXT, Markdown and PDF files are supported`；exit 1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"initial_cash must be positive and at most "
+cases = ["cli:paper-create-bad-cash"]
+reason = "cli:paper-create-bad-cash（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '0']，exit 1；stderr=`错误: initial_cash must be positive and at most 1000000000`；.effects 仅记录 ValueError 类）；触发输入：argv=[paper, create, --start, 2026-04-20, --end, 2026-04-24, --initial-cash, 0]；argparse float 放行 0；cli.py:269 paper.create_session → paper.py:189-190 `cash=_decimal(initial_cash); if not 0 < cash <= 1_000_000_000: raise ValueError(\"initial_cash must be positive and at most 1000000000\")`；stderr=`错误: initial_cash must be positive and at most 1000000000`（effects 仅 ValueError 类），exit 1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"工具不在本轮白名单中\")"
+cases = ["cli:episode-run-continue-after-partial", "cli:episode-run-early-outcome"]
+reason = "cli:episode-run-continue-after-partial / episode-run-early-outcome（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '2', '--continue-after-partial']，exit 1；stderr 空；stdout 为 partial 结果（errors 汇总）；.effects tool event result.error=`工具不在本轮白名单中`）；触发输入：continue：scripted tool_call `episode_bogus`（call_id=bogus-0）；early-outcome：scripted tool_call `episode_outcome`（call_id=outcome-0，决策阶段不在 available episode tools 集合）；两者 argv=`episode run … --steps …`，exit 1，stderr 空；agent.py:884-889 run_research 解析 tool 后 `if name not in {item[\"function\"][\"name\"] for item in available_tools}: raise ValueError(\"工具不在本轮白名单中\")`；工具循环捕获写入 .effects tool event result.error；stdout 为 partial 结果（含 errors 汇总），effects 双 case 均有 exact 文案；同一 obligation 绑定两 case refs。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/materials.py#read_material"
+cases = ["cli:ask-file-read-material"]
+reason = "export 由 CLI 调用链行使：cli:ask-file-read-material（argv=[ask, 看看材料, --file, evidence.md]，exit 0）；scripted model tool_call read_material location=`{WORKDIR}/evidence.md`（call_id=read-material-0）；stdout `[调用工具] read_material`、`已通过 read_material 读取授权文件 [S1]：合成授权材料，仅用于离线验证。`；.effects 含 read_material tool event；路径 cli.py ask/chat → agent.run_research → agent.py:270-272 `from .materials import read_material; return read_material(**arguments, allowed_files=...)` → materials.read_material（materials.py:158-171）。"

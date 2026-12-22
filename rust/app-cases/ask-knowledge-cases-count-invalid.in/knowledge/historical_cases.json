@@ -1,0 +1,1 @@
+{"schema_version":1,"source_records":[{"id":"S1","url":"https://example.test/s1","title":"测试来源","published_at":"2026-04-20T00:00:00+00:00","published_at_precision":"second","content_status":"historical_reconstruction"}],"cases":"x"}

@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 170,
+    "cli_cases": 184,
     "http_cases": 0,
     "units": [
       {
@@ -3510,7 +3510,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "cli:ask-knowledge-bad-json is not read: it records exit code 1; cli:ask-knowledge-bad-version is not read: it records exit code 1; cli:ask-knowledge-decision-time-naive is not read: it records exit code 1 (and 9 more): bind a case",
+      "note": "cli:ask-knowledge-bad-json is not read: it records exit code 1; cli:ask-knowledge-bad-version is not read: it records exit code 1; cli:ask-knowledge-case-record-invalid is not read: it records exit code 1 (and 23 more): bind a case",
       "candidate": "{\"args\":[],\"env\":{\"QAGENT_KNOWLEDGE_DIR\":\"<value>\"}}"
     },
     {

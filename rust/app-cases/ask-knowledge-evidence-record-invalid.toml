@@ -1,0 +1,9 @@
+bin.name = "qagent"
+args = ["ask", "看看历史案例"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+env.add.QAGENT_KNOWLEDGE_DIR = "knowledge"
+status.code = 1
+fs.sandbox = true
+fs.base = "ask-knowledge-evidence-record-invalid.in"

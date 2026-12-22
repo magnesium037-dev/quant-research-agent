@@ -188,6 +188,20 @@
     "ask-knowledge-unregistered-source",
     "ask-knowledge-evidence-precision-invalid",
     "ask-knowledge-decision-time-naive",
-    "ask-knowledge-symbols-invalid"
+    "ask-knowledge-symbols-invalid",
+    "ask-knowledge-evidence-url-mismatch",
+    "ask-knowledge-evidence-time-mismatch",
+    "ask-knowledge-evidence-record-invalid",
+    "ask-knowledge-identifier-invalid",
+    "ask-knowledge-source-count-invalid",
+    "ask-knowledge-source-record-invalid-dict",
+    "ask-knowledge-source-record-invalid-list",
+    "ask-knowledge-text-invalid",
+    "ask-knowledge-texts-invalid",
+    "ask-knowledge-time-nonstring",
+    "ask-knowledge-time-unparseable",
+    "ask-knowledge-url-nonstring",
+    "ask-knowledge-cases-count-invalid",
+    "ask-knowledge-case-record-invalid"
   ]
 }
