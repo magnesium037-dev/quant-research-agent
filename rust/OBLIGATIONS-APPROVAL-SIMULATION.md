@@ -1555,3 +1555,44 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 若用户批准 207 bindings + 248 waive + 6 attest：真实 684 block → **223 block**（223 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 223 = error 208 + export 14 + env 1；另批准 env waiver → **222**。
 - 第六批只用现有 184 cases（0 新录）；下一步按可达性报告执行第 7/8 批（materials 本地/参数/seed、agent validate/stream、data/paper_data、episode 决策、export render_action_report/framework_section/memory_reject + 新闻/公告/研报/筛选 seam）；`get_snapshot`/`set_episode_opportunity`、overflow 3 条、import 期 2 条建议 waive/决策。
 - 风险：`ask-knowledge-*` Rust replay 收尾中；14 条绑定依赖其 stdout/effects 文案与 fixture 输入；`paper-create-bad-cash`/`ask-file-*`/`episode-run-*` 依赖现有录制证据；`env:QAGENT_KNOWLEDGE_DIR` 仍建议 waive；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions，未执行 waive/attest。
+## 第六次全批准模拟（2026-12-23；203 cases；227 bindings；第七批后）
+
+仅在 `%TEMP%\oblig-full-sim6\repo`（203-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第七批 20 条（207→227；其中 1 条 `read_material:result["error"]` 为 Python worker 包装层边界项，两 URL case refs）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（227 bindings，未 waive） | **451** | 6 | **457** | 0 | 0 | error 255 + export 171 + flag 16 + env 9；较 sim5 −20 |
+| ① 248 条 waive 后 | **203** | 6 | **209** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **203** | **0** | **203** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 203**（error-path **189** / export **13** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 203 block app lift`；CLI 无 `clear` 字段，按 blocking 非空 clear=false。
+- 账目：**744 = matched 66 + bound 227 + waived 248 + uncovered 203**；相对第五次（223）**−20**（19 error + 1 export），与 §15 新增绑定一致；若用户批准 `env:QAGENT_KNOWLEDGE_DIR` out-of-scope waiver，最终 **202**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本激活 227 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim6\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim6\repo" --check --json   # 451 uncovered + 6 = 457 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim6\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim6\repo"
+& $ra obligations "%TEMP%\oblig-full-sim6\repo" --check --json   # exit 1；203 / 0 / 203；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → 均 exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（451 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 227 bindings 后 blocking（451）求交：**全部仍 blocking → skipped 0**；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053），listed/unlisted 同前。
+### 最终仍 blocking 的 203 条（分组）
+
+- error-path（189）：`src/qagent/episode.py` 55、`src/qagent/agent.py` 33、`src/qagent/data.py` 20、`src/qagent/paper.py` 20、`src/qagent/store.py` 13、`src/qagent/materials.py` 12、`src/qagent/episode_runtime.py` 9、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/cli.py` 5、`src/qagent/planning.py` 4、`src/qagent/memory.py` 3、`src/qagent/backtest.py` 2。
+- export（13）：`src/qagent/agent.py` 5、`src/qagent/data.py` 4、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 13 清单：`compress_memory`、`definition`、`framework_section`、`render_action_report`、`text_schema`、`get_disclosures`、`get_news`、`get_research_reports`、`screen_etfs`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+- 边界项：`materials.read_material:raise ValueError(result["error"])`（两 URL case）为 Python worker 子进程包装层；Rust 进程内无该层；按“源码 raise 执行”已并入，若审阅剔除则 227→226、最终 203→204、verify 452/458，其余不变。
+### 结论与建议
+
+- 若用户批准 227 bindings + 248 waive + 6 attest：真实 684 block → **203 block**（203 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 203 = error 189 + export 13 + env 1；另批准 env waiver → **202**。
+- 下一步按可达性报告第 8 批：materials 远端 `_fetch`/HTML 与剩余 12（需 materials urlopen seam/边界决策）、episode `_validate_decision`/机会/decide 等 55 条、agent validate/stream/dispatch 33 条、data/paper_data 27 条（news/reports/disclosures/screen 需新 `fake_call` 分支 + Rust fixture）、paper 20、store 13、export 13（render_action_report/framework_section 可新 case；news×4 需 seam；overflow 3；import 期 2；无调用者 2 建议 waive）；预计第 8 批后再 −20～30 到约 170–180，残余地板约 85–95（waive/attest/决策）。
+- 风险：materials worker seam 与 `result["error"]` 边界；Rust replay 203/203 稳定性；`QAGENT_KNOWLEDGE_DIR` waiver；attest 指纹/ledger 变化；真实仓库无 active decisions，未执行 waive/attest。

@@ -1,6 +1,6 @@
 # Obligations 可达性与后续 case 批次分析（只读分析/提案，未执行）
 
-> **更新（第六批后）**：第六批已在 OBLIGATIONS-PROPOSAL.md §14 关闭其中 **19 条（14 expert + 4 既有 error + 1 export；18 error + 1 export）**；以下第 7/8 批计划针对剩余可达项（见 §4）。当前 184 cases、207 bindings、第五次模拟最终 223（error 208 + export 14 + env 1）——本文正文仍基于 242 基线（170-case/188 bindings），恢复用数字时应以 §14/模拟稿为准。
+> **更新（第七批后）**：第六批（§14）关闭 19 条（14 expert + 4 error + 1 export）；第七批（§15）再关闭 **20 条（19 error + 1 export：materials 7（含 worker 边界 `read_material:result["error"]`）、episode 7、paper 2、memory/review 3 error + export Store.memory_reject）**。当前 203 cases、227 bindings、第六次模拟最终 **203（error 189 + export 13 + env 1）**；剩余计划指向第 8 批与“地板”（§4/§6）。`read_material:raise ValueError(result["error"])` 为 Python worker 子进程包装层（materials.py:171；Rust 进程内无此层），按源码 raise 口径并入、可审阅剔除（剔后 204）；`Material worker failed`/`Invalid material location` 等仍为边界/不可达候选。本文正文基于 242 基线（170-case/188 bindings），恢复数字以 §14/§15/模拟稿为准。
 
 日期：2026-12-23（Asia/Taipei）。**性质：只读分析 + 提案**。本轮未改源码/case/bindings/OBLIGATIONS*.json，未 waive/attest，未 commit；未运行 `--evidence --write`（只读 `--check`/读源码/case）；未在真实仓库写任何文件（本文件除外）。临时实验均在 `%TEMP%`。
 

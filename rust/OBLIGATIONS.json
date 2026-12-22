@@ -45,7 +45,7 @@
       "family": "env",
       "completeness": "partial",
       "count": 15,
-      "reason": "22 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "reason": "23 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface",
         "os",
@@ -139,7 +139,7 @@
       "id": "export:scripts/record_original.py#ROOT",
       "family": "export",
       "name": "ROOT",
-      "site": "scripts/record_original.py:21",
+      "site": "scripts/record_original.py:22",
       "unit": "scripts/",
       "detail": "value"
     },
@@ -2955,7 +2955,7 @@
       "id": "env:QAGENT_APP_FIXTURE",
       "family": "env",
       "name": "QAGENT_APP_FIXTURE",
-      "site": "scripts/record_original.py:258",
+      "site": "scripts/record_original.py:290",
       "unit": "scripts/",
       "detail": null
     },
@@ -2987,7 +2987,7 @@
       "id": "env:QAGENT_KNOWLEDGE_DIR",
       "family": "env",
       "name": "QAGENT_KNOWLEDGE_DIR",
-      "site": "scripts/record_original.py:192",
+      "site": "scripts/record_original.py:224",
       "unit": "scripts/",
       "detail": null
     },
@@ -3051,7 +3051,7 @@
       "id": "error:scripts/record_original.py#(module):raise SystemExit(_run())",
       "family": "error-path",
       "name": "(module)",
-      "site": "scripts/record_original.py:267",
+      "site": "scripts/record_original.py:299",
       "unit": "scripts/",
       "detail": "raise SystemExit(_run())"
     },
@@ -3059,7 +3059,7 @@
       "id": "error:scripts/record_original.py#FakeClient.create:raise KeyboardInterrupt()",
       "family": "error-path",
       "name": "FakeClient.create",
-      "site": "scripts/record_original.py:166",
+      "site": "scripts/record_original.py:167",
       "unit": "scripts/",
       "detail": "raise KeyboardInterrupt()"
     },
@@ -3067,7 +3067,7 @@
       "id": "error:scripts/record_original.py#FakeClient.create:raise mapping.get(error[\"class\"], type(error[\"class\"], (Exce",
       "family": "error-path",
       "name": "FakeClient.create",
-      "site": "scripts/record_original.py:162",
+      "site": "scripts/record_original.py:163",
       "unit": "scripts/",
       "detail": "raise mapping.get(error[\"class\"], type(error[\"class\"], (Exception,), {}))( error[\"message\"] )"
     },
@@ -3075,7 +3075,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(\"Unknown data API\")",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:106",
+      "site": "scripts/record_original.py:107",
       "unit": "scripts/",
       "detail": "raise ValueError(\"Unknown data API\")"
     },
@@ -3083,7 +3083,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:97",
+      "site": "scripts/record_original.py:98",
       "unit": "scripts/",
       "detail": "raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")"
     },
@@ -3091,7 +3091,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data~2",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:103",
+      "site": "scripts/record_original.py:104",
       "unit": "scripts/",
       "detail": "raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")"
     },
@@ -3099,7 +3099,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise OSError(\"synthetic quote error\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:129",
+      "site": "scripts/record_original.py:130",
       "unit": "scripts/",
       "detail": "raise OSError(\"synthetic quote error\")"
     },
@@ -3107,7 +3107,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise TimeoutError(\"synthetic quote timeout\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:126",
+      "site": "scripts/record_original.py:127",
       "unit": "scripts/",
       "detail": "raise TimeoutError(\"synthetic quote timeout\")"
     },
@@ -3115,7 +3115,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise data.URLError(\"synthetic quote network error\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:128",
+      "site": "scripts/record_original.py:129",
       "unit": "scripts/",
       "detail": "raise data.URLError(\"synthetic quote network error\")"
     },
@@ -6234,7 +6234,12 @@
     },
     {
       "family": "env",
-      "site": "scripts/record_original.py:196",
+      "site": "scripts/record_original.py:209",
+      "reason": "the whole environment is read, not named variables"
+    },
+    {
+      "family": "env",
+      "site": "scripts/record_original.py:228",
       "reason": "a path is expanded with expanduser; whether it reads the home directory variable is not known"
     },
     {

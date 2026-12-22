@@ -1,13 +1,13 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Sixth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify6\repo against the 184-case snapshot:
-# with the first 188 bindings baseline was 490 uncovered / 496 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 19 bindings of section 14 gives 471 uncovered / 489 block
-# (19/19 removed: 18 error + 1 export, 0 new, no validation error). Total binds = 207.
+# Seventh batch verified 2026-12-23 in %TEMP%\oblig-bind-verify7\repo against the 203-case snapshot:
+# with the first 207 bindings baseline was 471 uncovered / 477 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 20 bindings of section 15 gives 451 uncovered / 457 block
+# (20/20 removed: 19 error + 1 export, 0 new, no validation error). Total binds = 227.
 # Sections: 9 = first 102 (134-case: 677 -> 575); 10 = second 62 (137-case: 575 -> 513); 11 = third 7 (146-case: 513 -> 506);
 # 12 = fourth 5 + 2 strengthened (158-case: 506 -> 501); 13 = fifth 12 expert (170-case: 502 -> 490);
-# 14 = sixth 19 = 14 expert + 2 materials error + paper initial_cash + agent whitelist + export read_material (184-case: 490 -> 471).
-# Fifth full approval simulation (184 cases, 207 binds, 248 waive, 6 attest): final 223 uncovered = error 208 + export 14 + env 1
-# (waived 248, attested 6, block 223; 744 = 66 matched + 207 bound + 248 waived + 223 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 222.
+# 14 = sixth 19 (184-case: 490 -> 471); 15 = seventh 20 (203-case: 471 -> 451).
+# Sixth full approval simulation (203 cases, 227 binds, 248 waive, 6 attest): final 203 uncovered = error 189 + export 13 + env 1
+# (waived 248, attested 6, block 203; 744 = 66 matched + 227 bound + 248 waived + 203 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 202.
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
@@ -1143,7 +1143,7 @@ obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\
 cases = ["cli:ask-knowledge-symbols-invalid"]
 reason = "cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError(\"案例标的无效\")`（get_historical_cases 校验 symbols 须为非空列表/合法代码）"
 
-# ===== sixth batch (184-case snapshot; +14 expert error from ask-knowledge-* + materials x2 + paper initial_cash + agent whitelist + export read_material; 490 -> 471) =====
+# ===== sixth batch (184-case snapshot; +19 = 14 expert error + 2 materials + paper initial_cash + agent whitelist + export read_material; 490 -> 471) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源 URL 不一致\")"
@@ -1257,3 +1257,124 @@ reason = "cli:episode-run-continue-after-partial / episode-run-early-outcome（a
 obligation = "export:src/qagent/materials.py#read_material"
 cases = ["cli:ask-file-read-material"]
 reason = "export 由 CLI 调用链行使：cli:ask-file-read-material（argv=[ask, 看看材料, --file, evidence.md]，exit 0）；scripted model tool_call read_material location=`{WORKDIR}/evidence.md`（call_id=read-material-0）；stdout `[调用工具] read_material`、`已通过 read_material 读取授权文件 [S1]：合成授权材料，仅用于离线验证。`；.effects 含 read_material tool event；路径 cli.py ask/chat → agent.run_research → agent.py:270-272 `from .materials import read_material; return read_material(**arguments, allowed_files=...)` → materials.read_material（materials.py:158-171）。"
+
+# ===== seventh batch (203-case snapshot; +20 = 6 materials + 1 worker result-error + 7 episode source/date + 2 paper + 3 memory/review error + export Store.memory_reject; 471 -> 451) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Document contains no readable text\")"
+cases = ["cli:ask-material-empty-md"]
+reason = "cli:ask-material-empty-md（argv=['ask', '看看材料', '--file', 'empty.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Document contains no readable text`；.effects tool event（read_material）result.error=`Document contains no readable text`）；触发输入：argv=[ask, 看看材料, --file, empty.md]；.in/empty.md 为空/空白内容（授权列表含 empty.md）；scripted model tool_call read_material location=`{WORKDIR}/empty.md`（call_id=read-material-0）；materials.py:145-152 `_parse` 文本分支按 `\\n\\n` 分段，过滤空白后 items 为空 → `raise ValueError(\"Document contains no readable text\")`（:152）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Extracted document exceeds text limit\")"
+cases = ["cli:ask-material-large-md"]
+reason = "cli:ask-material-large-md（argv=['ask', '看看材料', '--file', 'big.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Extracted document exceeds text limit`；.effects tool event（read_material）result.error=`Extracted document exceeds text limit`）；触发输入：argv=[ask, 看看材料, --file, big.md]；.in/big.md 内容 > 1,000,000 字符（MAX_TEXT）；scripted tool_call read_material location=`{WORKDIR}/big.md`；materials.py:98-154 `_parse` 文本累加 `sum(len(i[\"content\"])) > MAX_TEXT` → :154；MAX_BYTES 检查通过（<10MB）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Encrypted PDF cannot be read\")"
+cases = ["cli:ask-material-encrypted-pdf"]
+reason = "cli:ask-material-encrypted-pdf（argv=['ask', '看看材料', '--file', 'secret.pdf']，exit 1；stderr 空；stdout `未完成事项：- read_material: Encrypted PDF cannot be read`；.effects tool event（read_material）result.error=`Encrypted PDF cannot be read`）；触发输入：argv=[ask, 看看材料, --file, secret.pdf]；.in/secret.pdf 为 pypdf PdfWriter.encrypt 生成的加密 PDF；scripted tool_call read_material location=`{WORKDIR}/secret.pdf`；materials.py:116-120 `_parse` PDF 分支 `PdfReader(...)`；`reader.is_encrypted` → `raise ValueError(\"Encrypted PDF cannot be read\")`（:120）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"PDF has no extractable text; scanned PDFs "
+cases = ["cli:ask-material-scanned-pdf"]
+reason = "cli:ask-material-scanned-pdf（argv=['ask', '看看材料', '--file', 'blank.pdf']，exit 1；stderr 空；stdout `未完成事项：- read_material: PDF has no extractable text; scanned PDFs require OCR, which is not supported`；.effects tool event（read_material）result.error=`PDF has no extractable text; scanned PDFs require OCR, which is not supported`）；触发输入：argv=[ask, 看看材料, --file, blank.pdf]；.in/blank.pdf 为空白页 PDF（无可提取文字）；scripted tool_call read_material location=`{WORKDIR}/blank.pdf`；materials.py:116-131 `_parse` PDF 分支逐页 `extract_text()`，全部页空白 → items 为空 → :131 全文（无 OCR）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_addresses:raise ValueError(\"Private, reserved, loopback, or mixed-publ"
+cases = ["cli:ask-material-private-url"]
+reason = "cli:ask-material-private-url（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：- read_material: Private, reserved, loopback, or mixed-public DNS addresses are blocked`；.effects tool event（read_material）result.error=`Private, reserved, loopback, or mixed-public DNS addresses are blocked`）；触发输入：argv=[ask, 看看材料]（无 --file）；scripted tool_call read_material location=`http://127.0.0.1:9/x`（call_id=read-material-0）；远端 URL 走 `python -m qagent.materials <URL>` worker（scripts/record_original.py:191-220 的 materials worker seam 用 .venv Python+PYTHONPATH）；worker `_fetch`→`_addresses` 校验 loopback/私有地址，materials.py:26-29 `raise ValueError(\"Private, reserved, loopback, or mixed-public DNS addresses are blocked\")`（:29）；worker 序列化 `{\"error\":...}` 返回父进程（见 results 条）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#_addresses:raise ValueError(\"Only public HTTP(S) URLs without credentia"
+cases = ["cli:ask-material-credentials-url"]
+reason = "cli:ask-material-credentials-url（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：- read_material: Only public HTTP(S) URLs without credentials are allowed`；.effects tool event（read_material）result.error=`Only public HTTP(S) URLs without credentials are allowed`）；触发输入：argv=[ask, 看看材料]；scripted tool_call read_material location=`http://user:pass@example.test/x`；同上 worker 路径；`_addresses` 检测内嵌凭据 → materials.py:24 `raise ValueError(\"Only public HTTP(S) URLs without credentials are allowed\")`（:24）；worker 序列化 error 返回父进程。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/materials.py#read_material:raise ValueError(result[\"error\"])"
+cases = ["cli:ask-material-private-url", "cli:ask-material-credentials-url"]
+reason = "cli:ask-material-private-url / cli:ask-material-credentials-url（argv=[ask, 看看材料]，exit 1，stderr 空；stdout `未完成事项：- read_material: <文案>`；.effects read_material tool event result.error=<同文案>）；两条 URL case 的 worker 均返回 `{\"error\": \"<_addresses 文案>\"}`，父进程 `result=json.loads(proc.stdout)` 后 `if \"error\" in result: raise ValueError(result[\"error\"])` 确实执行；materials.py:158-171 远端分支 `proc=subprocess.run([sys.executable, \"-m\", \"qagent.materials\", location], ...)`（scripts/record_original.py:191-220 materials worker seam 用 .venv Python+PYTHONPATH）→ :171。**边界口径**：这是 Python 子进程 worker 包装层（Rust 进程内实现无该层，只复现最终错误文案）；按“源码 raise 被执行”口径并入；若审阅只认业务语义 raise，可剔除本 1 条（两 case refs），其余 19 条不受影响。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Invalid evidence source\")"
+cases = ["cli:episode-create-source-not-object"]
+reason = "cli:episode-create-source-not-object（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Invalid evidence source`；.effects 仅 ValueError 类）；触发输入：argv=[episode create --start 2026-04-13 --end 2026-04-17 --source akshare --symbols 510300 --event … --hypothesis … --source-packet episode-source-packet.json]；.in/episode-source-packet.json = `{\"sources\": [\"x\"]}`（sources 元素非对象）；cli.py:242 create_episode 读取 --source-packet；episode.py:136-151 `_source_snapshot` 校验每个 source 必须为 dict → :151 `raise ValueError(\"Invalid evidence source\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence needs unique IDs and titles\")"
+cases = ["cli:episode-create-source-duplicate-id"]
+reason = "cli:episode-create-source-duplicate-id（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence needs unique IDs and titles`；.effects 仅 ValueError 类）；触发输入：source-packet 两个 source 同为 id=`policy`、title=`来源A/B`（id 重复）；episode.py:152-156 `_source_snapshot` 对 id/title 去重；重复 → :156 `raise ValueError(\"Evidence needs unique IDs and titles\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_timestamp:raise ValueError(\"Evidence requires an available_at timestam"
+cases = ["cli:episode-create-source-time-missing"]
+reason = "cli:episode-create-source-time-missing（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence requires an available_at timestamp`；.effects 仅 ValueError 类）；触发输入：source-packet source 为 `{id:policy,title:来源A,content:a}`（无 `available_at`）；episode.py:122-124 `_timestamp(value)`：`if not isinstance(value, str) or not value: raise ValueError(\"Evidence requires an available_at timestamp\")`（:124）；由 `_source_snapshot` 校验 source.available_at 调用"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_timestamp:raise ValueError(\"Evidence requires an ISO date or timezone-"
+cases = ["cli:episode-create-source-time-bad"]
+reason = "cli:episode-create-source-time-bad（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence requires an ISO date or timezone-aware timestamp`；.effects 仅 ValueError 类）；触发输入：source-packet `available_at=\"not-a-date\"`；episode.py:125-133 `_timestamp` 解析失败 → :133 `raise ValueError(\"Evidence requires an ISO date or timezone-aware timestamp\") from None`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Invalid evidence facts\")"
+cases = ["cli:episode-create-source-bad-facts"]
+reason = "cli:episode-create-source-bad-facts（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Invalid evidence facts`；.effects 仅 ValueError 类）；触发输入：source-packet source `facts=\"bad\"`（非对象/非列表结构）；episode.py:157-162 `_source_snapshot` 校验 facts → :162 `raise ValueError(\"Invalid evidence facts\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence content exceeds limit\")"
+cases = ["cli:episode-create-source-long-content"]
+reason = "cli:episode-create-source-long-content（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence content exceeds limit`；.effects 仅 ValueError 类）；触发输入：source-packet source.content 为约 50,000 字符（> 单条 content 上限）；episode.py:163-165 `_source_snapshot` 校验 content 长度 → :165 `raise ValueError(\"Evidence content exceeds limit\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require ordered completed historical dates"
+cases = ["cli:episode-create-reversed-dates"]
+reason = "cli:episode-create-reversed-dates（argv=['episode', 'create', '--start', '2026-04-17', '--end', '2026-04-13', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Require ordered completed historical dates, at most six years; today is excluded`；.effects 仅 ValueError 类）；触发输入：argv=[episode create --start 2026-04-17 --end 2026-04-13 --source akshare --symbols 510300 --event … --hypothesis … --source-packet episode-source-packet.json]（start>end；source packet 本身合法）；episode.py:197-214 create_episode 解析 start/end 后 `if first > last ...: raise ValueError(\"Require ordered completed historical dates, at most six years; today is excluded\")`（:214）；cli.py:242；source packet 合法，未触发 `_source_snapshot`/`_timestamp`（仅命中本条）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Dates must use YYYY-MM-DD\")~2"
+cases = ["cli:paper-create-basic-date"]
+reason = "cli:paper-create-basic-date（argv=['paper', 'create', '--start', '20261020', '--end', '20261024']，exit 1；stderr=`错误: Dates must use YYYY-MM-DD`；.effects 仅 ValueError 类）；触发输入：argv=[paper create --start 20261020 --end 20261024]（ISO basic 格式 8 位数字，`date.fromisoformat` 可解析，但 `isoformat()` 得 `2026-10-20` ≠ 输入）；paper.py:165-182 create_session：:177 为“非字符串”分支，:182 为 `if first.isoformat() != start or requested_last.isoformat() != end: raise ValueError(\"Dates must use YYYY-MM-DD\")`（**第二个** 同文案 raise，后缀 `~2`）；cli.py:269；未绑 :177 非字符串分支（CLI argv 恒字符串）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper_runner.py#run_session:raise ValueError(\"steps must be an integer in 1..150\")"
+cases = ["cli:paper-run-steps-zero"]
+reason = "cli:paper-run-steps-zero（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '0']，exit 1；stderr=`错误: steps must be an integer in 1..150`；.effects 仅 ValueError 类）；触发输入：argv=[paper run, 0a000000000000000000000000000001, --steps, 0]；argparse int 接受 0；cli.py:291-293 paper run 分支 `run_session(store, args.id, steps=args.steps)`；paper_runner.py:7-9 `if type(steps) is not int or not 1 <= steps <= 150: raise ValueError(\"steps must be an integer in 1..150\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/store.py#Store._decide_memory:raise ValueError(\"仅待确认记忆可以批准或拒绝\")"
+cases = ["cli:memory-reject-approved"]
+reason = "cli:memory-reject-approved（argv=['memory', 'reject', 'mem-02']，exit 1；stderr=`错误: 仅待确认记忆可以批准或拒绝`；.effects 仅 ValueError 类）；触发输入：argv=[memory, reject, mem-02]；seed mem-02 为已批准（approved）记忆；memory reject 目标 status=rejected；cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)`；store.py:126-141 `_decide_memory` 读到 status=approved，`if memory[\"status\"] != \"pending\": raise ValueError(\"仅待确认记忆可以批准或拒绝\")`（:133）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/store.py#_text:raise ValueError(\"文本须为 1–12000 字符\")"
+cases = ["cli:memory-add-empty-text"]
+reason = "cli:memory-add-empty-text（argv=['memory', 'add', '']，exit 1；stderr=`错误: 文本须为 1–12000 字符`；.effects 仅 ValueError 类）；触发输入：argv=[memory, add, \"\"]（空字符串；CLI memory add 位置参数允许空串）；cli.py:411 `store.memory_add(clean(args.text), category=args.category)` → store.py:94 `_text(text)`；store.py:21-24 `if not isinstance(value,str) or not value.strip() or len(value)>12000: raise ValueError(\"文本须为 1–12000 字符\")`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/planning.py#review_plan:raise ValueError(\"该运行没有已留档的行动方案\")"
+cases = ["cli:review-no-plan-fixture"]
+reason = "cli:review-no-plan-fixture（argv=['review', 'arch-no-plans']，exit 1；stderr=`错误: 该运行没有已留档的行动方案`；.effects 仅 ValueError 类）；触发输入：argv=[review, arch-no-plans]；fixture seed 的 run `arch-no-plans` 无 action_plans；exit 1；cli.py:174 `reviewed = review_plan(store, args.id)`（review 分支）；planning.py:269-277 `review_plan` 从 run 取 action_plans 为空 → `raise ValueError(\"该运行没有已留档的行动方案\")`（:277）"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_reject"
+cases = ["cli:memory-reject-pending"]
+reason = "export 由 CLI 调用链行使：cli:memory-reject-pending（argv=[memory, reject, mem-p1]，exit 0）；stdout=`{\"status\": \"rejected\", ...}`；.effects DB dump 的 memories 行显示 `[\"mem-p1\", \"待确认：把回撤阈值调到 8%\", \"agent\", \"decision\", \"rejected\", …]`（由 pending 变 rejected，updated_at 变更）；路径 cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)` → store.py:141 `memory_reject` → :126-134 `_decide_memory` → 返回 rejected 行。"

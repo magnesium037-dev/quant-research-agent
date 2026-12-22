@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["episode", "create", "--start", "2026-04-13", "--end", "2026-04-17", "--source", "akshare", "--symbols", "510300", "--event", "合成事件线索", "--hypothesis", "合成待验证假设", "--source-packet", "episode-source-packet.json"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 1
+fs.sandbox = true
+fs.base = "episode-create-source-not-object.in"

@@ -1,0 +1,9 @@
+{
+  "id": "mem-p1",
+  "text": "待确认：把回撤阈值调到 8%",
+  "source": "agent",
+  "category": "decision",
+  "status": "rejected",
+  "created_at": "2026-12-18T08:00:03.123456+00:00",
+  "updated_at": "2026-12-18T08:00:09.123456+00:00"
+}

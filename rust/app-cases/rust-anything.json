@@ -202,6 +202,25 @@
     "ask-knowledge-time-unparseable",
     "ask-knowledge-url-nonstring",
     "ask-knowledge-cases-count-invalid",
-    "ask-knowledge-case-record-invalid"
+    "ask-knowledge-case-record-invalid",
+    "ask-material-empty-md",
+    "ask-material-large-md",
+    "ask-material-encrypted-pdf",
+    "ask-material-scanned-pdf",
+    "ask-material-private-url",
+    "ask-material-credentials-url",
+    "episode-create-source-not-object",
+    "episode-create-source-duplicate-id",
+    "episode-create-source-time-missing",
+    "episode-create-source-time-bad",
+    "episode-create-source-bad-facts",
+    "episode-create-source-long-content",
+    "episode-create-reversed-dates",
+    "paper-create-basic-date",
+    "paper-run-steps-zero",
+    "memory-reject-approved",
+    "memory-reject-pending",
+    "memory-add-empty-text",
+    "review-no-plan-fixture"
   ]
 }

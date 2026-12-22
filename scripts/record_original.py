@@ -11,6 +11,7 @@ Unset means the plain original CLI, unchanged.
 import contextlib
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -187,6 +188,37 @@ def _fixture_patches(fixture):
             self.closed = True
 
     stack = contextlib.ExitStack()
+    # Fixture-only: `qagent.materials` fetches HTTP(S) material through a
+    # `python -m qagent.materials` worker. The recorder runs under the bare system
+    # Python in the per-case run directory, so point that worker at this checkout's
+    # venv and source tree (what an installed CLI has on its path).
+    from qagent import materials as materials_mod
+
+    real_run = subprocess.run
+    worker_python = ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin") / (
+        "python.exe" if os.name == "nt" else "python"
+    )
+
+    def _run_material_worker(command, *args, **kwargs):
+        if (
+            isinstance(command, (list, tuple))
+            and len(command) >= 4
+            and command[1] == "-m"
+            and command[2] == "qagent.materials"
+        ):
+            env = dict(kwargs.get("env") or os.environ)
+            source = str(ROOT / "src")
+            env["PYTHONPATH"] = source + (
+                os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+            )
+            return real_run(
+                [str(worker_python), *command[1:]], *args, **{**kwargs, "env": env}
+            )
+        return real_run(command, *args, **kwargs)
+
+    stack.enter_context(
+        patch.object(materials_mod.subprocess, "run", side_effect=_run_material_worker)
+    )
     # Test seam for the read-only expert knowledge library: the Rust app resolves
     # `QAGENT_KNOWLEDGE_DIR` itself; the original module keeps its paths as constants.
     knowledge_raw = os.environ.get("QAGENT_KNOWLEDGE_DIR")

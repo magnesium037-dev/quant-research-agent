@@ -739,6 +739,82 @@
     "ask-knowledge-case-record-invalid": {
       "digest": "76524883fd3bbeb2cfbf22712e47a2eea819bc2c1ed48e36437c487a2479a2e8",
       "wild": []
+    },
+    "ask-material-empty-md": {
+      "digest": "87520b164dfdd3a1eca9092ccb987092d4aab54e47cd0a5950a8b9a9f9138f98",
+      "wild": []
+    },
+    "ask-material-large-md": {
+      "digest": "8adba2c75089ca376c6f2edfdc129d82b3c34490d7bf0bfbe8a3f89f1d0362b4",
+      "wild": []
+    },
+    "ask-material-encrypted-pdf": {
+      "digest": "231996fa36edc7454a9a49ecd3b795c6058791d0fc50606cf68b779d0939fdc5",
+      "wild": []
+    },
+    "ask-material-scanned-pdf": {
+      "digest": "46999aa725320e08a721ec2350ec5eed796999ee96d159bbd26367ae480cd210",
+      "wild": []
+    },
+    "ask-material-private-url": {
+      "digest": "ff283b6b4539897350fb7b878cdd859cfad8f0805935a65fd7d743942b5a360e",
+      "wild": []
+    },
+    "ask-material-credentials-url": {
+      "digest": "00c4ebaf91ba0e73b449ce49f415eab42997c2eff94d42f424a0155dd6745ff9",
+      "wild": []
+    },
+    "episode-create-source-not-object": {
+      "digest": "8404abf877951a9844834c01e2aecbbc356e23888ab5a165d6e3919b3acb87ca",
+      "wild": []
+    },
+    "episode-create-source-duplicate-id": {
+      "digest": "6861a1e5e93f2a8ce6a86244252fa019af33bbe81929f0b17c15f2a73cfe652e",
+      "wild": []
+    },
+    "episode-create-source-time-missing": {
+      "digest": "f3a4f52f16ebb8c82bfc1c7e5b54180dbe3407c551e5913d15ade93b1ebc11f1",
+      "wild": []
+    },
+    "episode-create-source-time-bad": {
+      "digest": "6f4a295aee47d5b890c2138b39bfaf29368ed3300aa577a09fc230341e654422",
+      "wild": []
+    },
+    "episode-create-source-bad-facts": {
+      "digest": "af43c0c73f26ed8bb604374a6f0f1c93383813ff5e464b7db908b9b980b1722b",
+      "wild": []
+    },
+    "episode-create-source-long-content": {
+      "digest": "7fa75c29bcdfe5861fdc01aa3c9c45d331ce873978a3f1fb7dde06a39e8adcdc",
+      "wild": []
+    },
+    "episode-create-reversed-dates": {
+      "digest": "c406f5facedd24450d6662d21d96cd68634b93491c456196b72773e69ecfe039",
+      "wild": []
+    },
+    "paper-create-basic-date": {
+      "digest": "9b73fc1956022a45d87b997f6c31dfdc9688b76e8c11576768100c9186908086",
+      "wild": []
+    },
+    "paper-run-steps-zero": {
+      "digest": "f485e3fdc53cde5f21db3f04f1835c4cc4a8050a5806e4fb12c3a1a1d180c4fc",
+      "wild": []
+    },
+    "memory-reject-approved": {
+      "digest": "f26a97c88aa5a0eeb1eb465d6b9c12e09c954fa6f89fb4c04656ab8316d6c7e6",
+      "wild": []
+    },
+    "memory-reject-pending": {
+      "digest": "bf5e83e2b64af4490dca81bb773346479b80ec23133990afbe7b5a83e2ffa20e",
+      "wild": []
+    },
+    "memory-add-empty-text": {
+      "digest": "51077b5872169e23fe9f8ef3d574c5e9010078bd72dc4f0630a03ab22345cef8",
+      "wild": []
+    },
+    "review-no-plan-fixture": {
+      "digest": "5f8700e2c57bae158e7f18f3ff18f6856f854f9a760ebc9057188cd7f1a5af6d",
+      "wild": []
     }
   }
 }

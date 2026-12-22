@@ -35,6 +35,12 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-23 07:15）
+
+- `feat/rust-port`：`f3bb6fb` 后继续推进至 `62adaa7`（184 cases / 207 proposed bindings / 第五次模拟 / InfoHub MCP 80/80 / reachability 分析；其后 `6e1d353` 为 HANDOFF 哈希修正）；自 `77100c4` 起 **39** 个提交；本地与 `origin/feat/rust-port` 一致。仍无 PR、未触碰 `main` 与默认分支。
+- CI：`adfa5ba` run 51189508680 success；`62adaa7` run 51195441579、`6e1d353` run 51195491384 于 07:15 在跑；`8d2985d`/`6fba27f`/`adfa5ba` 等近几轮均双平台 success。
+- 其余结论不变：默认分支 `feat/research-agent-mvp`（`77100c4`）与 `main`（`5285a2c`）分叉、无分支保护/required checks、无 force-push/删分支/revert 证据；主线选择与是否开 PR 仍待用户决定。
+
 ## 检查依据
 
 `gh repo view`、`gh api repos/.../branches`、`branches/{b}/protection`、`rulesets`、`merge-queue`、`pulls?state=all`、`pulls/1`、`issues/1/timeline`、`activity`、`compare/main...feat/rust-port`、`compare/main...feat/research-agent-mvp`、`commits/{sha}/check-runs`、`gh run view --log-failed`、`git ls-remote --symref origin HEAD`、`git branch -avv`、`git log --all --merges`、`git reflog --all`、`git fsck --unreachable --no-reflogs`。
