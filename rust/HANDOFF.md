@@ -3,7 +3,7 @@
 日期：2026-12-23 00:35（Asia/Taipei）
 
 - 目标：Rust 重构 qagent 的 CLI 与桌面端，并把 InfoHub/rss、etflab 一并纳入；用户确认直接 Rust 移植（差分测试）可作为 rust-anything bridge 不适用单元的实现路径。
-- GitHub 同步：默认分支 `feat/research-agent-mvp` 已推送 `77100c4`；Rust 工作分支 `feat/rust-port` 已推送初始工作，后续提交在本地/远端继续。
+- GitHub 同步：默认分支 `feat/research-agent-mvp` 已推送 `77100c4`；Rust 工作分支 `feat/rust-port` 最新 `51e5752`，远端与本地一致。核查见 `rust/GITHUB-SYNC-REPORT.md`：无 merge 被踢/revert/force-push/删分支；PR #1 merge `5285a2c` 只在 `main`（默认分支与 main 分叉）；Windows CI 两处问题已修，run 51112127371 双平台 success。
 - 规划文档：`rust/DECISIONS.md`（7 个 ADR）、`rust/GLOSSARY.md`、`rust/MAP.md`。
 - 依赖调研：`rust/research/{openai,market-data,backtest,textual,documents-http,runtime-crates}.md`。
 - 整应用录制：`rust/app-cases/` 有 **97** 个离线 CLI 用例（89 + 8 个缩写/附着 help/`--`/Python 数值形态），Rust 与 Python 均 **97/97、fallback 0.0%（0/97）**；cargo test **63** passed、clippy/fmt 干净。argparse 已覆盖缩写、附着 help、`--` 后位置参数执行、Python 数值；仍回退：`paper` 的 `--` 位置形态、未映射 Unicode 数字块/超 i64 int/非 UTF-8 argv、`plan --cash 1_0` 等联网执行形态、静态 80 列 help/usage；TTY TUI 不移植（plain，ADR-008）；安装态 `resources/qagent` 与生产真实数据/模型未验证。
@@ -14,5 +14,5 @@
   1. `rust/app` 剩余：`paper` 的 `--` 位置形态、未映射 Unicode 数字块/超 i64 int/非 UTF-8 argv；把 97-case replay + 稳定测试纳入可重复命令/CI；`resources/qagent` 安装态打包与真实数据/模型 opt-in 冒烟；`qagent-episode` R2（97-case 入 CI）、R4–R8 残余。
   2. 复审/质量：`qagent-paper` 第三轮、`qagent-agent` H3（需 llm NO_PROXY `[::1]`）、`qagent-data` ujson 随机平局（移植 dtoa 或用户接受 known-diff）；`qagent-llm` HTTPS raw-path/深嵌套/NO_PROXY `[::1]`/SOCKS。
   3. InfoHub：真 Tauri/WebView2 原生窗口验证、MCP 在 Rust 后端下的替代/跳过策略、DNS deadline/可取消 socket、video/ASR、原 172 全量；etflab socks/旧 run engine 迁移决定。
-  4. GitHub 同步：等本次 push 验证 Windows CI 是否转绿；用户决定主线（`main` vs `feat/research-agent-mvp`）与是否开 PR/加分支保护；`origin/main` 已 fetch 到 `5285a2c`，本地 `main` 未移动；详见 `rust/GITHUB-SYNC-REPORT.md`。
+  4. GitHub 同步：CI run 51112127371 已双平台 success；仍需用户决定主线（`main` vs `feat/research-agent-mvp`）与是否开 PR/加分支保护；`origin/main` 已 fetch 到 `5285a2c`，本地 `main` 未移动；详见 `rust/GITHUB-SYNC-REPORT.md`。
   5. 纯 Rust 收尾：按 `rust/LIFT-BLOCKERS.md` 处理 687 项 obligations（补 app case/记录、wire trajectory、expert/planning/strategy bridge 去留、**用户 waiver/attest 决定**）；最后移除 python fallback 并 `app lift`。不要接受 known-diffs/literals/size 例外。

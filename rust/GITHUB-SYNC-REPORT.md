@@ -24,8 +24,9 @@
 ## CI 状态
 
 - 自 `77100c4` 起 23 个 push run 全部 failure：Ubuntu success、Windows failure。
-- 失败均为 `tests/test_paper_cli.py::test_list_and_export_actual_item_count` 的路径比较（`C:/Users/runneradmin/...` vs `C:/Users/RUNNER~1/...` 8.3 短路径）。
-- 已在测试内改为两侧 `Path.resolve()` 后比较；本地 `python -m unittest discover -s tests -q` **242 tests OK**。等下一次 push 验证 Windows CI。
+- Windows 失败先为 `tests/test_paper_cli.py::test_list_and_export_actual_item_count` 的路径比较（`C:/Users/runneradmin/...` vs `C:/Users/RUNNER~1/...` 8.3 短路径）；改为两侧 `Path.resolve()` 后，`uv run qagent --help` 又因 cp1252 控制台输出中文出现 `UnicodeEncodeError`。
+- 两处均已修：测试路径比较（`tests/test_paper_cli.py`）+ `qagent.cli.main` 在非 UTF-8 流上 reconfigure 为 UTF-8（跳过 StringIO 测试捕获）；本地 `PYTHONIOENCODING=cp1252` 下 `--help` exit 0、Python 全量 **242 tests OK**。
+- 推送 `51e5752` 后 CI run **51112127371**：`offline (ubuntu-latest)` success、`offline (windows-latest)` success，**双平台转绿**。
 
 ## 风险与建议
 
