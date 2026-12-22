@@ -1,85 +1,623 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Verified 2026-12-23 in a throwaway copy (%TEMP%\oblig-bind-verify\repo) against the then-current
-# 109 CLI cases / 677 uncovered / 683 block snapshot: copying this file to rust/obligations-bindings.toml
-# there passed validation, removed exactly the 15 ids below (677 -> 662 uncovered), added no uncovered id,
-# and every case ref/args/stderr/unit line was checked against the recorded files (see
-# rust/OBLIGATIONS-PROPOSAL.md section 8). App-agent keeps adding cases, so re-run
-# `obligations --evidence --write` and re-check before applying: copy to rust/obligations-bindings.toml,
-# then run `obligations --check`.
-# Schema (verified in scratch in rust/OBLIGATIONS-PLAN.md): only [[bind]] with obligation,
-# cases (cli:<name> or unit:rust/<crate>:<1-based cases.jsonl line>), and reason.
+# Verified 2026-12-23 in a fresh throwaway copy (%TEMP%\oblig-bind-verify\repo) against the 134-case snapshot:
+# baseline 677 uncovered / 683 block -> 575 uncovered / 581 block (102/102 bindings removed, 0 new, no validation error);
+# see rust/OBLIGATIONS-PROPOSAL.md section 9 for per-group evidence, caveats and unbound reasons.
+# NOTE: 3 bindings rely on cases added by the recorder after the 125-case snapshot (backtest-short-evaluation,
+# episode-run-steps-too-many, memory-export-legacy-no-state); all three are present in the 134-case snapshot.
+# All obligation ids below were uncovered in that snapshot and are closed by these explicit bindings.
+# Apply only after user review and a fresh `obligations --evidence --write`; then copy this file to
+# rust/obligations-bindings.toml and run `obligations --check --json`.
+# Schema (verified): only [[bind]] tables with obligation / cases / reason; cases may be cli:<app-case>
+# (including failed/exit!=0 cases when proven to reach the raise) or unit:rust/<crate>:<1-based cases.jsonl line>.
 
+# kind: flag
 [[bind]]
-obligation = "flag:src/qagent/cli.py#backtest/--symbols"
-cases = ["cli:backtest-default-fixture"]
-reason = "该 case argv 为 `backtest --symbols 510300 513100 512480 --start … --end …`，exit 0；实参包含 --symbols。"
+obligation = "flag:src/qagent/cli.py#--no-thinking"
+cases = ["cli:chat-file-fixture"]
+reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --no-thinking。"
 
+# kind: flag
 [[bind]]
-obligation = "flag:src/qagent/cli.py#backtest/--start"
-cases = ["cli:backtest-default-fixture"]
-reason = "同上 argv 实参包含 `--start 2026-07-01`，exit 0。"
+obligation = "flag:src/qagent/cli.py#--portfolio"
+cases = ["cli:ask-invalid-portfolio-cash"]
+reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，实参包含 --portfolio；stderr 末行 `错误: cash 必须是有限的非负数，且不超过 1e+10`。"
 
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#ask/--file"
+cases = ["cli:argparse-missing-option-value"]
+reason = "argv=['ask', '--file']，exit 2，实参包含 --file；stderr 末行 `qagent ask: error: argument --file: expected one argument`。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#ask/<question>"
+cases = ["cli:ask-fixture"]
+reason = "argv=['ask', '你可以做什么']，exit 0；命令实际行使位置参数 <question>。"
+
+# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--end"
 cases = ["cli:backtest-default-fixture"]
-reason = "同上 argv 实参包含 `--end 2026-09-30`，exit 0。"
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --end。"
 
+# kind: flag
 [[bind]]
-obligation = "flag:src/qagent/cli.py#plan/--cash"
-cases = ["cli:plan-rebalance-fixture"]
-reason = "argv 为 `plan --cash 10000 --position …`，exit 0；实参包含 --cash。"
+obligation = "flag:src/qagent/cli.py#backtest/--initial-cash"
+cases = ["cli:backtest-options-fixture"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --initial-cash。"
 
+# kind: flag
 [[bind]]
-obligation = "flag:src/qagent/cli.py#paper run/--steps"
-cases = ["cli:paper-run-fixture"]
-reason = "argv 为 `paper run <id> --steps 1`，exit 0；实参包含 --steps。"
+obligation = "flag:src/qagent/cli.py#backtest/--lookback"
+cases = ["cli:argparse-invalid-choice"]
+reason = "argv=['backtest', '--symbols', '510300', '--start', '2026-01-01', '--end', '2026-02-01', '--lookback', '30']，exit 2，实参包含 --lookback；stderr 末行 `qagent backtest: error: argument --lookback: invalid choice: '30' (choose from 20, 60, 120)`。"
 
+# kind: flag
 [[bind]]
-obligation = "flag:src/qagent/cli.py#paper run/<id>"
-cases = ["cli:paper-run-fixture"]
-reason = "同上 argv 的位置参数 `<id>` 被 `paper run` 使用，exit 0。"
+obligation = "flag:src/qagent/cli.py#backtest/--rebalance"
+cases = ["cli:backtest-options-fixture"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --rebalance。"
 
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--start"
+cases = ["cli:backtest-default-fixture"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --start。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--symbols"
+cases = ["cli:backtest-default-fixture"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --symbols。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#backtest/--top-k"
+cases = ["cli:backtest-options-fixture"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --top-k。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#chat/--file"
+cases = ["cli:chat-file-fixture"]
+reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --file。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#chat/--plain"
+cases = ["cli:chat-file-fixture"]
+reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --plain。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#doctor/--online"
+cases = ["cli:doctor-online-fixture"]
+reason = "argv=['doctor', '--online']，exit 0，实参包含 --online。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--end"
+cases = ["cli:episode-create-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --end。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--event"
+cases = ["cli:episode-create-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --event。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--hypothesis"
+cases = ["cli:episode-create-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --hypothesis。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--initial-cash"
+cases = ["cli:episode-create-invalid-cash"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--initial-cash', '0', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，实参包含 --initial-cash；stderr 末行 `错误: initial_cash must be positive and at most 1000000000`。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--source"
+cases = ["cli:episode-create-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --source。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--source-packet"
+cases = ["cli:episode-create-options-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 0，实参包含 --source-packet。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--start"
+cases = ["cli:episode-create-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --start。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode create/--symbols"
+cases = ["cli:episode-create-options-fixture"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 0，实参包含 --symbols。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode run/--continue-after-partial"
+cases = ["cli:episode-run-continue-after-partial"]
+reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '2', '--continue-after-partial']，exit 1，实参包含 --continue-after-partial。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode run/--steps"
+cases = ["cli:episode-run-fixture"]
+reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 0，实参包含 --steps。"
+
+# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode run/--stream"
 cases = ["cli:episode-run-stream-fixture"]
-reason = "argv 为 `episode run … --stream`，exit 0；实参包含 --stream。"
+reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 0，实参包含 --stream。"
 
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode run/<id>"
+cases = ["cli:episode-run-fixture"]
+reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#episode/<id>"
+cases = ["cli:episode-assess-active"]
+reason = "argv=['episode', 'assess', 'a1000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#memory add/--category"
+cases = ["cli:memory-add-fixture"]
+reason = "argv=['memory', 'add', '长期偏好：关注 510300', '--category', 'preference']，exit 0，实参包含 --category。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#memory add/<text>"
+cases = ["cli:memory-add-fixture"]
+reason = "argv=['memory', 'add', '长期偏好：关注 510300', '--category', 'preference']，exit 0；命令实际行使位置参数 <text>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#memory edit/<id>"
+cases = ["cli:memory-edit-fixture"]
+reason = "argv=['memory', 'edit', 'mem-02', '更新后的项目约定：每周复盘 510300']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#memory edit/<text>"
+cases = ["cli:memory-edit-fixture"]
+reason = "argv=['memory', 'edit', 'mem-02', '更新后的项目约定：每周复盘 510300']，exit 0；命令实际行使位置参数 <text>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#memory/<id>"
+cases = ["cli:memory-delete-seeded-fixture"]
+reason = "argv=['memory', 'delete', 'mem-02']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper create/--end"
+cases = ["cli:paper-create-default-fixture"]
+reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24']，exit 0，实参包含 --end。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper create/--initial-cash"
+cases = ["cli:paper-create-options-fixture"]
+reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '100000', '--source', 'tencent']，exit 0，实参包含 --initial-cash。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper create/--source"
+cases = ["cli:paper-create-options-fixture"]
+reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '100000', '--source', 'tencent']，exit 0，实参包含 --source。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper create/--start"
+cases = ["cli:paper-create-default-fixture"]
+reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24']，exit 0，实参包含 --start。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper export/--limit"
+cases = ["cli:paper-export-progress-limit-one"]
+reason = "argv=['paper', 'export', '0b000000000000000000000000000002', '--limit', '1']，exit 0，实参包含 --limit。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper export/<id>"
+cases = ["cli:paper-export-active"]
+reason = "argv=['paper', 'export', '0a000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper run/--steps"
+cases = ["cli:paper-run-fixture"]
+reason = "argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 0，实参包含 --steps。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper run/<id>"
+cases = ["cli:paper-run-fixture"]
+reason = "argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper status/<id>"
+cases = ["cli:paper-status-active"]
+reason = "argv=['paper', 'status', '0a000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper step/--action"
+cases = ["cli:paper-step-completed"]
+reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0，实参包含 --action。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper step/--summary"
+cases = ["cli:paper-step-completed"]
+reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0，实参包含 --summary。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#paper step/<id>"
+cases = ["cli:paper-step-completed"]
+reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#plan/--cash"
+cases = ["cli:plan-fees-fixture"]
+reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --cash。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#plan/--fee-bps"
+cases = ["cli:plan-fees-fixture"]
+reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --fee-bps。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#plan/--min-fee"
+cases = ["cli:plan-fees-fixture"]
+reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --min-fee。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#plan/--position"
+cases = ["cli:plan-fees-fixture"]
+reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --position。"
+
+# kind: flag
+[[bind]]
+obligation = "flag:src/qagent/cli.py#review/<id>"
+cases = ["cli:review-success-fixture"]
+reason = "argv=['review', 'arch-rebalance']，exit 0；命令实际行使位置参数 <id>。"
+
+# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#runs show/<id>"
 cases = ["cli:runs-show-seeded-fixture"]
-reason = "argv 为 `runs show run-mem-valid`，exit 0；位置参数 `<id>` 被 `runs show` 使用。"
+reason = "argv=['runs', 'show', 'run-mem-valid']，exit 0；命令实际行使位置参数 <id>。"
 
+# kind: command
 [[bind]]
-obligation = "command:src/qagent/cli.py#runs"
-cases = ["cli:runs-list-empty"]
-reason = "执行 `runs list`（runs 命令的子命令，exit 0）；parent 条目未被自动读，因 ledger 未把 list/show 视为 parent 自动匹配证据。"
+obligation = "command:src/qagent/cli.py#episode"
+cases = ["cli:episode-status-active"]
+reason = "argv=['episode','status','a1000000000000000000000000000001']，exit 0；执行 episode 命令（status 是 cli.py:68 循环声明子命令，ledger 未把 loop 子命令作为 parent 自动匹配证据）。"
 
+# kind: command
+[[bind]]
+obligation = "command:src/qagent/cli.py#memory"
+cases = ["cli:memory-list-empty"]
+reason = "argv=['memory','list']，exit 0；执行 memory 命令（list 是 cli.py:81 循环声明子命令，未进 ledger 自动匹配）。"
+
+# kind: command
 [[bind]]
 obligation = "command:src/qagent/cli.py#paper"
 cases = ["cli:paper-list-empty"]
-reason = "执行 `paper list`（paper 命令的子命令，exit 0）；parent 条目只因仅有 exit 2 help case 未被自动读。"
+reason = "argv=['paper','list']，exit 0；执行 paper 命令（list 子命令已声明；parent 只因仅有 exit 2 help case 未被自动读）。"
 
+# kind: command
+[[bind]]
+obligation = "command:src/qagent/cli.py#runs"
+cases = ["cli:runs-list-empty"]
+reason = "argv=['runs','list']，exit 0；执行 runs 命令（list 子命令已声明；parent 未被自动读）。"
+
+# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"问题须为 1–12000 字符\")"
 cases = ["cli:ask-empty-question"]
-reason = "ask-empty-question argv 为 `ask ''`；stderr 为 `错误: 问题须为 1–12000 字符`，exit 1，确证到达 run_research 的该 raise。"
+reason = "argv=['ask', '']，exit 1，stderr=`错误: 问题须为 1–12000 字符`；确证到达该 raise。cli.py:324 ask 调 run_research，agent.py:662 raise。"
 
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP "
+cases = ["cli:doctor-online-bad-url"]
+reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；确证到达该 raise。cli.py:121 doctor online 调 client_from_env；agent.py:86 起校验。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#probe_tools:raise ValueError(\"模型未通过工具调用能力检查\")"
+cases = ["cli:doctor-online-probe-fail-fixture"]
+reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: 模型未通过工具调用能力检查`；确证到达该 raise。cli.py:124 doctor online 调 probe_tools。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Invalid rebalance or initial cash\")"
+cases = ["cli:backtest-invalid-cash-zero"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '0']，exit 1，stderr=`错误: Invalid rebalance or initial cash`；确证到达该 raise。cli.py:426-430 backtest 调 run_backtest。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Need at least four completed evaluation se"
+cases = ["cli:backtest-short-evaluation"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-28', '--end', '2026-09-30']，exit 1，stderr=`错误: Need at least four completed evaluation sessions`；确证到达该 raise。cli.py:430。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Specify 2..20 distinct six-digit ETF codes"
+cases = ["cli:backtest-invalid-symbols-duplicate"]
+reason = "argv=['backtest', '--symbols', '510300', '510300', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1，stderr=`错误: Specify 2..20 distinct six-digit ETF codes`；确证到达该 raise。cli.py:430。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Trading calendar has insufficient warmup\")"
+cases = ["cli:backtest-insufficient-warmup"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2025-06-02', '--end', '2025-06-30', '--lookback', '120']，exit 1，stderr=`错误: Trading calendar has insufficient warmup`；确证到达该 raise。cli.py:430。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"start must not exceed end\")"
+cases = ["cli:backtest-start-after-end"]
+reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-30', '--end', '2026-07-01']，exit 1，stderr=`错误: start must not exceed end`；确证到达该 raise。cli.py:430（同文案 data.get_disclosures 未被该 case 调用，未绑）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence must be a bounded source list\")"
+cases = ["cli:episode-create-bad-source-packet"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'bad-source-packet.json']，exit 1，stderr=`错误: Evidence must be a bounded source list`；确证到达该 raise。episode.create_episode 读取 --source-packet → _source_snapshot。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Dates must use YYYY-MM-DD\") from None"
+cases = ["cli:episode-create-bad-dates"]
+reason = "argv=['episode', 'create', '--start', 'bad-date', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: Dates must use YYYY-MM-DD`；确证到达该 raise。cli.py:242 episode create 调 create_episode。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require 1..5 unique explicit ETF symbols\")"
+cases = ["cli:episode-create-bad-symbols"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: Require 1..5 unique explicit ETF symbols`；确证到达该 raise。cli.py:242。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"initial_cash must be positive and at most "
+cases = ["cli:episode-create-invalid-cash"]
+reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--initial-cash', '0', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: initial_cash must be positive and at most 1000000000`；确证到达该 raise。cli.py:242。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_load:raise ValueError(\"Episode unavailable or invalid\") from None"
+cases = ["cli:episode-assess-valid-missing"]
+reason = "argv=['episode', 'assess', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']，exit 1，stderr=`错误: Episode unavailable or invalid`；确证到达该 raise。cli.py:258 assess 调 episode_trajectory→_load。"
+
+# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_path:raise ValueError(\"Invalid episode ID\")"
 cases = ["cli:episode-status-missing"]
-reason = "episode-status-missing stderr 为 `错误: Invalid episode ID`，exit 1，确证到达 episode._path 该 raise。"
+reason = "argv=['episode', 'status', 'nonexistent']，exit 1，stderr=`错误: Invalid episode ID`；episode._path 对非法 ID 抛此消息。"
 
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runner.py#run_episode:raise ValueError(\"steps must be an integer in 1..150\")"
+cases = ["cli:episode-run-steps-too-many"]
+reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '151']，exit 1，stderr=`错误: steps must be an integer in 1..150`；确证到达该 raise。cli.py:260 episode run 调 run_episode。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/memory.py#export_memory:raise ValueError(\"无效的运行 ID\")"
+cases = ["cli:memory-export-empty-id"]
+reason = "argv=['memory', 'export', '']，exit 1，stderr=`错误: 无效的运行 ID`；确证到达该 raise。cli.py:418-419 memory export 调 export_memory（同文案 cli.write_report 未被该失败 case 调用，未绑）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/memory.py#export_memory:raise ValueError(\"这条旧记录没有会话状态\")"
+cases = ["cli:memory-export-legacy-no-state"]
+reason = "argv=['memory', 'export', 'run-mem-legacy']，exit 1，stderr=`错误: 这条旧记录没有会话状态`；确证到达该 raise。cli.py:419。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/memory.py#_snapshot:raise ValueError(\"会话状态格式无效，已从运行原文恢复\")"
+cases = ["cli:memory-export-bad-snapshot"]
+reason = "argv=['memory', 'export', 'run-mem-bad-snapshot']，exit 1，stderr=`错误: 会话状态格式无效，已从运行原文恢复`；确证到达该 raise。export_memory 解析 working_memory 调 _snapshot。"
+
+# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#_path:raise ValueError(\"Invalid paper session ID\")"
 cases = ["cli:paper-status-missing"]
-reason = "paper-status-missing stderr 为 `错误: Invalid paper session ID`，exit 1，确证到达 paper._path 该 raise。"
+reason = "argv=['paper', 'status', 'nonexistent']，exit 1，stderr=`错误: Invalid paper session ID`；确证到达该 raise。cli.py:280 paper status 调 status_session→_path。"
 
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#_load:raise ValueError(\"Paper session unavailable or invalid\") fro"
+cases = ["cli:paper-status-valid-missing"]
+reason = "argv=['paper', 'status', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']，exit 1，stderr=`错误: Paper session unavailable or invalid`；确证到达该 raise。cli.py:280 status_session→_load。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#get_trajectory:raise ValueError(\"trajectory limit must be 1..2000\")"
+cases = ["cli:paper-export-limit-zero"]
+reason = "argv=['paper', 'export', 'nonexistent', '--limit', '0']，exit 1，stderr=`错误: trajectory limit must be 1..2000`；确证到达该 raise。cli.py:284 paper export 调 get_trajectory。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(f\"{symbol}: paper history unavailable, inco"
+cases = ["cli:paper-create-tencent-error"]
+reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--source', 'tencent']，exit 1，stderr=`错误: 159915: paper history unavailable, incomplete, or invalid; no session created`；确证到达该 raise。paper.py:212-213 create_session 选 --source tencent → get_tencent_history 失败。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/planning.py#_number:raise ValueError(f\"{label} 必须是有限的非负数，且不超过 {maximum:g}\")"
+cases = ["cli:ask-invalid-portfolio-cash"]
+reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，stderr=`错误: cash 必须是有限的非负数，且不超过 1e+10`；确证到达该 raise。cli.py:300 ask --portfolio → parse_portfolio 校验 cash。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/planning.py#parse_portfolio:raise ValueError('请输入 JSON，例如 {\"cash\":10000,\"positions\":[]}'"
+cases = ["cli:ask-invalid-portfolio-json"]
+reason = "argv=['ask', 'hello', '--portfolio', '{']，exit 1，stderr=`错误: 请输入 JSON，例如 {\"cash\":10000,\"positions\":[]}`；确证到达该 raise。cli.py:300 parse_portfolio。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/store.py#Store._memory:raise ValueError(\"记忆不存在\")"
+cases = ["cli:memory-approve-missing"]
+reason = "argv=['memory', 'approve', 'missing']，exit 1，stderr=`错误: 记忆不存在`；cli memory approve 分支调 store.memory_approve→_memory 抛此消息。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/store.py#Store.memory_edit:raise ValueError(\"记忆不存在\")"
+cases = ["cli:memory-edit-missing"]
+reason = "argv=['memory', 'edit', 'nonexistent', 'text']，exit 1，stderr=`错误: 记忆不存在`；确证到达该 raise。cli.py:413 memory edit 调 memory_edit。"
+
+# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#Store.get_run:raise ValueError(\"运行不存在\")"
 cases = ["cli:runs-show-missing"]
-reason = "runs-show-missing stderr 为 `错误: 运行不存在`，exit 1，确证到达 Store.get_run 该 raise。"
+reason = "argv=['runs', 'show', 'nonexistent']，exit 1，stderr=`错误: 运行不存在`；确证到达该 raise。cli.py:424 runs show 调 store.get_run；同文案 finish_run 未被该 case 调用，未绑。"
 
+# kind: unit
 [[bind]]
 obligation = "error:src/qagent/planning.py#validate_portfolio:raise ValueError(\"as_of 须为带时区的 ISO 时间\") from None"
 cases = ["unit:rust/planning:254"]
-reason = "planning/cases.jsonl 第 254 行的 error 为 `ValueError: as_of 须为带时区的 ISO 时间`，对应本条 error 记录。"
+reason = "`rust/planning/cases.jsonl` 共 447 行；第 254 行 fn=validate_portfolio，error=`ValueError: as_of 须为带时区的 ISO 时间`；消息匹配 obligations 的 raise 文本（validate_portfolio:raise ValueError(\"as_of），行号/内容均为当前录制。"
+
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/strategy.py#validate_frame:raise ValueError(f\"{symbol}: invalid daily history\")"
+cases = ["unit:rust/strategy:172"]
+reason = "`rust/strategy/cases.jsonl` 共 354 行；第 172 行 fn=validate_frame，error=`ValueError: x: invalid daily history`；消息匹配 obligations 的 raise 文本（validate_frame:raise ValueError(f\"{symbol}: invalid daily history），行号/内容均为当前录制。"
+
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/trajectory.py#_number:raise ValueError(f\"{label}: expected finite number in {low}."
+cases = ["unit:rust/trajectory:150"]
+reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 150 行 fn=validate_decision，error=`ValueError: risk_plan.max_loss_pct: expected finite number in 0..100`；消息匹配 obligations 的 raise 文本（_number:raise ValueError(f\"{label}: expected finite number），行号/内容均为当前录制。"
+
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/trajectory.py#_object:raise ValueError(f\"{label}: unknown or missing fields\")"
+cases = ["unit:rust/trajectory:1"]
+reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 1 行 fn=validate_decision，error=`ValueError: decision: unknown or missing fields`；消息匹配 obligations 的 raise 文本（_object:raise ValueError(f\"{label}: unknown or missing fields），行号/内容均为当前录制。"
+
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/trajectory.py#_refs:raise ValueError(f\"{label}: duplicated or unobserved referen"
+cases = ["unit:rust/trajectory:171"]
+reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 171 行 fn=validate_decision，error=`ValueError: evidence_ids: duplicated or unobserved reference`；消息匹配 obligations 的 raise 文本（_refs:raise ValueError(f\"{label}: duplicated），行号/内容均为当前录制。"
+
+# kind: unit
+[[bind]]
+obligation = "error:src/qagent/trajectory.py#_texts:raise ValueError(f\"{label}: invalid list length\")"
+cases = ["unit:rust/trajectory:143"]
+reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 143 行 fn=validate_decision，error=`ValueError: evidence_ids: invalid list length`；消息匹配 obligations 的 raise 文本（_texts:raise ValueError(f\"{label}: invalid list length），行号/内容均为当前录制。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/backtest.py#run_backtest"
+cases = ["cli:backtest-default-fixture"]
+reason = "export cli.py:426-430 backtest 分支 import 并调用 run_backtest；case argv=['backtest','--symbols',...]，exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/backtest.py#simulate"
+cases = ["cli:backtest-default-fixture"]
+reason = "export backtest.py:129 run_backtest 内调用 simulate(prices, opens, allocation, initial_cash, bps/10000)；由 backtest-default-fixture 的 backtest 调用链行使。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper.py#create_session"
+cases = ["cli:paper-create-default-fixture"]
+reason = "export cli.py:269 paper create 调 paper.create_session(...)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper.py#list_sessions"
+cases = ["cli:paper-list-seeded"]
+reason = "export cli.py:278 paper list 调 paper.list_sessions(home)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper.py#status_session"
+cases = ["cli:paper-status-active"]
+reason = "export cli.py:280 paper status 调 paper.status_session(home, args.id)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper.py#step_session"
+cases = ["cli:paper-step-execute"]
+reason = "export cli.py:282 paper step 调 paper.step_session(home, args.id, action, summary)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/paper.py#get_trajectory"
+cases = ["cli:paper-export-active"]
+reason = "export cli.py:284 paper export 调 paper.get_trajectory(home, args.id, limit=args.limit)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#create_episode"
+cases = ["cli:episode-create-fixture"]
+reason = "export cli.py:242 episode create 调 episode.create_episode(...)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode.py#episode_trajectory"
+cases = ["cli:episode-assess-active"]
+reason = "export cli.py:258 episode assess 调 episode.episode_trajectory(home, args.id)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runner.py#run_episode"
+cases = ["cli:episode-run-fixture"]
+reason = "export cli.py:260 episode run import 并调用 episode_runner.run_episode(store, args.id, steps=...）；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/episode_runner.py#export_episode"
+cases = ["cli:episode-export-active"]
+reason = "export cli.py:256 episode export 调 episode_runner.export_episode(home, args.id)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_add"
+cases = ["cli:memory-add-fixture"]
+reason = "export cli.py:411 store.memory_add(clean(args.text), category=args.category)；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/store.py#Store.memory_edit"
+cases = ["cli:memory-edit-fixture"]
+reason = "export cli.py:413 store.memory_edit(args.id, clean(args.text))；exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#model_config"
+cases = ["cli:doctor-env-complete"]
+reason = "export cli.py:114 doctor() 调 model_config()；doctor-env-complete exit 0。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#run_research"
+cases = ["cli:ask-fixture"]
+reason = "export cli.py:324 ask 分支调 run_research(args.question, store, ...)；ask-fixture exit 0。"

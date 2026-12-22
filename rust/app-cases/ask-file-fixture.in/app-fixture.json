@@ -1,0 +1,1 @@
+{"schema":"qagent/app-plan-fixture@1","now":"2026-04-27T10:00:00+08:00","store":{"clock_base":"2026-04-27T01:00:00.200000+00:00","clock_step_seconds":1,"run_ids":["run-chat-file"]},"model_responses":[{"choices":[{"index":0,"message":{"role":"assistant","content":"已读取授权材料（合成）。","tool_calls":null,"reasoning_content":"材料推理"},"finish_reason":"stop"}]}]}

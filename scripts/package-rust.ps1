@@ -343,14 +343,24 @@ if ($verifyEnabled) {
            Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.status -eq "completed") -and ($j.generated_steps -eq 1) -and ($j.session_id -eq "0a000000000000000000000000000001") -and ($j.runs[0].run_id -eq "run-paper-run-1") -and ($j.runs[0].status -eq "completed") } },
         @{ Name = "paper-list-seeded"; Args = @("paper", "list"); Fixture = $false; HomeMode = "seed";
            Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $ids = @($j | ForEach-Object { $_.session_id }); ($ids.Count -eq 3) -and ($ids -contains "0a000000000000000000000000000001") -and ($ids -contains "0b000000000000000000000000000002") -and ($ids -contains "0c000000000000000000000000000003") } },
+        @{ Name = "ask-file-fixture"; Args = @("ask", "看看材料", "--file", "evidence.md"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r, $qhome) ($r.Stdout -match "已读取授权材料（合成）。") -and ($r.Stdout -match "运行: run-chat-file \| completed") -and (Test-Path -LiteralPath (Join-Path $qhome "reports\run-chat-file.md") -PathType Leaf) } },
         @{ Name = "episode-create-fixture"; Args = @("episode", "create", "--start", "2026-04-13", "--end", "2026-04-17", "--source", "akshare", "--event", "合成事件线索", "--hypothesis", "合成待验证假设"); Fixture = $true; HomeMode = "qhome";
            Check = { param($r, $qhome) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "e1000000000000000000000000000001") -and ($j.status -eq "active") -and ($j.as_of -eq "2026-04-10") -and (Test-Path -LiteralPath (Join-Path $qhome "episodes\e1000000000000000000000000000001.json") -PathType Leaf) } },
+        @{ Name = "episode-create-default-sources"; Args = @("episode", "create", "--start", "2026-04-13", "--end", "2026-04-17", "--source", "akshare", "--symbols", "510300", "--event", "合成事件线索", "--hypothesis", "合成待验证假设"); Fixture = $true; HomeMode = "qhome";
+           Check = { param($r, $qhome) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "e1000000000000000000000000000001") -and ($j.status -eq "active") -and ($j.as_of -eq "2026-04-10") -and ($j.snapshot_id -eq "d76867cfc59b9df34cd5c45bf21d3e8a71b2bec7bf122fdfec48a8e7d7d9d002") -and (Test-Path -LiteralPath (Join-Path $qhome "episodes\e1000000000000000000000000000001.json") -PathType Leaf) } },
         @{ Name = "episode-status-active"; Args = @("episode", "status", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
            Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "a1000000000000000000000000000001") -and ($j.status -eq "active") -and ($j.as_of -eq "2025-03-07") } },
         @{ Name = "episode-export-active"; Args = @("episode", "export", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
            Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $files = @($j.paths.PSObject.Properties | Where-Object { ($_.Value -is [string]) -and (Test-Path -LiteralPath $_.Value -PathType Leaf) }); ($j.episode_id -eq "a1000000000000000000000000000001") -and ($files.Count -ge 2) } },
         @{ Name = "episode-assess-active"; Args = @("episode", "assess", "a1000000000000000000000000000001"); Fixture = $false; HomeMode = "seed";
-           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "a1000000000000000000000000000001") -and ($j.sample_kind -eq "incomplete_episode") -and ($j.structurally_complete -eq $false) } }
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; ($j.episode_id -eq "a1000000000000000000000000000001") -and ($j.sample_kind -eq "incomplete_episode") -and ($j.structurally_complete -eq $false) } },
+        @{ Name = "episode-run-forged-reference"; Args = @("episode", "run", "e2000000000000000000000000000002", "--steps", "1"); Fixture = $true; HomeMode = "qhome";
+           Seed = "episode-seed.json"; SeedTarget = "episodes\e2000000000000000000000000000002.json"; ExpectExit = 1;
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $errors = @($j.errors); ($j.status -eq "partial") -and ($j.generated_steps -eq 1) -and ($j.episode_status -eq "active") -and ($j.runs[0].run_id -eq "run-episode-run-1") -and ($j.runs[0].status -eq "partial") -and ($j.runs[0].phase -eq "decision") -and (@($errors | Where-Object { $_ -eq "决策已执行并保存，但运行含缺口；已推进日不会重做。" }).Count -eq 1) } },
+        @{ Name = "episode-run-early-outcome"; Args = @("episode", "run", "e2000000000000000000000000000002", "--steps", "1"); Fixture = $true; HomeMode = "qhome";
+           Seed = "episode-seed.json"; SeedTarget = "episodes\e2000000000000000000000000000002.json"; ExpectExit = 1;
+           Check = { param($r) $j = $r.Stdout | ConvertFrom-Json; $errors = @($j.errors); ($j.status -eq "partial") -and ($j.generated_steps -eq 1) -and ($j.episode_status -eq "active") -and ($j.runs[0].run_id -eq "run-episode-run-1") -and ($j.runs[0].status -eq "partial") -and ($j.runs[0].phase -eq "decision") -and (@($errors | Where-Object { $_ -eq "决策已执行并保存，但运行含缺口；已推进日不会重做。" }).Count -eq 1) } }
     )
     foreach ($case in $appCases) {
         $name = $case.Name
@@ -384,8 +394,9 @@ if ($verifyEnabled) {
         $result = Invoke-Packaged -Exe $exe -Cwd $caseCwd -Arguments $case.Args -SetEnv $caseEnv -RemoveEnv $removeEnv
         $ok = $false
         $reason = ""
-        if ($result.Code -ne 0) {
-            $reason = "exit=$($result.Code)"
+        $expectedExit = if ($case.ContainsKey("ExpectExit")) { [int]$case.ExpectExit } else { 0 }
+        if ($result.Code -ne $expectedExit) {
+            $reason = "exit=$($result.Code) (expected $expectedExit)"
         } elseif (-not [string]::IsNullOrEmpty($result.Stderr)) {
             $reason = "stderr=" + $result.Stderr.Substring(0, [Math]::Min(160, $result.Stderr.Length))
         } else {
@@ -396,7 +407,7 @@ if ($verifyEnabled) {
                 $reason = "check error: $_"
             }
         }
-        $detail = "exit=$($result.Code), stderr_empty=$([string]::IsNullOrEmpty($result.Stderr)), check=$ok"
+        $detail = "exit=$($result.Code) (expected $expectedExit), stderr_empty=$([string]::IsNullOrEmpty($result.Stderr)), check=$ok"
         if ($reason) { $detail += ", reason=$reason" }
         Add-Verify "app-case $name ($($case.Args -join ' ')): $detail" $ok
         Assert-FallbackEmpty "app-case $name"

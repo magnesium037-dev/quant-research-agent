@@ -503,6 +503,42 @@
     "ask-invalid-portfolio-extra": {
       "digest": "dac4e278c791c21160b4485b86a6774efb1e0b57635253b87bf986e091a9fa9e",
       "wild": []
+    },
+    "backtest-short-evaluation": {
+      "digest": "84d8f6606c5c3c2b3c0e36c543aa85f75f3bceba4d86f87b790bb2ac5f650a01",
+      "wild": []
+    },
+    "episode-run-steps-too-many": {
+      "digest": "df191b3c2dd81959092658680bd20ad9bf50365b4c088189254fa9507c9c3614",
+      "wild": []
+    },
+    "paper-step-missing": {
+      "digest": "9efbaa3dbf75d6e8809865dc5f4817a5531687da09135ca93681f2e2686b2295",
+      "wild": []
+    },
+    "memory-export-legacy-no-state": {
+      "digest": "423e30d226cfbb0ddf3998e49af5b8a7a70b1e18e40550fbfcb4e8592adb16fb",
+      "wild": []
+    },
+    "chat-invalid-portfolio-quantity": {
+      "digest": "a709a2ba521ea3476f871d4642c499cd677f7f680ac9cd906688aabf2b1213aa",
+      "wild": []
+    },
+    "episode-create-default-sources": {
+      "digest": "44b012e516c86b9de9caf0d9b2e0607c5d0873d8a722e5feb9c83dac38543468",
+      "wild": []
+    },
+    "episode-run-forged-reference": {
+      "digest": "d9064499d40b68925f5199731595a0a4a49346cf5f15167ccec537afd0820465",
+      "wild": []
+    },
+    "episode-run-early-outcome": {
+      "digest": "ea4323ae3f08b193122a692edf1d52a112e3779662495fc73c38459a876753d9",
+      "wild": []
+    },
+    "ask-file-fixture": {
+      "digest": "ea0d1abcdf6c421ee48680802b5a5ed91b2e78780c43a23a5423ac765c0eef3e",
+      "wild": []
     }
   }
 }

@@ -1125,3 +1125,30 @@ relocated package copy (outside repo, unrelated cwd, `QAGENT_APP_FIXTURE` enable
 other `episode run` model/stream shapes, argparse/error shapes, `doctor --online`, real network/model.
 Full details and commands in `rust/PACKAGING.md`; qagent-agent 185/185 differential and 48 tests
 remain unchanged (no agent code/test edits).
+
+### R3-1 follow-up: default episode sources + ask --file + episode failure paths (2026-12-23)
+
+`scripts/package-rust.ps1` now replays 14 app-cases install-state scenarios (10 prior + 4 new), all from
+a relocated package outside the repo with fallback log 0 bytes:
+
+- `ask-file-fixture` (`ask 看看材料 --file evidence.md`): exit 0, stdout has `已读取授权材料（合成）。`
+  and `运行: run-chat-file | completed`, `QAGENT_HOME/reports/run-chat-file.md` written, stderr empty.
+- `episode-create-default-sources` (no `episode_sources` in fixture → `SourcesInput::DefaultArchive`):
+  exit 0, JSON `episode_id=e100…0001`, `status=active`, `as_of=2026-04-10`, snapshot
+  `d76867cfc59b9df34cd5c45bf21d3e8a71b2bec7bf122fdfec48a8e7d7d9d002`, episode state written — this is
+  REVIEW-5 R3-1: the packaged `resources/qagent/knowledge/episode_pilot_sources.json` is really read by
+  `load_default_sources()` and reproduces the recorded snapshot.
+- `episode-run-forged-reference` and `episode-run-early-outcome` (seeded `episode-seed.json` → temp
+  `QAGENT_HOME/episodes/`): both exit 1 as recorded, stderr empty, stdout JSON `status=partial`,
+  `generated_steps=1`, `episode_status=active`, `runs[0].status=partial`/`phase=decision`, errors include
+  `决策已执行并保存，但运行含缺口；已推进日不会重做。`; no fallback.
+
+`VERIFY.txt` is now **39 PASS / 0 FAIL / RESULT: ALL PASS** (old 31 PASS retained; +4 command checks and
++4 fallback checks). Final package: 7 files, 17,925,523 bytes; `qagent.exe` 17,574,400 bytes
+(sha256 `abf0b26727fca6c57051c441764402c0c9a82dcefc8f033b257cfd58b232d83f`); assets unchanged
+(`OPPORTUNITY_FRAMEWORK.md` `6949f272…`, `expert_protocol.json` `4d303b45…`, `historical_cases.json`
+`ad68d7a7…`, `episode_pilot_sources.json` `107b6a03…`); `VERIFY.txt` 4,598 bytes, `MANIFEST.txt` 668.
+`episode_pilot_sources.json` is no longer only “present/JSON-valid”: its runtime `DefaultArchive` path is
+proven by the default-sources create snapshot. Still not replayed install-state: review/memory/runs seeded
+cases (missing seed DB in `.in`), paper status/step/export, chat, other episode-run model/stream shapes,
+argparse/error shapes, `doctor --online`, real network/model.

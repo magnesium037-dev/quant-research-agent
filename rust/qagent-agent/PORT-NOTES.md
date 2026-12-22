@@ -347,3 +347,10 @@ replayed because their `.in` directories lack the seed DB/archived run; agent co
   episode UUID queue (shared `Arc<Mutex<VecDeque>>`, remaining ids stay with the caller for
   the next step). Other thread-local seams must use the same hooks. Tested by
   `qagent-episode::episode::fixture_uuid_tests`; agent 48 tests / 185 differential unchanged.
+
+Packaging R3-1 follow-up (2026-12-23): `scripts/package-rust.ps1` now replays 14 app-cases in install
+state (adds `ask-file-fixture`, `episode-create-default-sources` proving packaged
+`episode_pilot_sources.json` via default-archive snapshot `d76867cf…`,
+`episode-run-forged-reference` and `episode-run-early-outcome` expected exit 1/partial). VERIFY.txt =
+39 PASS / 0 FAIL (old 31 retained); final package 7 files / 17,925,523 bytes; agent code/tests unchanged
+(185/185 differential, 48 tests).

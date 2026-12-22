@@ -1,0 +1,7 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 1 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+材料推理
+已读取授权材料（合成）。
+
+运行: run-chat-file | completed | [..]\qhome\reports\run-chat-file.md

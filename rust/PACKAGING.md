@@ -64,12 +64,12 @@ dist/rust/qagent/
 在 `dist/rust/qagent/` 实跑 `pwsh -NoProfile -File scripts\package-rust.ps1`（release 构建 + 暂存 +
 安装态验证）结果：
 
-- `qagent.exe` 17,564,672 字节，sha256 `112a55e34536f069859acb8716a53952c723c12cc2f74e568542c5e9198246bc`；
+- `qagent.exe` 17,574,400 字节，sha256 `abf0b26727fca6c57051c441764402c0c9a82dcefc8f033b257cfd58b232d83f`；
 - `OPPORTUNITY_FRAMEWORK.md` 60,442 字节（`6949f272…`）；`expert_protocol.json` 3,840 字节（`4d303b45…`）；
   `historical_cases.json` 259,864 字节（`ad68d7a7…`）；`episode_pilot_sources.json` 21,711 字节（`107b6a03…`）；
-  完整哈希见 `dist/rust/qagent/MANIFEST.txt`（exe + 4 资产）；包共 7 个文件、**17,914,646 字节**
-  （含 `MANIFEST.txt` 668、`VERIFY.txt` 3449）。
-- `VERIFY.txt`：**ALL PASS（31 个 PASS 项，0 FAIL）**。验证把整包复制到仓库外临时安装目录（`%TEMP%\qagent-pkg-verify-*/install/qagent`），
+  完整哈希见 `dist/rust/qagent/MANIFEST.txt`（exe + 4 资产）；包共 7 个文件、**17,925,523 字节**
+  （含 `MANIFEST.txt` 668、`VERIFY.txt` 4598）。
+- `VERIFY.txt`：**ALL PASS（39 个 PASS 项，0 FAIL）**。验证把整包复制到仓库外临时安装目录（`%TEMP%\qagent-pkg-verify-*/install/qagent`），
   cwd 为另一个临时空目录，清空 `QAGENT_HOME/QAGENT_CONFIG/QAGENT_APP_FIXTURE/QAGENT_FRAMEWORK_PATH/
   QAGENT_KNOWLEDGE_DIR/LLM_*/代理/SSL_CERT_*`，并设置 `RUST_ANYTHING_FALLBACK_LOG` 检查是否触发
   Python 回退（每个命令后日志均为 0 字节）。
@@ -83,7 +83,7 @@ dist/rust/qagent/
 | 负例：复制包并删除 `resources/qagent/knowledge/expert_protocol.json` 后重跑同一 `episode run` | exit 1（非 0），错误文本含 `expert_protocol`，无成功输出；无源码树回退；无 Python fallback |
 | `resources/qagent/knowledge/episode_pilot_sources.json` | 存在、合法 JSON、1 条档案；与协议共用 `resource_path` 查找 |
 
-### 扩展：`rust/app-cases` 夹具重放（10 条原生命令，2026-12-23 续）
+### 扩展：`rust/app-cases` 夹具重放（14 条原生命令场景：10 条 + R3-1 新增 4 条，2026-12-23）
 
 脚本把下列 app-cases 的 `.in` 目录复制到仓库外临时 cwd，按对应 `.toml` 的 args/env 语义重放，
 `QAGENT_APP_FIXTURE=app-fixture.json`（**release exe 中可用**）、`QAGENT_HOME` 指向每 case 独立的临时目录，
@@ -103,13 +103,18 @@ dist/rust/qagent/
 | `episode-status-active` | `episode status a100…0001`（`.in/rust/qa-seed` seed） | exit 0；JSON `episode_id=a100…0001`、`status=active`、`as_of=2025-03-07` |
 | `episode-export-active` | `episode export a100…0001`（seed 同上） | exit 0；JSON 导出路径中 ≥2 个文件实际存在（trajectory/report） |
 | `episode-assess-active` | `episode assess a100…0001`（seed 同上） | exit 0；JSON `episode_id=a100…0001`、`sample_kind=incomplete_episode`、`structurally_complete=false` |
+| `ask-file-fixture` | `ask 看看材料 --file evidence.md`（`.in/evidence.md` 随 cwd 复制；fixture 作答） | exit 0；stdout 含 `已读取授权材料（合成）。` 与 `运行: run-chat-file \| completed`；`QAGENT_HOME/reports/run-chat-file.md` 已生成；stderr 空；无 fallback |
+| `episode-create-default-sources` | `episode create --start 2026-04-13 --end 2026-04-17 --source akshare --symbols 510300 --event 合成事件线索 --hypothesis 合成待验证假设`（`.in` **无** `episode_sources`，走 `SourcesInput::DefaultArchive`） | exit 0；JSON `episode_id=e100…0001`、`status=active`、`as_of=2026-04-10`、**`snapshot_id=d76867cfc59b9df34cd5c45bf21d3e8a71b2bec7bf122fdfec48a8e7d7d9d002`**；state 写入 `QAGENT_HOME/episodes/`；证明包内 `resources/qagent/knowledge/episode_pilot_sources.json` 被真实 `load_default_sources()` 读取（REVIEW-5 R3-1） |
+| `episode-run-forged-reference` | `episode run e200…0002 --steps 1`（`.in/episode-seed.json` → `QAGENT_HOME/episodes/`；fixture 含伪造引用模型响应） | **exit 1**（与 `.toml` 一致）；stderr 空；stdout JSON `status=partial`、`generated_steps=1`、`episode_status=active`、`runs[0].status=partial`/`phase=decision`、`errors` 含 `决策已执行并保存，但运行含缺口；已推进日不会重做。`；无 fallback |
+| `episode-run-early-outcome` | `episode run e200…0002 --steps 1`（同 seed；fixture 在 decision 阶段提前调用 `episode_outcome`） | **exit 1**；stderr 空；stdout JSON `status=partial`、`generated_steps=1`、`episode_status=active`、`runs[0].status=partial`/`phase=decision`、同样缺口错误；无 fallback |
 
 未纳入本次安装态重放的 app-cases（原因）：`review-success-fixture`、`memory-list/state-seeded-fixture`、
 `runs-list/show-seeded-fixture` 的 `.in` 只有 `app-fixture.json`，没有它们输出所依赖的已归档 run / 记忆 / 运行
 数据库，app-cases 回放框架另行预置了 `QAGENT_HOME`，无法仅从入库 `.in` 重建（不是 fallback 问题；这些命令
 由仓库内 `cargo test -p qagent` 的 fixture 测试覆盖，未在本包逐项验证）；`paper status/step/export`、
 `episode-run-*` 其他模型/流式变体、`chat`、argparse 错误形态等同样未逐条重放。`QAGENT_APP_FIXTURE` 在
-release 包中确实可用（上述 10 个中 8 个 + 既有 ask/episode run 走 fixture 均成功且无 fallback）。
+release 包中确实可用（上述 14 个中 10 个走 `QAGENT_APP_FIXTURE`，另 4 个用 `.in/rust/qa-seed` 目录；
+加既有 `ask`/`episode run`，全部成功且无 fallback）。
 
 另：`qagent-agent` 的 `tests/package_layout_test.rs`（2 例）用同样方式把 `agent-driver.exe` 复制到
 临时安装目录，验证 `resources/qagent/OPPORTUNITY_FRAMEWORK.md` + `resources/qagent/knowledge/
@@ -138,9 +143,11 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 
 - 脚本仅面向 Windows x64 PowerShell；不做交叉编译、zip/msi 安装器、代码签名、自动更新；输出目录
   默认在 `dist/`（git 忽略）。发布时把整个 `dist/rust/qagent/` 目录一起分发，不能只拷 `qagent.exe`。
-- 安装态实测命令（共 15 条命令形态）：`--help`、`doctor`（离线）、`ask`（fixture）、`episode run`（fixture）、
+- 安装态实测命令（共 19 条命令形态/场景）：`--help`、`doctor`（离线）、`ask`（fixture）、`ask --file`（fixture）、`episode run`（fixture）、
   `allocation`、`plan`、`backtest`、`paper create`、`paper run`、`paper list`、`episode create`、
-  `episode status`、`episode export`、`episode assess`，以及删除协议资产的 `episode run` 负例。
+  `episode create`（默认 `episode_pilot_sources.json` 归档，snapshot `d76867cf…`）、
+  `episode status`、`episode export`、`episode assess`、`episode run` 的 forged-reference / early-outcome 失败场景（exit 1、partial），
+  以及删除协议资产的 `episode run` 负例。
   未在安装包中逐项复跑：`review`、`memory`（list/state/approve/edit/delete/export/pending）、`runs`（list/show）、
   `paper status/step/export`、`chat`、部分 argparse/错误形态、`episode run` 的其它模型/流式变体；
   其中 review/memory/runs 的 app-cases `.in` 不含 seed 数据库，无法从入库夹具独立重放（见上节）；
@@ -162,6 +169,6 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 ## 复现记录
 
 - 脚本：`scripts/package-rust.ps1`（构建 + 暂存 + 验证；`-SkipBuild` 可快速重验）。
-- 产物（本机）：`dist/rust/qagent/`（7 文件，17,914,646 字节；`MANIFEST.txt` + `VERIFY.txt` 31 PASS/0 FAIL）。
+- 产物（本机）：`dist/rust/qagent/`（7 文件，17,925,523 字节；`MANIFEST.txt` + `VERIFY.txt` 39 PASS/0 FAIL）。
 - 本次执行：`pwsh -NoProfile -File scripts\package-rust.ps1` → release 构建成功、`RESULT: ALL PASS`、
   `PACKAGE OK`（exit 0）。

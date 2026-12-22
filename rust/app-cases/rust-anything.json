@@ -142,6 +142,15 @@
     "paper-create-tencent-error",
     "memory-export-bad-snapshot",
     "memory-add-invalid-category",
-    "ask-invalid-portfolio-extra"
+    "ask-invalid-portfolio-extra",
+    "backtest-short-evaluation",
+    "episode-run-steps-too-many",
+    "paper-step-missing",
+    "memory-export-legacy-no-state",
+    "chat-invalid-portfolio-quantity",
+    "episode-create-default-sources",
+    "episode-run-forged-reference",
+    "episode-run-early-outcome",
+    "ask-file-fixture"
   ]
 }

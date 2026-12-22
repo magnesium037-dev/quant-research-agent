@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["backtest", "--symbols", "510300", "513100", "--start", "2026-09-28", "--end", "2026-09-30"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 1
+fs.sandbox = true
+fs.base = "backtest-short-evaluation.in"
