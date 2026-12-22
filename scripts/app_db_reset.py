@@ -32,7 +32,17 @@ def main():
     if isinstance(episode_seed, str) and episode_seed and episode_ids:
         source = cwd / episode_seed
         if source.exists():
-            target = home / "episodes" / f"{episode_ids[0]}.json"
+            # Use the state's own episode_id when present: `episode_ids` fixes the
+            # `decide_episode` step uuid sequence, which may differ from the seeded episode id
+            # (e.g. `--continue-after-partial` with two decision steps).
+            seed_episode_id = episode_ids[0]
+            try:
+                state = json.loads(source.read_text(encoding="utf-8"))
+                if isinstance(state.get("episode_id"), str) and state["episode_id"]:
+                    seed_episode_id = state["episode_id"]
+            except (OSError, ValueError):
+                pass
+            target = home / "episodes" / f"{seed_episode_id}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
     paper_seed = document.get("paper_seed")

@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["episode", "run", "e4000000000000000000000000000004", "--steps", "1"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 0
+fs.sandbox = true
+fs.base = "episode-run-review-success.in"

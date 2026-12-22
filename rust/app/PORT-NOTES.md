@@ -377,6 +377,46 @@ step` are unchanged. No commit/push by this wave.
 
 ---
 
+## Wave 2026-12-22 (follow-up): three more episode/paper app cases (67 → 70)
+
+- `paper-run-steps2-fixture`: `paper run 0a...0001 --steps 2` with the same seeded active paper
+  account; four scripted responses = two turns of (`paper_observe` + `paper_step` execute/hold,
+  then final text). Pinned run ids `run-paper-run-2a`/`run-paper-run-2b`; output
+  `status=completed`, `generated_steps=2`, two completed runs, account after two steps, exit 0.
+  Python/Rust stdout/stderr/exit/DB effect/state files byte-equal.
+- `episode-run-review-success`: completed `e4000...0004` seed (one wait step, no review);
+  scripted review turn calls `episode_outcome` then `episode_submit_review` (one
+  `decision_reviews` entry matching the seed step id `e4000...0005`, two counterfactuals), then
+  final text. Output `status=completed`, `episode_status=completed`, one `review` run
+  completed, `generated_steps=0`, exit 0; `assessment.checks.review_recorded=true`.
+- `episode-run-continue-after-partial`: active `e2000...0002` seed; turn 1 calls
+  `episode_observe`, an unknown `episode_bogus` tool (recorded failure), `episode_search`,
+  `episode_analyze`, `episode_decide` buy 0.25 → run 1 `partial`; `--continue-after-partial`
+  proceeds to turn 2 (`episode_observe/search/analyze` + `episode_decide` hold at as_of
+  2026-04-13) → run 2 `completed`; batch `status=partial`, `generated_steps=2`,
+  `runs=[partial, completed]`, `errors=["决策已执行并保存，但运行含缺口；已推进日不会重做。"]`,
+  exit 1. Pinned run ids `run-episode-continue-1/2` and step ids `e5000...0005/0006`.
+- `scripts/app_db_reset.py` now seeds the episode state under the state's own `episode_id`
+  when present (falling back to `episode_ids[0]`); this lets `episode_ids` carry only the
+  `decide_episode` step-uuid sequence while the seeded episode id differs
+  (`--continue-after-partial` uses step ids `e5000...` on the `e2000...` seed). Existing
+  episode/paper seeds keep the previous effective filename.
+- **`episode run --stream` skipped**: `scripts/record_original.py`'s FakeClient only implements
+  non-streaming `chat.completions.create`; `agent.streamed_message` consumes a streaming chunk
+  iterator (SSE/`stream=True`), and the Rust fixture parser only produces non-streaming
+  `ScriptedResponse::Message`. Supporting it would need a new FakeClient streaming seam in the
+  recording script plus a `model_responses` stream format in `fixture.rs` (not added here; no
+  stable stream fixture without those). Streaming stays covered by `qagent-llm`/`qagent-agent`
+  tests, not by an app case.
+- Total: **70** cases; pre-existing 67 case files are byte-identical (hash check 0 diffs).
+  Rust replay **70/70 passed, fallback 0.0% (0/70)**; Python replay **70/70 passed**;
+  `cargo test --manifest-path rust/app/Cargo.toml --offline` **53 passed**; clippy/fmt clean.
+- Remaining: `episode run --stream` (above), successful submit_review for a multi-step/completed
+  trade lifecycle with fills, `paper run` partial/error/hold-only/step-incomplete paths, and
+  real production network/model paths remain uncovered by app cases.
+
+---
+
 ## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
 
 Status: wired into the Rust front door; golden-tested against the original Python CLI. The

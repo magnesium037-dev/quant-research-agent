@@ -1519,6 +1519,285 @@ async fn cancel_after_chunk_matches_python_timing() {
     );
 }
 
+const OK_BODY: &[u8] = br#"{"id":"c","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"#;
+
+const GZIP_OK_BODY: &[u8] = &[
+    0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x15, 0x8d, 0xc1, 0x0e, 0x02, 0x21,
+    0x0c, 0x44, 0xff, 0x65, 0xce, 0xc4, 0xe8, 0x95, 0x5f, 0x31, 0xc6, 0x20, 0xd4, 0xa5, 0x0a, 0x74,
+    0xb3, 0xed, 0xc1, 0x84, 0xec, 0xbf, 0x5b, 0x4e, 0xcd, 0x74, 0xde, 0xe4, 0x4d, 0x70, 0x41, 0x44,
+    0x46, 0x80, 0xbc, 0x3e, 0x94, 0x6d, 0x85, 0x9a, 0xec, 0x92, 0xa5, 0xef, 0x8d, 0x8c, 0x65, 0x78,
+    0x95, 0x0f, 0x4a, 0x46, 0x0e, 0xde, 0x02, 0xba, 0x14, 0x6a, 0x4e, 0xf5, 0xf5, 0xaf, 0xc2, 0x99,
+    0x14, 0xf1, 0x3e, 0xc1, 0xa3, 0xd0, 0x0f, 0xf1, 0xea, 0x04, 0xa9, 0xa6, 0x8d, 0x10, 0x27, 0x0e,
+    0x69, 0x7e, 0x91, 0x54, 0x59, 0x2d, 0x0d, 0x5b, 0x1b, 0x19, 0x46, 0x63, 0x79, 0xe4, 0x8b, 0x33,
+    0xe0, 0xcd, 0x83, 0xb5, 0x3e, 0xdd, 0xa0, 0xee, 0x8a, 0x50, 0x93, 0x1d, 0xe7, 0xe3, 0xfc, 0x03,
+    0x9f, 0x31, 0xc1, 0xeb, 0x9a, 0x00, 0x00, 0x00,
+];
+const GZIP_SSE: &[u8] = &[
+    0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x1d, 0x8d, 0xc1, 0x0a, 0xc2, 0x30,
+    0x10, 0x05, 0xef, 0xf9, 0x0a, 0x79, 0xe7, 0x14, 0x3c, 0xe7, 0xac, 0x57, 0xfd, 0x80, 0x52, 0x64,
+    0xc9, 0x6e, 0x6d, 0x40, 0x37, 0xa5, 0xbb, 0xa0, 0x58, 0xf2, 0xef, 0x86, 0x1e, 0x67, 0x18, 0x18,
+    0x26, 0xa7, 0x74, 0xda, 0x51, 0x18, 0x09, 0x19, 0x11, 0x79, 0xa9, 0x25, 0x8b, 0x21, 0x8d, 0x5d,
+    0x2a, 0xcb, 0x17, 0xe9, 0x1c, 0xc1, 0xf2, 0x72, 0x42, 0xda, 0x91, 0xab, 0xba, 0xa8, 0xf7, 0x78,
+    0xa3, 0xcf, 0xf0, 0xfc, 0x95, 0x75, 0x30, 0xdf, 0x84, 0xde, 0x68, 0x11, 0x73, 0xd1, 0x62, 0xcb,
+    0xa3, 0xa3, 0x55, 0xed, 0x89, 0x79, 0x5d, 0xd1, 0xa6, 0x16, 0x02, 0x1f, 0x9b, 0xf1, 0x72, 0xbf,
+    0x5d, 0xa7, 0x10, 0xfe, 0x94, 0x7b, 0xff, 0xc0, 0x75, 0x00, 0x00, 0x00,
+];
+const GZIP_ERR_BODY: &[u8] = &[
+    0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xab, 0x56, 0x4a, 0x2d, 0x2a, 0xca,
+    0x2f, 0x52, 0xb2, 0x52, 0xa8, 0x56, 0xca, 0x4d, 0x2d, 0x2e, 0x4e, 0x4c, 0x4f, 0x05, 0xb2, 0x95,
+    0x8a, 0x12, 0x4b, 0x52, 0x15, 0x72, 0x32, 0x73, 0x33, 0x4b, 0x14, 0x52, 0x2b, 0x92, 0x53, 0x53,
+    0x53, 0x52, 0x53, 0x94, 0x74, 0x14, 0x94, 0x4a, 0x2a, 0x0b, 0xe0, 0xd2, 0xf1, 0x60, 0xe9, 0x78,
+    0x88, 0x76, 0xa0, 0x5c, 0x72, 0x7e, 0x0a, 0x86, 0x1c, 0x4c, 0x6b, 0x6d, 0x2d, 0x00, 0x00, 0x65,
+    0x5c, 0x87, 0x68, 0x00, 0x00, 0x00,
+];
+
+#[tokio::test]
+async fn raw_path_hop_uses_http_proxy_and_respects_no_proxy() {
+    // Closed target port: direct connections fail, only the proxy can answer.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind closed target");
+    let target_port = listener.local_addr().expect("addr").port();
+    drop(listener);
+    let proxy_captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let proxy_captures_handler = proxy_captures.clone();
+    let proxy = TestServer::start(move |request, stream, _| {
+        proxy_captures_handler.lock().unwrap().push(request);
+        respond(
+            stream,
+            200,
+            &[("Content-Type", "application/json")],
+            OK_BODY,
+        );
+        true
+    });
+    let raw_target = format!("http://127.0.0.1:{target_port}/v1/%2e%2e/final");
+    let proxy_with_auth = format!("http://user:pass@127.0.0.1:{}", proxy.port);
+
+    // REVIEW-3 P1-1: the raw-path hop (base URL contains `%2e%2e`) goes through HTTP_PROXY
+    // using an absolute-form request target, `Host` of the target, and `Proxy-Authorization`
+    // from the proxy URL userinfo; the origin Authorization header is preserved.
+    assert_eq!(
+        proxy_case(
+            &raw_target,
+            proxy_config(Some(&proxy_with_auth), None, None)
+        )
+        .await,
+        Ok(()),
+        "raw-path hop must use the HTTP proxy"
+    );
+    {
+        let captured = proxy_captures.lock().unwrap().clone();
+        assert_eq!(captured.len(), 1);
+        let request = &captured[0];
+        assert_eq!(
+            request.path,
+            format!("http://127.0.0.1:{target_port}/v1/%2e%2e/final/chat/completions"),
+            "proxy must receive the absolute-form raw request target"
+        );
+        assert_eq!(request.method, "POST");
+        assert_eq!(
+            request.header("host"),
+            Some(format!("127.0.0.1:{target_port}").as_str())
+        );
+        assert_eq!(
+            request.header("proxy-authorization"),
+            Some("Basic dXNlcjpwYXNz")
+        );
+        assert_eq!(
+            request.header("authorization"),
+            Some(format!("Bearer {KEY}").as_str())
+        );
+        assert_eq!(request.header("accept-encoding"), Some("gzip, deflate"));
+    }
+    proxy_captures.lock().unwrap().clear();
+
+    // NO_PROXY=127.0.0.1 bypasses the proxy for the raw hop -> direct connection fails.
+    assert_direct_failure(
+        proxy_case(
+            &raw_target,
+            proxy_config(Some(&proxy_with_auth), None, Some("127.0.0.1")),
+        )
+        .await,
+        "raw no_proxy host",
+    );
+    assert!(proxy_captures.lock().unwrap().is_empty());
+
+    // NO_PROXY host:port also bypasses for the raw hop.
+    assert_direct_failure(
+        proxy_case(
+            &raw_target,
+            proxy_config(
+                Some(&proxy_with_auth),
+                None,
+                Some(&format!("127.0.0.1:{target_port}")),
+            ),
+        )
+        .await,
+        "raw no_proxy host:port",
+    );
+    assert!(proxy_captures.lock().unwrap().is_empty());
+
+    // Redirect to a raw path: the first (normal) hop and the raw redirect hop both go through
+    // the proxy; the raw hop keeps the `%2e%2e` target verbatim.
+    let redirect_captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let redirect_captures_handler = redirect_captures.clone();
+    let redirect_proxy = TestServer::start(move |request, stream, _| {
+        let path = request.path.clone();
+        redirect_captures_handler.lock().unwrap().push(request);
+        if path.contains("%2e%2e") {
+            respond(
+                stream,
+                200,
+                &[("Content-Type", "application/json")],
+                OK_BODY,
+            );
+        } else {
+            respond(stream, 302, &[("Location", "/v1/%2e%2e/final")], b"moved");
+        }
+        true
+    });
+    let base_target = format!("http://127.0.0.1:{target_port}/v1");
+    let redirect_proxy_url = format!("http://127.0.0.1:{}", redirect_proxy.port);
+    assert_eq!(
+        proxy_case(
+            &base_target,
+            proxy_config(Some(&redirect_proxy_url), None, None)
+        )
+        .await,
+        Ok(())
+    );
+    let captured = redirect_captures.lock().unwrap().clone();
+    assert_eq!(captured.len(), 2);
+    assert!(captured[0].path.ends_with("/v1/chat/completions"));
+    assert_eq!(
+        captured[1].path,
+        format!("http://127.0.0.1:{target_port}/v1/%2e%2e/final")
+    );
+    assert_eq!(captured[1].method, "GET");
+}
+
+fn raw_path_client(server: &TestServer) -> qagent_llm::OpenAiClient {
+    let config = ClientConfig::new(
+        format!("http://127.0.0.1:{}/v1/%2e%2e/final", server.port),
+        "fake",
+        KEY,
+        "test",
+    )
+    .expect("config");
+    qagent_llm::client_from_config(config, loopback_options()).expect("client")
+}
+
+#[tokio::test]
+async fn raw_path_responses_decode_gzip_and_deflate_like_httpx() {
+    // 200 gzip on a raw-path endpoint: decoded before JSON parsing, request line preserved.
+    let captures: Arc<Mutex<Vec<CapturedRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let captures_handler = captures.clone();
+    let server = TestServer::start(move |request, stream, _| {
+        captures_handler.lock().unwrap().push(request);
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "gzip"),
+            ],
+            GZIP_OK_BODY,
+        );
+        true
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw gzip create");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+    let captured = captures.lock().unwrap().clone();
+    assert_eq!(captured[0].path, "/v1/%2e%2e/final/chat/completions");
+    assert_eq!(captured[0].header("accept-encoding"), Some("gzip, deflate"));
+
+    // 429 gzip error body on a raw-path endpoint: decoded before `response.text`, safe
+    // diagnostics and Retry-After still work.
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            429,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "gzip"),
+                ("Retry-After", "3"),
+            ],
+            GZIP_ERR_BODY,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "RateLimitError");
+    let safe = error.safe_diagnostic();
+    assert_eq!(safe.error_code.as_deref(), Some("rate_limit_exceeded"));
+    assert!(safe.mentions.contains(&"rate".to_string()));
+    assert_eq!(safe.retry_after_seconds.as_deref(), Some("3"));
+
+    // Streaming request whose raw-path response is gzip-compressed SSE: buffered raw body is
+    // gunzipped before the SSE assembler sees it.
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "text/event-stream"),
+                ("Content-Encoding", "gzip"),
+            ],
+            GZIP_SSE,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let request = StreamRequest::new("fake", vec![qagent_llm::user_message("x")], Some(vec![]));
+    let message = client
+        .streamed_message(&request, &NoopSink, &CancelToken::new())
+        .await
+        .expect("raw gzip stream");
+    assert_eq!(message.content, "raw-gzip-stream");
+
+    // Raw-path deflate still decodes through the same content-encoding helper (regression).
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "deflate"),
+            ],
+            RAW_DEFLATE_OK,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw deflate create");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("hi"))
+    );
+}
+
 #[test]
 fn default_timeout_and_retry_constants_match_the_original() {
     let options = ClientOptions::default();

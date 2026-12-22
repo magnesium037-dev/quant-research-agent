@@ -192,6 +192,15 @@
 - InfoHub: 空库 `create_all`（六表/8 索引/约束/trigger/FK）与 keyring（`SecretStore`/`MemorySecretStore`/`SystemSecretStore` 基于 keyring 3 Windows 原生）接入；settings PATCH/Clears 语义、env key 不可覆盖、回滚/tmp 禁用；`reliability` 5/5、`keyring_settings` 3/3、共 **50** 个测试函数、197/197 golden。真实 Windows Credential Manager/空目录启动/双进程锁/备份 CLI 未实跑进程。
 - `qagent-llm` 修复 P1-1/P1-2 的子 agent 再次因 503 中断，无代码产出；REVIEW-3 的 raw-path 代理绕过/gzip 问题仍在。
 
+## 更新（2026-12-22 18:20）
+
+- `rust/app` / 覆盖：新增 3 个 app case（`paper-run-steps2-fixture`、`episode-run-review-success`、`episode-run-continue-after-partial`），总数 **70**，Rust/Python 均 70/70、fallback 0/70；app 53 tests、clippy/fmt 干净。`episode run --stream` 跳过（FakeClient/record_original 缺流式 seam）。`scripts/app_db_reset.py` 修正 `episode_seed` 优先按状态文件自身 `episode_id` 落盘。
+- `qagent-llm` P1-1/P1-2 修复：raw-path hop 也做代理选择——无代理/NO_PROXY 直连 raw 请求；HTTP 代理发 absolute-form 请求并支持 Proxy-Authorization（userinfo percent-decode）与 origin Authorization；https/socks 代理回退 reqwest（路径仍可能归一）。raw 响应/错误体/流式体按 httpx 规则解码 gzip/deflate（首编码、多解码器/大小上限/错误映射）。`NO_PROXY=localhost:8080` host:port 匹配修正。**77 tests**、差分 **545/545**。仍余：深嵌套固定阈值非自适应、SSL_CERT_DIR subject-hash 校验、bracketed IPv6 NO_PROXY、HTTPS raw-path、raw 响应整包缓冲、SOCKS/ProxyOverride。
+- `qagent-paper` F7 闭合：agent paper 共享 state 在 9/9 场景 byte-exact（`agent-driver` 仅加测试用 `keep_home` 开关）；49 tests、332/332 差分。
+- `qagent-agent` REVIEW-3：P1-3 接线独立验证通过（model_value、CA/proxy/cancel_after_chunk、错误分类）；新发现 **G8 [P1]** 默认客户端构造失败时 Rust `final_redactor` 未注入 QAGENT_CONFIG 的 apiKey，report/durable 输出可能泄露 key（Python 会先 setdefault 再脱敏）；**G9 [P2]** paper 非字符串 model audit_context 不一致；**G10** on_progress panic 打 stderr、`check_progress!` 缺在主流 request 后、压缩 tokens panic 行为不同；**G11** env NO_PROXY。报告建议 `ask`/`chat` 修 G8 前不宜默认。
+- `qagent-data` REVIEW-3：基线 113/113、55 tests、fuzz 721 0/0/0、GBK 24,201 0 差异（独立扫描差异 78→25）；新 **P0 回归**：混型 K 线（OHLC float+Volume int）整型列输出 `100` vs Python `100.0`，allocation `_snapshot`/hash 实测不同（需 5 列全 int 才输出 int）；`pandas_json_float` 465 例中 8 个 tie 平局不同；`pandas_numeric_column` 对 Unicode Nd 字符串回归为 12.0（Python null）；独立 721 fuzz 1 状态差异（含 `"` payload JS 返回 undefined）。不建议无条件设为默认。
+- InfoHub 真实进程 E2E：空目录启动建库/六表/锁、第二实例拒绝、运行时备份拒绝、停机后备份/恢复、恢复后读回、CTRL_BREAK 优雅停机 rc=0；真实 Windows Credential Manager 往返与进程重启 configured 持久化；修复 2 个真实 bug（`jobs` INSERT 缺 `ai_calls_count` 致 import 503、ctrl_break 未处理）。真实 keyring 测试标记 ignored 可显式跑；50 默认测试 + 197/197 golden；真实 worker 跨进程/原 172/桌面仍待做。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

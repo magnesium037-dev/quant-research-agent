@@ -204,21 +204,25 @@ in `E:\Users\Desktop\qa\paper-review-probe`, outside the repo; nothing committed
   Limit: direct `Dec` callers must check `is_overflow()` (no `Result` for `add`/`sub`/`mul`
   because `qagent-episode` matches the existing `DecError` variants exhaustively and uses
   the non-fallible API); `qagent-episode` itself does not map overflow (out of scope).
-- **Agent shared paper-state byte comparison — attempted, still open (F7)**: external
-  `agent_state_compare.py` in the probe dir imports `rust/qagent-agent/tests/differential.py`
-  read-only (with `PYTHONDONTWRITEBYTECODE=1`), runs the 9 `paper_*` scenarios on the Python
-  harness with patched `mkdtemp`/`rmtree` to keep its home, runs the rebuilt `agent-driver`
-  per scenario, and compares `paper/<sid>.json` bytes. The Rust driver creates
-  `%TEMP%\qagent-agent-case-<pid>-<counter>` and deletes it at the end of each case; a
-  capture lock on the state file blocks its atomic rename (first run: 4/9 equal, the other
-  five were artifacts of the capture: Rust state stayed at the initial fixture or was
-  missing, while stdout reports showed the step result in memory), and the later file
-  sampling attempt stalled and was killed/cleaned. **No valid byte-level comparison was
-  obtained in this pass**; `agent-driver` was rebuilt only to confirm it compiles against the
-  new crate. Recommendation: agent owner adds a keep-home option or exposes the paper state
-  path in the observation; then `agent_state_compare.py` can compare the 9 states directly.
-  Until then F7 remains open and the 46→49 Rust tests + 332-line differential are this
-  crate's evidence.
+- **F7 (agent shared paper state bytes) — resolved: 9/9 byte-identical**: added a
+  test-only `keep_home` switch to `rust/qagent-agent/src/bin/agent-driver.rs` (default
+  absent/false; when true the driver skips its final `remove_dir_all`; output unchanged;
+  4 insertions/1 deletion, no agent business logic touched; `qagent-agent` golden 1/1 and
+  lib 34/34 pass, `cargo build --bin agent-driver` clean). External
+  `E:\Users\Desktop\qa\paper-review-probe\agent_state_compare.py` imports the agent
+  differential read-only (`PYTHONDONTWRITEBYTECODE=1`), runs all 9 `paper_*` scenarios
+  (`paper_hold_success`, `paper_execute_success`, `paper_numeric_prose_gate`,
+  `paper_citation_gate`, `paper_no_step`, `paper_repeat_step`, `paper_step_blank`,
+  `paper_unknown_case_id`, `paper_completed_session`), keeps the Python temp home via a
+  patched `mkdtemp`/`rmtree`, sets `options.keep_home=true` for the Rust driver, and compares
+  `paper/00000000000000000000000000000001.json` bytes: **matched 9/9** (sizes 31934, 32585,
+  31922, 31922, 22886, 31922, 22886, 22886, 40426 bytes). No real difference was found, so
+  no `qagent-paper` fix or regression test was needed; default driver behaviour was verified
+  to still delete the temp home (0 leftover dirs vs 1 with `keep_home`). Reproduce from the
+  repo root:
+  `$env:PYTHONPATH='src'; $env:PYTHONDONTWRITEBYTECODE='1'; .venv\Scripts\python.exe E:\Users\Desktop\qa\paper-review-probe\agent_state_compare.py`
+  (the script and probe live outside the repo; the repo diff for this step is only the
+  `agent-driver.rs` keep-home switch plus this note).
 - **Unchanged / remaining**: F6 structural strictness; positive overflow in `qagent-episode`
   paths; `Dec::add` extreme equal-window/zero-difference edge beyond the short-tail path;
   `paper create`/`paper run` keep Python fallback (R9); no new differential fixture/golden

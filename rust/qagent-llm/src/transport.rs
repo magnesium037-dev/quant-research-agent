@@ -422,10 +422,13 @@ fn build_proxy_mounts(config: &ProxyConfig) -> Vec<ProxyMount> {
         let (host, port) = split_proxy_host(&hostport);
         // `NO_PROXY=example.com` becomes `all://*example.com` (matches subdomains too);
         // IPv4/IPv6/localhost entries and explicit `scheme://host` patterns stay exact.
+        // Python checks the *raw entry* against "localhost": `localhost` stays an exact host,
+        // while `localhost:8080` falls through to the `*localhost` wildcard pattern (matching
+        // `*.localhost` at that port).
         let bare_host = !entry.contains("://")
             && !python_ipv4_hostname(&hostport)
             && !python_ipv6_hostname(&hostport)
-            && !host.eq_ignore_ascii_case("localhost");
+            && !entry.eq_ignore_ascii_case("localhost");
         let host = if bare_host { format!("*{host}") } else { host };
         mounts.push(ProxyMount {
             scheme,
@@ -966,13 +969,26 @@ impl ReqwestTransport {
             // literal backslashes cannot go through reqwest: `url::Url` normalizes both away
             // before sending, while httpx sends them verbatim. Use a raw HTTP/1.1 request for
             // those hops (plain HTTP; HTTPS raw-path hops still fall back to reqwest below).
-            let response = if let Some(raw_target) = raw_hop_target(&request_url) {
+            // Proxy selection applies here too: `NO_PROXY` -> direct; a plain `http://` proxy
+            // -> absolute-form forward with `Proxy-Authorization`; other proxy schemes fall
+            // back to the reqwest path (which still honours the proxy configuration).
+            let raw_forward =
+                raw_hop_target(&request_url).and_then(|raw_target| {
+                    match select_proxy(&request_url, &self.mounts).as_deref() {
+                        None => Some((raw_target, None)),
+                        Some(proxy_url) => {
+                            parse_raw_http_proxy(proxy_url).map(|p| (raw_target, Some(p)))
+                        }
+                    }
+                });
+            let response = if let Some((raw_target, raw_proxy)) = raw_forward {
                 let (status, response_headers, response_body) = raw_http_roundtrip(
                     method.as_str(),
                     &request_url,
                     &raw_target,
                     &headers,
                     body.as_deref(),
+                    raw_proxy.as_ref(),
                     self.connect_timeout,
                     self.read_timeout,
                 )
@@ -1109,15 +1125,121 @@ fn raw_hop_target(request_url: &str) -> Option<String> {
     }
 }
 
+/// Plain-`http://` proxy endpoint for forwarding raw-path hops (absolute-form request target +
+/// optional `Proxy-Authorization: Basic`). Other proxy schemes fall back to reqwest.
+#[derive(Debug, Clone)]
+struct RawProxy {
+    host: String,
+    port: u16,
+    authorization: Option<String>,
+}
+
+/// Standard base64 (with padding) for `Proxy-Authorization: Basic`.
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// Percent-decode a proxy URL userinfo component (httpx unquotes proxy credentials).
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let high = (bytes[index + 1] as char).to_digit(16);
+            let low = (bytes[index + 2] as char).to_digit(16);
+            if let (Some(high), Some(low)) = (high, low) {
+                out.push(((high << 4) | low) as u8);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Parse a proxy URL into a raw-hop forwarding endpoint. Only plain `http://` proxies are
+/// supported here (httpx uses absolute-form requests for HTTP targets through HTTP proxies);
+/// `https://`/`socks*://` proxies make the caller fall back to the reqwest path.
+fn parse_raw_http_proxy(proxy_url: &str) -> Option<RawProxy> {
+    let parsed = url::Url::parse(proxy_url).ok()?;
+    if parsed.scheme() != "http" {
+        return None;
+    }
+    let host = match parsed.host()? {
+        url::Host::Ipv6(address) => address.to_string(),
+        url::Host::Ipv4(address) => address.to_string(),
+        url::Host::Domain(domain) => domain.to_string(),
+    };
+    let port = parsed.port_or_known_default()?;
+    let username = percent_decode(parsed.username());
+    let password = parsed.password().map(percent_decode).unwrap_or_default();
+    let authorization = if !username.is_empty() || parsed.password().is_some() {
+        let credentials = format!("{username}:{password}");
+        Some(format!("Basic {}", base64_encode(credentials.as_bytes())))
+    } else {
+        None
+    };
+    Some(RawProxy {
+        host,
+        port,
+        authorization,
+    })
+}
+
+/// Connect a TCP stream to an IP literal or hostname with a connect timeout.
+async fn tcp_connect(
+    host: &str,
+    port: u16,
+    connect_timeout: Duration,
+) -> Result<tokio::net::TcpStream, TransportError> {
+    let connect = async {
+        match host.parse::<std::net::IpAddr>() {
+            Ok(address) => {
+                tokio::net::TcpStream::connect(std::net::SocketAddr::new(address, port)).await
+            }
+            Err(_) => tokio::net::TcpStream::connect((host, port)).await,
+        }
+    };
+    tokio::time::timeout(connect_timeout, connect)
+        .await
+        .map_err(|_| TransportError::timeout())?
+        .map_err(|_| TransportError::connection())
+}
+
 /// Send one HTTP/1.1 request with a verbatim request target over a fresh loopback/TCP
 /// connection (`Connection: close`), reading the whole response. Used only for raw-path hops
-/// (plain HTTP); redirects, timeouts and body framing mirror the reqwest path.
+/// (plain HTTP); redirects, proxy forwarding, timeouts and body framing mirror the reqwest path.
+#[allow(clippy::too_many_arguments)]
 async fn raw_http_roundtrip(
     method: &str,
     request_url: &str,
     target: &str,
     headers: &[(String, String)],
     body: Option<&[u8]>,
+    proxy: Option<&RawProxy>,
     connect_timeout: Duration,
     read_timeout: Duration,
 ) -> Result<RawHttpResponse, TransportError> {
@@ -1140,15 +1262,28 @@ async fn raw_http_roundtrip(
         Some(port) => format!("{host_display}:{port}"),
         None => host_display,
     };
+    // HTTP proxy: absolute-form request target (`POST http://host:port/path HTTP/1.1`), with
+    // the raw `%2e%2e`/backslash path preserved verbatim like httpx.
+    let request_target = match proxy {
+        Some(_) => format!("{}://{host_header}{target}", parsed.scheme()),
+        None => target.to_string(),
+    };
 
     let mut payload = Vec::new();
-    payload.extend_from_slice(format!("{method} {target} HTTP/1.1\r\n").as_bytes());
+    payload.extend_from_slice(format!("{method} {request_target} HTTP/1.1\r\n").as_bytes());
     payload.extend_from_slice(format!("Host: {host_header}\r\n").as_bytes());
+    if let Some(proxy) = proxy {
+        if let Some(authorization) = &proxy.authorization {
+            payload
+                .extend_from_slice(format!("Proxy-Authorization: {authorization}\r\n").as_bytes());
+        }
+    }
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("host")
             || name.eq_ignore_ascii_case("content-length")
             || name.eq_ignore_ascii_case("transfer-encoding")
             || name.eq_ignore_ascii_case("connection")
+            || name.eq_ignore_ascii_case("proxy-authorization")
         {
             continue;
         }
@@ -1163,13 +1298,11 @@ async fn raw_http_roundtrip(
         payload.extend_from_slice(body);
     }
 
-    let mut stream = tokio::time::timeout(
-        connect_timeout,
-        tokio::net::TcpStream::connect((host.as_str(), port)),
-    )
-    .await
-    .map_err(|_| TransportError::timeout())?
-    .map_err(|_| TransportError::connection())?;
+    let (connect_host, connect_port) = match proxy {
+        Some(proxy) => (proxy.host.as_str(), proxy.port),
+        None => (host.as_str(), port),
+    };
+    let mut stream = tcp_connect(connect_host, connect_port, connect_timeout).await?;
     let write = async {
         stream.write_all(&payload).await?;
         stream.flush().await
@@ -1327,22 +1460,28 @@ impl HttpTransport for ReqwestTransport {
             let status = response.status();
             let headers = response.headers();
             let body = match response {
-                FinalResponse::Reqwest(response) => read_response_bytes(response, status).await?,
+                FinalResponse::Reqwest(response) => {
+                    let body = read_response_bytes(response, status).await?;
+                    // reqwest's deflate feature only handles zlib-wrapped bodies; httpx also
+                    // accepts raw RFC 1951 deflate, so deflate is decoded here with the same
+                    // fallback (gzip is decoded by reqwest's `gzip` feature).
+                    if has_content_encoding(&headers, "deflate") {
+                        decode_deflate(&body)?
+                    } else {
+                        body
+                    }
+                }
                 FinalResponse::Raw { mut body, .. } => {
-                    // Same error-body cap as `read_response_bytes`.
+                    // Same error-body cap as `read_response_bytes` (applied to the wire body,
+                    // before decompression, like the deflate path).
                     if !(200..300).contains(&status) {
                         const CAP: usize = 4 * 1024 * 1024;
                         body.truncate(CAP);
                     }
-                    body
+                    // Raw responses bypass reqwest, so gzip/deflate are decoded here like
+                    // httpx's content decoders (gzip via GzDecoder, deflate via zlib→raw).
+                    decode_raw_content_encoding(&headers, body)?
                 }
-            };
-            // reqwest's deflate feature only handles zlib-wrapped bodies; httpx also accepts
-            // raw RFC 1951 deflate, so deflate is decoded here with the same fallback.
-            let body = if has_content_encoding(&headers, "deflate") {
-                decode_deflate(&body)?
-            } else {
-                body
             };
             Ok(HttpResponse {
                 status,
@@ -1360,18 +1499,25 @@ impl HttpTransport for ReqwestTransport {
             let response = self.send_following(&request).await?;
             let status = response.status();
             let headers = response.headers();
-            let inner: Box<dyn ByteStream> = match response {
-                FinalResponse::Reqwest(response) => Box::new(ReqwestByteStream {
-                    response: Some(response),
-                }),
-                FinalResponse::Raw { body, .. } => Box::new(RawBodyStream {
-                    body: Some(Bytes::from(body)),
-                }),
-            };
-            let stream: Box<dyn ByteStream> = if has_content_encoding(&headers, "deflate") {
-                Box::new(DeflateByteStream { inner, done: false })
-            } else {
-                inner
+            let stream: Box<dyn ByteStream> = match response {
+                FinalResponse::Reqwest(response) => {
+                    let inner: Box<dyn ByteStream> = Box::new(ReqwestByteStream {
+                        response: Some(response),
+                    });
+                    if has_content_encoding(&headers, "deflate") {
+                        Box::new(DeflateByteStream { inner, done: false })
+                    } else {
+                        inner
+                    }
+                }
+                FinalResponse::Raw { body, .. } => {
+                    // Raw-path responses are already buffered: decode gzip/deflate eagerly (the
+                    // same decoders as `post()`) and hand the decoded bytes to the SSE layer.
+                    let decoded = decode_raw_content_encoding(&headers, body)?;
+                    Box::new(RawBodyStream {
+                        body: Some(Bytes::from(decoded)),
+                    })
+                }
             };
             Ok(OpenStream {
                 status,
@@ -1484,7 +1630,47 @@ fn has_content_encoding(headers: &[(String, String)], encoding: &str) -> bool {
     })
 }
 
-/// httpx `DeflateDecoder`: zlib-wrapped deflate first, raw RFC 1951 deflate as fallback.
+/// httpx `GZipDecoder`: gzip (single or concatenated members) for buffered raw responses.
+pub(crate) fn decode_gzip(bytes: &[u8]) -> Result<Vec<u8>, TransportError> {
+    let mut out = Vec::new();
+    let mut decoder = flate2::read::MultiGzDecoder::new(bytes);
+    decoder
+        .read_to_end(&mut out)
+        .map(|_| out)
+        .map_err(|_| TransportError::connection())
+}
+
+/// Decode a buffered raw response body from its `Content-Encoding` the way httpx's content
+/// decoders do: use the first supported encoding (`gzip`/`x-gzip` or `deflate`); unknown
+/// encodings leave the body untouched; decode failures become connection errors (consistent
+/// with the existing deflate mapping).
+fn decode_raw_content_encoding(
+    headers: &[(String, String)],
+    body: Vec<u8>,
+) -> Result<Vec<u8>, TransportError> {
+    let mut encodings: Vec<String> = Vec::new();
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("content-encoding") {
+            for part in value.split(',') {
+                let token = part.trim().to_ascii_lowercase();
+                if !token.is_empty() && token != "identity" {
+                    encodings.push(token);
+                }
+            }
+        }
+    }
+    for encoding in encodings {
+        match encoding.as_str() {
+            "gzip" | "x-gzip" => return decode_gzip(&body),
+            "deflate" => return decode_deflate(&body),
+            // httpx `_get_content_decoder` keeps scanning for a supported encoding.
+            _ => {}
+        }
+    }
+    Ok(body)
+}
+
+/// httpx `DeflateDecoder`: zlib-wrapped first, raw RFC 1951 deflate as fallback.
 pub(crate) fn decode_deflate(bytes: &[u8]) -> Result<Vec<u8>, TransportError> {
     let mut out = Vec::new();
     let mut zlib = flate2::read::ZlibDecoder::new(bytes);
@@ -1795,5 +1981,48 @@ mod tests {
         );
         // https has no mount -> direct
         assert_eq!(proxy_for("https://api.example.org/v1"), None);
+
+        // `localhost:8080` is not the bare `localhost` special case: it becomes `*localhost`
+        // at port 8080 and matches subdomains too (Python `get_environment_proxies`).
+        let config = ProxyConfig {
+            http: Some("http://127.0.0.1:7890".to_string()),
+            https: None,
+            all: None,
+            no_proxy: Some("localhost:8080".to_string()),
+        };
+        let mounts = build_proxy_mounts(&config);
+        assert_eq!(select_proxy("http://localhost:8080/v1", &mounts), None);
+        assert_eq!(select_proxy("http://sub.localhost:8080/v1", &mounts), None);
+        assert_eq!(
+            select_proxy("http://sub.localhost:9090/v1", &mounts).as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            select_proxy("http://localhost/v1", &mounts).as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+    }
+
+    #[test]
+    fn raw_http_proxy_endpoint_and_basic_auth() {
+        assert_eq!(base64_encode(b"user:pass"), "dXNlcjpwYXNz");
+        assert_eq!(base64_encode(b"u"), "dQ==");
+        assert_eq!(base64_encode(b"ab"), "YWI=");
+        let proxy = parse_raw_http_proxy("http://127.0.0.1:7890").expect("http proxy");
+        assert_eq!(proxy.host, "127.0.0.1");
+        assert_eq!(proxy.port, 7890);
+        assert_eq!(proxy.authorization, None);
+        let proxy = parse_raw_http_proxy("http://user:pass@127.0.0.1:7890").expect("auth proxy");
+        assert_eq!(proxy.authorization.as_deref(), Some("Basic dXNlcjpwYXNz"));
+        // Percent-encoded proxy credentials are unquoted like httpx.
+        let proxy = parse_raw_http_proxy("http://u%40ser:p%3Ass@proxy.example").expect("quoted");
+        assert_eq!(proxy.port, 80);
+        assert_eq!(
+            proxy.authorization.as_deref(),
+            Some(format!("Basic {}", base64_encode(b"u@ser:p:ss")).as_str())
+        );
+        // Only plain http:// proxies are forwarded by the raw path; other schemes fall back.
+        assert!(parse_raw_http_proxy("https://127.0.0.1:7890").is_none());
+        assert!(parse_raw_http_proxy("socks4://127.0.0.1:1080").is_none());
     }
 }

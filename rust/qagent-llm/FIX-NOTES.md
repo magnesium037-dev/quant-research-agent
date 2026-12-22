@@ -310,3 +310,79 @@ work was already committed by the integrator (`c4738b6`); this round changes onl
 - Raw-path responses are buffered (non-streaming incremental read) and raw-path request
   headers are written as UTF-8 (all headers used here are ASCII); HTTP/1.0/1xx/proxy
   CONNECT/auth handshakes are not handled by the minimal client.
+
+## REVIEW-3 round (2026-12-22): P1-1 raw-path proxy, P1-2 raw-path gzip, P2-2 localhost:port
+
+Scope: `rust/qagent-llm` only, no commit/push, no other crate/app/Python changes. Touched
+`src/transport.rs`, `tests/loopback_test.rs`, `FIX-NOTES.md`.
+
+### Verified on this worktree
+
+- `cargo test --offline`: **51 lib + 1 golden + 20 loopback + 5 TLS = 77 passed**, 0 failed.
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `tests/differential.py`: **545/545 matched**; golden 940,951 bytes, SHA-256
+  `EDA4E139…66009` unchanged (no driver-level cases needed; loopback covers transport).
+- `cargo check --offline` in `rust/qagent-agent` still passes; its files untouched.
+
+### Fixed
+
+- **P1-1 raw-path hop bypassed proxy selection.** `send_following` now calls `select_proxy`
+  for raw hops too:
+  - `NO_PROXY`/no proxy → raw direct request (previous behaviour);
+  - plain `http://` proxy → raw HTTP/1.1 forwarded to the proxy with **absolute-form**
+    request target (`POST http://host:port/v1/%2e%2e/final/chat/completions HTTP/1.1`,
+    `%2e%2e`/`\` preserved verbatim), `Host` of the target, and `Proxy-Authorization: Basic`
+    built from percent-decoded proxy URL userinfo (httpx-parity probe:
+    `POST http://127.0.0.1:9/v1/%2e%2e/final/chat/completions HTTP/1.1`,
+    `host: 127.0.0.1:9`, `proxy-authorization: Basic dXNlcjpwYXNz`, origin `authorization`
+    preserved);
+  - non-`http://` proxy schemes (`https://`, `socks*://`) fall back to the reqwest path
+    (still selects the proxy but may normalize the path; documented).
+  Loopback test `raw_path_hop_uses_http_proxy_and_respects_no_proxy`: raw `%2e%2e` target on
+  a closed port through a local auth proxy (absolute-form / Host / Proxy-Authorization /
+  Bearer / Accept-Encoding asserted), `NO_PROXY=127.0.0.1` and `NO_PROXY=127.0.0.1:<port>`
+  bypass (direct failure, proxy untouched), and `302 → /v1/%2e%2e/final` via proxy (both
+  hops proxied, raw GET target preserved).
+- **P1-2 raw-path responses did not decode gzip.** Added `decode_gzip`
+  (`flate2::read::MultiGzDecoder`) and `decode_raw_content_encoding`: raw buffered bodies
+  use the first supported `Content-Encoding` (`gzip`/`x-gzip` or `deflate`) like httpx's
+  content decoders, unknown encodings pass through, decode failures map to connection
+  errors. Applied in `post` (raw response and raw error body; non-2xx wire body still capped
+  at 4 MiB before decoding, same as the deflate path) and in `post_stream` (buffered raw
+  body is gunzipped/inflated before SSE assembly). Loopback test
+  `raw_path_responses_decode_gzip_and_deflate_like_httpx`: raw-path gzip 200 → content `ok`
+  with request line `/v1/%2e%2e/final/chat/completions` and `Accept-Encoding: gzip, deflate`;
+  raw-path gzip 429 → `RateLimitError` with `rate_limit_exceeded` / `rate` mention /
+  `Retry-After: 3`; raw-path gzip SSE → `raw-gzip-stream`; raw-path deflate regression → `hi`.
+- **P2-2 (partial) `NO_PROXY=localhost:8080`.** The `localhost` special case now checks the
+  raw entry string like Python: bare `localhost` stays exact, while `localhost:8080` becomes
+  `*localhost` at port 8080 and matches `sub.localhost:8080` too (unit test added in
+  `proxy_mount_matching_covers_no_proxy_forms`).
+- Unit tests added for raw proxy parsing / Basic auth (`raw_http_proxy_endpoint_and_basic_auth`:
+  base64, percent-decoded userinfo, `http://` only).
+
+### Remaining / boundaries (REVIEW-3 items not fixed here)
+
+- **P2-1 deep-nesting thresholds** remain fixed constants matched to the differential frame
+  depth (`bytes` 2995 / `str` 2997); Python's limit follows the live call stack, so at other
+  stack depths (plain scripts, `run_research`) the `RecursionError` boundary can move by a
+  few levels. Adaptive/per-caller limits were not implemented; the crash (`stack overflow`
+  abort) remains fixed via iterative drop/limits.
+- **P2-3 `SSL_CERT_DIR` subject-hash validation** not implemented: entries are still trusted
+  by filename shape (`<8hex>.<n>`). Probe finding for the fixture CA (subject
+  `CN=qagent-llm-test-ca`, UTF8String): OpenSSL/Python trusts `2bf68920.0` and rejects
+  `99bed9be.0`, and `2bf68920` equals the first 4 bytes (little-endian) of
+  `SHA1(subject RDNSequence content without the outer SEQUENCE tag/length)`. Strict
+  validation needs OpenSSL `X509_NAME_canon` string-type canonicalization (PrintableString/
+  BMP/Universal/T61/IA5/UTF-8); unverified canonicalization would reject valid entries in
+  real system CA directories, so it was left out rather than risk breaking `SSL_CERT_DIR`.
+- **P2-2 bracketed IPv6 in `NO_PROXY`** (`[::1]`): Python httpx raises `InvalidURL` during
+  client construction (`all://*[::1]`), Rust accepts and continues; this is a
+  more-available deviation, not replicated (would make the real-host env fail to construct).
+- **P1-3 default wiring in `qagent-agent`** (non-string model, `cancel_after_chunk`, proxy/CA
+  injection) unchanged — out of this crate's scope per instructions; interface notes stay in
+  the round-2 section.
+- Prior boundaries unchanged: HTTPS raw-path hops still use reqwest (path normalized);
+  raw-path responses are buffered and read to EOF; raw-path 1xx/HTTP/1.0 not handled;
+  SOCKS proxies unsupported by reqwest build; `ProxyOverride` not read; deflate streams
+  buffered.

@@ -188,6 +188,9 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
     let name = str_field(scenario, "name").unwrap_or("");
     let question = str_field(scenario, "question").unwrap_or("");
     let options_value = scenario.get("options").cloned().unwrap_or(Value::Null);
+    // Test-only helper (default off): keep the temporary home so external comparison
+    // scripts can inspect the written paper state bytes. Default output is unchanged.
+    let keep_home = options_value.get("keep_home").and_then(Value::as_bool) == Some(true);
 
     let mut store = MemoryStore::new();
     let mut home_string = String::new();
@@ -557,7 +560,7 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
     }
     let mut observation = Value::Object(observation);
     // Remove temp home after observation was built (paths are normalized below).
-    if !home_string.is_empty() {
+    if !home_string.is_empty() && !keep_home {
         let _ = std::fs::remove_dir_all(&home_string);
     }
     normalize(&mut observation, &home_string, &root);
