@@ -587,6 +587,54 @@
     "paper-create-history-error": {
       "digest": "d955b887ae917b2a89199830654aa7e40fe733cc2e3d7f7677443263a3c375fc",
       "wild": []
+    },
+    "ask-invalid-portfolio-asof-naive": {
+      "digest": "794132bd481ccc5813ce947c596d5439c6b95587ffde6b429af8b741113787b6",
+      "wild": []
+    },
+    "ask-invalid-portfolio-duplicate-symbol": {
+      "digest": "2147b6a5d49020d96358d7e28bdb5b2a260520c5d6ac75748a0e6dc47c5f2e75",
+      "wild": []
+    },
+    "ask-invalid-portfolio-fee-bps": {
+      "digest": "c1ecc8d41fbc9e94e4b3d0a982cefec59a50d37ab98cf904a8715ed5ac04bd3a",
+      "wild": []
+    },
+    "ask-invalid-portfolio-too-many-positions": {
+      "digest": "51b5a3d8c36c4ae2b1555f5be843fddb8b6a999bf70a54963ebef0efbeed0f6c",
+      "wild": []
+    },
+    "backtest-history-zero-volume": {
+      "digest": "546870460a4f25302d4a3284d1c6d702036f690a566238b6cf0fc0d9be3405c1",
+      "wild": []
+    },
+    "backtest-history-out-of-range": {
+      "digest": "d38ccc18a32f7031747d3ebaf4c9eed4b049363194517eba4abf4ef4de80636f",
+      "wild": []
+    },
+    "backtest-history-missing": {
+      "digest": "705ccd357c4f58dcc9d009ebf3f3f810af9033d12b56df62ed33db7e61319dfb",
+      "wild": []
+    },
+    "backtest-history-illegal-ohlc": {
+      "digest": "d0083375445aa6017e9f8f30104839b2c98b1d0b13bbfbe6c2961382914ab23f",
+      "wild": []
+    },
+    "episode-run-sell-without-position": {
+      "digest": "5501b4821b30f02e16bfb48becab69f514698729cbfa63b3dc717d61ade99cc3",
+      "wild": []
+    },
+    "episode-run-missing-decision-fields": {
+      "digest": "517b08894a1bdd249a471d765462aae802216ac652b9e581aed4cd6ec6dbebad",
+      "wild": []
+    },
+    "episode-run-reduce-too-much": {
+      "digest": "eb857b21ab991e2623eeccfb3bdb81a97b9835b7b42513883a8f1ef44edfce35",
+      "wild": []
+    },
+    "episode-run-review-missing-fields": {
+      "digest": "b1cf2ea879ec2b6afe96472c7bb552ae99b402be6c73b4d5d8c26dda87033f34",
+      "wild": []
     }
   }
 }

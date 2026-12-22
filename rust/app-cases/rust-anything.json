@@ -164,6 +164,18 @@
     "episode-run-review-immutable",
     "episode-create-insufficient-warmup",
     "paper-create-calendar-error",
-    "paper-create-history-error"
+    "paper-create-history-error",
+    "ask-invalid-portfolio-asof-naive",
+    "ask-invalid-portfolio-duplicate-symbol",
+    "ask-invalid-portfolio-fee-bps",
+    "ask-invalid-portfolio-too-many-positions",
+    "backtest-history-zero-volume",
+    "backtest-history-out-of-range",
+    "backtest-history-missing",
+    "backtest-history-illegal-ohlc",
+    "episode-run-sell-without-position",
+    "episode-run-missing-decision-fields",
+    "episode-run-reduce-too-much",
+    "episode-run-review-missing-fields"
   ]
 }

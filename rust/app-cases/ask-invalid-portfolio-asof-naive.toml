@@ -1,0 +1,6 @@
+bin.name = "qagent"
+args = ["ask", "调仓", "--portfolio", '{"cash":10000,"positions":[],"as_of":"2026-04-27T10:00:00"}']
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "rust/qa-seed"
+status.code = 1
+fs.sandbox = true

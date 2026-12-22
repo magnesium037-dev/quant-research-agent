@@ -1217,3 +1217,50 @@ TOML 中每条 reason 都写明 case argv、exit code、以及 flag 是否在实
 - **审批语义**：`definition`/`text_schema` 的 import 期调用、parent command 绑定（§9）、以及 `memory-approve-missing`（exit 1 失败 case 绑定 export memory_approve）属于边界项；若审阅者不接受，可剔除/改补 case，不影响其余绑定。
 - **attest 失效**：若后续再新增 case/绑定/waive 改变 ledger listed/unlisted 或 state，§9 的 6 个 attestation 可能失效，必须最后重新 attest；真实仓库当前无 active bindings/decisions，未执行任何 waive/attest。
 - **验证**：`rust/obligations-bindings.proposed.toml` 164 条 TOML 解析 OK；副本 `--check` 513 uncovered/519 block、62/62 removed、0 new、0 validation error。
+## 11. 第三批绑定扩展（2026-12-23；146-case 快照；新增 7 条并实测）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 164 → **171 条**（+7 error bindings，proposed，仍未激活）；真实仓库无 active bindings/decisions，未在真实仓库 waive/attest，未改源码/case。第三批只做“新 9 个负向 case 实际触达且当前仍 uncovered 的 error-path”；未证明/已绑的不重复绑。
+
+### 11.1 快照与验证结果
+
+- 快照：真实仓库 **146 CLI cases**（137 + 9 个 episode/paper 负向 case）；evidence 仍 **677 uncovered / 683 block / 66 matched**。`obligations --evidence --write` 刷新后，146-case 副本应用旧 164 条 → **513 uncovered + 6 family = 519 block**（旧 164 条仍全部有效、无 validation error；677−513=164，说明新增 9 case 未使旧绑定自动 matched 失效或产生未读变化）。
+- 验证副本：`%TEMP%\oblig-bind-verify3\repo`（146 cases）；复制最新 proposed 为 active 后 `rust-anything obligations "%TEMP%\oblig-bind-verify3\repo" --check --json` → exit 1（仍有剩余）；**无 validation error**；**uncovered 513 → 506**、**block 519 → 512**；`before−after` 差集 = **7 个新增 id（恰好）**，`after−before` = 0；family 仍 6 个 partial/unknown。
+- 新增 7 条都属于 `%TEMP%\oblig-full-sim` 的 327 剩余集合（且不在 248 waive 集合），因此“171 bindings + 248 waive + 6 attest”推算剩余 **258**；已在 `%TEMP%\oblig-full-sim2\repo` 实际跑完整模拟验证（见 `OBLIGATIONS-APPROVAL-SIMULATION.md` 第二次结果）：最终 **258 uncovered（error 243 + export 15）/ block 258 / waived 248 / attested 6 / family 0**。
+| 项目 | 旧 164 bindings 后（146 副本） | +第三批 7 后（146 副本） | 真实仓库 |
+|---|---:|---:|---:|
+| CLI app cases | 146 | 146 | 146 |
+| matched | 230 | 237（+7） | 66 |
+| **uncovered** | **513** | **506** | 677 |
+| family blockers | 6 | 6 | 6 |
+| **block `app lift`** | **519** | **512** | 683 |
+| validation error | 0 | **0** | — |
+| `--check` exit | 1 | 1（剩余项） | 1 |
+
+### 11.2 第三批 7 条新增绑定（error-path；全部来自新负向 case）
+
+方法：读取 9 个新 case 的 `.stderr`/`.stdout`/`.effects`；`episode-run-*` 的 tool error 不在 stderr（stderr 为空、exit 1、stdout 为 `status=partial`），而在 `.effects` 的 DB `events` 表 `tool` 行（JSON payload 里 `name`=episode_*、`call_id`、`result.error`）；把 `result.error` 文案与 evidence 中 `raise` 文案对齐，并核对源码 raise 位置（error class ValueError 被 agent 工具循环捕获为 `result.error`，已逐条对齐）。另外 3 个直出 stderr 的 case 直接匹配。
+| # | obligation | case ref | 输出/DB 证据与源码 raise 对齐 |
+|---:|---|---|---|
+| 1 | `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("首次买入须交叉核查至少两个已实际读取的来源")` | `cli:episode-run-first-buy-single-source` | cli:episode-run-first-buy-single-source（exit 1）effects/DB events 含 `首次买入须交叉核查至少两个已实际读取的来源`；episode_runtime.py:175 `raise ValueError("首次买入须交叉核查至少两个已实际读取的来源")`（dispatch_episode 的 episode_decide 分支；该 case 的 `.effects` DB events `tool` 行 name=episode_decide/call_id=decide-0，result.error 正是该文案，stdout 显示 status=partial/generated_steps=0）；工具 error 由 agent.py 工具循环捕获 ValueError 后写入事件（与 Python raise 路径对齐），故用 effects 而非空 stderr。 |
+| 2 | `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: number out of range")` | `cli:episode-run-bad-decision-shape` | cli:episode-run-bad-decision-shape（exit 1）effects/DB events 含 `arguments.decision.target_weight: number out of range`；agent.py:201 `raise ValueError(f"{path}: number out of range")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`，path=`arguments.decision.target_weight`（effects/DB events name=episode_decide/call_id=decide-bad-shape-0，result.error 为该文案）；验证发生在 dispatch_episode 之前，工具 error 由工具循环捕获。 |
+| 3 | `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("本轮决策已执行，新的研究在下一轮进行")` | `cli:episode-run-research-after-decision` | cli:episode-run-research-after-decision（exit 1）effects/DB events 含 `本轮决策已执行，新的研究在下一轮进行`；episode_runtime.py:141 在该轮已决策后拒绝新研究；该 case 在 episode_search（call_id=search-after-0）收到同一 result.error；stdout errors=`决策已执行并保存…`、generated_steps=1；工具 error 在 effects/DB events，非 stderr。 |
+| 4 | `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("先在回放结束后读取程序结果，再提交复盘")` | `cli:episode-run-review-before-result` | cli:episode-run-review-before-result（exit 1）effects/DB events 含 `先在回放结束后读取程序结果，再提交复盘`；episode_runtime.py:193；episode_submit_review（call_id=submit-review-0）在未先调用 episode_outcome 时收到该 result.error；stdout errors=`结果与反事实复盘尚未完整保存。`；工具 error 在 effects/DB events。 |
+| 5 | `error:src/qagent/episode.py#save_episode_review:raise ValueError("Saved public review is immutable")` | `cli:episode-run-review-immutable` | cli:episode-run-review-immutable（exit 1）effects/DB events 含 `Saved public review is immutable`；episode.py:704；episode_runtime.py:195 调 save_episode_review，对已存在 review 再次提交触发；该 case episode_submit_review（call_id=submit-review-0）result.error 为同一文案；工具 error 在 effects/DB events。 |
+| 6 | `error:src/qagent/episode.py#create_episode:raise ValueError("Insufficient 66-session warmup")` | `cli:episode-create-insufficient-warmup` | cli:episode-create-insufficient-warmup（exit 1）stderr 含 `Insufficient 66-session warmup`；episode.py:228；cli.py:242 episode create 调 episode.create_episode；该 case argv=`episode create --start 2025-09-01 --end 2025-09-05 --source akshare --symbols 510300 …`，stderr=`错误: Insufficient 66-session warmup`；CLI 错误路径直接到 raise，exit 1。 |
+| 7 | `error:src/qagent/data.py#_call:raise ValueError(f"AKShare {name} failed ({detail}); no data` | `cli:paper-create-calendar-error` | cli:paper-create-calendar-error（exit 1）stderr 含 `AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available`；data.py:55 `_call` 在提供方抛 ConnectionError 时 `raise ValueError(f"AKShare {name} failed ({detail}); no data available")`；调用链 paper.py:191 `validate_calendar(get_calendar())` → data.py:416 get_calendar → data.py:31 `_call('tool_trade_date_hist_sina')`；该 case stderr 完全匹配；exit 1，CLI 直接呈现。 |
+
+**新 case 触达但已在早批绑定（不重复绑、不计入新增 7 条）**：
+- `episode-run-unobserved-metric`：`.effects` 事件 `episode_decide` result.error=`metric_refs: duplicated or unobserved reference`，对应 `error:src/qagent/trajectory.py#_refs:raise ValueError(f"{label}: duplicated or unobserved referen`；该 obligation 已在第一批绑定（`unit:rust/trajectory:171`，trajectory.py:118 `validate_decision` 调 `_refs`），本次不新增。
+- `paper-create-history-error`：stderr `错误: 510300: paper history unavailable, incomplete, or invalid; no session created`，对应 `error:src/qagent/paper.py#create_session:raise ValueError(f"{symbol}: paper history unavailable, inco`；已在第一批绑定（`cli:paper-create-tencent-error`，paper.py:235 raise），本次不新增。
+- 其余 7 个新 case (`first-buy-single-source`、`bad-decision-shape`、`research-after-decision`、`review-before-result`、`review-immutable`、`episode-create-insufficient-warmup`、`paper-create-calendar-error`) 各自对应 1 条此前 uncovered 的 error obligation，已全部在本批绑定。**9 个新 case 全部有归属；无新增 flag/command，且没有新 case 使剩余 15 个 export 中的任何一条获得可静态证明的调用链**（见 §10.5 同一清单）。
+- 排除/不重复：未使用“case stdout 顶层 `errors` 文案”（如 `本轮未执行新决策…`、`决策已执行并保存，但运行含缺口…`、`结果与反事实复盘尚未完整保存。`）去绑定——它们是 `episode_runner.run_episode` 的流程汇总/缺口说明（不在当前未关闭 error-path 的 raise 文案中），对应的是已 matched 的 command/case 逻辑；未用工具错误中的泛化字段（如 `arguments.decision.target_weight` 只用于定位 `path`）误配到 `trajectory.validate_decision` 的 target_weight 文案（`arguments.` 前缀证明来自 agent.validate，§9.2.3 已排除同类碰撞）。`paper-create-history-error`/`unobserved-metric` 已绑，不重复。
+
+### 11.3 若批准后的剩余
+
+- 现实仓库未应用仍 **677/683**；仅 bindings 应用到 146 副本后 **506 uncovered / 512 block**。
+- 按 §9 waive（248：out 131 + 常量 73 + Feishu 8 + internal 36）与 6 family attest 全部执行（已在本轮 `%TEMP%\oblig-full-sim2\repo` 实跑）：
+  - 阶段：baseline（171 bindings 后）**506 uncovered + 6 = 512 block** → waive 39 组/248 ids **全部 exit 0、跳过 0** → **258 uncovered + 6 = 264 block，waived 248** → attest 6/6 exit 0 → **最终 258 uncovered（error-path 243 + export 15）、family 0、waived 248、attested 6、block 258**；`--check` exit 1；账目 **743 = matched 66 + bound 171 + waived 248 + uncovered 258**。
+  - 相比第一次 327 剩余，减少 **69 = 第二批 62 + 第三批 7**；全部为新增绑定所致（waive/attest 集合未变）。
+- 最终 258 分组：error-path 243（episode 62、agent 35、expert 26、data 23、paper 22、materials 21、store 15、episode_runtime 9、paper_data 7、strategy 7、cli 5、planning 5、memory 3、backtest 2、paper_runner 1）；export 15（agent 5：compress_memory/definition/framework_section/render_action_report/text_schema；data 4：get_news/get_research_reports/get_disclosures/screen_etfs；store 2：Store.get_snapshot/Store.memory_reject；memory 2：apply_summary/fallback_summary；materials 1：read_material；episode 1：set_episode_opportunity）。
+- 剩余原因与建议（更新）：① error 243：expert 26 仍无匹配 unit error 文案（需向 knowledge fixtures 增输入或 waive）；新 9 case 已关闭 7 条后，其余仍是“负向 case 未录/unit 文案未触发/internal 未纳入 36”的组合；下一轮优先补 expert fixtures、episode review/decide/data/materials/store 的剩余负向输入，以及对 §4 之外内部 raise 逐条复核。② export 15：`definition`/`text_schema` 可考虑接受 import 期证明；`compress_memory`/`apply_summary`/`fallback_summary` 需 overflow 记忆 case；`get_news` 等需模型调用对应工具；`read_material` 需 chat-file 模型 tool_call；`render_action_report` 需 action_mode 问题；`Store.memory_reject` 需 reject case；`get_snapshot`/`set_episode_opportunity` 无调用者（可 waive）。
+- 风险：recorder 可能继续加 case（本轮 137→146；执行前以最新 evidence 复核；本次 `--evidence --write` 时 146）；工具 error 依赖 `.effects` DB 记录与 agent 捕获行为，若重录导致 `.effects` 格式/事件变更需重核；unit 行号（trajectory 171/173/174/178/338 等）与 CLI case 名/args 变化需复核；attestation 指纹随 ledger 变化，须最后执行；`definition`/`text_schema` import 期、parent command 等仍为审阅边界项。

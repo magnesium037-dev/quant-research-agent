@@ -1,9 +1,9 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Second batch verified 2026-12-23 in %TEMP%\oblig-bind-verify2\repo against the 137-case snapshot:
-# with the first 102 bindings baseline was 575 uncovered / 581 block; adding the 62 bindings of section 10
-# gives 513 uncovered / 519 block (62/62 removed, 0 new, no validation error).
-# Section 9 = first 102 bindings (134-case snapshot: 677 -> 575); section 10 = second batch (62: unit 1 + export 61).
-# See rust/OBLIGATIONS-PROPOSAL.md sections 9-10 for evidence, caveats, exclusions and unbound reasons.
+# Third batch verified 2026-12-23 in %TEMP%\oblig-bind-verify3\repo against the 146-case snapshot:
+# with the first 164 bindings baseline was 513 uncovered / 519 block; adding 7 error bindings of section 11
+# gives 506 uncovered / 512 block (7/7 removed, 0 new, no validation error). Total binds = 171.
+# Section 9 = first 102 (134-case: 677 -> 575); section 10 = second batch 62 (137-case: 575 -> 513);
+# section 11 = third batch 7 error bindings (146-case: 513 -> 506). See OBLIGATIONS-PROPOSAL.md sections 9-11.
 # NOTE: 3 bindings rely on cases added by the recorder after the 125-case snapshot (backtest-short-evaluation,
 # episode-run-steps-too-many, memory-export-legacy-no-state); all three are present in the 134-case snapshot.
 # All obligation ids below were uncovered in that snapshot and are closed by these explicit bindings.
@@ -996,3 +996,46 @@ reason = "export 由 CLI 调用链行使：paper.py:212-213 `from .paper_data im
 obligation = "export:src/qagent/agent.py#experiment_summary"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:361-364 backtest_report() 内 \u001bxperiment_summary(result)；cli.py:432 backtest-default-fixture 调 backtest_report(result)，exit 0。"
+
+# ===== third batch (2026-12-23; 146-case snapshot; section 11) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"首次买入须交叉核查至少两个已实际读取的来源\")"
+cases = ["cli:episode-run-first-buy-single-source"]
+reason = "cli:episode-run-first-buy-single-source（exit 1）effects/DB events 含 `首次买入须交叉核查至少两个已实际读取的来源`；episode_runtime.py:175 `raise ValueError(\"首次买入须交叉核查至少两个已实际读取的来源\")`（dispatch_episode 的 episode_decide 分支；该 case 的 `.effects` DB events `tool` 行 name=episode_decide/call_id=decide-0，result.error 正是该文案，stdout 显示 status=partial/generated_steps=0）；工具 error 由 agent.py 工具循环捕获 ValueError 后写入事件（与 Python raise 路径对齐），故用 effects 而非空 stderr。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: number out of range\")"
+cases = ["cli:episode-run-bad-decision-shape"]
+reason = "cli:episode-run-bad-decision-shape（exit 1）effects/DB events 含 `arguments.decision.target_weight: number out of range`；agent.py:201 `raise ValueError(f\"{path}: number out of range\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`，path=`arguments.decision.target_weight`（effects/DB events name=episode_decide/call_id=decide-bad-shape-0，result.error 为该文案）；验证发生在 dispatch_episode 之前，工具 error 由工具循环捕获。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"本轮决策已执行，新的研究在下一轮进行\")"
+cases = ["cli:episode-run-research-after-decision"]
+reason = "cli:episode-run-research-after-decision（exit 1）effects/DB events 含 `本轮决策已执行，新的研究在下一轮进行`；episode_runtime.py:141 在该轮已决策后拒绝新研究；该 case 在 episode_search（call_id=search-after-0）收到同一 result.error；stdout errors=`决策已执行并保存…`、generated_steps=1；工具 error 在 effects/DB events，非 stderr。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"先在回放结束后读取程序结果，再提交复盘\")"
+cases = ["cli:episode-run-review-before-result"]
+reason = "cli:episode-run-review-before-result（exit 1）effects/DB events 含 `先在回放结束后读取程序结果，再提交复盘`；episode_runtime.py:193；episode_submit_review（call_id=submit-review-0）在未先调用 episode_outcome 时收到该 result.error；stdout errors=`结果与反事实复盘尚未完整保存。`；工具 error 在 effects/DB events。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#save_episode_review:raise ValueError(\"Saved public review is immutable\")"
+cases = ["cli:episode-run-review-immutable"]
+reason = "cli:episode-run-review-immutable（exit 1）effects/DB events 含 `Saved public review is immutable`；episode.py:704；episode_runtime.py:195 调 save_episode_review，对已存在 review 再次提交触发；该 case episode_submit_review（call_id=submit-review-0）result.error 为同一文案；工具 error 在 effects/DB events。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Insufficient 66-session warmup\")"
+cases = ["cli:episode-create-insufficient-warmup"]
+reason = "cli:episode-create-insufficient-warmup（exit 1）stderr 含 `Insufficient 66-session warmup`；episode.py:228；cli.py:242 episode create 调 episode.create_episode；该 case argv=`episode create --start 2025-09-01 --end 2025-09-05 --source akshare --symbols 510300 …`，stderr=`错误: Insufficient 66-session warmup`；CLI 错误路径直接到 raise，exit 1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data"
+cases = ["cli:paper-create-calendar-error"]
+reason = "cli:paper-create-calendar-error（exit 1）stderr 含 `AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available`；data.py:55 `_call` 在提供方抛 ConnectionError 时 `raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")`；调用链 paper.py:191 `validate_calendar(get_calendar())` → data.py:416 get_calendar → data.py:31 `_call('tool_trade_date_hist_sina')`；该 case stderr 完全匹配；exit 1，CLI 直接呈现。"

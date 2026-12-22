@@ -1355,3 +1355,76 @@ export:src/qagent/paper_data.py#get_tencent_history
 ```text
 export:src/qagent/paper_runner.py#run_session
 ```
+
+## 第二次全批准模拟（2026-12-23；146 cases；171 bindings；第三批后）
+
+**范围**：仅在 `%TEMP%\oblig-full-sim2\repo`（按 146-case 仓库复制，排除 target）执行；真实仓库未激活任何 bindings/decisions、未 waive/attest，`--check` 仍 **683 block / 677 uncovered**。本次把第三批 7 条 bindings 纳入（171 条），waive/attest 草案沿用 §1–§5（248 waive + 6 family attest，未改动）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库 baseline（146 cases） | 677 | 6 | 683 | 0 | 0 | 未动真实仓库 |
+| 副本 baseline（未加 bindings） | 677 | 6 | 683 | 0 | 0 | 与真实一致 |
+| ① 复制 171 条 bindings 后 | **506** | 6 | **512** | 0 | 0 | 171/171 接受；旧 164 条 baseline 513 → 新 7 条再减 7（见 `OBLIGATIONS-PROPOSAL.md` §11） |
+| ② 248 条 waive 后 | **258** | 6 | **264** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ③ 6 family attest 后（最终） | **258** | **0** | **258** | **248** | **6** | family 6→5→4→3→2→1→0；ADRs 048–053；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 258**（error-path **243** / export **15**）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 258 block app lift`。CLI standing 无 `clear` 字段；按 blocking 非空判定 **clear=false**。
+- 账目：**743 = matched 66 + bound 171 + waived 248 + uncovered 258**。
+- 与第一次全批准模拟（134/137-case 快照，102 bindings，最终 327）相比：最终剩余 **327 → 258（−69）** = 第二批新增 62 + 第三批新增 7；waive 248 与 attest 6 不变。模拟副本最终生成 active `rust/obligations-bindings.toml`（171）、`rust/obligations-decisions.toml`（39 组 248 waive + 6 attest）、`rust/DECISIONS.md` ADR-009…ADR-053；**均只在副本**。
+
+### 执行命令与结果
+
+```powershell
+# 1) 复制副本并激活 171 条 proposed bindings（仅副本）
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim2\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim2\repo" --check --json   # 506 uncovered + 6 family = 512 block
+# 2) 39 组 waive（每组 exact ids 同 §1–§4 / 附录 A，命令形式）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim2\repo"
+& $ra obligations "%TEMP%\oblig-full-sim2\repo" --check --json   # 258 uncovered + 6 = 264 block；waived 248
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim2\repo"
+& $ra obligations "%TEMP%\oblig-full-sim2\repo" --check --json   # exit 1；258 / 0 / 258；waived 248；attested 6
+```
+
+- **非 blocking 探针**（正式 waive 前）：对 `command:src/qagent/cli.py#runs`（已绑定关闭）与 `#ask`（自动 matched）执行 waive → 均 **exit 2**，`error: nothing to waive: \`<id>\` has a recorded case`；状态未变（506 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 在 171 bindings 后逐一与当前 `blocking.uncovered`（506）求交：**全部 248 个仍 blocking → skipped 0**；39 组全部 exit 0、被拒 0；写 ADR-009…ADR-047。
+- **attest**：`export`/`command`/`flag`/`route`/`env`/`error-path` 6 个全 exit 0（ADRs 048–053）；state 均为 partial/unknown 且 listed/unlisted 与 §9 相同（export 266/2、command 23/14、flag 66/14、route 0/8、env 14/21、error-path 374/2）；attest 前 waive 已全部完成，无 fingerprint/ledger-stable 错误。
+
+### 最终仍 blocking 的 258 条（分组）
+| family | 文件 | 条数 |
+|---|---|---:|
+| error-path | `src/qagent/episode.py` | 62 |
+| error-path | `src/qagent/agent.py` | 35 |
+| error-path | `src/qagent/expert.py` | 26 |
+| error-path | `src/qagent/data.py` | 23 |
+| error-path | `src/qagent/paper.py` | 22 |
+| error-path | `src/qagent/materials.py` | 21 |
+| error-path | `src/qagent/store.py` | 15 |
+| error-path | `src/qagent/episode_runtime.py` | 9 |
+| error-path | `src/qagent/paper_data.py` | 7 |
+| error-path | `src/qagent/strategy.py` | 7 |
+| error-path | `src/qagent/cli.py` | 5 |
+| error-path | `src/qagent/planning.py` | 5 |
+| error-path | `src/qagent/memory.py` | 3 |
+| error-path | `src/qagent/backtest.py` | 2 |
+| error-path | `src/qagent/paper_runner.py` | 1 |
+| export | `src/qagent/agent.py` | 5 |
+| export | `src/qagent/data.py` | 4 |
+| export | `src/qagent/memory.py` | 2 |
+| export | `src/qagent/store.py` | 2 |
+| export | `src/qagent/episode.py` | 1 |
+| export | `src/qagent/materials.py` | 1 |
+| **合计** | — | **258** |
+
+**error-path 243**：相对第一次 251 减少 8（第二批 1 条 unit `_text` + 第三批 7 条新 error）；仍以 `episode.py` 62、`agent.py` 35、`expert.py` 26、`data.py` 23、`paper.py` 22、`materials.py` 21、`store.py` 15、`episode_runtime.py` 9 为主。原因：① `expert.py` 26 条在 expert cases.jsonl 的 104 条 error 中仅 3 种文案（query limit/截止时间），无匹配输入；需新增 knowledge fixture 触发输入或 waive；② strategy 7/planning 5/其余 bridged error 无对应 unit 文案；③ 其余为尚未录制的负向 CLI 输入/未纳入 §4 的内部 raise 候选（需逐条复核后补 case 或 waive）。
+
+**export 15**：`agent.py` 5（compress_memory、definition、framework_section、render_action_report、text_schema）、`data.py` 4（get_news、get_research_reports、get_disclosures、screen_etfs）、`store.py` 2（Store.get_snapshot、Store.memory_reject）、`memory.py` 2（apply_summary、fallback_summary）、`materials.py` 1（read_material）、`episode.py` 1（set_episode_opportunity）。未绑原因同 §10.5：需 overflow 记忆 case、数据工具 tool_call case、read_material tool_call、action_mode case、memory reject case，或（get_snapshot/set_episode_opportunity 无调用者、definition/text_schema 仅 import 期）改为 waive/接受 import 证明。
+
+### 结论与建议
+
+- 若用户批准当前 171 bindings + 248 waive + 6 attest：可从真实 683 block 降到 **258 block**（258 uncovered、0 family、248 waived、6 attested）；**仍不可 `app lift`**，剩余 258（error 243 + export 15）。
+- 下一步（按收益）：① 补 expert knowledge fixture 触发 26 条中可达者 + strategy/planning/trajectory 剩余 unit 输入；② 补 15–25 个负向 CLI case（episode review/decide 其它约束、paper create/step 状态、agent stream/compress/validate、data/materials、store 等）；③ 关闭 export 15：如接受 `definition`/`text_schema` 的 import 期证明、`compress/apply/fallback` 的 overflow case、`get_news` 等 tool_call、`render_action_report` 的 action_mode case、`memory_reject`；`get_snapshot`/`set_episode_opportunity` 无调用者可 waive；④ 每次 ledger 变化后重跑 `--evidence --write`/`--check`，attest 放最后。
+- 风险：recorder 仍可能加 case（本轮 146；本次 `--evidence --write` 时 137→146）；任何新增 case/绑定/waive 都可能改变 attested 指纹或使旧绑定变为已 matched；`episode-run-*` 的 tool error 依赖 `.effects` DB events（不是 stderr），重录格式变化需重核；export 为静态调用链证明；真实仓库无 active decisions，未执行任何 waive/attest。
+
+（第二次模拟的 39 组 waive exact id 与第一次 §附录 A 相同，仍为 248 个 id；本次同样零跳过/零拒绝，ADRs 009–047 + 048–053。）
