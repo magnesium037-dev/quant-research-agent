@@ -279,6 +279,12 @@
 - `port-trajectory` 扩展并验证 proposed bindings：**15 → 102 条**（50 flag + 4 command + 27 CLI error + 6 unit error + 15 export），覆盖 67 个 case；在 134-case 快照临时副本实测 **102/102 被接受、无 validation error**，uncovered **677→575**、block **683→581**（差集恰为 102 个 id）；`OBLIGATIONS-PROPOSAL.md` 扩至 1133 行/93KB（新增 §9 证据/排除项/剩余/风险）。审阅点：4 条 parent-command 用子命令绑定、`episode-run-continue-after-partial` 的 `--continue-after-partial` flag 证据为 argv、unit 行号随 `cases.jsonl` 变化、export 为静态调用链证明。真实仓库仍无 active bindings、无 waive/attest。
 - 安装态 R3-1 完成：`scripts/package-rust.ps1` 新增 4 条仓库外重放（`ask-file-fixture`、`episode-create-default-sources`、`episode-run-forged-reference`、`episode-run-early-outcome`）；**39 PASS / 0 FAIL / ALL PASS**（VERIFY 42 行），覆盖 19 条命令形态/场景；`episode create` 默认档案在包内 `resources/qagent/knowledge/episode_pilot_sources.json` 真实读取并复现 snapshot `d76867cf…`；`dist/rust/qagent/` 7 文件 17,925,523 B（exe sha256 `abf0b267…d83f`）。agent 回归差分 185/185；当前 agent 测试 49（38 lib + golden + 3 + 5 + 2）。
 
+## 更新（2026-12-23 04:50）
+
+- **InfoHub MCP 第一步落地**：新增 `rss/rust/MCP-PORT-PLAN.md`（原 `infohub_mcp` ~33KB：MCP 方法表、5 只读工具 + source-status resource、客户端路由/2MiB/10s/拒绝重定向/脱敏/错误映射、runtime/vault、80 项测试映射、阶段 1–4 与 3–4 天估算、风险）与纯 std 新 crate `rss/rust/info-mcp`（`src/main.rs` 40KB + `tests/stdio.rs` 25KB，仅依赖 serde_json）：stdio JSON-RPC 2.0、initialize/tools/list/tools/call/resources/list+read/ping/批量/通知、5 只读工具、source-status 资源、loopback HTTP/1.1 客户端（Content-Length/chunked/close、10s、2MiB、3xx 拒绝、Bearer）、固定 5 条只读路由、严格参数校验、Unicode 字符分页、输出上限、token/路径脱敏。`cargo test --offline` **8 passed**（5 单元 + 3 真实子进程 stdio），clippy/fmt clean；真实 `info-api.exe` 空库 E2E：health 200、initialize、tools/list 5、search/list/daily 返回空、stderr 0。未做：runtime/vault 20 项、更多超时/上限/多页/错误测试、真实 info-api 前后 DB 不变自动测试、官方 SDK 互操作、start-dev Rust MCP 发布（仍 Python-only 警告），80/80 未对齐。
+- 子 agent `app-agent-episode`（`{WORKDIR}` 占位 + `read_material`/未授权 case）与 `port-trajectory`（批准后 waive/attest 全流程模拟）本轮因 API `400 INVALID_REQUEST` 无产出；app-cases 仍 **134**，`OBLIGATIONS-APPROVAL-SIMULATION.md` 未生成。
+- CI：`bf33092` run 51160476331 结论 success；自 `51e5752` 修复起连续 push 均双平台绿。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。
