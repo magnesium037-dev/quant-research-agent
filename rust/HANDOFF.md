@@ -3,7 +3,7 @@
 日期：2026-12-23 06:50（Asia/Taipei）
 
 - 目标：Rust 重构 qagent 的 CLI 与桌面端，并把 InfoHub/rss、etflab 一并纳入；用户确认直接 Rust 移植（差分测试）可作为 rust-anything bridge 不适用单元的实现路径。
-- GitHub 同步：默认分支 `feat/research-agent-mvp` 已推送 `77100c4`；Rust 工作分支 `feat/rust-port` 已推送至 `862b1c9` 后继续，本轮提交 `6fba27f` 推送后远端与本地一致。核查见 `rust/GITHUB-SYNC-REPORT.md`：无 merge 被踢/revert/force-push/删分支；PR #1 merge `5285a2c` 只在 `main`（默认分支与 main 分叉）；自 `51e5752` 起 Windows/Ubuntu CI 连续成功（最近 `862b1c9` run 51182355937）。
+- GitHub 同步：默认分支 `feat/research-agent-mvp` 已推送 `77100c4`；Rust 工作分支 `feat/rust-port` 已推送至 `862b1c9` 后继续，本轮内容提交 `8d2985d`（170 cases / 188 bindings / 第四次模拟，其后仅本 HANDOFF 哈希修正提交；远端与本地一致，最新见 `git log -1`） 推送后远端与本地一致。核查见 `rust/GITHUB-SYNC-REPORT.md`：无 merge 被踢/revert/force-push/删分支；PR #1 merge `5285a2c` 只在 `main`（默认分支与 main 分叉）；自 `51e5752` 起 Windows/Ubuntu CI 连续成功（最近 `862b1c9` run 51182355937）。
 - 规划文档：`rust/DECISIONS.md`（7 个 ADR）、`rust/GLOSSARY.md`、`rust/MAP.md`。
 - 依赖调研：`rust/research/{openai,market-data,backtest,textual,documents-http,runtime-crates}.md`。
 - 整应用录制：`rust/app-cases/` 有 **170** 个离线 CLI 用例（158 + 12 个 `ask-knowledge-*` expert error path），Rust 与 Python 均 **170/170、fallback 0.0%（0/170）**；cargo test **64** passed、clippy/fmt 干净；可重复入口 `scripts/replay-app-cases.ps1`（`-Python` 双跑；lead 独立复跑 Rust 170/170、exit 0）。新 case 依赖 `scripts/record_original.py` 的 `QAGENT_KNOWLEDGE_DIR` seam（仅当进程 env 存在时 patch `qagent.expert` 路径，未设置时行为不变）与 `.in/knowledge/historical_cases.json`；仍回退：6 个 `paper --` 尾部/step/run 形态、未映射 Unicode 数字块/超 i64 int/非 UTF-8 argv、复杂 Python repr 错误值、静态 80 列 help/usage；TTY TUI 不移植（plain，ADR-008）；安装态打包见 `rust/PACKAGING.md`（`dist/rust/qagent/` 7 文件，45 PASS/0 FAIL、22 条命令形态/场景；包内无 Python；默认档案 `episode_pilot_sources.json` 与 `{WORKDIR}` fixture 已实测）。
