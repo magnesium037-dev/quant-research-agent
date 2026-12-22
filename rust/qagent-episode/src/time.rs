@@ -89,8 +89,17 @@ fn parse_stamp(text: &str) -> Option<Stamp> {
 /// tab between the time and the offset/`Z`. Naive timestamps return `None`.
 fn parse_aware_datetime(text: &str) -> Option<Stamp> {
     // Date prefix: extended calendar/week (10 chars), basic calendar (8 digits), or basic
-    // ISO week (8 chars `YYYYWwwD`).
-    let (date, date_len) = {
+    // ISO week (8 chars `YYYYWwwD`). CPython's date parser then consumes one arbitrary
+    // separator character (including digits or lowercase `z`; uppercase `Z` is never a
+    // separator) except that a basic ISO-week date followed directly by digits treats the
+    // digits as the start of the time (`2024W01110:00:00`).
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum DateKind {
+        Extended,
+        BasicCalendar,
+        BasicWeek,
+    }
+    let (date, date_len, kind) = {
         let extended = text.get(0..10).and_then(|prefix| {
             if prefix.as_bytes().get(4) == Some(&b'-') {
                 parse_py_date(prefix).ok().map(|date| (date, 10usize))
@@ -99,31 +108,45 @@ fn parse_aware_datetime(text: &str) -> Option<Stamp> {
             }
         });
         match extended {
-            Some(found) => found,
+            Some((date, len)) => (date, len, DateKind::Extended),
             None => {
                 let prefix = text.get(0..8)?;
                 let bytes = prefix.as_bytes();
-                let basic = bytes.iter().all(|byte| byte.is_ascii_digit())
-                    || (bytes[4] == b'W'
-                        && bytes
-                            .iter()
-                            .enumerate()
-                            .all(|(index, byte)| index == 4 || byte.is_ascii_digit()));
-                if !basic {
+                if bytes.iter().all(|byte| byte.is_ascii_digit()) {
+                    (parse_py_date(prefix).ok()?, 8usize, DateKind::BasicCalendar)
+                } else if bytes[4] == b'W'
+                    && bytes
+                        .iter()
+                        .enumerate()
+                        .all(|(index, byte)| index == 4 || byte.is_ascii_digit())
+                {
+                    (parse_py_date(prefix).ok()?, 8usize, DateKind::BasicWeek)
+                } else {
                     return None;
                 }
-                (parse_py_date(prefix).ok()?, 8usize)
             }
         }
     };
     let rest = text.get(date_len..)?;
-    let mut chars = rest.chars();
-    let separator = chars.next()?;
-    // Python accepts any single non-digit separator except `Z`/`z` (and never a digit).
-    if separator.is_ascii_digit() || matches!(separator, 'Z' | 'z') {
+    if rest.is_empty() {
         return None;
     }
-    let rest = chars.as_str();
+    let rest = if kind == DateKind::BasicWeek
+        && rest
+            .as_bytes()
+            .first()
+            .map(u8::is_ascii_digit)
+            .unwrap_or(false)
+    {
+        rest
+    } else {
+        let mut chars = rest.chars();
+        let separator = chars.next()?;
+        if separator == 'Z' {
+            return None;
+        }
+        chars.as_str()
+    };
     if rest.is_empty() {
         return None;
     }
@@ -197,55 +220,70 @@ fn parse_time_part(text: &str) -> Option<(u8, u8, u8, u32)> {
     if clock.contains(['.', ',']) {
         return None;
     }
-    let microsecond = match fraction {
-        None => 0,
-        Some(digits) => {
-            if digits.is_empty() {
-                0
-            } else {
-                if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                    return None;
-                }
-                let mut padded: String = digits.chars().take(6).collect();
-                while padded.len() < 6 {
-                    padded.push('0');
-                }
-                padded.parse::<u32>().ok()?
-            }
+    let parse_fraction = |digits: &str| -> Option<u32> {
+        if digits.is_empty() {
+            return Some(0);
         }
+        if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        fraction_micros(digits).and_then(|value| u32::try_from(value).ok())
     };
-    let (hour, minute, second);
+    let (hour, minute, second, microsecond);
     if clock.contains(':') {
         let parts: Vec<&str> = clock.split(':').collect();
-        if !(2..=3).contains(&parts.len())
-            || parts
-                .iter()
-                .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
+        if !(2..=4).contains(&parts.len()) {
+            return None;
+        }
+        // Colon time components are exactly two digits; an optional 4th `:FF` segment is a
+        // fractional-seconds field (mutually exclusive with a `.`/`,` fraction).
+        let width_parts = if parts.len() == 4 { 3 } else { parts.len() };
+        if parts[..width_parts]
+            .iter()
+            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
         {
             return None;
         }
+        let fraction_digits = if parts.len() == 4 {
+            if fraction.is_some() || parts[3].is_empty() {
+                return None;
+            }
+            Some(parts[3])
+        } else {
+            fraction
+        };
         hour = parts[0].parse::<u8>().ok()?;
         minute = parts[1].parse::<u8>().ok()?;
-        second = if parts.len() == 3 {
+        second = if parts.len() >= 3 {
             parts[2].parse::<u8>().ok()?
         } else {
             0
         };
-    } else if clock.len() == 2 && clock.bytes().all(|b| b.is_ascii_digit()) {
-        // `HH` alone is accepted (Python normalises `T10+08:00` to 10:00).
-        hour = clock.parse::<u8>().ok()?;
-        minute = 0;
-        second = 0;
+        microsecond = match fraction_digits {
+            Some(digits) => parse_fraction(digits)?,
+            None => 0,
+        };
     } else {
-        if !matches!(clock.len(), 4 | 6) || !clock.bytes().all(|b| b.is_ascii_digit()) {
+        // Basic (no-colon) time: CPython takes HH from the first 2 digits, MM from the next
+        // 2 if present, SS from the next 2 if present and ignores further trailing digits
+        // (`T100`, `T1000`, `T10000`, `T1234567` all parse; `T1` is rejected).
+        if clock.len() < 2 || !clock.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
         hour = clock[0..2].parse::<u8>().ok()?;
-        minute = clock[2..4].parse::<u8>().ok()?;
-        second = if clock.len() == 6 {
+        minute = if clock.len() >= 4 {
+            clock[2..4].parse::<u8>().ok()?
+        } else {
+            0
+        };
+        second = if clock.len() >= 6 {
             clock[4..6].parse::<u8>().ok()?
         } else {
             0
+        };
+        microsecond = match fraction {
+            Some(digits) => parse_fraction(digits)?,
+            None => 0,
         };
     }
     if hour > 23 || minute > 59 || second > 59 {

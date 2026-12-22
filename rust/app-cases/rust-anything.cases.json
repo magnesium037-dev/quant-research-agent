@@ -311,6 +311,22 @@
     "doctor-online-bad-url": {
       "digest": "a901bcc5569efc85e95446a1cdd2c16277714c2f8b91621e75cf997bca2c0ca9",
       "wild": []
+    },
+    "chat-no-plain-help-exit": {
+      "digest": "ebe8215486e3f11826803f287538a8477fb63cf1cc7111a25b0bc8cf561f10a1",
+      "wild": []
+    },
+    "chat-default-empty-help-exit": {
+      "digest": "65d64341b88c2114b4897aa7aea1346221fbc532e4a444375fc3497aec570e4b",
+      "wild": []
+    },
+    "chat-no-plain-ask": {
+      "digest": "a6c5339a9f8c07c2946abd2fbc6cfeb87cedd7c356b1e47f565c76f08a9dd5d2",
+      "wild": []
+    },
+    "episode-run-stream-fixture": {
+      "digest": "22666b291f46c76817a165cf631a78e0867100facd10c5e70d73cb3194fc8687",
+      "wild": []
     }
   }
 }

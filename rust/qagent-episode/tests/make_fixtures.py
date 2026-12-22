@@ -769,6 +769,56 @@ def scenarios(days, fixtures):
     for index in range(len(n2_all)):
         n2_ops.append({"op": "search", "episode": "abcdefghijklmnopqrstuv"[index], "query": "", "limit": 8})
     cases.append(case("timestamp_n2_n3_edges", n2_ops))
+    # N4: CPython fromisoformat quirks that are valid (lowercase z separator, truncated/basic
+    # times, 4-part time fraction, no-separator basic date-time) and their rejected siblings.
+    n4_reject = [
+        "2024-01-01Z10:00:00+08:00", "2024-01-01T1+08:00", "2024-01-01T10:0+08:00",
+        "2024-01-01T10:00:00:5.5+08:00", "2024-01-010910:00:00+08:00",
+        "2024-01-01T100:00+08:00", "2024-01-01T100:000+08:00",
+        "2024-W01-110:00:00+08:00", "2024010110:00:00+08:00",
+    ]
+    n4_accept = [
+        "2024-01-01z10:00:00+08:00", "2024-01-01T100+08:00",
+        "2024-01-01T10:00:00:5+08:00", "2024-01-01T10:00:00:50+08:00",
+        "2024-01-01T10:00:00:500+08:00", "20240101100000+08:00",
+        "2024-01-01010:00:00+08:00", "2024-01-01910:00:00+08:00",
+        "2024W01110:00:00+08:00", "2024-01-01T1000+08:00",
+        "2024-01-01T1234567+08:00", "2024-01-01T12:34:56+08:00",
+    ]
+    n4_all = n4_reject + n4_accept
+    n4_ops = []
+    for index, available in enumerate(n4_all):
+        n4_ops.append(create(label="abcdefghijklmnopqrstu"[index], sessions=2, sources=[{
+            "id": "m", "title": "资料", "available_at": available, "content": "正文"}]))
+    for index in range(len(n4_all)):
+        n4_ops.append({"op": "search", "episode": "abcdefghijklmnopqrstu"[index], "query": "", "limit": 8})
+    cases.append(case("timestamp_n4_edges", n4_ops))
+    # G9 residual: malformed trajectory/program/row/decision/metrics/evidence shapes must
+    # raise the same Python iteration/attribute/key errors (not be silently ignored).
+    def base_row():
+        return {"step_id": "s1", "as_of": "2024-04-01",
+                "decision": {"evidence_ids": [], "metric_refs": []},
+                "metrics": {}, "evidence": []}
+
+    def base_traj():
+        return {"episode_id": "e" * 32, "steps": [base_row()]}
+
+    malformed = []
+    for steps in (5, "ab", {"a": 1}, [5]):
+        t = base_traj(); t["steps"] = steps; malformed.append({"op": "projection", "trajectory": t, "program_result": {}})
+    row = base_row(); row["decision"] = []; malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    row = base_row(); row["metrics"] = []; malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    for evidence in ({"a": 1}, [5]):
+        row = base_row(); row["evidence"] = evidence; malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    row = base_row(); del row["step_id"]; malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    row = base_row(); del row["as_of"]; malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    for cfs in (5, [5]):
+        malformed.append({"op": "projection", "trajectory": base_traj(), "program_result": {"counterfactuals": cfs}})
+    row = base_row(); row["decision"] = {"evidence_ids": [], "metric_refs": 5}
+    malformed.append({"op": "projection", "trajectory": {"episode_id": "e" * 32, "steps": [row]}, "program_result": {}})
+    for traj in ([], 5):
+        malformed.append({"op": "projection", "trajectory": traj, "program_result": {}})
+    cases.append(case("projection_malformed_shapes", malformed))
 
     return {"protocol": "src/qagent/knowledge/expert_protocol.json",
             "fixtures": fixtures, "cases": cases}

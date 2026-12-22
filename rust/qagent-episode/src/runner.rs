@@ -89,6 +89,12 @@ pub struct RunReply {
 
 /// Adapter for the bounded agent loop (`agent.run_research`). The request is mutable so the
 /// backend can invoke `request.on_progress` with `serde_json::Value` payloads.
+///
+/// Contract for `on_progress`: `run_episode` passes the callback into `RunRequest` via
+/// `Option::take` and takes it back after `run_research` returns, so a backend must either
+/// leave `request.on_progress` as it found it (reborrow it, as `qagent-integration` does) or
+/// put the same callback back before returning; taking it without restoring would drop the
+/// runner's `episode_decision` events for later rounds and the review run.
 pub trait RunnerBackend {
     fn run_research(&self, request: &mut RunRequest<'_>) -> EpisodeResult<RunReply>;
 }

@@ -585,3 +585,78 @@ fn missing_review_submission_propagates_gap_and_marks_partial() {
     assert!(state.get("public_review").is_none());
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn zero_step_decision_round_propagates_gap_and_stops_batch() {
+    // Real agent loop + fake model: the decision run returns only text (no episode_decide).
+    // `render_run` appends "本时点未形成已执行决策…" to the shared failures list, so the
+    // agent reports partial; the runner sees no own step and stops with the Python error.
+    let home = temp_home("zero-step");
+    let dates = weekdays(90);
+    let sources = PaperJson::parse(
+        r#"[{"id":"policy","title":"合成政策事实","available_at":"2024-01-01T10:00:00+08:00","content":"合成政策工具已公布。","url":"https://example.org/policy"},
+            {"id":"risk","title":"合成风险事实","available_at":"2024-01-01T11:00:00+08:00","content":"合成经济需求仍偏弱。","url":"https://example.org/risk"}]"#,
+    )
+    .unwrap();
+    let options = CreateOptions {
+        symbols: Some(vec!["510300".to_string()]),
+        initial_cash: None,
+        histories: Some(frames(&dates)),
+        calendar: Some(dates.clone()),
+        history_source: HistorySource::Tencent,
+        sources: SourcesInput::Value(sources),
+        opportunity: None,
+        provider: None,
+        clock: None,
+    };
+    let created = v(&create_episode(
+        &home,
+        &format_date(dates[66]),
+        &format_date(dates[71]),
+        &options,
+    )
+    .unwrap());
+    let episode_id = created["episode_id"].as_str().unwrap().to_string();
+    let protocol = load_default_protocol().unwrap();
+    let bridge = EpisodeAgentBridge::new(home.clone(), protocol);
+    let client: Arc<dyn ModelClient> =
+        Arc::new(qagent_agent::testing::ScriptedModelClient::new(vec![
+            text_message("本轮只有文字说明，未提交任何交易决策。"),
+        ]));
+    let backend = AgentRunnerBackend::new(home.clone(), bridge);
+    let run_options = runner_options(
+        60,
+        true,
+        false,
+        Some("synthetic-model".to_string()),
+        Some(client.clone()),
+    );
+    let batch = v(&run_episode(&home, &episode_id, &run_options, &backend, None).unwrap());
+    let results = backend.results();
+    assert_eq!(results.len(), 1);
+    assert_eq!(batch["generated_steps"], 0);
+    assert_eq!(batch["episode_status"], "active");
+    assert_eq!(batch["status"], "partial", "batch: {batch}");
+    assert_eq!(
+        batch["errors"],
+        json!(["本轮未执行新决策，保留调查和失败，停止自动推进。"]),
+        "runner errors must match Python"
+    );
+    let runs = batch["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["phase"], "decision");
+    assert_eq!(runs[0]["status"], "partial");
+    assert_eq!(results[0]["status"], "partial", "agent run: {}", results[0]);
+    let report = results[0]["report"].as_str().unwrap();
+    assert!(
+        report.contains("本时点未形成已执行决策；实际研究工具及失败已留档。"),
+        "report: {report}"
+    );
+    assert!(report.contains("## 运行缺口"), "report: {report}");
+    let trajectory = v(&episode_trajectory(&home, &episode_id).unwrap());
+    assert!(trajectory["steps"].as_array().unwrap().is_empty());
+    assert!(trajectory["review"].is_null());
+    let state = v(&read_state(&home, &episode_id).unwrap());
+    assert_eq!(state["cursor"], 0);
+    let _ = std::fs::remove_dir_all(&home);
+}

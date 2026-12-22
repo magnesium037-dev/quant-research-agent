@@ -258,6 +258,24 @@ async fn tls_cert_dir_hashed_entries_are_trusted_and_cert_file_dir_is_permission
     assert_eq!(error.class(), "PermissionError");
     assert!(!error.is_value_error());
 
+    // REVIEW-3/4 P2-3: a valid CA stored under a hash name that does not match its OpenSSL
+    // subject hash (`2bf68920`) is not trusted, matching OpenSSL `capath` lookup. Python
+    // trusts `2bf68920.0` and rejects e.g. `deadbeef.0` for the same certificate.
+    let wrong_hash_dir =
+        std::env::temp_dir().join(format!("qagent-llm-tls-wrong-hash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&wrong_hash_dir);
+    std::fs::create_dir_all(&wrong_hash_dir).expect("temp wrong hash dir");
+    std::fs::copy(CERT_PEM, wrong_hash_dir.join("deadbeef.0")).expect("copy ca under wrong hash");
+    let wrong_text = wrong_hash_dir.to_str().expect("utf8 dir");
+    let client = qagent_llm::client_from_config(config(&server), options(None, Some(wrong_text)))
+        .expect("client with mismatched hash dir");
+    let error = client
+        .create(&ChatRequest::new("m", vec![qagent_llm::user_message("x")]))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "APIConnectionError");
+    let _ = std::fs::remove_dir_all(&wrong_hash_dir);
+
     // Missing directory / plain file as `SSL_CERT_DIR` stay fail-closed (no trusted roots).
     let missing = dir.join("missing").to_string_lossy().into_owned();
     let client = qagent_llm::client_from_config(config(&server), options(None, Some(&missing)))

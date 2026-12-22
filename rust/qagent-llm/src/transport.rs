@@ -6,8 +6,9 @@
 //!   replaces the built-in CA bundle with that PEM file (`PermissionError` when it names a
 //!   directory, `FileNotFoundError` when missing, `SSLError` for unparseable/empty files);
 //!   `SSL_CERT_DIR` (when set without `SSL_CERT_FILE`) loads OpenSSL hashed `<hash>.<n>` files
-//!   from that directory and keeps built-ins disabled (missing/unhashed dirs fail the
-//!   handshake exactly like Python); otherwise the bundled Mozilla roots are used.
+//!   from that directory whose name hash matches the certificate's `X509_NAME_hash`, and keeps
+//!   built-ins disabled (missing/unhashed/mismatched dirs fail the handshake exactly like
+//!   Python); otherwise the bundled Mozilla roots are used.
 //! - **Redirects**: 301/302/303/307/308 with a `Location` header are followed manually up to
 //!   `max_redirects` (20), matching httpx: 303/302 switch any non-HEAD method to GET with no
 //!   body (301 switches POST to GET); 307/308 keep method/body; `Authorization` is stripped
@@ -19,9 +20,11 @@
 //!   byte-identical to httpx (`reqwest`'s `url::Url` would normalize them); HTTPS raw-path
 //!   hops fall back to reqwest (documented deviation).
 //! - **No retry**: one logical request chain (redirect hops only); 429/5xx are never retried.
-//! - **Compression**: `Accept-Encoding: gzip, deflate` like httpx; gzip is decoded by reqwest,
-//!   `deflate` (zlib-wrapped or raw RFC 1951, httpx's `DeflateDecoder` fallback) by this
-//!   module.
+//! - **Compression**: `Accept-Encoding: gzip, deflate` like httpx; single-`gzip` responses are
+//!   decoded by reqwest, while `deflate` (zlib-wrapped or raw RFC 1951), raw-path and
+//!   multi-encoded (`gzip, deflate`, ...) buffers are decoded by this module following httpx's
+//!   `MultiDecoder` (reverse order, unknown tokens skipped). Error bodies are truncated to
+//!   4 MiB after decoding.
 //! - **Proxies**: httpx `URLPattern` mount table from `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/
 //!   `NO_PROXY`; on Windows with no proxy environment at all, the registry `ProxyEnable` /
 //!   `ProxyServer` values are used like Python's `getproxies_registry()`.
@@ -710,12 +713,12 @@ fn is_openssl_hash_name(name: &str) -> bool {
         && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Tolerant PEM/DER certificate parse for hashed CA directories (OpenSSL ignores unparseable
-/// files in `capath`; a bad file does not fail context creation).
-fn parse_certificate_bytes(bytes: &[u8]) -> Vec<reqwest::Certificate> {
+/// Extract DER certificate bytes from a PEM bundle (all `CERTIFICATE` blocks) or a raw DER
+/// file. Unparseable/foreign files yield no entries (OpenSSL ignores them in `capath`).
+fn parse_certificate_entries(bytes: &[u8]) -> Vec<Vec<u8>> {
     const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
     const END: &str = "-----END CERTIFICATE-----";
-    let mut certificates = Vec::new();
+    let mut entries = Vec::new();
     let text = String::from_utf8_lossy(bytes);
     let mut rest = text.as_ref();
     while let Some(begin) = rest.find(BEGIN) {
@@ -723,27 +726,29 @@ fn parse_certificate_bytes(bytes: &[u8]) -> Vec<reqwest::Certificate> {
         let Some(end) = after.find(END) else {
             break;
         };
-        let block = &after[..end + END.len()];
-        if let Ok(certificate) = reqwest::Certificate::from_pem(block.as_bytes()) {
-            certificates.push(certificate);
+        let body = &after[BEGIN.len()..end];
+        if let Some(der) = crate::cert_hash::base64_decode(body) {
+            if !der.is_empty() {
+                entries.push(der);
+            }
         }
         rest = &after[end + END.len()..];
     }
-    if certificates.is_empty() {
-        // DER: ASN.1 SEQUENCE (`0x30`) only; junk hash files are ignored like OpenSSL does.
-        if bytes.first() == Some(&0x30) && bytes.len() >= 8 {
-            if let Ok(certificate) = reqwest::Certificate::from_der(bytes) {
-                certificates.push(certificate);
-            }
-        }
+    if entries.is_empty() && bytes.first() == Some(&0x30) && bytes.len() >= 8 {
+        // DER: ASN.1 SEQUENCE (`0x30`); certified shape is validated by the hash parser.
+        entries.push(bytes.to_vec());
     }
-    certificates
+    entries
 }
 
-/// Load `<hash>.<n>` certificates from an OpenSSL hashed `SSL_CERT_DIR` (the lookup Python's
-/// `ssl.create_default_context(capath=dir)` performs). Missing/unreadable directories and
-/// directories without hashed files yield no roots (the caller still disables built-ins, so
-/// behaviour stays fail-closed for unhashed/missing dirs as Python's handshake also fails).
+/// Load `<hash>.<n>` certificates from an OpenSSL hashed `SSL_CERT_DIR` the way
+/// `ssl.create_default_context(capath=dir)` does: a file is only trusted when its name's
+/// 8-hex prefix equals the certificate's OpenSSL `X509_NAME_hash` (subject canonical SHA-1,
+/// first 4 bytes little-endian); certificates that cannot be parsed or whose subject hash
+/// does not match the filename are skipped, and unrelated/corrupt files are ignored.
+/// Missing/unreadable directories and directories without matching hashed files yield no
+/// roots (the caller still disables built-ins, so behaviour stays fail-closed for
+/// unhashed/missing dirs as Python's handshake also fails).
 fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -759,10 +764,24 @@ fn load_hashed_cert_dir(dir: &str) -> Vec<reqwest::Certificate> {
         if !is_openssl_hash_name(name) {
             continue;
         }
+        let expected_hash = name
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let Ok(bytes) = std::fs::read(entry.path()) else {
             continue;
         };
-        certificates.extend(parse_certificate_bytes(&bytes));
+        for der in parse_certificate_entries(&bytes) {
+            match crate::cert_hash::subject_hash_hex(&der) {
+                Some(actual) if actual == expected_hash => {
+                    if let Ok(certificate) = reqwest::Certificate::from_der(&der) {
+                        certificates.push(certificate);
+                    }
+                }
+                _ => continue,
+            }
+        }
     }
     certificates
 }
@@ -1453,6 +1472,11 @@ impl ByteStream for RawBodyStream {
     }
 }
 
+/// Local safety cap for error bodies (diagnostics only). Python/httpx read the whole body;
+/// Rust truncates the **decoded** text at 4 MiB so gzip/deflate/raw bodies agree on the
+/// limiting unit.
+const ERROR_BODY_CAP: usize = 4 * 1024 * 1024;
+
 impl HttpTransport for ReqwestTransport {
     fn post(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, TransportError>> {
         Box::pin(async move {
@@ -1460,29 +1484,17 @@ impl HttpTransport for ReqwestTransport {
             let status = response.status();
             let headers = response.headers();
             let body = match response {
-                FinalResponse::Reqwest(response) => {
-                    let body = read_response_bytes(response, status).await?;
-                    // reqwest's deflate feature only handles zlib-wrapped bodies; httpx also
-                    // accepts raw RFC 1951 deflate, so deflate is decoded here with the same
-                    // fallback (gzip is decoded by reqwest's `gzip` feature).
-                    if has_content_encoding(&headers, "deflate") {
-                        decode_deflate(&body)?
-                    } else {
-                        body
-                    }
-                }
-                FinalResponse::Raw { mut body, .. } => {
-                    // Same error-body cap as `read_response_bytes` (applied to the wire body,
-                    // before decompression, like the deflate path).
-                    if !(200..300).contains(&status) {
-                        const CAP: usize = 4 * 1024 * 1024;
-                        body.truncate(CAP);
-                    }
-                    // Raw responses bypass reqwest, so gzip/deflate are decoded here like
-                    // httpx's content decoders (gzip via GzDecoder, deflate via zlib→raw).
-                    decode_raw_content_encoding(&headers, body)?
-                }
+                FinalResponse::Reqwest(response) => read_response_bytes(response).await?,
+                FinalResponse::Raw { body, .. } => body,
             };
+            // Decode every supported Content-Encoding in reverse application order like
+            // httpx's MultiDecoder (`gzip, deflate` -> inflate then gunzip). reqwest's `gzip`
+            // feature already decoded single-`gzip` bodies and removed their header; deflate
+            // and multi-encoding bodies pass through here.
+            let mut body = decode_content_encoding(&headers, body)?;
+            if !(200..300).contains(&status) && body.len() > ERROR_BODY_CAP {
+                body.truncate(ERROR_BODY_CAP);
+            }
             Ok(HttpResponse {
                 status,
                 headers,
@@ -1504,6 +1516,8 @@ impl HttpTransport for ReqwestTransport {
                     let inner: Box<dyn ByteStream> = Box::new(ReqwestByteStream {
                         response: Some(response),
                     });
+                    // reqwest already decodes single-`gzip` streams (and strips the header);
+                    // deflate streams are buffered and decoded like before.
                     if has_content_encoding(&headers, "deflate") {
                         Box::new(DeflateByteStream { inner, done: false })
                     } else {
@@ -1511,9 +1525,9 @@ impl HttpTransport for ReqwestTransport {
                     }
                 }
                 FinalResponse::Raw { body, .. } => {
-                    // Raw-path responses are already buffered: decode gzip/deflate eagerly (the
-                    // same decoders as `post()`) and hand the decoded bytes to the SSE layer.
-                    let decoded = decode_raw_content_encoding(&headers, body)?;
+                    // Raw-path responses are already buffered: decode gzip/deflate/multi
+                    // encodings eagerly (same helper as `post()`) before SSE assembly.
+                    let decoded = decode_content_encoding(&headers, body)?;
                     Box::new(RawBodyStream {
                         body: Some(Bytes::from(decoded)),
                     })
@@ -1574,23 +1588,12 @@ fn collect_headers(headers: &reqwest::header::HeaderMap) -> Vec<(String, String)
         .collect()
 }
 
-async fn read_response_bytes(
-    response: reqwest::Response,
-    status: u16,
-) -> Result<Vec<u8>, TransportError> {
+async fn read_response_bytes(response: reqwest::Response) -> Result<Vec<u8>, TransportError> {
     let bytes = response
         .bytes()
         .await
         .map_err(|error| map_unary_reqwest(&error))?;
-    if (200..300).contains(&status) {
-        Ok(bytes.to_vec())
-    } else {
-        // Error bodies are only used for diagnostics; cap them at 4 MiB (no provider body is
-        // ever surfaced to the caller visibly).
-        const CAP: usize = 4 * 1024 * 1024;
-        let end = bytes.len().min(CAP);
-        Ok(bytes[..end].to_vec())
-    }
+    Ok(bytes.to_vec())
 }
 
 struct ReqwestByteStream {
@@ -1640,32 +1643,32 @@ pub(crate) fn decode_gzip(bytes: &[u8]) -> Result<Vec<u8>, TransportError> {
         .map_err(|_| TransportError::connection())
 }
 
-/// Decode a buffered raw response body from its `Content-Encoding` the way httpx's content
-/// decoders do: use the first supported encoding (`gzip`/`x-gzip` or `deflate`); unknown
-/// encodings leave the body untouched; decode failures become connection errors (consistent
-/// with the existing deflate mapping).
-fn decode_raw_content_encoding(
+/// Decode a buffered response body from its `Content-Encoding` the way httpx's
+/// `_get_content_decoder` + `MultiDecoder` do: collect every recognised token (`gzip`,
+/// `deflate`, `identity`) in header order, skip unknown tokens, then apply the decoders in
+/// **reverse** order (encodings are listed in the order they were applied). Decode failures
+/// map to connection errors (consistent with the existing deflate mapping).
+fn decode_content_encoding(
     headers: &[(String, String)],
-    body: Vec<u8>,
+    mut body: Vec<u8>,
 ) -> Result<Vec<u8>, TransportError> {
     let mut encodings: Vec<String> = Vec::new();
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("content-encoding") {
             for part in value.split(',') {
                 let token = part.trim().to_ascii_lowercase();
-                if !token.is_empty() && token != "identity" {
+                if matches!(token.as_str(), "gzip" | "deflate" | "identity") {
                     encodings.push(token);
                 }
             }
         }
     }
-    for encoding in encodings {
-        match encoding.as_str() {
-            "gzip" | "x-gzip" => return decode_gzip(&body),
-            "deflate" => return decode_deflate(&body),
-            // httpx `_get_content_decoder` keeps scanning for a supported encoding.
-            _ => {}
-        }
+    for encoding in encodings.iter().rev() {
+        body = match encoding.as_str() {
+            "gzip" => decode_gzip(&body)?,
+            "deflate" => decode_deflate(&body)?,
+            _ => body,
+        };
     }
     Ok(body)
 }

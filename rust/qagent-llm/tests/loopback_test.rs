@@ -1798,6 +1798,276 @@ async fn raw_path_responses_decode_gzip_and_deflate_like_httpx() {
     );
 }
 
+fn encode_gzip(data: &[u8]) -> Vec<u8> {
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::io::Write as _;
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(data).expect("gzip write");
+    encoder.finish().expect("gzip finish")
+}
+
+fn encode_zlib(data: &[u8]) -> Vec<u8> {
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write as _;
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(data).expect("zlib write");
+    encoder.finish().expect("zlib finish")
+}
+
+#[tokio::test]
+async fn content_encoding_stacking_matches_httpx_multi_decoder() {
+    // REVIEW-4 P3-1: `Content-Encoding` lists encodings in application order; httpx's
+    // MultiDecoder decodes every supported encoding in reverse order and skips unknown tokens.
+    let ok_body = OK_BODY;
+    // (a) "gzip, deflate": wire = zlib(gzip(body)); decode = inflate then gunzip.
+    let wire = encode_zlib(&encode_gzip(ok_body));
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "gzip, deflate"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw gzip+deflate");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+
+    // (b) "deflate, gzip": wire = gzip(zlib(body)); decode = gunzip then inflate.
+    let wire = encode_gzip(&encode_zlib(ok_body));
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "deflate, gzip"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw deflate+gzip");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+
+    // (c) Unknown tokens are skipped like httpx: "deflate, br" still inflates the body.
+    let wire = encode_zlib(ok_body);
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "deflate, br"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw deflate+unknown");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+
+    // (d) Normal (reqwest) path with stacked encodings: reqwest does not auto-decode a
+    // multi-token header, the transport helper handles the full stack.
+    let wire = encode_zlib(&encode_gzip(ok_body));
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "gzip, deflate"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = client_for(&server, loopback_options());
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("reqwest gzip+deflate");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+
+    // (e) Multi-member gzip (two concatenated members): `MultiGzDecoder` decodes all members.
+    // Note: httpx's GZipDecoder uses one zlib decompressobj and returns only the first member;
+    // Rust deliberately decodes every member (REVIEW-4 edge; documented in FIX-NOTES).
+    let mut wire = encode_gzip(&ok_body[..ok_body.len() / 2]);
+    wire.extend_from_slice(&encode_gzip(&ok_body[ok_body.len() / 2..]));
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                ("Content-Encoding", "gzip"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let response = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .expect("raw multi-member gzip");
+    assert_eq!(
+        response.first_choice().unwrap().message.content,
+        Some(json!("ok"))
+    );
+}
+
+#[tokio::test]
+async fn error_body_is_decoded_then_capped_at_four_mib() {
+    // REVIEW-4 P3-2: the 4 MiB error-body cap applies after content decoding (same limiting
+    // unit for gzip/deflate/raw), so a small gzip/deflate body that expands past 4 MiB must
+    // still decode and surface the status exception class instead of failing in the decoder.
+    let big = vec![b'e'; 4 * 1024 * 1024 + 1024];
+    const CAP: usize = 4 * 1024 * 1024;
+
+    // Raw path + gzip.
+    let wire = encode_gzip(&big);
+    assert!(
+        wire.len() < 64 * 1024,
+        "compressed error body should be small"
+    );
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            400,
+            &[("Content-Type", "text/plain"), ("Content-Encoding", "gzip")],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "BadRequestError");
+    assert_eq!(error.message().len(), CAP);
+
+    // Raw path + zlib deflate.
+    let wire = encode_zlib(&big);
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            400,
+            &[
+                ("Content-Type", "text/plain"),
+                ("Content-Encoding", "deflate"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = raw_path_client(&server);
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "BadRequestError");
+    assert_eq!(error.message().len(), CAP);
+
+    // Normal (reqwest) path + deflate: decoded before the cap too.
+    let wire = encode_zlib(&big);
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            400,
+            &[
+                ("Content-Type", "text/plain"),
+                ("Content-Encoding", "deflate"),
+            ],
+            &wire,
+        );
+        false
+    });
+    let client = client_for(&server, loopback_options());
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "BadRequestError");
+    assert_eq!(error.message().len(), CAP);
+
+    // Normal (reqwest) path + gzip: reqwest auto-decodes, then the decoded cap applies.
+    let wire = encode_gzip(&big);
+    let server = TestServer::start(move |_request, stream, _| {
+        respond(
+            stream,
+            400,
+            &[("Content-Type", "text/plain"), ("Content-Encoding", "gzip")],
+            &wire,
+        );
+        false
+    });
+    let client = client_for(&server, loopback_options());
+    let error = client
+        .create(&ChatRequest::new(
+            "fake",
+            vec![qagent_llm::user_message("x")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.class(), "BadRequestError");
+    assert_eq!(error.message().len(), CAP);
+}
+
 #[test]
 fn default_timeout_and_retry_constants_match_the_original() {
     let options = ClientOptions::default();

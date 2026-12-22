@@ -128,7 +128,9 @@ pub fn python_errno_error(error: &std::io::Error, path: Option<&Path>) -> Episod
             let code = error.raw_os_error().unwrap_or(0);
             let (errno, text) = match code {
                 5 => (13, "Permission denied".to_string()),
+                32 | 33 => (13, "Permission denied".to_string()),
                 2 | 3 => (2, "No such file or directory".to_string()),
+                267 => (2, "No such file or directory".to_string()),
                 183 => (17, "File exists".to_string()),
                 other => {
                     let text = error.to_string();
@@ -499,4 +501,35 @@ pub fn state_field<'a>(state: &'a Json, key: &str) -> Option<&'a Json> {
 
 pub fn state_field_text(state: &Json, key: &str) -> Option<String> {
     get(state, key).map(py_str)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_state_is_refused_before_write() {
+        let home = std::env::temp_dir().join(format!(
+            "qagent-episode-persist-limit-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        let path = home.join("state.json");
+        fs::write(&path, b"prior-state").unwrap();
+        let oversized = Json::object(vec![(
+            "x",
+            Json::Str("a".repeat(MAX_STATE_BYTES as usize + 1)),
+        )]);
+        let error = persist_state(&path, &oversized).unwrap_err();
+        assert!(
+            error
+                .message()
+                .contains("Episode storage limit reached; state was not advanced"),
+            "{}",
+            error.message()
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"prior-state");
+        let _ = fs::remove_dir_all(&home);
+    }
 }

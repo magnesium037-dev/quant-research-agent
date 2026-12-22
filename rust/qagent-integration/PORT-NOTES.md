@@ -91,3 +91,22 @@
 - **剩余**：真实模型/SSE/网络未测；`qagent-agent` trait 变更后 app WIP 若实现
   `EpisodeBridge::render_run` 需同步 `&mut Vec<String>`（本轮按指示未改 app）；N4/N5–N10
   未处理。
+
+## REVIEW-3 N4/N5–N10 与决策零步负向 e2e — 2026-12-22 21:45
+
+- 新增 `zero_step_decision_round_propagates_gap_and_stops_batch`：真实 agent 循环 +
+  假模型在首个决策轮只回文本（不调 episode_decide）；`render_run` 把
+  `"本时点未形成已执行决策；实际研究工具及失败已留档。"` 追加进共享 failures →
+  agent 运行 `status=partial`、报告含 `## 运行缺口`；runner batch `status=partial`、
+  `generated_steps=0`、`episode_status=active`、
+  `errors=["本轮未执行新决策，保留调查和失败，停止自动推进。"]`、`runs=[(decision,partial)]`；
+  trajectory steps 空、review 未保存、state cursor=0。Python 同场景探针输出：
+  `batch_status: partial generated: 0 episode_status: active runs: [('decision','partial')]
+  errors: ['本轮未执行新决策，保留调查和失败，停止自动推进。']` —— 一致。
+- **数字（当前）**：`qagent-integration` `cargo test --offline` **3 passed**（happy +
+  复盘未提交 + 决策零步，~3.0 s），clippy/fmt clean。`qagent-episode` 回归 14 passed
+  （6 lib+7 episode_test+1 golden）+1 ignored；差分 59 场景/502 ops/502 一致/341 断言；
+  golden 502 行 / 5,289,160 bytes stale 0 matches True。
+- **未修/剩余**：app 接线/app-case（N5，按指示未改 app）、真实数据源/SQLite Store/
+  owned-client/SSE/app golden（N7）、release 资源布局（N10）、`_load` 超大文件路径、
+  N8 未知 WinError/更多非打印 repr；详见 `qagent-episode/PORT-NOTES.md` 末节。

@@ -190,7 +190,7 @@ fn quote_python_string(text: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
-            c if (c as u32) < 0x20 => {
+            c if (c as u32) < 0x20 || c == '\u{007f}' || ('\u{0080}'..='\u{009f}').contains(&c) => {
                 out.push_str(&format!("\\x{:02x}", c as u32));
             }
             c => out.push(c),
@@ -218,7 +218,13 @@ pub fn py_eq(left: &Json, right: &Json) -> bool {
         (Json::Int(a), Json::Int(b)) => normalize_int(a) == normalize_int(b),
         (Json::Float(a), Json::Float(b)) => a == b,
         (Json::Int(a), Json::Float(b)) | (Json::Float(b), Json::Int(a)) => {
-            a.parse::<f64>().map(|value| value == *b).unwrap_or(false)
+            // Python compares `int` and `float` by exact value (not by rounding the int to
+            // f64), so arbitrary-precision integers near/above 2**53 are handled via the
+            // float's exact decimal integer expansion.
+            if !b.is_finite() || b.fract() != 0.0 {
+                return false;
+            }
+            normalize_int(a) == normalize_int(&format!("{b:.0}"))
         }
         (Json::Array(a), Json::Array(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| py_eq(x, y))
@@ -403,5 +409,21 @@ mod tests {
             &Json::object(vec![("a", Json::int(1)), ("b", Json::int(2))]),
             &Json::object(vec![("b", Json::int(2)), ("a", Json::int(1))])
         ));
+        // Exact int/float comparison beyond f64 precision and for large floats.
+        assert!(!py_eq(
+            &Json::Int("9007199254740993".to_string()),
+            &Json::Float(9007199254740992.0)
+        ));
+        assert!(py_eq(
+            &Json::Int("100000000000000000000".to_string()),
+            &Json::Float(1e20)
+        ));
+        assert!(!py_eq(
+            &Json::Int("99999999999999999999".to_string()),
+            &Json::Float(1e20)
+        ));
+        assert!(!py_eq(&Json::Int("1".to_string()), &Json::Float(1.5)));
+        assert!(py_eq(&Json::Int("-0".to_string()), &Json::Float(-0.0)));
+        assert!(py_eq(&Json::Int("0".to_string()), &Json::Float(-0.0)));
     }
 }

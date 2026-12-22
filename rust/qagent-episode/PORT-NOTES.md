@@ -522,3 +522,54 @@ and extract `src/trajectory.rs` when a direct `qagent-trajectory` crate lands.
   其他 119 形态未逐项重跑；`qagent-agent` 仅 trait/调用/测试 Fake 签名变更，未改
   app WIP（其 `EpisodeBridge` 实现若存在需同步 `&mut Vec<String>`）；真实模型/SSE/网络仍
   未验证。
+
+## REVIEW-3 剩余（N4 + N5–N10 可测项）— 2026-12-22 21:45
+
+- **N4 已修**（`src/time.rs`）：
+  - 日期后分隔符允许小写 `z` 及数字等任意非 `Z` 单字符（`2024-01-01z10:00:00+08:00`、
+    `2024-01-01010:00:00+08:00`、`2024-01-01910:00:00+08:00`、`20240101100000+08:00`）；
+    basic ISO 周日期后紧接数字时不消耗分隔符（`2024W01110:00:00+08:00`）。
+  - 基本时间：2–6+ 位数字，`HH`/`HHMM`/`HHMMSS` 截断、额外尾随数字忽略（`T100`/`T1000`/
+    `T10000`/`T1234567`）；`T1` 拒。
+  - 冒号时间支持第 4 段 `:FF` 分数秒（`T10:00:00:5`/`:50`/`:500` = .5 s），与 `.`/`,`
+    小数互斥（`10:00:00:5.5` 拒）；冒号段仍强制 2 位（`10:0`、`100:00`、`100:000` 拒）。
+  - 新增差分 `timestamp_n4_edges`（9 拒 + 12 收 create/search，共 42 ops）；其中
+    `Z` 分隔符、`10:00:00:5.5`、`2024-01-010910...`、`2024-W01-110...`、
+    `2024010110:00:00`、`100:00`/`100:000` 均按 Python 拒绝。
+- **N6 已修**：`tests/golden.rs` 读取 golden 后统一 `\r\n` → `\n` 再做行/字节比较，避免
+  `core.autocrlf=true` 检出误报。
+- **G9 残余畸形形状已修**（`runtime::review_projection`）：非对象 `trajectory`/`row`/
+  `decision`；非 list/标量 `steps`、`evidence`、`counterfactuals`；非对象 `metrics`；
+  非数组/标量 `metric_refs`/`evidence_ids`；`counterfactuals` 行非对象；缺 `step_id`/
+  `as_of`/`episode_id`。按 Python 报 `AttributeError`/`TypeError`/`KeyError` 原文
+  （如 `'int' object is not iterable`、`'str' object has no attribute 'get'`、
+  `'list' object has no attribute 'items'`、`'step_id'`）。新增差分
+  `projection_malformed_shapes`（15 形态）。
+- **`py_eq` 大整数**：int↔float 改为精确比较（float 必须有限且为整数，按 `{:.0}` 精确
+  十进制展开后规范比较），不再把 int 转 f64；单测覆盖 `2**53+1`、`1e20`、
+  `99999999999999999999`、`1.5`、`-0.0`。
+- **50MB 边界**：新增 `persist::tests::oversized_state_is_refused_before_write`
+  （`MAX_STATE_BYTES + 1` 的状态在写前被拒，已有 state 文件字节不变）。
+- **N8 部分**：`python_errno_error` 增加 Windows 32/33→errno 13、267→errno 2；
+  `py_repr` 对 0x7f 与 C1 控制字符（0x80–0x9f）按 Python `\xNN` 转义。
+- **N9 文档**：`RunnerBackend` 注释写明 `on_progress` 契约（后端须保留/归还回调，
+  `run_episode` 调用后取回）。
+- **N1 零步负向 e2e**：`qagent-integration` 新增
+  `zero_step_decision_round_propagates_gap_and_stops_batch`（决策轮模型只回文本）：
+  agent `status=partial`、报告含“本时点未形成已执行决策；实际研究工具及失败已留档。”与
+  `## 运行缺口`；runner batch `status=partial`、`generated_steps=0`、
+  `episode_status=active`、`errors=["本轮未执行新决策，保留调查和失败，停止自动推进。"]`、
+  `runs=[(decision,partial)]`；state cursor=0。Python 同场景探针输出逐项一致。
+- **数字（当前）**：`qagent-episode` `cargo test --offline` **14 passed, 0 failed,
+  1 ignored**（6 lib + 7 episode_test + 1 golden ~7.2 s）；clippy/fmt clean；差分
+  **59 场景 / 502 ops，502/502 一致，0 mismatch，341 断言**；golden **502 行 /
+  5,289,160 bytes**，stale 0、matches True。`qagent-integration` `cargo test --offline`
+  **3 passed**（happy + 复盘未提交 + 决策零步，~3.0 s），clippy/fmt clean。
+- **未修/剩余**：N5（app 接线/app-case 录制，按指示未改 `rust/app`）；N7 真实
+  `DataClientProvider`/SQLite `Store`/owned-client/真实 SSE 与 app golden（e2e 仍用
+  `MemoryStore` + 文件 episode 存储 + `ScriptedModelClient`）；N10 release 布局与
+  `load_default_protocol` 缺资源实际路径（仅 debug 源码回退已测）；`_load` 超大文件
+  读取路径（本轮只加写前 50MB 单测）；N8 未知 WinError 映射与非 C0/C1 非打印 Unicode
+  `repr`；N4 仅覆盖本轮列出的冷门形态，未穷举 CPython 全部宽松语法（如更多畸形无分隔
+  组合、时间字段溢出边界）；N2/N3 既有形态保持。`qagent-agent` 本轮未改（沿用上一轮
+  38 passed / 159/159 differential）。

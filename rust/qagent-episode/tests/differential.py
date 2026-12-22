@@ -1108,6 +1108,38 @@ def assertions(python_lines):
         check("Invalid episode ID" in error("timestamp_n2_n3_edges", index)["message"], "N2/N3 rejected search")
     for index in range(n2_total + n2_reject, 2 * n2_total):
         check(value("timestamp_n2_n3_edges", index)["source_ids"] == ["m"], "N2/N3 accepted search")
+    # N4: valid CPython fromisoformat quirks and rejected siblings
+    n4_reject, n4_accept = 9, 12
+    n4_total = n4_reject + n4_accept
+    for index in range(n4_reject):
+        check("ISO date or timezone-aware" in error("timestamp_n4_edges", index)["message"], "N4 reject form")
+    for index in range(n4_reject, n4_total):
+        check("snapshot_id" in value("timestamp_n4_edges", index), "N4 accept form")
+    for index in range(n4_total, n4_total + n4_reject):
+        check("Invalid episode ID" in error("timestamp_n4_edges", index)["message"], "N4 rejected search")
+    for index in range(n4_total + n4_reject, 2 * n4_total):
+        check(value("timestamp_n4_edges", index)["source_ids"] == ["m"], "N4 accepted search")
+    # G9 residual: malformed shapes must produce Python's exact iteration/attribute/key errors.
+    malformed_expected = [
+        ("TypeError", "'int' object is not iterable"),
+        ("AttributeError", "'str' object has no attribute 'get'"),
+        ("AttributeError", "'str' object has no attribute 'get'"),
+        ("AttributeError", "'int' object has no attribute 'get'"),
+        ("AttributeError", "'list' object has no attribute 'get'"),
+        ("AttributeError", "'list' object has no attribute 'items'"),
+        ("AttributeError", "'str' object has no attribute 'get'"),
+        ("AttributeError", "'int' object has no attribute 'get'"),
+        ("KeyError", "'step_id'"),
+        ("KeyError", "'as_of'"),
+        ("TypeError", "'int' object is not iterable"),
+        ("AttributeError", "'int' object has no attribute 'items'"),
+        ("TypeError", "'int' object is not iterable"),
+        ("AttributeError", "'list' object has no attribute 'get'"),
+        ("AttributeError", "'int' object has no attribute 'get'"),
+    ]
+    for index, (cls, message) in enumerate(malformed_expected):
+        err = error("projection_malformed_shapes", index)
+        check(err["class"] == cls and err["message"] == message, f"G9 malformed shape {index}: {err}")
     return checked
 
 

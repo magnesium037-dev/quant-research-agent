@@ -287,6 +287,10 @@ impl Fixture {
 /// One scripted model response:
 /// * `{"error": {"class": "ValueError", "message": "..."}}` — raised by the client;
 /// * `{"cancelled": true}` — `KeyboardInterrupt` (cancel);
+/// * `{"stream": {"events": [{"kind": "stream"|"tokens", "value": {...}}, ...], "message":
+///   {"content": ..., "reasoning_content": ..., "tool_calls": [...]}}}` — one streamed turn
+///   (`ScriptedModelClient::streamed_message` emits the events then returns `message`; the
+///   Python recording seam consumes the matching `chunks` from the same fixture item);
 /// * any other object — the raw non-streaming response body (`{"choices": [...]}`) returned by
 ///   `ScriptedModelClient::create` (and consumed by the agent loop like a `FakeClient` reply).
 fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
@@ -312,6 +316,34 @@ fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
     }
     if object.get("cancelled").and_then(Value::as_bool) == Some(true) {
         return Ok(ScriptedResponse::Cancelled);
+    }
+    if let Some(stream) = object.get("stream") {
+        let Some(stream) = stream.as_object() else {
+            return Err("model_responses.stream 须为对象".to_string());
+        };
+        let events = match stream.get("events") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    let Some(event) = item.as_object() else {
+                        return Err("model_responses.stream.events 项须为对象".to_string());
+                    };
+                    let kind = event.get("kind").and_then(Value::as_str).ok_or_else(|| {
+                        "model_responses.stream.events.kind 须为字符串".to_string()
+                    })?;
+                    let value = event.get("value").cloned().unwrap_or(Value::Null);
+                    Ok((kind.to_string(), value))
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+            None | Some(Value::Null) => Vec::new(),
+            Some(_) => return Err("model_responses.stream.events 须为对象列表".to_string()),
+        };
+        let message = stream
+            .get("message")
+            .filter(|item| item.is_object())
+            .ok_or_else(|| "model_responses.stream.message 须为助手消息对象".to_string())?
+            .clone();
+        return Ok(ScriptedResponse::Stream { events, message });
     }
     Ok(ScriptedResponse::Message(value.clone()))
 }

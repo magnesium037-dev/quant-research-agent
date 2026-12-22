@@ -386,3 +386,84 @@ Scope: `rust/qagent-llm` only, no commit/push, no other crate/app/Python changes
   raw-path responses are buffered and read to EOF; raw-path 1xx/HTTP/1.0 not handled;
   SOCKS proxies unsupported by reqwest build; `ProxyOverride` not read; deflate streams
   buffered.
+
+## REVIEW-3/4 remaining P2/P3 round (2026-12-22): SSL_CERT_DIR hash, MultiDecoder, error cap
+
+Scope: `rust/qagent-llm` only, no commit/push, no other crate/app/Python changes. Touched
+`src/cert_hash.rs` (new), `src/transport.rs`, `src/lib.rs`, `Cargo.toml` (`flate2` also as a
+dev-dependency for tests; same version as the normal dependency, `Cargo.lock` unchanged),
+`tests/loopback_test.rs`, `tests/tls_loopback_test.rs`, `FIX-NOTES.md`, `PORT-NOTES.md`.
+
+### Verified on this worktree
+
+- `cargo test --offline`: **55 lib + 1 golden + 22 loopback + 5 TLS = 83 passed**, 0 failed.
+- `cargo clippy --offline --all-targets -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- `tests/differential.py`: **545/545 matched**; golden 940,951 bytes, SHA-256
+  `EDA4E139…66009` unchanged.
+- `cargo check --offline` in `rust/qagent-agent` still passes; its files untouched.
+
+### Fixed
+
+- **REVIEW-3/4 P2-3 `SSL_CERT_DIR` subject-hash validation.** New `src/cert_hash.rs`
+  implements OpenSSL `X509_NAME_hash` without new dependencies (own SHA-1 + DER walker):
+  parse DER certificate → subject `RDNSequence` content (without outer `SEQUENCE` tag/length) →
+  canonicalise each attribute value like OpenSSL `asn1_string_canon` (decode
+  `UTF8String`/`PrintableString`/`IA5String`/`T61String`/`BMPString`/`UniversalString`,
+  trim, collapse inner space runs, **ASCII-only** lowercase, re-encode as `UTF8String`) →
+  SHA-1 → first 4 bytes little-endian as 8 hex digits. `load_hashed_cert_dir` now only trusts
+  a file when its `<8hex>` prefix equals the certificate's computed subject hash; certificates
+  that cannot be parsed or whose hash does not match are skipped, corrupt/unrelated files are
+  ignored (PEM bundles and DER files both supported). Canonicalisation was verified against
+  `openssl x509 -subject_hash` (OpenSSL 3.5.5) for 8 generated subjects (UTF8String,
+  PrintableString, IA5String email, mixed case, leading/trailing/multiple spaces, non-ASCII
+  `Ünïcode CA`, multiple RDNs) plus the fixture CA (`CN=qagent-llm-test-ca` → `2bf68920`,
+  raw content SHA-1 `99bed9be` rejected). Unit tests `fixture_ca_hash_matches_openssl`,
+  `canonicalisation_matches_openssl_vectors`, `malformed_inputs_are_rejected`,
+  `sha1_and_base64_vectors`; TLS test now also asserts a valid CA copied to `deadbeef.0` is
+  not trusted (handshake fails, `APIConnectionError`) while `2bf68920.0` succeeds.
+- **REVIEW-4 P3-1 stacked `Content-Encoding` (httpx `MultiDecoder`).** `decode_raw_content_encoding`
+  became `decode_content_encoding`: collect every recognised token (`gzip`, `deflate`,
+  `identity`) in header order, skip unknown tokens, then apply decoders in **reverse** order
+  (encodings are listed in application order). Applied uniformly to reqwest-path bodies
+  (reqwest recursively auto-decodes single `gzip` and strips its header; deflate and
+  multi-token headers reach the helper), raw-path bodies, and buffered raw streams. Loopback
+  test `content_encoding_stacking_matches_httpx_multi_decoder`: raw `gzip, deflate`
+  (wire = zlib(gzip)), raw `deflate, gzip` (wire = gzip(zlib)), raw `deflate, br` (unknown
+  token skipped), reqwest path `gzip, deflate`, and multi-member gzip through `MultiGzDecoder`.
+  Note: multi-member gzip is decoded in full by Rust, while httpx's `GZipDecoder` (one
+  `zlib.decompressobj`) returns only the first member — kept per instruction and documented
+  as an edge difference.
+- **REVIEW-4 P3-2 raw error body cap order.** Error bodies are now fully decoded first and
+  the **decoded** bytes are truncated to 4 MiB for non-2xx responses (`ERROR_BODY_CAP`), the
+  same limiting unit as the reqwest gzip path; `read_response_bytes` no longer truncates raw
+  wire bytes. A small gzip/deflate error body that expands past 4 MiB now decodes and surfaces
+  the status exception class (`BadRequestError`) instead of `APIConnectionError`, and its
+  message is exactly 4 MiB. Loopback test `error_body_is_decoded_then_capped_at_four_mib`
+  covers raw path + gzip, raw path + deflate, reqwest path + deflate, reqwest path + gzip.
+
+### Remaining / boundaries (documented in PORT-NOTES too)
+
+- **REVIEW-4 P2-1 HTTPS raw-path** still unimplemented: `raw_hop_target` only handles plain
+  `http`, so `%2e%2e`/`\` on HTTPS URLs (base URL or redirect target) are normalized by
+  reqwest's `url` crate. Raw HTTP/1.1 over TLS would need rustls/hyper with the same trust
+  configuration (or a raw CONNECT tunnel); endpoint construction already preserves the path
+  string, only the request line differs.
+- **REVIEW-4 P2-2 deep-nesting thresholds** remain fixed constants (`bytes` 2995 / `str`
+  2997) matched to the differential frame depth; Python's `RecursionError` boundary follows
+  the live call stack and moves by a few levels in other contexts. Stack overflow abort stays
+  fixed. Explicitly listed as a known difference in PORT-NOTES.
+- **REVIEW-4 P2-4 `NO_PROXY` with bracketed IPv6 (`[::1]`, `[::1]:8080`)**: Python httpx
+  raises `InvalidURL` at client construction, Rust accepts and continues (more available).
+  Not replicated; documented.
+- **REVIEW-4 P3-3**: SOCKS proxies parsed from registry/env but reqwest is built without the
+  `socks` feature (Python: `ImportError`/`ValueError` at construction vs Rust `InvalidURL`);
+  `ProxyOverride` not read (same as CPython's `getproxies_registry`); registry read itself is
+  parser-tested only; `REG_EXPAND_SZ` not expanded; `read_proxy_env` uses `std::env::vars()`
+  (non-Unicode env values would panic; could switch to `vars_os`); default cancellation stays
+  prompt (Python timing via `cancel_after_chunk`); `User-Agent`/`X-Stainless-*` absent,
+  raw/reqwest header differences remain; deflate streams are buffered; raw-path responses are
+  buffered to EOF; `DeflateByteStream` and raw streams do not do incremental gzip/deflate
+  with `MultiDecoder` for reqwest-path streaming multi-encoding (buffered raw path does).
+- **`SSL_CERT_NAME_canon` approximations**: multi-valued RDNs (one SET with several attribute
+  sequences) preserve the original order rather than re-sorting; unknown string types keep
+  their original bytes; T61String is treated as latin-1. Not exercised by fixture vectors.

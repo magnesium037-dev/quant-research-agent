@@ -25,6 +25,7 @@
 // failure paths. The size is bounded and contains no provider body.
 #![allow(clippy::result_large_err)]
 
+mod cert_hash;
 pub mod client;
 pub mod config;
 pub mod endpoint;

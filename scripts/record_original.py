@@ -142,7 +142,27 @@ def _fixture_patches(fixture):
                 )
             if isinstance(item, dict) and item.get("cancelled"):
                 raise KeyboardInterrupt()
+            if isinstance(item, dict) and isinstance(item.get("stream"), dict):
+                # `agent.streamed_message(..., stream=True)` consumes an OpenAI chunk iterator
+                # and closes it in `finally`. The fixture item pairs `chunks` (for Python) with
+                # `events`+`message` (for Rust's ScriptedModelClient stream path).
+                chunks = item["stream"].get("chunks") or []
+                return FakeStream([ns(chunk) for chunk in chunks])
             return ns(item)
+
+    class FakeStream:
+        def __init__(self, chunks):
+            self._iter = iter(chunks)
+            self.closed = False
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            return next(self._iter)
+
+        def close(self):
+            self.closed = True
 
     stack = contextlib.ExitStack()
     stack.enter_context(patch.object(store_mod, "uuid4", next_id))

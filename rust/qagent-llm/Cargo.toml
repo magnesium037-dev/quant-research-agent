@@ -23,6 +23,7 @@ tokio = { version = "1.54", default-features = false, features = ["macros", "rt"
 url = "2.5"
 
 [dev-dependencies]
+flate2 = "1"
 tokio = { version = "1.54", features = ["macros", "rt", "rt-multi-thread", "time", "net", "io-util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 

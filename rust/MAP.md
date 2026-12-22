@@ -209,6 +209,15 @@
 - InfoHub 真实 worker 跨进程 E2E（本地 loopback RSS + OpenAI mock）：refresh→4 process、摘要引文校验、invalid_ai_result/ai_unknown 与显式 retry、慢 AI 取消不被晚到成功覆盖、20 次预算、优雅退出 rc=0、key 不泄漏全过。修复：本地测试 URL 被严格校验拦截（新增 `INFO_HUB_ALLOW_LOCAL_HTTP=1` seam，默认关闭）；AI key 从启动时静态捕获改为 summarize 时动态 `effective_ai_key()`。197 golden/50 默认测试全过；真实公网/付费模型/视频 ASR/原 172 回归/桌面 E2E 仍待做。
 - `qagent-llm` REVIEW-4：P1-1/P1-2 已独立验证真实对齐且无新 P1 回归；建议**有条件**作为默认链路（附已知差异清单，不宣称完全等价）。仍余 P2：HTTPS raw-path 被 reqwest 归一化、深嵌套阈值固定、`SSL_CERT_DIR` 未校验 subject hash、`NO_PROXY=[::1]` 行为差、叠加 `Content-Encoding` 只解首个、raw 错误体先截断 4MiB 再解压。
 
+## 更新（2026-12-22 22:20）
+
+- **`rust/app` fallback 收口**：`chat` 无 `--plain` 与裸 `qagent`（默认 chat）现在 Rust 走 plain 循环（管道 stdin 与 Python 逐字节一致；TTY 同样 plain、不启动 Textual TUI，已写 `DECISIONS.md` ADR-008 为有意偏差）。`episode run --stream` 稳定 fixture seam 完成：Python `FakeClient` 增 `FakeStream`（真实 `agent.streamed_message` SSE 累积），Rust fixture `model_responses` 支持 `stream.{events,message,chunks}` → `ScriptedResponse::Stream`。新增 4 case（`chat-no-plain-help-exit`、`chat-default-empty-help-exit`、`chat-no-plain-ask`、`episode-run-stream-fixture`），总数 **81**，Rust/Python 均 81/81、fallback 0/81；app **57 tests**、clippy/fmt 干净；旧 77 case 字节不变。
+- `qagent-llm` P2 修复：`SSL_CERT_DIR` subject-hash 校验（自写 SHA-1/DER/X509_NAME_canon，与 OpenSSL 3.5.5 对 8 组证书一致；fixture CA `2bf68920` 接受、`deadbeef.0` 拒绝）；叠加 `Content-Encoding` 按 httpx 逆序全解、多成员 gzip；raw 错误体先完整解码再截断 4MiB；**83 tests**、545/545 差分。剩余：HTTPS raw-path（reqwest 归一化，已文档化）、深嵌套固定阈值、`NO_PROXY=[::1]`、SOCKS 等。
+- `qagent-agent` REVIEW-4：G8/G9/G10 三项修复独立验证真实生效（30/30 新探针一致、stderr 0）；新发现 H1 `expert._url` 比 Python `urlsplit` 严格（`:99999`/`:abc`/空格域名 Python 接受、Rust 报无效）、H2 framework 章节边界对 No/Nl 数字处理差异、H3 宿主 NO_PROXY `[::1]`、H4 `qagent-integration` 仍待独立复审/episode 级差分。建议 ask/chat --plain/paper run 可继续默认，episode run 先补审 bridge。
+- `qagent-data` REVIEW-4：四个 P0 修复确认生效（混型 e2e、8 个 tie、Nd→null、扩展 1,391 payload 含 `"`/`\`/NUL 0/0/0；独立 228 差异 78→14 均 known-diff）。新差异：Series 格式盲区 8/26（`January 2, 2024`、`Jan. 2 2024`、`02/01/2024`、RFC 日期）、`get_calendar_index` 7/20（含纳秒 ISO 截成微秒）、`pandas_json_float` 随机平局 27/4,090（0.66%）、AK 空 dict-of-lists `KeyError`。建议正常 provider 形状下 shadow/带回退接入。
+- `qagent-episode` REVIEW-3 剩余：N4 时间戳（小写 z 分隔、basic 周日期/基本时间 2–6 位截断、`:FF` 第 4 段）、G9 畸形形状（非对象/非 list 字段按 Python 异常）、N6 golden CRLF 归一、`py_eq` 大整数精确比较、50MB 写前拒绝、WinError 映射；差分 **502/502**（59 场景）、14 tests（1 ignored）；`qagent-integration` 新增零步决策负向 e2e → **3 tests**。N5 app 接线/app-case、N7 真实 SQLite/owned client/SSE、N10 安装态资源布局仍余。
+- InfoHub：`TEST-MAP.md`（原 13 文件 105 test 函数、含参数化约 172：75 backend + 30 MCP 对照 Rust 测试/API/gap）；新增 14 个默认测试（gaps 9、handlers 2、worker 1、keyring 1、reliability 1），**64 默认测试 +1 ignored**、197/197 golden；未发现新生产 bug；剩余 video/ASR/子进程守卫、MCP、DNS deadline、settings staging-write、daily preference API、真实 HTTPS/桌面。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

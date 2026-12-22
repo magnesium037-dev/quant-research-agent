@@ -85,3 +85,17 @@ Context: 实测 `strategy.py` 依赖 pandas Series/DataFrame/DatetimeIndex；`st
 Decision: 这些单元改用直接 Rust 库/模块移植，以原 Python 行为的差分测试（golden 向量、场景回放、现有 pytest 场景）证明；仍用 rust-anything 的 app record/replay/front door 做 CLI 外观验证。对 bridge 可表达的纯 JSON 单元继续使用 bridge → diff → gate。直接移植单元不宣称 rust-anything unit gate 通过，最终验收逐项列出其真实测试范围。
 
 Consequences: `rust/store` 已按此方式完成（25 项 Rust 测试、246/246 场景步骤+转储文本一致、跨库互读 8/8）。被 bridge 卡住的单元不再通过修改录制或接受差异来变绿；它们在 `MAP.md` 中保留 partial/blocked 状态。
+
+## ADR-008: `chat` 无 `--plain` 不再启动 Textual TUI（已批准偏差）
+
+Status: accepted (2026-12-22，用户确认不移植 Textual TUI；lead 指示记录)
+
+Context: ADR-001 已决定 `src/qagent/tui.py` 不移植，过渡期 `chat` 无 `--plain` 且 stdin/stdout 均为 TTY 时由原 Python 启动 `tui.ResearchApp`。`rust/app` 收口后希望该形态也由 Rust 处理，减少 Python fallback。
+
+Decision:
+
+- `qagent chat`（无 `--plain`）与裸 `qagent`（空 argv，argparse 默认 `chat`）在 Rust 中与 `chat --plain` 走同一条 plain 行模式循环：`/help`、`/portfolio`、`/sessions`、`/context`、`/state`、`/memory`、`/approve`、`/reject`、`/thinking`、`/open`、`/resume`、`/new`、`/exit` 及每轮 `run_research` 的报告/运行行输出。
+- 非 TTY（管道 stdin）下与 Python 的 non-TTY 分支逐字节一致；TTY 下 Rust 直接进入同一 plain 循环，不启动 Textual TUI（这是与当前 Python 的有意偏差，因为 TUI 不在移植范围内）。
+- `chat --plain` 既有行为不变；argparse 未认领形态（位置参数、未知/缩写 flag、缺值选项、`--`、非空 root argv 如 `qagent --plain`）继续回退原 Python。
+
+Consequences: TTY 交互体验降级为 plain 行模式；`chat` 的 TTY 行为不再与原 Python 相同，但非 TTY 的脚本/管道行为保持精确。app case 只录制管道 stdin；相关实现与限制记录在 `rust/app/PORT-NOTES.md` 的 2026-12-22 (night) 小节。

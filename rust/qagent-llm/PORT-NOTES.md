@@ -252,3 +252,56 @@ $env:NO_PROXY = "127.0.0.1,localhost"
 (`Cargo.lock` is cached for offline builds in this environment; the local `cargo` shim on PATH
 can hang when a relay proxy is configured, so use `F:\环境\rust\cargo\bin\cargo.exe` or the
 npm `cargo.cmd` shim.)
+
+## Later review rounds (REVIEW-2/3/4) — known differences after fixes
+
+The earlier bullets above describe the first port; later rounds added private CA / `SSL_CERT_DIR`
+hashed lookup, redirects, proxy/`NO_PROXY`, raw deflate, raw-path HTTP hops, gzip/deflate and
+`MultiDecoder` stacking, non-string `model_value`, bounded deep-JSON parsing, and Python-compatible
+SSE/tool-index/usage/error projection. Remaining deliberate differences / boundaries:
+
+- **HTTPS raw-path not preserved.** Raw HTTP/1.1 hops exist only for plain `http` targets whose
+  path contains `%2e` (any case) or `\`; HTTPS base URLs or redirect targets are sent through
+  reqwest, whose `url` crate normalizes `%2e%2e` and backslashes. Python httpx sends them
+  verbatim. Endpoint strings keep the original path; only the request line differs.
+- **Deep-nesting `RecursionError` threshold is fixed, not stack-adaptive.** Rust raises
+  `RecursionError` at 2996 containers for response bytes and 2998 for JSON text (SSE/config),
+  matching the differential frame depth; CPython's limit follows the live call stack and can
+  move a few levels in other callers. The former stack-overflow abort is fixed (iterative
+  drop + depth guards); only the exact boundary/message may differ.
+- **Multi-member gzip.** Rust's `MultiGzDecoder` decodes all concatenated gzip members; httpx's
+  `GZipDecoder` (single zlib object) returns only the first member. Rare edge, kept in favour
+  of complete decoding.
+- **Stacked `Content-Encoding`.** Buffered responses (unary, raw-path streams, error bodies)
+  follow httpx's `MultiDecoder` (all recognised encodings, reverse order, unknown skipped).
+  Reqwest-path *streaming* responses only handle single `gzip` (reqwest) and single `deflate`
+  (buffered decoder); a multi-token `Content-Encoding` on a reqwest-path stream is not decoded
+  incrementally.
+- **Error bodies:** after decoding, non-2xx bodies are truncated to 4 MiB (Python reads the
+  whole body). Same limiting unit for raw/gzip/deflate/reqwest.
+- **`NO_PROXY` with bracketed IPv6 (`[::1]`, `[::1]:8080`):** Python httpx raises `InvalidURL`
+  during client construction; Rust accepts the entry and continues. Deliberately more
+  available, not replicated.
+- **SOCKS proxies:** parsed from the Windows registry / env for parity, but reqwest is built
+  without the `socks` feature (Python fails at construction with `ImportError`/`ValueError`
+  unless `socksio` is installed; Rust fails with `InvalidURL`). `ProxyOverride` is not read
+  (CPython's `getproxies_registry` does not expose it either); Windows registry reading is
+  parser-tested only (not integration-tested, to avoid mutating the user's proxy settings);
+  `REG_EXPAND_SZ` values are not expanded.
+- **Cancellation timing:** default remains prompt TUI cancellation; Python's "check only after
+  the next chunk / read timeout" behaviour is available via `ClientOptions.cancel_after_chunk`.
+  Write/pool timeouts still have no Rust counterpart.
+- **Request headers:** no `User-Agent`/`X-Stainless-*`/`OpenAI/Python`; raw and proxy hops send
+  `Connection: close`; raw-path request headers are written as UTF-8 (internal headers are
+  ASCII). Semantically relevant fields (method, raw target, `Host`, `Proxy-Authorization`,
+  `Authorization`, `Accept-Encoding`, `Content-Type`, `Content-Length`) match.
+- **Bodies/streams:** raw-path responses are read to EOF and buffered (non-streaming raw hop,
+  buffered raw SSE, raw gzip/deflate decoded before SSE); `DeflateByteStream` buffers deflate
+  SSE; raw HTTP/1.0, 1xx responses, raw proxy CONNECT and raw HTTPS are not handled.
+- **IDNA:** strict IDNA2008-like validation covers the reviewed hosts; UTS-46/IDNA2008 edge
+  divergences (e.g. final sigma `ς.com`) can still differ; lone surrogates become U+FFFD;
+  `py_repr` remains recursive (dumps has a depth guard).
+- **`safe_diagnostic`:** unhashable `error.code`/`error.type` (list/dict) report `None` instead
+  of raising the pilot's `TypeError` (deliberately safer). `model_value` is available on
+  `ChatRequest`/`StreamRequest`; callers (e.g. `qagent-agent`) must use it to send non-string
+  model values raw.

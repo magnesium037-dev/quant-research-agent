@@ -499,6 +499,77 @@ new entries have `wild: []`.
 
 ---
 
+## Wave 2026-12-22 (night): `chat` without `--plain` (approved TUI deviation) + `episode run --stream`
+
+### `chat` without `--plain` / bare `qagent`
+
+- `units/ask.rs::parse` now claims `chat` with or without `--plain` (and a bare `qagent` with no
+  argv, which `cli.main` rewrites to `["chat"]`). `chat --plain` keeps its existing behavior;
+  argparse-owned shapes (positionals/unknown flags/missing option values/`--`/non-empty root
+  argv such as `qagent --plain`) still fall back to Python.
+- **Approved deviation**: Textual `tui.ResearchApp` is not ported (ADR-001). Python selects
+  the TUI only when `chat` has no `--plain` and both stdin/stdout are TTYs; in every other case
+  it runs the plain line loop. Rust always runs that same plain loop (`/help`, `/portfolio`,
+  `/sessions`, `/context`, `/state`, `/memory`, `/approve`, `/reject`, `/thinking`, `/open`,
+  `/resume`, `/new`, `/exit`, plus the per-turn `run_research` report/run output and fixtures).
+  With piped stdin this is byte-identical to Python's non-TTY branch; on a TTY the same loop
+  starts immediately instead of launching the TUI. A future ADR amendment should record this
+  as the accepted "TUI removed, plain loop on TTY" behavior.
+- New cases (piped stdin, `QAGENT_HOME=../qhome`):
+  - `chat-no-plain-help-exit` (`chat`, stdin `/help\n/exit\n`): banner + model line + help, exit 0.
+  - `chat-default-empty-help-exit` (bare `qagent`, same stdin): argparse's default `chat` path.
+  - `chat-no-plain-ask` (`chat`, stdin `你好\n/exit\n`, fixture `model_responses`):
+    one full research turn (`run-chat-noplain-1` got the plain reply "你好，我是离线助手。" and
+    reasoning line; an empty session line at `/exit`), report/run line on stdout, memory export
+    and DB effect normalized like the other fixture cases.
+  Python↔Rust stdout/stderr/exit/DB effect/state-file sets were probed equal before recording;
+  all three entries have `wild: []`.
+
+### `episode run --stream` fixture seam and case
+
+- `scripts/record_original.py` `FakeClient.create(stream=True)` now returns a `FakeStream` over
+  the fixture item's `stream.chunks` (iterable + `close()`), so Python's real
+  `agent.streamed_message` accumulates `delta.content`/`reasoning_content`/`tool_calls` exactly
+  as with an OpenAI SSE stream.
+- `rust/app/src/units/fixture.rs` parses a new `model_responses` item shape:
+  `{"stream": {"events": [{"kind": "stream"|"tokens", "value": ...}, ...], "message":
+  {"content", "reasoning_content", "tool_calls"}}}` → `ScriptedResponse::Stream` for
+  `ScriptedModelClient::streamed_message` (which emits the events and returns `message`).
+  `chunks` and `events`/`message` live in the same fixture item so both sides consume one list.
+- New case `episode-run-stream-fixture`: `episode run e2000...0002 --steps 1 --stream` on the
+  active seed; three streamed turns (`episode_observe`+`episode_search`+`episode_analyze` with
+  tool-call deltas, `episode_decide` buy 0.25, then a two-chunk final text). Pinned run id
+  `run-episode-stream-1`, step id `e7000...0007`; output/state/DB effect/text
+  (`status=completed`, `generated_steps=1`, one decision run, 4 tools, audit) match Python
+  byte-for-byte. The episode CLI does not expose `on_progress`, so stream preview events are
+  not printed; the fixture's `events` mirror the terminal preview/tokens sequence, and
+  `token_usage` stays empty on both sides (no usage chunk in this case).
+
+### Verification (2026-12-22 night)
+
+- Rust replay `app replay . --build rust\app\target\debug\qagent.exe`: **81/81 passed, fallback
+  0.0% (0/81)**; Python replay `app replay .`: **81/81 passed**.
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **57 passed, 0 failed** (46 unit +
+  11 integration; the ask unit test now covers `chat`/bare-`qagent` claims and keeps
+  `chat` positional/flag-error shapes on Python); clippy `-D warnings` clean; fmt clean.
+- Total cases 81: pre-existing 80 case files are byte-identical (hash check 0 diffs); new
+  cases are the 3 chat ones and `episode-run-stream-fixture`, all `wild: []`.
+
+### Declared limits / not covered
+
+- TTY interaction (prompt rendering, Ctrl+C/Ctrl+D, console encoding) is not app-cased; only
+  piped stdin is recorded. The TUI itself is still not ported, so TTY `chat` differs from
+  Python by design (approved deviation; see above).
+- Streaming is app-cased only for one `episode run --steps 1 --stream` turn sequence with full
+  tool-call deltas in a single chunk and empty usage. Incremental tool-call argument fragments
+  across chunks, multiple usage chunks, cancellation/truncation (`finish_reason` missing),
+  stream `ask`/`chat` (non-streaming) and `paper run` (no `--stream` flag) remain covered by
+  `qagent-agent`/`qagent-llm` tests rather than app cases.
+- `chat` with a TTY still prints the plain banner/prompt rather than the TUI; real production
+  model/network paths remain untested (fixture client only).
+
+---
+
 ## Wave 2026-12-20: `episode status|export|assess`, `ask`, `chat --plain`, `doctor`
 
 Status: wired into the Rust front door; golden-tested against the original Python CLI. The

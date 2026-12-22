@@ -1,20 +1,22 @@
-//! `ask` and `chat --plain`: the original `cli.py` research branches wired onto
+//! `ask` and `chat` (with or without `--plain`): the original `cli.py` research branches wired onto
 //! `qagent-agent::run_research` and `qagent-llm` (model configuration/errors).
 //!
 //! `ask` runs one bounded research turn, writes `reports/<run_id>.md` with Windows CRLF text
 //! bytes and prints the cleaned report, the `运行: id | status | path` line and memory warnings.
-//! `chat --plain` runs the original plain line loop (`/help`, `/portfolio`, `/sessions`,
+//! `chat` runs the original plain line loop (`/help`, `/portfolio`, `/sessions`,
 //! `/context`, `/state`, `/memory`, `/approve`, `/reject`, `/thinking`, `/open`, `/resume`,
-//! `/new`, `/exit`) and keeps the same per-run output. `chat` without `--plain` (TUI or
-//! piped plain default) and malformed/abbreviated argument shapes stay on the original Python
-//! path; `doctor --online` is likewise not claimed.
+//! `/new`, `/exit`) and keeps the same per-run output. With piped stdin this matches Python's
+//! non-TTY branch exactly; on a TTY Python would open Textual `tui.ResearchApp`, which is
+//! deliberately not ported (ADR-001), so the approved deviation is to run the same plain loop
+//! instead. Malformed/abbreviated argument shapes stay on the original Python path. A bare
+//! executable (`qagent` with no argv) is argparse's default `chat` and follows the same rule.
 //!
 //! Offline tests inject a `ScriptedModelClient` through `QAGENT_APP_FIXTURE`'s
 //! `model_responses` (the `qagent.agent.client_from_env` patch equivalent); production runs
 //! resolve the OpenAI-compatible client through `qagent-llm` inside `run_research`.
 
 use std::ffi::OsString;
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -51,8 +53,20 @@ pub struct Request {
     pub portfolio: Option<String>,
 }
 
-/// Parses one claimed `ask` / `chat --plain` shape; `None` keeps the original Python path.
+/// Parses one claimed `ask` / `chat` shape; `None` keeps the original Python path.
 pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
+    if command == crate::cli::ROOT {
+        // `cli.main`: empty argv becomes `["chat"]`; any non-empty root argv is argparse's.
+        if args.is_empty() {
+            return Some(Request {
+                command: Command::ChatPlain,
+                files: Vec::new(),
+                no_thinking: false,
+                portfolio: None,
+            });
+        }
+        return None;
+    }
     let words: Vec<&str> = args.iter().map(|arg| arg.to_str()).collect::<Option<_>>()?;
     let is_ask = command == "ask";
     if !is_ask && command != "chat" {
@@ -132,7 +146,10 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
             no_thinking,
             portfolio,
         })
-    } else if chat_plain && question.is_none() {
+    } else if question.is_none() {
+        // `--plain` is accepted and idempotent; without it the TUI branch is replaced by the
+        // same plain loop (approved Textual deviation).
+        let _ = chat_plain;
         Some(Request {
             command: Command::ChatPlain,
             files,
@@ -140,7 +157,7 @@ pub fn parse(command: &str, args: &[OsString]) -> Option<Request> {
             portfolio,
         })
     } else {
-        // TUI / plain-without-`--plain` / bare `chat` stay on the original path.
+        // `chat` takes no positionals; leave argparse's error to Python.
         None
     }
 }
@@ -863,7 +880,7 @@ fn run_chat(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Runs one claimed `ask` / `chat --plain` request. Returns `None` only when `--file` cannot be
+/// Runs one claimed `ask` / `chat` request. Returns `None` only when `--file` cannot be
 /// resolved here (the original then raises its own `FileNotFoundError`/`RuntimeError`).
 pub fn run(home: &Path, request: Request) -> Option<ExitCode> {
     let keys = redaction_keys();
@@ -944,13 +961,6 @@ pub fn run(home: &Path, request: Request) -> Option<ExitCode> {
     })
 }
 
-/// True when stdin and stdout are both terminals; only used to document/test the fallback rule
-/// for `chat` without `--plain` (the original picks the TUI in that case).
-#[allow(dead_code)]
-pub fn is_interactive() -> bool {
-    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -961,7 +971,7 @@ mod tests {
     }
 
     #[test]
-    fn claims_ask_and_chat_plain_shapes_only() {
+    fn claims_ask_and_chat_shapes_only() {
         assert_eq!(
             parse("ask", &words(&["你好"])),
             Some(Request {
@@ -1010,12 +1020,23 @@ mod tests {
         assert!(chat.no_thinking);
         assert_eq!(chat.portfolio.as_deref(), Some("{}"));
         assert!(parse("chat", &words(&["--plain", "--plain"])).is_some());
+        // `chat` without `--plain` and bare `qagent` (argparse default `chat`) now run the
+        // same Rust plain loop; on a TTY this replaces the unported Textual TUI (approved).
+        assert_eq!(
+            parse("chat", &words(&[])).map(|request| request.command),
+            Some(Command::ChatPlain)
+        );
+        assert_eq!(
+            parse("qagent", &words(&[])).map(|request| request.command),
+            Some(Command::ChatPlain)
+        );
     }
 
     #[test]
     fn unclaimed_or_argparse_owned_shapes_fall_back() {
         let cases: &[(&str, &[&str])] = &[
-            ("chat", &[]),
+            ("qagent", &["x"]),
+            ("qagent", &["--plain"]),
             ("chat", &["--plain", "extra"]),
             ("chat", &["--plain", "--", "extra"]),
             ("chat", &["--plain", "--unknown"]),

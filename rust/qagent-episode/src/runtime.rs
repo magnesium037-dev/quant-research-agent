@@ -19,7 +19,7 @@ use crate::episode::{
 use crate::error::{EpisodeError, EpisodeResult};
 use crate::json_ext::{
     array_mut, as_python_int, dumps_default, dumps_default_sorted, get_mut, obj_owned, object,
-    py_str, py_type_name, set_default, set_key, truthy,
+    py_eq, py_str, py_type_name, set_default, set_key, truthy,
 };
 use crate::persist::hex;
 use crate::trajectory::{encoded, render_episode, validate_decision, ACTIONS};
@@ -939,14 +939,53 @@ pub fn dispatch_episode(context: &mut Json, name: &str, arguments: &Json) -> Epi
 /// `review_projection(trajectory, program_result)`: bound the model's review context while
 /// preserving the complete persisted trace.
 pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeResult<Json> {
-    if !matches!(program_result, Json::Object(_)) {
-        return Err(EpisodeError::new(
+    fn attr_error(value: &Json, attribute: &str) -> EpisodeError {
+        EpisodeError::new(
             "AttributeError",
             format!(
-                "'{}' object has no attribute 'items'",
-                py_type_name(program_result)
+                "'{}' object has no attribute '{attribute}'",
+                py_type_name(value)
             ),
-        ));
+        )
+    }
+    fn type_iter_error(value: &Json) -> EpisodeError {
+        EpisodeError::new(
+            "TypeError",
+            format!("'{}' object is not iterable", py_type_name(value)),
+        )
+    }
+    fn python_set(value: Option<&Json>) -> EpisodeResult<Vec<Json>> {
+        // Python `set(value)` iteration semantics for the review projection's
+        // metric_refs/evidence_ids fields.
+        match value {
+            None => Ok(Vec::new()),
+            Some(Json::Array(items)) => {
+                for item in items {
+                    if matches!(item, Json::Array(_) | Json::Object(_)) {
+                        return Err(EpisodeError::new(
+                            "TypeError",
+                            format!("unhashable type: '{}'", py_type_name(item)),
+                        ));
+                    }
+                }
+                Ok(items.clone())
+            }
+            Some(Json::Str(text)) => Ok(text.chars().map(|ch| Json::Str(ch.to_string())).collect()),
+            Some(Json::Object(entries)) => Ok(entries
+                .iter()
+                .map(|(key, _)| Json::Str(key.clone()))
+                .collect()),
+            Some(other) => Err(type_iter_error(other)),
+        }
+    }
+    fn contains_py(set: &[Json], value: &Json) -> bool {
+        set.iter().any(|item| py_eq(item, value))
+    }
+    if !matches!(trajectory, Json::Object(_)) {
+        return Err(attr_error(trajectory, "get"));
+    }
+    if !matches!(program_result, Json::Object(_)) {
+        return Err(attr_error(program_result, "items"));
     }
     let mut program_entries: Vec<(String, Json)> = Vec::new();
     if let Json::Object(entries) = program_result {
@@ -957,17 +996,25 @@ pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeRes
         }
     }
     let mut counterfactuals = Vec::new();
-    if let Some(Json::Array(rows)) = program_result.get("counterfactuals") {
-        for row in rows {
-            if let Json::Object(entries) = row {
-                counterfactuals.push(obj_owned(
-                    entries
-                        .iter()
-                        .filter(|(key, _)| key != "daily")
-                        .map(|(key, value)| (key.clone(), value.clone()))
-                        .collect(),
-                ));
-            }
+    let counterfactual_rows: Vec<Json> = match program_result.get("counterfactuals") {
+        None => Vec::new(),
+        Some(Json::Array(rows)) => rows.clone(),
+        Some(Json::Object(_)) | Some(Json::Str(_)) => {
+            return Err(attr_error(&Json::Str(String::new()), "items"))
+        }
+        Some(other) => return Err(type_iter_error(other)),
+    };
+    for row in &counterfactual_rows {
+        if let Json::Object(entries) = row {
+            counterfactuals.push(obj_owned(
+                entries
+                    .iter()
+                    .filter(|(key, _)| key != "daily")
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            ));
+        } else {
+            return Err(attr_error(row, "items"));
         }
     }
     program_entries.push(("counterfactuals".to_string(), Json::Array(counterfactuals)));
@@ -975,129 +1022,160 @@ pub fn review_projection(trajectory: &Json, program_result: &Json) -> EpisodeRes
 
     let mut rows = Vec::new();
     let mut cited: Vec<(String, Json)> = Vec::new();
-    if let Some(Json::Array(steps_stored)) = trajectory.get("steps") {
-        for row in steps_stored {
-            let decision = row.get("decision").cloned().unwrap_or_else(empty_object);
-            let refs: HashSet<String> = decision
-                .get("metric_refs")
-                .and_then(Json::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(|text| text.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let metrics = row.get("metrics").cloned().unwrap_or_else(empty_object);
-            let cited_ids: HashSet<String> = decision
-                .get("evidence_ids")
-                .and_then(Json::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(|text| text.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let evidence_rows = row
-                .get("evidence")
-                .and_then(Json::as_array)
-                .map(|items| items.to_vec());
-            let evidence_source = evidence_rows.as_deref().unwrap_or(&[]);
-            for source in evidence_source {
-                let identity = match source.get("source_id") {
-                    Some(value) => value.as_str(),
-                    None => source.get("id").and_then(Json::as_str),
-                };
-                let Some(identity) = identity else { continue };
-                if cited_ids.contains(identity) && !cited.iter().any(|(key, _)| key == identity) {
-                    let fields = [
-                        "source_id",
-                        "id",
-                        "title",
-                        "publisher",
-                        "url",
-                        "published_at",
-                        "available_at",
-                        "fetched_at",
-                        "content_status",
-                        "extract_sha256",
-                        "facts",
-                        "limitations",
-                    ];
-                    let mut entries: Vec<(String, Json)> = Vec::new();
-                    for field in fields {
-                        if let Some(value) = source.get(field) {
-                            entries.push((field.to_string(), value.clone()));
-                        }
-                    }
-                    let facts_truthy = source.get("facts").map(truthy).unwrap_or(false);
-                    let mut archive = obj_owned(entries);
-                    if !facts_truthy {
-                        let content = source
-                            .get("content")
-                            .cloned()
-                            .unwrap_or_else(|| Json::Str(String::new()));
-                        set_key(&mut archive, "content", content);
-                    }
-                    cited.push((identity.to_string(), archive));
-                }
+    let steps_stored: Vec<Json> = match trajectory.get("steps") {
+        None => Vec::new(),
+        Some(Json::Array(items)) => items.clone(),
+        Some(Json::Object(_) | Json::Str(_)) => {
+            return Err(attr_error(&Json::Str(String::new()), "get"))
+        }
+        Some(other) => return Err(type_iter_error(other)),
+    };
+    for row in &steps_stored {
+        if !matches!(row, Json::Object(_)) {
+            return Err(attr_error(row, "get"));
+        }
+        let decision = match row.get("decision") {
+            None => empty_object(),
+            Some(value @ Json::Object(_)) => value.clone(),
+            Some(other) => return Err(attr_error(other, "get")),
+        };
+        let metrics = match row.get("metrics") {
+            None => empty_object(),
+            Some(value @ Json::Object(_)) => value.clone(),
+            Some(other) => return Err(attr_error(other, "items")),
+        };
+        let refs = python_set(decision.get("metric_refs"))?;
+        let cited_ids = python_set(decision.get("evidence_ids"))?;
+        let evidence_rows: Vec<Json> = match row.get("evidence") {
+            None => Vec::new(),
+            Some(Json::Array(items)) => items.clone(),
+            Some(Json::Object(_) | Json::Str(_)) => {
+                return Err(attr_error(&Json::Str(String::new()), "get"))
             }
-            let mut metric_entries = Vec::new();
-            if let Some(Json::Object(entries)) =
-                Some(&metrics).filter(|value| matches!(value, Json::Object(_)))
+            Some(other) => return Err(type_iter_error(other)),
+        };
+        let evidence_source = &evidence_rows;
+        for source in evidence_source {
+            if !matches!(source, Json::Object(_)) {
+                return Err(attr_error(source, "get"));
+            }
+            let identity = match source.get("source_id") {
+                Some(value) => Some(value),
+                None => source.get("id"),
+            };
+            let Some(identity) = identity else { continue };
+            if matches!(identity, Json::Array(_) | Json::Object(_)) {
+                return Err(EpisodeError::new(
+                    "TypeError",
+                    format!("unhashable type: '{}'", py_type_name(identity)),
+                ));
+            }
+            let identity_text = match identity {
+                Json::Str(text) => Some(text.clone()),
+                _ => None,
+            };
+            if contains_py(&cited_ids, identity)
+                && !cited
+                    .iter()
+                    .any(|(key, _)| Some(key.as_str()) == identity_text.as_deref())
             {
-                for (key, value) in entries {
-                    if refs.contains(key) {
-                        metric_entries.push((key.clone(), value.clone()));
+                let fields = [
+                    "source_id",
+                    "id",
+                    "title",
+                    "publisher",
+                    "url",
+                    "published_at",
+                    "available_at",
+                    "fetched_at",
+                    "content_status",
+                    "extract_sha256",
+                    "facts",
+                    "limitations",
+                ];
+                let mut entries: Vec<(String, Json)> = Vec::new();
+                for field in fields {
+                    if let Some(value) = source.get(field) {
+                        entries.push((field.to_string(), value.clone()));
                     }
                 }
+                let facts_truthy = source.get("facts").map(truthy).unwrap_or(false);
+                let mut archive = obj_owned(entries);
+                if !facts_truthy {
+                    let content = source
+                        .get("content")
+                        .cloned()
+                        .unwrap_or_else(|| Json::Str(String::new()));
+                    set_key(&mut archive, "content", content);
+                }
+                cited.push((identity_text.unwrap_or_else(|| py_str(identity)), archive));
             }
-            let mut evidence_projection = Vec::new();
-            for source in evidence_source {
-                evidence_projection.push(object(vec![
-                    (
-                        "source_id",
-                        source.get("source_id").cloned().unwrap_or(Json::Null),
-                    ),
-                    ("id", source.get("id").cloned().unwrap_or(Json::Null)),
-                    ("title", source.get("title").cloned().unwrap_or(Json::Null)),
-                    ("url", source.get("url").cloned().unwrap_or(Json::Null)),
-                    (
-                        "available_at",
-                        source.get("available_at").cloned().unwrap_or(Json::Null),
-                    ),
-                ]));
+        }
+        let mut metric_entries = Vec::new();
+        if let Json::Object(entries) = &metrics {
+            for (key, value) in entries {
+                if contains_py(&refs, &Json::Str(key.clone())) {
+                    metric_entries.push((key.clone(), value.clone()));
+                }
             }
-            rows.push(object(vec![
-                ("step_id", row.get("step_id").cloned().unwrap_or(Json::Null)),
-                ("as_of", row.get("as_of").cloned().unwrap_or(Json::Null)),
+        }
+        let mut evidence_projection = Vec::new();
+        for source in evidence_source {
+            evidence_projection.push(object(vec![
                 (
-                    "execution_date",
-                    row.get("execution_date").cloned().unwrap_or(Json::Null),
+                    "source_id",
+                    source.get("source_id").cloned().unwrap_or(Json::Null),
                 ),
-                ("decision", decision),
+                ("id", source.get("id").cloned().unwrap_or(Json::Null)),
+                ("title", source.get("title").cloned().unwrap_or(Json::Null)),
+                ("url", source.get("url").cloned().unwrap_or(Json::Null)),
                 (
-                    "portfolio_before",
-                    row.get("portfolio_before").cloned().unwrap_or(Json::Null),
+                    "available_at",
+                    source.get("available_at").cloned().unwrap_or(Json::Null),
                 ),
-                (
-                    "portfolio_after",
-                    row.get("portfolio_after").cloned().unwrap_or(Json::Null),
-                ),
-                (
-                    "fills",
-                    row.get("fills").cloned().unwrap_or_else(empty_array),
-                ),
-                ("metrics", obj_owned(metric_entries)),
-                ("evidence", Json::Array(evidence_projection)),
             ]));
         }
+        rows.push(object(vec![
+            (
+                "step_id",
+                row.get("step_id")
+                    .cloned()
+                    .ok_or_else(|| EpisodeError::new("KeyError", "'step_id'"))?,
+            ),
+            (
+                "as_of",
+                row.get("as_of")
+                    .cloned()
+                    .ok_or_else(|| EpisodeError::new("KeyError", "'as_of'"))?,
+            ),
+            (
+                "execution_date",
+                row.get("execution_date").cloned().unwrap_or(Json::Null),
+            ),
+            ("decision", decision),
+            (
+                "portfolio_before",
+                row.get("portfolio_before").cloned().unwrap_or(Json::Null),
+            ),
+            (
+                "portfolio_after",
+                row.get("portfolio_after").cloned().unwrap_or(Json::Null),
+            ),
+            (
+                "fills",
+                row.get("fills").cloned().unwrap_or_else(empty_array),
+            ),
+            ("metrics", obj_owned(metric_entries)),
+            ("evidence", Json::Array(evidence_projection)),
+        ]));
     }
     let trajectory_projection = object(vec![
         (
             "episode_id",
-            trajectory.get("episode_id").cloned().unwrap_or(Json::Null),
+            trajectory
+                .get("episode_id")
+                .cloned()
+                .ok_or_else(|| EpisodeError::new("KeyError", "'episode_id'"))?,
         ),
         (
             "sample_origin",

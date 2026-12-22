@@ -63,7 +63,11 @@ fn golden_lines_match_python_output_byte_for_byte() {
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let fixtures = crate_dir.join("tests/fixtures/scenarios.json");
     let golden_path = crate_dir.join("tests/golden/scenarios.expected.jsonl");
-    let golden = fs::read_to_string(&golden_path).expect("golden file");
+    // Normalise CRLF so a fresh checkout with `core.autocrlf=true` still passes: the
+    // comparison is over logical lines and LF-normalised bytes.
+    let golden = fs::read_to_string(&golden_path)
+        .expect("golden file")
+        .replace("\r\n", "\n");
     let workdir =
         std::env::temp_dir().join(format!("qagent-episode-golden-{}", std::process::id()));
     let _ = fs::remove_dir_all(&workdir);

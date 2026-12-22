@@ -93,6 +93,10 @@
     "doctor-online-fixture",
     "doctor-online-probe-fail-fixture",
     "doctor-online-missing-config",
-    "doctor-online-bad-url"
+    "doctor-online-bad-url",
+    "chat-no-plain-help-exit",
+    "chat-default-empty-help-exit",
+    "chat-no-plain-ask",
+    "episode-run-stream-fixture"
   ]
 }
