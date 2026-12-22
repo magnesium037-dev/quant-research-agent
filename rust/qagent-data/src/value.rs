@@ -800,9 +800,60 @@ fn unicode_decimal_digit(ch: char) -> Option<u32> {
     None
 }
 
-/// Normalize pandas' flexible date forms (`YYYY/M/D`, `YYYY-M-D` non-zero-padded) while
-/// keeping any time part.
+fn month_name_number(token: &str) -> Option<u8> {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let lower = token.trim_end_matches('.').to_ascii_lowercase();
+    if lower.len() >= 3 && lower.bytes().all(|b| b.is_ascii_alphabetic()) {
+        if let Some(index) = MONTHS.iter().position(|name| *name == lower) {
+            return Some(index as u8 + 1);
+        }
+        if let Some(index) = MONTHS.iter().position(|name| name.starts_with(&lower[..3])) {
+            return Some(index as u8 + 1);
+        }
+    }
+    None
+}
+
+/// Strip an RFC 2822 weekday prefix (`Tue, 02 Jan 2024 00:00:00`).
+fn strip_rfc_weekday(text: &str) -> Option<String> {
+    let first = text.split_whitespace().next()?;
+    let weekday = first.trim_end_matches(',').to_ascii_lowercase();
+    if matches!(
+        weekday.as_str(),
+        "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+    ) {
+        let rest = text[first.len()..]
+            .trim_start()
+            .trim_start_matches(',')
+            .trim_start();
+        if !rest.is_empty() {
+            return Some(rest.to_string());
+        }
+    }
+    None
+}
+
+/// Normalize pandas' flexible date forms (`YYYY/M/D`, `YYYY-M-D`, `MM/DD/YYYY`, month names,
+/// RFC 2822) while keeping any time part.
 pub(crate) fn normalize_pandas_datetime(text: &str) -> String {
+    if let Some(rest) = strip_rfc_weekday(text) {
+        if let Some(normalized) = normalize_month_name_datetime(&rest) {
+            return normalized;
+        }
+    }
     if let Some(normalized) = normalize_month_name_datetime(text) {
         return normalized;
     }
@@ -838,6 +889,14 @@ fn normalize_pandas_date(date: &str) -> Option<String> {
         let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
         return Some(format!("{y:04}-{m:02}-{d:02}"));
     }
+    // Four-digit-year US layout (`02/01/2024` -> 2024-02-01, month first like dateutil).
+    if parts[2].len() == 4 && parts[0].len() <= 2 && parts[1].len() <= 2 {
+        let month = parts[0].parse::<u8>().ok()?;
+        let day = parts[1].parse::<u8>().ok()?;
+        let year = parts[2].parse::<i32>().ok()?;
+        let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
+        return Some(format!("{y:04}-{m:02}-{d:02}"));
+    }
     // dateutil's ambiguous short-year layout: `MM-DD-YY` by default, but a first field
     // above 12 is read as the day (`24-01-02` -> 2002-01-24, `02-01-24` -> 2024-02-01).
     if parts[0].len() > 2 || parts[1].len() > 2 || parts[2].len() != 2 {
@@ -861,13 +920,9 @@ fn normalize_pandas_date(date: &str) -> Option<String> {
     Some(format!("{y:04}-{m:02}-{d:02}"))
 }
 
-/// `Jan 2 2024`, `2 Jan 2024`, `Jan 2, 2024`, `2-Jan-2024`, `2024-Jan-02`, optionally
-/// followed by a time. Returns `YYYY-MM-DD[ rest]`; `None` when the text is not a month-name
-/// date.
+/// `Jan 2 2024`, `January 2, 2024`, `Jan. 2 2024`, `2 Jan 2024`, `2-Jan-2024`,
+/// `2024-Jan-02`, optionally followed by a time. Returns `YYYY-MM-DD[ rest]`.
 fn normalize_month_name_datetime(text: &str) -> Option<String> {
-    const MONTHS: [&str; 12] = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
     let cleaned = text.replace(',', " ");
     let mut tokens: Vec<String> = Vec::new();
     for token in cleaned.split_whitespace() {
@@ -882,10 +937,13 @@ fn normalize_month_name_datetime(text: &str) -> Option<String> {
             tokens.push(token.to_string());
         }
     }
-    // Split off trailing time tokens (they contain ':' or '.'), e.g. `12:00:00+08:00`.
-    let time_start = tokens
-        .iter()
-        .position(|token| token.contains(':') || (token.contains('.') && !token.contains('-')));
+    // Split off trailing time tokens (they contain ':' or a decimal point plus digits).
+    let time_start = tokens.iter().position(|token| {
+        token.contains(':')
+            || (token.contains('.')
+                && token.chars().any(|ch| ch.is_ascii_digit())
+                && !token.contains('-'))
+    });
     let time_tokens: Vec<String> = match time_start {
         Some(index) => tokens.split_off(index),
         None => Vec::new(),
@@ -893,14 +951,10 @@ fn normalize_month_name_datetime(text: &str) -> Option<String> {
     if tokens.len() != 3 {
         return None;
     }
-    let month_index = tokens.iter().position(|token| {
-        let lower = token.to_ascii_lowercase();
-        MONTHS.contains(&lower.as_str())
-    })?;
-    let month = MONTHS
+    let month_index = tokens
         .iter()
-        .position(|name| *name == tokens[month_index].to_ascii_lowercase())?
-        + 1;
+        .position(|token| month_name_number(token).is_some())?;
+    let month = month_name_number(&tokens[month_index])?;
     let mut day: Option<u8> = None;
     let mut year: Option<i32> = None;
     for (index, token) in tokens.iter().enumerate() {
@@ -931,7 +985,7 @@ fn normalize_month_name_datetime(text: &str) -> Option<String> {
         }
     }
     let (day, year) = (day?, year?);
-    let (y, m, d) = crate::time::validate_civil(year, month as u8, day).ok()?;
+    let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
     let mut out = format!("{y:04}-{m:02}-{d:02}");
     if !time_tokens.is_empty() {
         out.push(' ');
@@ -959,10 +1013,11 @@ fn epoch_nanos_stamp(nanos: i128, position: usize) -> Result<Stamp, DataError> {
 const PANDAS_FORMAT_SUGGESTION: &str = "You might want to try:\n    - passing `format` if your strings have a consistent format;\n    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;\n    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.";
 
 #[derive(Clone, Copy)]
-struct SeriesTimeFormat {
+pub(crate) struct SeriesTimeFormat {
     sep: char,
     seconds: bool,
     fraction: bool,
+    tz: bool,
 }
 
 #[derive(Clone)]
@@ -980,7 +1035,7 @@ enum SeriesKind {
 }
 
 #[derive(Clone)]
-struct SeriesFormat {
+pub(crate) struct SeriesFormat {
     fmt: String,
     kind: SeriesKind,
 }
@@ -990,18 +1045,42 @@ enum FormatMismatch {
     Remainder(String),
 }
 
+fn valid_tz_suffix(tz: &str) -> bool {
+    if tz == "Z" {
+        return true;
+    }
+    let Some(digits) = tz.strip_prefix(['+', '-']) else {
+        return false;
+    };
+    match digits.len() {
+        2 | 4 => digits.bytes().all(|b| b.is_ascii_digit()),
+        5 => {
+            digits.as_bytes()[2] == b':'
+                && digits[..2].bytes().all(|b| b.is_ascii_digit())
+                && digits[3..].bytes().all(|b| b.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+
 fn infer_series_time(text: &str, sep: char) -> Option<SeriesTimeFormat> {
-    if text.is_empty()
-        || text.contains('+')
-        || text.contains('-')
-        || text.ends_with('Z')
-        || text.ends_with('z')
-    {
+    if text.is_empty() {
         return None;
     }
-    let (clock, fraction) = match text.split_once('.') {
+    // Trailing timezone designator (`Z`, `+08:00`, `-0500`): pandas infers `%z`.
+    let (clock_text, tz) = if let Some(body) = text.strip_suffix('Z') {
+        (body, true)
+    } else if let Some(pos) = text.rfind(['+', '-']) {
+        if !valid_tz_suffix(&text[pos..]) {
+            return None;
+        }
+        (&text[..pos], true)
+    } else {
+        (text, false)
+    };
+    let (clock, fraction) = match clock_text.split_once('.') {
         Some((clock, fraction)) => (clock, Some(fraction)),
-        None => (text, None),
+        None => (clock_text, None),
     };
     let parts: Vec<&str> = clock.split(':').collect();
     if !(2..=3).contains(&parts.len())
@@ -1024,6 +1103,7 @@ fn infer_series_time(text: &str, sep: char) -> Option<SeriesTimeFormat> {
         sep,
         seconds: parts.len() == 3,
         fraction: fraction.is_some(),
+        tz,
     })
 }
 
@@ -1140,6 +1220,9 @@ fn infer_series_format(text: &str) -> Option<SeriesFormat> {
         if time.fraction {
             fmt.push_str(".%f");
         }
+        if time.tz {
+            fmt.push_str("%z");
+        }
     }
     Some(SeriesFormat {
         fmt,
@@ -1157,11 +1240,11 @@ fn parse_month_format(
     sep: char,
     comma: bool,
 ) -> Result<Stamp, FormatMismatch> {
-    const MONTHS: [&str; 12] = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
     let trimmed = value.trim();
     let tokens: Vec<String> = if sep == '-' {
+        if comma {
+            return Err(FormatMismatch::TimeData);
+        }
         trimmed.split('-').map(str::to_string).collect()
     } else {
         if comma != trimmed.contains(',') {
@@ -1173,22 +1256,16 @@ fn parse_month_format(
             .map(str::to_string)
             .collect()
     };
-    if tokens.len() != 3 {
+    if tokens.len() < 3 {
         return Err(FormatMismatch::TimeData);
     }
     let mut month: Option<u8> = None;
     let mut day: Option<u8> = None;
     let mut year: Option<i32> = None;
-    for (index, token) in tokens.iter().enumerate() {
+    for index in 0..3 {
+        let token = &tokens[index];
         match roles[index] {
-            'M' => {
-                let lower = token.to_ascii_lowercase();
-                let m = MONTHS
-                    .iter()
-                    .position(|name| *name == lower)
-                    .ok_or(FormatMismatch::TimeData)?;
-                month = Some(m as u8 + 1);
-            }
+            'M' => month = month_name_number(token),
             'D' => {
                 if token.is_empty() || token.len() > 2 || !token.bytes().all(|b| b.is_ascii_digit())
                 {
@@ -1212,9 +1289,18 @@ fn parse_month_format(
     );
     let (y, m, d) =
         crate::time::validate_civil(year, month, day).map_err(|_| FormatMismatch::TimeData)?;
+    let date = Date::new(y, m as i8, d as i8).map_err(|_| FormatMismatch::TimeData)?;
+    if tokens.len() > 3 {
+        // Trailing time against a date-only inferred format: pandas reports the leftover
+        // text (with its leading separator space) as `unconverted data remains`.
+        return Err(FormatMismatch::Remainder(format!(
+            " {}",
+            tokens[3..].join(" ")
+        )));
+    }
     Ok(Stamp {
         nat: false,
-        date: Date::new(y, m as i8, d as i8).map_err(|_| FormatMismatch::TimeData)?,
+        date,
         midnight: true,
         tz_aware: false,
     })
@@ -1299,9 +1385,28 @@ fn parse_numeric_format(
     let Some(after_sep) = rest.strip_prefix(time.sep) else {
         return Err(FormatMismatch::TimeData);
     };
-    let (clock, fraction) = match after_sep.split_once('.') {
+    // `%z` formats require a trailing offset on every row; naive rows are a format
+    // mismatch, while a date-only format with a tz suffix is parsed below.
+    let clock_section: &str = if time.tz {
+        if let Some(body) = after_sep.strip_suffix('Z') {
+            body
+        } else if let Some(pos) = after_sep.rfind(['+', '-']) {
+            if !valid_tz_suffix(&after_sep[pos..]) {
+                return Err(FormatMismatch::TimeData);
+            }
+            &after_sep[..pos]
+        } else {
+            return Err(FormatMismatch::TimeData);
+        }
+    } else {
+        if after_sep.contains('+') || after_sep.ends_with('Z') || after_sep.contains('-') {
+            return Err(FormatMismatch::TimeData);
+        }
+        after_sep
+    };
+    let (clock, fraction) = match clock_section.split_once('.') {
         Some((clock, fraction)) => (clock, Some(fraction)),
-        None => (after_sep, None),
+        None => (clock_section, None),
     };
     if fraction.is_some() != time.fraction {
         return Err(FormatMismatch::TimeData);
@@ -1347,7 +1452,7 @@ fn parse_numeric_format(
         nat: false,
         date,
         midnight: hour == 0 && minute == 0 && second == 0 && microsecond == 0,
-        tz_aware: false,
+        tz_aware: time.tz,
     })
 }
 
@@ -1357,6 +1462,30 @@ fn parse_with_series_format(value: &str, format: &SeriesFormat) -> Result<Stamp,
             parse_numeric_format(value, *sep, *basic, *time)
         }
         SeriesKind::Month { roles, sep, comma } => parse_month_format(value, *roles, *sep, *comma),
+    }
+}
+
+/// Inferable format for a Series' first string (exposed for `get_calendar_index`).
+pub(crate) fn series_format_for_text(text: &str) -> Option<SeriesFormat> {
+    infer_series_format(text)
+}
+
+/// Validate one string against an inferred Series format; returns the same pandas
+/// `ValueError` text (`time data ...` / `unconverted data remains ...`).
+pub(crate) fn validate_series_date(
+    value: &str,
+    format: &SeriesFormat,
+    position: usize,
+) -> Result<(), DataError> {
+    match parse_with_series_format(value, format) {
+        Ok(_) => Ok(()),
+        Err(FormatMismatch::TimeData) => Err(pandas_format_error(value, &format.fmt, position)),
+        Err(FormatMismatch::Remainder(remainder)) => Err(pandas_remainder_error(
+            value,
+            &format.fmt,
+            &remainder,
+            position,
+        )),
     }
 }
 

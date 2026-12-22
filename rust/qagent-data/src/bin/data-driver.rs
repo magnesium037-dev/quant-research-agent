@@ -1369,6 +1369,133 @@ fn run(id: &str) -> PyJson {
         "calendar_quoted_payload" => {
             raw_calendar("LC/j\"CI9C/ZAAAAAAAAAAAAAAAEAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAACA")
         }
+        "fast_news_empty_dict_lists" => raw_news("fast_news_empty_dict_lists.json", ""),
+        "research_empty_dict_lists" => raw_research(&[
+            "research_empty_dict_lists_initial.json",
+            "research_empty_dict_lists_page1.json",
+        ]),
+        "parse_history_full_month_names" => parse_history_case(
+            serde_json::json!([
+                ["January 2, 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["January 3, 2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_full_month_nocomma" => parse_history_case(
+            serde_json::json!([
+                ["January 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["January 3 2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_full_month_time" => parse_history_case(
+            serde_json::json!([
+                [
+                    "January 2, 2024 00:00:00",
+                    "10.0",
+                    "11.0",
+                    "12.0",
+                    "9.0",
+                    "100.0"
+                ],
+                [
+                    "January 3, 2024 00:00:00",
+                    "10.5",
+                    "11.5",
+                    "12.5",
+                    "9.5",
+                    "101.0"
+                ]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_abbr_dot" => parse_history_case(
+            serde_json::json!([
+                ["Jan. 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["Jan. 3 2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_mdy_4digit_year" => parse_history_case(
+            serde_json::json!([
+                ["02/01/2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                ["03/01/2024", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-12-31",
+        ),
+        "parse_history_rfc2822" => parse_history_case(
+            serde_json::json!([
+                [
+                    "Tue, 02 Jan 2024 00:00:00",
+                    "10.0",
+                    "11.0",
+                    "12.0",
+                    "9.0",
+                    "100.0"
+                ],
+                [
+                    "Wed, 03 Jan 2024 00:00:00",
+                    "10.5",
+                    "11.5",
+                    "12.5",
+                    "9.5",
+                    "101.0"
+                ]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_tz_naive_mismatch" => parse_history_case(
+            serde_json::json!([
+                [
+                    "2024-01-02T00:00:00+08:00",
+                    "10.0",
+                    "11.0",
+                    "12.0",
+                    "9.0",
+                    "100.0"
+                ],
+                ["2024-01-03", "10.5", "11.5", "12.5", "9.5", "101.0"]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "parse_history_month_time_mismatch" => parse_history_case(
+            serde_json::json!([
+                ["Jan 2 2024", "10.0", "11.0", "12.0", "9.0", "100.0"],
+                [
+                    "Jan 3 2024 00:00:00",
+                    "10.5",
+                    "11.5",
+                    "12.5",
+                    "9.5",
+                    "101.0"
+                ]
+            ]),
+            "2024-01-01",
+            "2024-01-05",
+        ),
+        "calendar_index_mixed_formats" => {
+            calendar_index_case(vec![s("2024-01-02"), s("2024/01/03")])
+        }
+        "calendar_index_tz_naive" => {
+            calendar_index_case(vec![s("2024-01-02T00:00:00+08:00"), s("2024-01-03")])
+        }
+        "calendar_index_mixed_offsets" => calendar_index_case(vec![
+            s("2024-01-02T00:00:00+05:30"),
+            s("2024-01-03T00:00:00+08:00"),
+        ]),
+        "calendar_index_full_month" => calendar_index_case(vec![s("January 2, 2024")]),
+        "calendar_index_jan" => calendar_index_case(vec![s("Jan 2 2024"), s("Jan 3 2024")]),
+        "calendar_index_short_year" => calendar_index_case(vec![s("24-01-02")]),
+        "calendar_index_nanoseconds" => {
+            calendar_index_case(vec![s("2024-01-02T00:00:00.123456789Z")])
+        }
         "parse_history_format_leading_null" => parse_history_case(
             serde_json::json!([
                 [null, "10.0", "11.0", "12.0", "9.0", "100.0"],
@@ -1413,7 +1540,7 @@ impl AkSource for SlowSource {
     }
 }
 
-const CASES: [&str; 119] = [
+const CASES: [&str; 136] = [
     "news_global",
     "news_stock",
     "disclosures_company",
@@ -1533,6 +1660,23 @@ const CASES: [&str; 119] = [
     "research_numeric_unicode_digits",
     "research_precision_ties_extended",
     "calendar_quoted_payload",
+    "fast_news_empty_dict_lists",
+    "research_empty_dict_lists",
+    "parse_history_full_month_names",
+    "parse_history_full_month_nocomma",
+    "parse_history_full_month_time",
+    "parse_history_abbr_dot",
+    "parse_history_mdy_4digit_year",
+    "parse_history_rfc2822",
+    "parse_history_tz_naive_mismatch",
+    "parse_history_month_time_mismatch",
+    "calendar_index_mixed_formats",
+    "calendar_index_tz_naive",
+    "calendar_index_mixed_offsets",
+    "calendar_index_full_month",
+    "calendar_index_jan",
+    "calendar_index_short_year",
+    "calendar_index_nanoseconds",
 ];
 
 fn main() {

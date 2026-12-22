@@ -10732,5 +10732,275 @@
         "message": "progress boom"
       }
     }
+  },
+  {
+    "name": "ge_url_bad_port_99999",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"案例 [S1]。\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-99999"
+      }
+    }
+  },
+  {
+    "name": "ge_url_bad_port_abc",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"案例 [S1]。\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-abc"
+      }
+    }
+  },
+  {
+    "name": "ge_url_space_host",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"案例 [S1]。\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-space"
+      }
+    }
+  },
+  {
+    "name": "ge_url_unbalanced_ipv6",
+    "question": "研究案例",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_historical_cases",
+                      "arguments": "{\"as_of\": \"2026-10-01T00:00:00+00:00\", \"limit\": 1}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"未知\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+        "knowledge": "rust/qagent-agent/tests/fixtures/knowledge-url-ipv6"
+      }
+    }
+  },
+  {
+    "name": "framework_heading_superscript",
+    "question": "我想做个副业",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_opportunity_framework",
+                      "arguments": "{\"section\": \"需求\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"未知\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "rust/qagent-agent/tests/fixtures/framework-superscript.md",
+        "knowledge": "src/qagent/knowledge"
+      }
+    }
+  },
+  {
+    "name": "framework_heading_roman",
+    "question": "我想做个副业",
+    "responses": [
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": null,
+                "reasoning_content": "reasoning roundtrip",
+                "tool_calls": [
+                  {
+                    "id": "call-0",
+                    "type": "function",
+                    "function": {
+                      "name": "get_opportunity_framework",
+                      "arguments": "{\"section\": \"需求\"}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "message": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"证据\": \"未知\", \"影响推理\": \"待验证\", \"反证\": \"待验证\", \"未知项\": \"待验证\", \"下一步验证\": \"待验证\"}"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "options": {
+      "expert_paths": {
+        "framework": "rust/qagent-agent/tests/fixtures/framework-roman.md",
+        "knowledge": "src/qagent/knowledge"
+      }
+    }
   }
 ]

@@ -163,6 +163,23 @@ CASES = [
     "research_numeric_unicode_digits",
     "research_precision_ties_extended",
     "calendar_quoted_payload",
+    "fast_news_empty_dict_lists",
+    "research_empty_dict_lists",
+    "parse_history_full_month_names",
+    "parse_history_full_month_nocomma",
+    "parse_history_full_month_time",
+    "parse_history_abbr_dot",
+    "parse_history_mdy_4digit_year",
+    "parse_history_rfc2822",
+    "parse_history_tz_naive_mismatch",
+    "parse_history_month_time_mismatch",
+    "calendar_index_mixed_formats",
+    "calendar_index_tz_naive",
+    "calendar_index_mixed_offsets",
+    "calendar_index_full_month",
+    "calendar_index_jan",
+    "calendar_index_short_year",
+    "calendar_index_nanoseconds",
 ]
 
 
@@ -1507,6 +1524,88 @@ def case_calendar_quoted_payload():
     return _calendar_payload_case(
         'LC/j"CI9C/ZAAAAAAAAAAAAAAAEAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAACA'
     )
+
+
+def case_fast_news_empty_dict_lists():
+    return _raw_news("fast_news_empty_dict_lists.json", "")
+
+
+def case_research_empty_dict_lists():
+    return _raw_research(
+        ["research_empty_dict_lists_initial.json", "research_empty_dict_lists_page1.json"]
+    )
+
+
+def _ph_dates(dates, start="2024-01-01", end="2024-01-05"):
+    rows = [
+        [date, "10.0", "11.0", "12.0", "9.0", "100.0"]
+        if index == 0
+        else [date, "10.5", "11.5", "12.5", "9.5", "101.0"]
+        for index, date in enumerate(dates)
+    ]
+    return _parse_history_case(rows, start, end)
+
+
+def case_parse_history_full_month_names():
+    return _ph_dates(["January 2, 2024", "January 3, 2024"])
+
+
+def case_parse_history_full_month_nocomma():
+    return _ph_dates(["January 2 2024", "January 3 2024"])
+
+
+def case_parse_history_full_month_time():
+    return _ph_dates(["January 2, 2024 00:00:00", "January 3, 2024 00:00:00"])
+
+
+def case_parse_history_abbr_dot():
+    return _ph_dates(["Jan. 2 2024", "Jan. 3 2024"])
+
+
+def case_parse_history_mdy_4digit_year():
+    return _ph_dates(["02/01/2024", "03/01/2024"], "2024-01-01", "2024-12-31")
+
+
+def case_parse_history_rfc2822():
+    return _ph_dates(["Tue, 02 Jan 2024 00:00:00", "Wed, 03 Jan 2024 00:00:00"])
+
+
+def case_parse_history_tz_naive_mismatch():
+    return _ph_dates(["2024-01-02T00:00:00+08:00", "2024-01-03"])
+
+
+def case_parse_history_month_time_mismatch():
+    return _ph_dates(["Jan 2 2024", "Jan 3 2024 00:00:00"])
+
+
+def case_calendar_index_mixed_formats():
+    return _calendar_index_case(["2024-01-02", "2024/01/03"])
+
+
+def case_calendar_index_tz_naive():
+    return _calendar_index_case(["2024-01-02T00:00:00+08:00", "2024-01-03"])
+
+
+def case_calendar_index_mixed_offsets():
+    return _calendar_index_case(
+        ["2024-01-02T00:00:00+05:30", "2024-01-03T00:00:00+08:00"]
+    )
+
+
+def case_calendar_index_full_month():
+    return _calendar_index_case(["January 2, 2024"])
+
+
+def case_calendar_index_jan():
+    return _calendar_index_case(["Jan 2 2024", "Jan 3 2024"])
+
+
+def case_calendar_index_short_year():
+    return _calendar_index_case(["24-01-02"])
+
+
+def case_calendar_index_nanoseconds():
+    return _calendar_index_case(["2024-01-02T00:00:00.123456789Z"])
 
 
 DISPATCH = {name: globals()["case_" + name] for name in CASES}

@@ -1,0 +1,21 @@
+{
+ "TotalPage": 1,
+ "currentYear": 2026,
+ "data": {
+  "title": [],
+  "stockName": [],
+  "stockCode": [],
+  "emRatingName": [],
+  "orgSName": [],
+  "count": [],
+  "predictThisYearEps": [],
+  "predictThisYearPe": [],
+  "predictNextYearEps": [],
+  "predictNextYearPe": [],
+  "predictNextTwoYearEps": [],
+  "predictNextTwoYearPe": [],
+  "indvInduName": [],
+  "publishDate": [],
+  "infoCode": []
+ }
+}

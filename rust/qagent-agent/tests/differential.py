@@ -1415,6 +1415,29 @@ def scenarios():
         [summary_with_usage, resp_reply("继续。")],
         options={"previous": copy.deepcopy(LONG_HISTORY),
                  "progress_raise": {"kind": "tokens", "message": "progress boom"}})
+    # ---- REVIEW-4 H1/H2 -------------------------------------------------------
+
+    for label, dirname, sections_arg in [
+        ("ge_url_bad_port_99999", "knowledge-url-99999", ("案例 [S1]。",)),
+        ("ge_url_bad_port_abc", "knowledge-url-abc", ("案例 [S1]。",)),
+        ("ge_url_space_host", "knowledge-url-space", ("案例 [S1]。",)),
+        ("ge_url_unbalanced_ipv6", "knowledge-url-ipv6", ()),
+    ]:
+        add(label, "研究案例",
+            [resp_tool("call-0", "get_historical_cases",
+                       {"as_of": "2026-10-01T00:00:00+00:00", "limit": 1}),
+             resp_sections(*sections_arg)],
+            options={"expert_paths": {
+                "framework": "docs/OPPORTUNITY_FRAMEWORK.md",
+                "knowledge": f"rust/qagent-agent/tests/fixtures/{dirname}"}})
+    for label, fixture in [("framework_heading_superscript", "framework-superscript.md"),
+                           ("framework_heading_roman", "framework-roman.md")]:
+        add(label, "我想做个副业",
+            [resp_tool("call-0", "get_opportunity_framework", {"section": "需求"}),
+             resp_sections()],
+            options={"expert_paths": {
+                "framework": f"rust/qagent-agent/tests/fixtures/{fixture}",
+                "knowledge": "src/qagent/knowledge"}})
     return cases
 
 # ---------------------------------------------------------------------------

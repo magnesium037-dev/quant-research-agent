@@ -582,11 +582,66 @@ fn url_field(value: Option<&Value>) -> Result<String, AgentError> {
     if char_len(text) > 2000 {
         return Err(AgentError::value("研究资料 URL 无效"));
     }
-    let parsed = url::Url::parse(text).map_err(|_| AgentError::value("研究资料 URL 无效"))?;
-    if !matches!(parsed.scheme(), "http" | "https")
-        || parsed.host_str().is_none()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
+    // Python `expert._url` uses `urllib.parse.urlsplit`, NOT `url::Url`: it removes
+    // tab/CR/LF globally, parses the scheme/netloc loosely, checks only bracket balance
+    // (`Invalid IPv6 URL`), and never touches `.port`; `hostname` is checked non-empty and
+    // username/password must be empty. Port 99999/abc, spaces in the host and backslashes
+    // are therefore accepted, while an unbalanced `[`/`]` in the netloc raises the exact
+    // urlsplit ValueError text.
+    let cleaned: String = text
+        .chars()
+        .filter(|ch| !matches!(ch, '\t' | '\r' | '\n'))
+        .collect();
+    let (scheme, remainder) = match cleaned.find(':') {
+        Some(colon)
+            if colon > 0
+                && cleaned.as_bytes()[0].is_ascii_alphabetic()
+                && cleaned[..colon].bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.')
+                }) =>
+        {
+            (cleaned[..colon].to_ascii_lowercase(), &cleaned[colon + 1..])
+        }
+        _ => (String::new(), cleaned.as_str()),
+    };
+    let mut hostname = "";
+    let mut username = "";
+    let mut password = "";
+    if let Some(after) = remainder.strip_prefix("//") {
+        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        let netloc = &after[..end];
+        // `urlsplit` checks presence (not balance/count) of brackets in the netloc.
+        if (netloc.contains('[') && !netloc.contains(']'))
+            || (netloc.contains(']') && !netloc.contains('['))
+        {
+            return Err(AgentError::value("Invalid IPv6 URL"));
+        }
+        let (userinfo, hostinfo) = match netloc.rfind('@') {
+            Some(index) => (Some(&netloc[..index]), &netloc[index + 1..]),
+            None => (None, netloc),
+        };
+        if let Some(info) = userinfo {
+            match info.find(':') {
+                Some(index) => {
+                    username = &info[..index];
+                    password = &info[index + 1..];
+                }
+                None => username = info,
+            }
+        }
+        hostname = if let Some(open) = hostinfo.find('[') {
+            let bracketed = &hostinfo[open + 1..];
+            let close = bracketed.find(']').unwrap_or(bracketed.len());
+            &bracketed[..close]
+        } else {
+            let colon = hostinfo.find(':').unwrap_or(hostinfo.len());
+            &hostinfo[..colon]
+        };
+    }
+    if !matches!(scheme.as_str(), "http" | "https")
+        || hostname.is_empty()
+        || !username.is_empty()
+        || !password.is_empty()
     {
         return Err(AgentError::value("研究资料 URL 无效"));
     }
@@ -612,6 +667,15 @@ pub fn framework_core_at(path: &Path) -> String {
 /// `framework_core()` using the repository default path.
 pub fn framework_core() -> String {
     framework_core_at(&ExpertPaths::repo_default().framework)
+}
+
+/// Python `re` `\d` matches only Unicode decimal digits (category Nd); `char::is_numeric`
+/// also matches No/Nl (e.g. `²`, `Ⅱ`), which Python does NOT treat as section boundaries.
+/// `regex`'s Unicode `\d` has CPython's Nd semantics, so use it for the heading boundary.
+fn numbered_heading(rest: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^\d+\.").expect("static regex"))
+        .is_match(rest)
 }
 
 fn section_at(path: &Path, section: &str) -> Result<Value, AgentError> {
@@ -647,23 +711,7 @@ fn section_at(path: &Path, section: &str) -> Result<Value, AgentError> {
             }
             if start.is_some() {
                 let trimmed = line.trim_start_matches('\u{feff}');
-                let next_numbered = {
-                    let rest = trimmed.strip_prefix("## ").map(|rest| {
-                        let mut chars = rest.chars();
-                        let mut any = false;
-                        let mut next = chars.next();
-                        while let Some(ch) = next {
-                            if ch.is_numeric() {
-                                any = true;
-                                next = chars.next();
-                            } else {
-                                break;
-                            }
-                        }
-                        any && next == Some('.')
-                    });
-                    rest.unwrap_or(false)
-                };
+                let next_numbered = trimmed.strip_prefix("## ").is_some_and(numbered_heading);
                 let references = trimmed.starts_with("## 参考文献");
                 if next_numbered || references {
                     let begin = start.unwrap_or(0);

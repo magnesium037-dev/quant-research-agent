@@ -777,6 +777,25 @@ def main():
             ],
         },
     )
+    # --- REVIEW-4 fixtures -----------------------------------------------------------
+    write_json(
+        "fast_news_empty_dict_lists.json",
+        {"data": {"fastNewsList": {"title": [], "summary": [], "showTime": [], "code": []}}},
+    )
+    research_keys = [
+        "title", "stockName", "stockCode", "emRatingName", "orgSName", "count",
+        "predictThisYearEps", "predictThisYearPe", "predictNextYearEps",
+        "predictNextYearPe", "predictNextTwoYearEps", "predictNextTwoYearPe",
+        "indvInduName", "publishDate", "infoCode",
+    ]
+    write_json(
+        "research_empty_dict_lists_initial.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": []},
+    )
+    write_json(
+        "research_empty_dict_lists_page1.json",
+        {"TotalPage": 1, "currentYear": 2026, "data": {key: [] for key in research_keys}},
+    )
     print("fixtures written:", sorted(p.name for p in FIXTURES.iterdir()))
 
 

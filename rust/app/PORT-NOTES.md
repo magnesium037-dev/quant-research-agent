@@ -199,6 +199,84 @@ $cargo = 'F:\环境\rust\cargo\bin\cargo.exe'
 
 ---
 
+## Wave 2026-12-22 (late): argparse usage/error compatibility + `--` / error-before-help
+
+### What is wired
+
+- `units/argparse.rs` — a raw-argv prelude called from `main.rs` (`units::dispatch_argparse`)
+  **before** clap/help/units. It mirrors the `argparse` structure of `src/qagent/cli.py` (root,
+  11 subcommands, nested `paper`/`episode`/`memory`/`runs` actions; required option/positional
+  declaration order; `choices`; `nargs="+"` for `--symbols`; flags; `--` marker; negative-number
+  tokens) and prints argparse's exact stderr + exit 2 for claimed usage errors:
+  `parser.format_usage()` (the usage block already stored in `help_texts.rs`, i.e. the part of
+  each generated help screen before the first blank line) followed by
+  `qagent [path]: error: <message>`. Error forms: invalid root/nested command or `choices`
+  (e.g. `argument --lookback: invalid choice: '30' (choose from 20, 60, 120)`), missing required
+  options/positionals in declaration order (`the following arguments are required: ...`),
+  missing option values (`expected one argument` / `expected at least one argument`), flag
+  options given an inline value (`ignored explicit argument '...'`), invalid int/float values,
+  extra positionals/unknown options (`unrecognized arguments: ...` on the **root** parser like
+  argparse, including `--` markers for parsers without positionals), and error-before-help shapes
+  (`paper nope --help`, `ask --file --help`, `paper create -- --help`, `paper -- --help`).
+- `Outcome::Help` prints the same static screen from `help_texts.rs` as `units/help.rs`
+  (`write_stdout`, exit 0). `--` handling: a `--` is consumed as the end-of-options marker for
+  parsers with positional actions; for parsers without positionals argparse reports it as an
+  extra (`allocation -- --help` → `unrecognized arguments: -- --help`); `--help` after `--` is a
+  positional (never a help request).
+- Deliberately not claimed, still on Python fallback / existing path: long-option abbreviations
+  (`--ca`, `--onl`, `--sym`, `--hel`), attached/short help spellings (`-hx`), short-option
+  clusters, Python-only numeric spellings (`1_0`, surrounding whitespace, non-ASCII digits),
+  tokens whose error needs a non-trivial Python repr, non-UTF-8 argv, and valid `--` positional
+  execution forms (`review -- id`, `runs show -- --help`, `ask -- --help`); `main.rs` still
+  skips clap dispatch when a help token follows `--` so those keep the original's behavior.
+
+### New app cases (81 → 89, staged recording)
+
+Recorded in a minimal staging repo with `rust-anything app record --inputs … --no-traps`
+(original Python `prog="qagent"`, `QAGENT_HOME=rust/qa-seed`); only the 8 new case files were
+merged. Hash check: all 351 pre-existing files under `rust/app-cases` are byte-identical; only
+`rust-anything.json` (recorded list appended) and `rust-anything.cases.json` (new digests)
+changed.
+
+| case | covered behavior |
+|---|---|
+| `argparse-unknown-command` | `qagent nope` → root invalid choice, exit 2 |
+| `argparse-missing-required` | `paper create --start …` → nested missing `--end`, exit 2 |
+| `argparse-invalid-choice` | `backtest --lookback 30` → invalid choice with choices list, exit 2 |
+| `argparse-unknown-flag` | `paper list --bogus` → root `unrecognized arguments: --bogus`, exit 2 |
+| `argparse-missing-option-value` | `ask --file` → `argument --file: expected one argument`, exit 2 |
+| `argparse-help-before-missing-value` | `paper create --start --help` → missing value error (help does not print), exit 2 |
+| `argparse-invalid-nested-help` | `paper nope --help` → invalid nested action error before help, exit 2 |
+| `argparse-double-dash-help` | `paper -- --help` → invalid choice `'--help'` after `--`, exit 2 |
+
+### Verification (2026-12-22 late)
+
+- `cargo test --manifest-path rust/app/Cargo.toml --offline`: **61 passed, 0 failed** — 50 unit
+  tests (4 new `units::argparse` tests: root/nested choices, required ordering, option
+  values/choices/extras/`--`, help/unmodeled) + 11 integration tests (unchanged).
+- `cargo clippy --all-targets --offline -- -D warnings`: clean; `cargo fmt -- --check`: clean.
+- Rust replay `app replay . --build rust\app\target\debug\qagent.exe`: **89/89 passed, fallback
+  0.0% (0/89)**; Python original replay `app replay .`: **89/89 passed**.
+- Offline argparse matrix (142 Python error/help forms probed through `cli.parser().parse_args`
+  vs the built `qagent.exe`, stdout/stderr/exit byte-compared): **142/142 equal, 0 mismatches;
+  139 claimed by Rust, 3 fallback** — the 3 are the deliberately unmodeled abbreviation forms
+  (`plan --ca abc`, `plan --ca`, `backtest --sym x`); `ask -hx` is the one additional
+  attached-help fallback outside the matrix. No network/model was touched.
+
+### Remaining fallback / limits
+
+- Abbreviations, attached help (`-hx`), short-option clusters (`-abc`), Python numeric
+  spellings accepted by `float`/`int` beyond the Rust subset (`1_0`, whitespace, non-ASCII
+  digits) and valid `--` positional execution forms still fall back to Python (or an existing
+  Rust path). Any argparse shape the simulator does not model returns `None`.
+- Help/usage text is static at the default 80-column width (same boundary as the help wave:
+  `COLUMNS` override/TTY width not modeled). Usage errors are derived from the generated help
+  screens; a future `cli.py` parser change requires re-running `make_help_texts.py`.
+- `qagent` bare (no argv) stays with the existing `chat` rewrite; empty argv is not treated as a
+  usage error. Non-UTF-8 argv falls back.
+
+---
+
 ## Wave 2026-12-22: `episode create` / `episode run` wired through the real agent bridge
 
 Status: wired into `rust/app` and covered by two offline app cases. This is the happy-path

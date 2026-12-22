@@ -1348,12 +1348,29 @@ impl DataClient {
         if rows.is_empty() || !present {
             return Err(DataError::value("Trading calendar unavailable"));
         }
+        // Python converts the whole `trade_date` Series with one inferred format, so a
+        // mixed-format Series raises pandas' format mismatch (e.g. `2024-01-02` +
+        // `2024/01/03`). Reuse the same inference/validation as `pandas_series_timestamps`.
+        let first_text =
+            rows.iter()
+                .find_map(|row| match crate::value::get_raw(row, "trade_date") {
+                    Some(crate::value::PyJson::Str(text)) if !text.is_empty() => Some(text.clone()),
+                    _ => None,
+                });
+        let series_format = first_text
+            .as_deref()
+            .and_then(crate::value::series_format_for_text);
         let mut entries: Vec<CalendarStamp> = Vec::with_capacity(rows.len());
         let mut seen: HashSet<(i128, bool)> = HashSet::new();
         for (position, row) in rows.iter().enumerate() {
             let value = crate::value::get_raw(row, "trade_date")
                 .cloned()
                 .unwrap_or(crate::value::PyJson::Null);
+            if let (Some(format), crate::value::PyJson::Str(text)) = (&series_format, &value) {
+                if !text.is_empty() {
+                    crate::value::validate_series_date(text, format, position)?;
+                }
+            }
             let Some(stamp) = parse_calendar_stamp(&value, position)? else {
                 return Err(DataError::value("Invalid trading calendar"));
             };
@@ -1362,6 +1379,20 @@ impl DataClient {
                 return Err(DataError::value("Invalid trading calendar"));
             }
             entries.push(stamp);
+        }
+        // Mixed offsets (`+05:30` then `+08:00`): pandas produces an object array and
+        // DatetimeIndex rejects it unless utc=True.
+        if let Some(first_offset) = entries.iter().find_map(|entry| entry.offset_secs) {
+            if let Some(position) = entries.iter().position(|entry| {
+                entry
+                    .offset_secs
+                    .map(|offset| offset != first_offset)
+                    .unwrap_or(false)
+            }) {
+                return Err(DataError::value(format!(
+                    "Tz-aware datetime.datetime cannot be converted to datetime64 unless utc=True, at position {position}"
+                )));
+            }
         }
         entries.sort_by_key(CalendarStamp::epoch_nanos);
         Ok(CalendarIndex { entries })
@@ -1373,41 +1404,6 @@ fn calendar_parse_error(text: &str, position: usize) -> DataError {
         "DateParseError",
         format!("Unknown datetime string format, unable to parse: {text}, at position {position}"),
     )
-}
-
-/// Normalize `YYYY/M/D`, `YYYY-M-D` (non-zero-padded) to `YYYY-MM-DD`, keeping any time.
-fn normalize_calendar_datetime(text: &str) -> String {
-    let (date_part, rest) = match text.find(['T', ' ']) {
-        Some(index) => (&text[..index], &text[index..]),
-        None => (text, ""),
-    };
-    let normalized = normalize_calendar_date(date_part).unwrap_or_else(|| date_part.to_string());
-    format!("{normalized}{rest}")
-}
-
-fn normalize_calendar_date(date: &str) -> Option<String> {
-    if date.len() < 6 || !date.is_ascii() {
-        return None;
-    }
-    let sep = date.as_bytes()[4];
-    if sep != b'-' && sep != b'/' {
-        return None;
-    }
-    let parts: Vec<&str> = date.split(sep as char).collect();
-    if parts.len() != 3 || parts[0].len() != 4 {
-        return None;
-    }
-    if parts
-        .iter()
-        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    let year = parts[0].parse::<i32>().ok()?;
-    let month = parts[1].parse::<u8>().ok()?;
-    let day = parts[2].parse::<u8>().ok()?;
-    let (y, m, d) = crate::time::validate_civil(year, month, day).ok()?;
-    Some(format!("{y:04}-{m:02}-{d:02}"))
 }
 
 /// `Timestamp` is tz-aware when the time part carries `Z`/`+`/`-`.
@@ -1440,7 +1436,9 @@ fn parse_calendar_stamp(
             if raw.is_empty() || raw.eq_ignore_ascii_case("nat") {
                 return Ok(None);
             }
-            let normalized = normalize_calendar_datetime(raw);
+            // `pd.to_datetime` accepts full month names, dotted abbreviations, RFC 2822,
+            // US 4-digit-year dates and short years; normalize those first.
+            let normalized = crate::value::normalize_pandas_datetime(raw);
             if let Ok(date) = parse_py_date(&normalized) {
                 return Ok(Some(CalendarStamp {
                     year: date.year(),
@@ -1457,11 +1455,28 @@ fn parse_calendar_stamp(
             let aware = calendar_tz_aware(&normalized);
             let stamp = parse_python_time(&normalized)
                 .ok_or_else(|| calendar_parse_error(raw, position))?;
-            Ok(Some(if aware {
+            let mut result = if aware {
                 CalendarStamp::from_aware(stamp)
             } else {
                 CalendarStamp::from_naive(stamp)
-            }))
+            };
+            // Preserve sub-microsecond ISO digits (e.g. `.123456789Z`): `%f` parsing keeps
+            // microseconds; the 8th/9th fractional digits fill `nanosecond`.
+            if let Some(tpos) = normalized.find(['T', ' ']) {
+                let tail = &normalized[tpos + 1..];
+                if let Some(dot) = tail.find('.') {
+                    let digits: String = tail[dot + 1..]
+                        .chars()
+                        .take_while(|ch| ch.is_ascii_digit())
+                        .collect();
+                    if digits.len() > 6 {
+                        let sub = &digits[6..];
+                        let padded = format!("{:0<3}", &sub[..sub.len().min(3)]);
+                        result.nanosecond = padded.parse::<u16>().unwrap_or(0);
+                    }
+                }
+            }
+            Ok(Some(result))
         }
         other => Err(calendar_parse_error(&python_str(other), position)),
     }

@@ -327,6 +327,38 @@
     "episode-run-stream-fixture": {
       "digest": "22666b291f46c76817a165cf631a78e0867100facd10c5e70d73cb3194fc8687",
       "wild": []
+    },
+    "argparse-unknown-command": {
+      "digest": "0dbad5a019cf00c5bfafaff05d93209c118eaf382fd894ff668ea1b85feff494",
+      "wild": []
+    },
+    "argparse-missing-required": {
+      "digest": "640b50838a9f0a2435600fbe6d5ce5b912e271e13f4eb037fbc01218c284219c",
+      "wild": []
+    },
+    "argparse-invalid-choice": {
+      "digest": "2e5b8b16e835bc23730c1d6c763d88866864668566d7dff31f01e1516434d342",
+      "wild": []
+    },
+    "argparse-unknown-flag": {
+      "digest": "b246f1ea2b46eca11a5dbd8ceb3d0ee76ca01cd63af8548b92eb1e73aa0bf792",
+      "wild": []
+    },
+    "argparse-missing-option-value": {
+      "digest": "88e79ade2e123f5e8279e668fc33eee59d3e6590bb66e0ff0f1c2692641ce761",
+      "wild": []
+    },
+    "argparse-help-before-missing-value": {
+      "digest": "1d1f31a561b8abb6b450c020d183095a4586a65f97d9e6bf4ebb9f72d939d701",
+      "wild": []
+    },
+    "argparse-invalid-nested-help": {
+      "digest": "f41a97ab7d1310c0b6207f928d74e7cb176743e4485e1b308b2810ab82e59afd",
+      "wild": []
+    },
+    "argparse-double-dash-help": {
+      "digest": "69911d6d88d6d8169919cbf8f26375167ce90438cf4d8abafac021abca047b74",
+      "wild": []
     }
   }
 }

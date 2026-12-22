@@ -300,12 +300,18 @@ fn field_cell(row: &crate::value::PyJson, key: &str) -> crate::value::PyJson {
 
 /// pandas DataFrame column existence: a key present in at least one row (even with a
 /// `null` value) creates the column; a key absent from every row raises `KeyError`.
-fn required_columns(rows: &[crate::value::PyJson], keys: &[&str]) -> Result<(), ProviderError> {
-    if rows.is_empty() {
+fn required_columns(
+    rows: &[crate::value::PyJson],
+    columns: &[String],
+    keys: &[&str],
+) -> Result<(), ProviderError> {
+    if rows.is_empty() && columns.is_empty() {
         return Err(ProviderError::new("KeyError"));
     }
     for key in keys {
-        if !rows.iter().any(|row| get_raw(row, key).is_some()) {
+        if !columns.iter().any(|column| column == key)
+            && !rows.iter().any(|row| get_raw(row, key).is_some())
+        {
             return Err(ProviderError::new("KeyError"));
         }
     }
@@ -322,28 +328,45 @@ fn count_float(value: &crate::value::PyJson) -> Result<f64, ProviderError> {
     }
 }
 
-/// Build rows from a JSON value the way `pd.DataFrame(value)` lays out a page/list:
-/// * `null` / empty object -> no rows;
-/// * array -> one row per element (non-object elements become all-null rows);
-/// * object -> dict-of-lists (`{"title": ["t"], ...}`) with scalars broadcast; all-scalar
-///   objects raise `ValueError`, unequal list lengths raise `ValueError`;
+/// Build rows *and column names* from a JSON value the way `pd.DataFrame(value)` lays out a
+/// page/list:
+/// * `null` / empty object -> no rows and no columns;
+/// * array -> one row per element (non-object elements become all-null rows); columns are
+///   the union of object keys in encounter order;
+/// * object -> dict-of-lists (`{"title": ["t"], ...}`) with scalars broadcast; column names
+///   are all keys even when every list is empty (pandas keeps columns for empty lists);
+///   all-scalar objects raise `ValueError`, unequal list lengths raise `ValueError`;
 /// * scalar -> `ValueError`.
 fn pandas_rows_from_json(
     value: &crate::value::PyJson,
-) -> Result<Vec<crate::value::PyJson>, ProviderError> {
+) -> Result<(Vec<crate::value::PyJson>, Vec<String>), ProviderError> {
     use crate::value::PyJson;
     match value {
-        PyJson::Null => Ok(Vec::new()),
-        PyJson::Array(items) => Ok(items
-            .iter()
-            .map(|item| match item {
-                PyJson::Object(_) => item.clone(),
-                _ => PyJson::Object(Vec::new()),
-            })
-            .collect()),
+        PyJson::Null => Ok((Vec::new(), Vec::new())),
+        PyJson::Array(items) => {
+            let mut columns: Vec<String> = Vec::new();
+            for item in items {
+                if let PyJson::Object(entries) = item {
+                    for (key, _) in entries {
+                        if !columns.contains(key) {
+                            columns.push(key.clone());
+                        }
+                    }
+                }
+            }
+            let rows = items
+                .iter()
+                .map(|item| match item {
+                    PyJson::Object(_) => item.clone(),
+                    _ => PyJson::Object(Vec::new()),
+                })
+                .collect();
+            Ok((rows, columns))
+        }
         PyJson::Object(entries) => {
+            let columns: Vec<String> = entries.iter().map(|(key, _)| key.clone()).collect();
             if entries.is_empty() {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), columns));
             }
             let mut length: Option<usize> = None;
             for (_, value) in entries {
@@ -377,7 +400,7 @@ fn pandas_rows_from_json(
                     }
                 }
             }
-            Ok(rows.into_iter().map(PyJson::Object).collect())
+            Ok((rows.into_iter().map(PyJson::Object).collect(), columns))
         }
         _ => Err(ProviderError::new("ValueError")),
     }
@@ -461,8 +484,8 @@ impl HttpAkSource {
         let list = get_raw(data, "fastNewsList").ok_or_else(|| ProviderError::new("KeyError"))?;
         // `pd.DataFrame(fastNewsList)`: null/[]/{} -> empty -> required columns KeyError;
         // dict-of-lists -> rows; scalar -> ValueError.
-        let items = pandas_rows_from_json(list)?;
-        required_columns(&items, &["title", "summary", "showTime", "code"])?;
+        let (items, columns) = pandas_rows_from_json(list)?;
+        required_columns(&items, &columns, &["title", "summary", "showTime", "code"])?;
         let rows: Vec<Row> = items
             .iter()
             .map(|item| {
@@ -533,8 +556,12 @@ impl HttpAkSource {
         };
         let list =
             get_raw(result, "cmsArticleWebOld").ok_or_else(|| ProviderError::new("KeyError"))?;
-        let items = pandas_rows_from_json(list)?;
-        required_columns(&items, &["date", "mediaName", "code", "title", "content"])?;
+        let (items, columns) = pandas_rows_from_json(list)?;
+        required_columns(
+            &items,
+            &columns,
+            &["date", "mediaName", "code", "title", "content"],
+        )?;
         // `.str.replace` on a numeric/other non-string column raises AttributeError
         // ("Can only use .str accessor with string values!") when any row is non-string
         // and not null (null/NaN cells are preserved as NaN).
@@ -1016,15 +1043,23 @@ impl HttpAkSource {
             return Err(ProviderError::new("ValueError"));
         }
         let mut raw_items: Vec<crate::value::PyJson> = Vec::new();
+        let mut raw_columns: Vec<String> = Vec::new();
         for page in 1..=total_page {
             // AKShare's first request only reads TotalPage/currentYear; the loop then
             // requests every page (including page 1) again.
             let root = self.get_json(&build_url(page as usize), Vec::new())?;
             let root = obj_or_type_error(&root)?;
             let data = get_raw(root, "data").ok_or_else(|| ProviderError::new("KeyError"))?;
-            // `pd.DataFrame(data)`: null/[]/{} are empty pages; dict-of-lists adds rows;
-            // non-object list elements add all-null rows; scalar data -> ValueError.
-            raw_items.extend(pandas_rows_from_json(data)?);
+            // `pd.DataFrame(data)`: null/[]/{} are empty pages (no columns); dict-of-lists
+            // adds rows and keeps column names even when every list is empty; non-object
+            // list elements add all-null rows; scalar data -> ValueError.
+            let (rows, columns) = pandas_rows_from_json(data)?;
+            raw_items.extend(rows);
+            for column in columns {
+                if !raw_columns.contains(&column) {
+                    raw_columns.push(column);
+                }
+            }
         }
         let eps_this = format!("{current_year_text}-盈利预测-收益");
         let pe_this = format!("{current_year_text}-盈利预测-市盈率");
@@ -1032,8 +1067,9 @@ impl HttpAkSource {
         let pe_next = format!("{}-盈利预测-市盈率", python_str(&current_year_next));
         let eps_two = format!("{}-盈利预测-收益", python_str(&current_year_two));
         let pe_two = format!("{}-盈利预测-市盈率", python_str(&current_year_two));
-        if raw_items.is_empty() {
-            // `big_df["infoCode"]` on the empty frame -> KeyError.
+        if raw_items.is_empty() && raw_columns.is_empty() {
+            // `big_df["infoCode"]` on a frame with no columns -> KeyError. An empty
+            // dict-of-lists still has columns, so it proceeds to an empty successful frame.
             return Err(ProviderError::new("KeyError"));
         }
         let required = [
@@ -1053,7 +1089,7 @@ impl HttpAkSource {
             "publishDate",
             "infoCode",
         ];
-        required_columns(&raw_items, &required)?;
+        required_columns(&raw_items, &raw_columns, &required)?;
         for item in &raw_items {
             obj_or_type_error(item)?;
         }

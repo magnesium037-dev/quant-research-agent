@@ -2,8 +2,8 @@
 
 Build: `'E:\Users\Desktop\qa\量化agent-旧仓归档-20261208-005022\rust\app\target\debug\qagent.exe'`
 
-Passed: 81/81
+Passed: 89/89
 
-Fallback rate: 0.0% (0/81 cases answered by the original)
+Fallback rate: 0.0% (0/89 cases answered by the original)
 
 Every case matches.

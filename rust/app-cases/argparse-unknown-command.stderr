@@ -1,0 +1,4 @@
+usage: qagent [-h]
+              {ask,chat,allocation,plan,review,backtest,paper,episode,memory,runs,doctor}
+              ...
+qagent: error: argument command: invalid choice: 'nope' (choose from ask, chat, allocation, plan, review, backtest, paper, episode, memory, runs, doctor)

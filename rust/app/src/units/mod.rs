@@ -6,6 +6,7 @@
 //! [`dispatch`] before falling back to the original Python CLI; returning `None` keeps
 //! that fallback, and every unclaimed command or argument shape does so.
 
+mod argparse;
 mod ask;
 mod backtest;
 mod commands;
@@ -25,6 +26,12 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 use store::StoreError;
+
+/// Argparse usage-error/help-error prelude over the raw argv (runs before clap, which does not
+/// model argparse's usage text, unknown commands, `--` extras, or error precedence).
+pub fn dispatch_argparse(args: &[OsString]) -> Option<ExitCode> {
+    argparse::dispatch(args)
+}
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     let args: Vec<OsString> = matches

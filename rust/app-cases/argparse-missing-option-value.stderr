@@ -1,0 +1,3 @@
+usage: qagent ask [-h] [--file FILE] [--no-thinking] [--portfolio PORTFOLIO]
+                  question
+qagent ask: error: argument --file: expected one argument

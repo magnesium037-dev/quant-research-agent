@@ -97,6 +97,14 @@
     "chat-no-plain-help-exit",
     "chat-default-empty-help-exit",
     "chat-no-plain-ask",
-    "episode-run-stream-fixture"
+    "episode-run-stream-fixture",
+    "argparse-unknown-command",
+    "argparse-missing-required",
+    "argparse-invalid-choice",
+    "argparse-unknown-flag",
+    "argparse-missing-option-value",
+    "argparse-help-before-missing-value",
+    "argparse-invalid-nested-help",
+    "argparse-double-dash-help"
   ]
 }
