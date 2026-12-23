@@ -15,6 +15,42 @@ pub const MAX_STATE_BYTES: u64 = 50_000_000;
 const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_POLL: Duration = Duration::from_millis(20);
 
+/// Python `repr(str)` for a filesystem path (what `OSError.__str__` prints for `filename`).
+fn py_str_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::new();
+    out.push(quote);
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if ch == quote => {
+                out.push('\\');
+                out.push(ch);
+            }
+            ch if ch.is_control() => {
+                let code = ch as u32;
+                if code <= 0xff {
+                    out.push_str(&format!("\\x{code:02x}"));
+                } else if code <= 0xffff {
+                    out.push_str(&format!("\\u{code:04x}"));
+                } else {
+                    out.push_str(&format!("\\U{code:08x}"));
+                }
+            }
+            ch => out.push(ch),
+        }
+    }
+    out.push(quote);
+    out
+}
+
 pub fn io_error(error: io::Error, path: Option<&Path>) -> PaperError {
     let class = match error.kind() {
         io::ErrorKind::NotFound => "FileNotFoundError",
@@ -22,9 +58,29 @@ pub fn io_error(error: io::Error, path: Option<&Path>) -> PaperError {
         io::ErrorKind::AlreadyExists => "FileExistsError",
         _ => "OSError",
     };
-    let message = match path {
-        Some(path) => format!("{}: '{}'", error, path.display()),
-        None => error.to_string(),
+    // Python renders these as `[Errno N] strerror: '<path repr>'` (Windows winerror 2/3 both
+    // map to errno 2), independent of the host's localized OS message.
+    let message = match (error.kind(), path) {
+        (io::ErrorKind::NotFound, Some(path)) => {
+            format!(
+                "[Errno 2] No such file or directory: {}",
+                py_str_repr(&path.to_string_lossy())
+            )
+        }
+        (io::ErrorKind::PermissionDenied, Some(path)) => {
+            format!(
+                "[Errno 13] Permission denied: {}",
+                py_str_repr(&path.to_string_lossy())
+            )
+        }
+        (io::ErrorKind::AlreadyExists, Some(path)) => {
+            format!(
+                "[Errno 17] File exists: {}",
+                py_str_repr(&path.to_string_lossy())
+            )
+        }
+        (_, Some(path)) => format!("{}: '{}'", error, path.display()),
+        (_, None) => error.to_string(),
     };
     PaperError::new(class, message)
 }
@@ -472,4 +528,46 @@ pub fn list_state_files(home: &Path) -> PaperResult<Vec<PathBuf>> {
     }
     paths.sort();
     Ok(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn io_errors_use_python_oserror_text() {
+        let path = Path::new("missing.lock");
+        let cases = [
+            (
+                io::ErrorKind::NotFound,
+                "FileNotFoundError",
+                "[Errno 2] No such file or directory: 'missing.lock'",
+            ),
+            (
+                io::ErrorKind::PermissionDenied,
+                "PermissionError",
+                "[Errno 13] Permission denied: 'missing.lock'",
+            ),
+            (
+                io::ErrorKind::AlreadyExists,
+                "FileExistsError",
+                "[Errno 17] File exists: 'missing.lock'",
+            ),
+        ];
+        for (kind, class, message) in cases {
+            let error = io_error(io::Error::from(kind), Some(path));
+            assert_eq!(error.class_name(), class);
+            assert_eq!(error.message(), message);
+        }
+        // Windows paths are printed with Python's backslash escaping; a path holding a
+        // single quote switches the repr to double quotes.
+        let quoted = io_error(
+            io::Error::from(io::ErrorKind::NotFound),
+            Some(Path::new(r"C:\tmp\a'b.lock")),
+        );
+        assert_eq!(
+            quoted.message(),
+            r#"[Errno 2] No such file or directory: "C:\\tmp\\a'b.lock""#
+        );
+    }
 }

@@ -80,11 +80,11 @@ fn validate(words: &[&str]) -> Option<()> {
 fn validate_run(rest: &[&str]) -> Option<()> {
     if let Some(marker) = rest.iter().position(|word| *word == "--") {
         // `[options] -- ID` or `[options] ID --`: the marker is absorbed by the positional
-        // match; any other placement leaves it (or following tokens) as argparse extras.
+        // match. After the marker any single token is the literal ID (even option-like
+        // spelling, which argparse only sees as a positional); the ID before a trailing
+        // marker must be positional. Any other placement leaves the marker (or following
+        // tokens) as argparse extras.
         if marker + 2 == rest.len() {
-            if !is_positional(rest[marker + 1]) {
-                return None;
-            }
             scan_run_options(&rest[..marker])?;
             return Some(());
         }
@@ -132,10 +132,26 @@ fn scan_run_options(tokens: &[&str]) -> Option<()> {
 
 fn parse_run_request(args: &[String]) -> Option<(String, i64)> {
     let rest = args.get(1..)?;
+    // Resolve the ID from the raw tokens: `normalize_numeric_args` strips `--` markers, and a
+    // literal ID after `--` may itself look like `--steps=1` or `--`, so it must be read
+    // before that stripping (or it would be mistaken for an option / dropped).
+    let marker = rest.iter().position(|word| word == "--");
     let mut id: Option<String> = None;
     let mut steps: Option<i64> = None;
+    let mut option_end = rest.len();
+    if let Some(index) = marker {
+        if index + 2 == rest.len() {
+            id = Some(rest[index + 1].clone());
+            option_end = index;
+        } else if index + 1 == rest.len() {
+            id = Some(rest.get(index.checked_sub(1)?)?.clone());
+            option_end = index - 1;
+        } else {
+            return None;
+        }
+    }
     let mut index = 0usize;
-    while index < rest.len() {
+    while index < option_end {
         let word = rest[index].as_str();
         if word == "--steps" || word.starts_with("--steps=") {
             let raw = if let Some(value) = word.strip_prefix("--steps=") {
@@ -147,9 +163,12 @@ fn parse_run_request(args: &[String]) -> Option<(String, i64)> {
                 value
             };
             steps = Some(int_value(raw)?);
-        } else {
+        } else if marker.is_none() && id.is_none() {
+            // No marker: a single positional ID may sit before, between or after the options.
             id = Some(rest[index].clone());
             index += 1;
+        } else {
+            return None;
         }
     }
     Some((id?, steps.unwrap_or(1)))
@@ -410,12 +429,10 @@ fn validate_create(rest: &[&str]) -> Option<()> {
 fn validate_step(rest: &[&str]) -> Option<()> {
     if let Some(marker) = rest.iter().position(|word| *word == "--") {
         // A marker after the required options (before the ID) or a trailing marker directly
-        // after the ID is absorbed by the positional match. A marker after the ID followed by
+        // after the ID is absorbed by the positional match; the token after the marker is the
+        // literal ID whatever it looks like. A marker after the ID followed by
         // `--action`/`--summary` (or a marker with trailing tokens) is an argparse extra.
         if marker + 2 == rest.len() {
-            if !is_positional(rest[marker + 1]) {
-                return None;
-            }
             let (action, summary) = scan_step_options(&rest[..marker])?;
             return (action && summary).then_some(());
         }
@@ -590,13 +607,18 @@ pub fn run(home: &Path, args: &[String]) -> ExitCode {
         }
         return fail_paper(&PaperError::value("Invalid paper session ID"));
     }
+    // `paper run` reads its literal ID/options from the raw tokens before the `--` markers are
+    // stripped for `qagent_paper::cli`.
+    let run_request = (args.first().map(String::as_str) == Some("run"))
+        .then(|| parse_run_request(args))
+        .flatten();
     let args = &normalize_numeric_args(args);
     let fixture = match fixture::load_from_env() {
         Ok(fixture) => fixture,
         Err(error) => return fail(&error),
     };
     if args.first().map(String::as_str) == Some("run") {
-        let Some((id, steps)) = parse_run_request(args) else {
+        let Some((id, steps)) = run_request else {
             return fail(&StoreError::value("无效的 paper run 参数"));
         };
         let store = match fixture::open_store(home, fixture.as_ref()) {
@@ -1112,5 +1134,134 @@ mod tests {
         assert_eq!(int_value("1.5"), None);
         assert_eq!(int_value(""), None);
         assert_eq!(int_value("²"), None);
+    }
+
+    #[test]
+    fn claims_option_like_literals_after_trailing_double_dash() {
+        // After `--` argparse sees every single token as the positional ID (the `-*A-*`
+        // pattern strips the marker and passes the next token through), including option-like
+        // spelling. The runtime reports `Invalid paper session ID` for those.
+        for ok in [
+            &["run", "--", "--help"][..],
+            &["run", "--", "-h"],
+            &["run", "--steps", "1", "--", "--help"],
+            &["run", "--steps", "1", "--", "-h"],
+            &["run", "--", "--action"],
+            &["run", "--", "--steps"],
+            &["run", "--", "--steps=1"],
+            &["run", "--", "--"],
+            &["run", "--", "-5"],
+            &["step", "--action", "hold", "--summary", "x", "--", "--help"],
+            &["step", "--action", "hold", "--summary", "x", "--", "-h"],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "--action",
+            ],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "--summary",
+            ],
+            &["step", "--action", "hold", "--summary", "x", "--", "--"],
+            &["step", "--action", "hold", "--summary", "x", "--", "-5"],
+            &["status", "--", "--help"],
+            &["status", "--", "-h"],
+            &["status", "--", "--"],
+            &["export", "--", "--help"],
+            &["export", "--", "--limit"],
+            &["export", "--limit", "1", "--", "--help"],
+            &["export", "--limit=1", "--", "--help"],
+        ] {
+            assert!(claimed(ok), "{ok:?}");
+        }
+        // A token after the marker in addition to the ID, or a second marker after the ID,
+        // is an argparse extra (owned by the prelude), not a claimed runtime shape.
+        for bad in [
+            &["run", "--", "--help", "--"][..],
+            &["run", "--", "--help", "extra"],
+            &["run", "--", "--steps", "1"],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "--help",
+                "--",
+            ],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "--help",
+                "extra",
+            ],
+            &["export", "--", "--help", "--"],
+            &["export", "--", "--help", "extra"],
+        ] {
+            assert!(!claimed(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn run_requests_read_literal_ids_before_marker_normalization() {
+        fn request(items: &[&str]) -> Option<(String, i64)> {
+            let args: Vec<String> = items.iter().map(|item| (*item).to_string()).collect();
+            parse_run_request(&args)
+        }
+        // Literal IDs that would collide with option parsing or marker stripping.
+        assert_eq!(
+            request(&["run", "--", "--help"]),
+            Some(("--help".into(), 1))
+        );
+        assert_eq!(request(&["run", "--", "--"]), Some(("--".into(), 1)));
+        assert_eq!(
+            request(&["run", "--", "--steps=1"]),
+            Some(("--steps=1".into(), 1))
+        );
+        assert_eq!(
+            request(&["run", "--", "--steps"]),
+            Some(("--steps".into(), 1))
+        );
+        assert_eq!(
+            request(&["run", "--steps", "2", "--", "--help"]),
+            Some(("--help".into(), 2))
+        );
+        assert_eq!(
+            request(&["run", "--steps=2", "--", "--steps=3"]),
+            Some(("--steps=3".into(), 2))
+        );
+        // Normal shapes without markers, with options before/after the ID.
+        assert_eq!(request(&["run", "id"]), Some(("id".into(), 1)));
+        assert_eq!(
+            request(&["run", "--steps", "1", "id"]),
+            Some(("id".into(), 1))
+        );
+        assert_eq!(
+            request(&["run", "id", "--steps", "3"]),
+            Some(("id".into(), 3))
+        );
+        assert_eq!(request(&["run", "--", "id"]), Some(("id".into(), 1)));
+        assert_eq!(request(&["run", "id", "--"]), Some(("id".into(), 1)));
+        assert_eq!(
+            request(&["run", "--steps", "1", "id", "--"]),
+            Some(("id".into(), 1))
+        );
+        // Shapes the prelude owns as extras never parse into a request.
+        assert_eq!(request(&["run", "--", "--help", "--"]), None);
+        assert_eq!(request(&["run", "--", "--help", "extra"]), None);
     }
 }

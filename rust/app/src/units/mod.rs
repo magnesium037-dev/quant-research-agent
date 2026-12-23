@@ -40,22 +40,41 @@ pub fn argparse_rewrite(args: &[OsString]) -> Option<Vec<OsString>> {
 }
 
 /// Raw-argv dispatch for `--` forms (and anything clap would rewrite): resolves the top-level
-/// command (optionally after a leading `--`) and hands the remaining tokens to the same
-/// command parsers as [`dispatch`]. Parsers treat `--` as argparse's end-of-options marker.
+/// command and hands the remaining tokens to the same command parsers as [`dispatch`].
+/// Argparse's subparser positional consumes a `--` directly before the command or before a
+/// nested action (`-- paper status ID`, `paper -- export ...`), so those markers are stripped
+/// here; markers inside an action's arguments stay for the parsers (argparse's end-of-options
+/// / positional-absorption rules).
 pub fn dispatch_raw(args: &[OsString]) -> Option<ExitCode> {
-    const TOP: [&str; 11] = [
-        "allocation",
-        "ask",
-        "backtest",
-        "chat",
-        "doctor",
-        "episode",
-        "memory",
-        "paper",
-        "plan",
-        "review",
-        "runs",
-    ];
+    // Canonicalize unambiguous long-option abbreviations the same way the clap path does
+    // (`paper -- export --lim 1 ID` → `--limit`), then drop the markers argparse consumed.
+    let rewritten = argparse::rewrite(args);
+    let (command, rest) = strip_consumed_markers(rewritten.as_deref().unwrap_or(args))?;
+    dispatch_words(command, rest)
+}
+
+const TOP: [&str; 11] = [
+    "allocation",
+    "ask",
+    "backtest",
+    "chat",
+    "doctor",
+    "episode",
+    "memory",
+    "paper",
+    "plan",
+    "review",
+    "runs",
+];
+
+/// Commands whose parser has a nested subcommand action (`paper`, `episode`, `memory`, `runs`).
+const NESTED: [&str; 4] = ["episode", "memory", "paper", "runs"];
+
+/// Splits raw argv into the top-level command and the tokens its command parser receives:
+/// a leading `--` before the command and a `--` directly before a valid nested action are
+/// consumed by argparse's subparser positional and dropped. `None` means "not a claimed
+/// top-level command" and keeps the Python fallback.
+fn strip_consumed_markers(args: &[OsString]) -> Option<(&str, &[OsString])> {
     let args = if args.first().is_some_and(|arg| arg == "--") {
         &args[1..]
     } else {
@@ -66,7 +85,14 @@ pub fn dispatch_raw(args: &[OsString]) -> Option<ExitCode> {
     if !TOP.contains(&command) {
         return None;
     }
-    dispatch_words(command, rest)
+    let nested_marker = NESTED.contains(&command)
+        && rest.first().is_some_and(|arg| arg == "--")
+        && rest
+            .get(1)
+            .and_then(|arg| arg.to_str())
+            .is_some_and(|action| argparse::nested_action(command, action));
+    let rest = if nested_marker { &rest[1..] } else { rest };
+    Some((command, rest))
 }
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
@@ -155,4 +181,97 @@ fn fail(error: &StoreError) -> ExitCode {
 fn fail_with(error: &StoreError, keys: &[String]) -> ExitCode {
     output::write_stderr(&commands::format_error(error, keys));
     ExitCode::from(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw(items: &[&str]) -> Option<(String, Vec<String>)> {
+        let args: Vec<OsString> = items.iter().map(OsString::from).collect();
+        strip_consumed_markers(&args).map(|(command, rest)| {
+            (
+                command.to_string(),
+                rest.iter()
+                    .map(|arg| arg.to_string_lossy().into_owned())
+                    .collect(),
+            )
+        })
+    }
+
+    fn words(items: &[&str]) -> (String, Vec<String>) {
+        (
+            items[0].to_string(),
+            items[1..].iter().map(|item| (*item).to_string()).collect(),
+        )
+    }
+
+    #[test]
+    fn consumed_markers_are_stripped_before_dispatch() {
+        // A `--` before the command or before a valid nested action is consumed by argparse's
+        // subparser positional; action-level `--` markers stay for the command parsers.
+        for (input, expected) in [
+            (
+                &["paper", "--", "export", "--limit", "1", "id"][..],
+                &["paper", "export", "--limit", "1", "id"][..],
+            ),
+            (&["--", "paper", "status", "id"], &["paper", "status", "id"]),
+            (
+                &["--", "paper", "--", "export", "--limit", "1", "id"],
+                &["paper", "export", "--limit", "1", "id"],
+            ),
+            (
+                &["episode", "--", "run", "id", "--steps", "1"],
+                &["episode", "run", "id", "--steps", "1"],
+            ),
+            (&["memory", "--", "list"], &["memory", "list"]),
+            (&["runs", "--", "show", "abc"], &["runs", "show", "abc"]),
+            (
+                &["paper", "status", "--", "--help"],
+                &["paper", "status", "--", "--help"],
+            ),
+            (
+                &["paper", "run", "--steps", "1", "--", "--help"],
+                &["paper", "run", "--steps", "1", "--", "--help"],
+            ),
+            (&["--", "allocation"], &["allocation"]),
+            (&["--", "ask", "--", "--help"], &["ask", "--", "--help"]),
+        ] {
+            assert_eq!(raw(input), Some(words(expected)), "{input:?}");
+        }
+        // Only a *valid* nested action lets the marker be stripped; everything else is left
+        // for the prelude (which owns invalid choices) or the Python fallback.
+        assert_eq!(
+            raw(&["paper", "--", "--help"]),
+            Some((
+                "paper".to_string(),
+                vec!["--".to_string(), "--help".to_string()]
+            ))
+        );
+        assert_eq!(
+            raw(&["paper", "--", "nope"]),
+            Some((
+                "paper".to_string(),
+                vec!["--".to_string(), "nope".to_string()]
+            ))
+        );
+        assert_eq!(raw(&["nope", "x"]), None);
+        assert_eq!(raw(&["--", "nope"]), None);
+        assert_eq!(raw(&[]), None);
+    }
+
+    #[test]
+    fn raw_dispatch_canonicalizes_option_abbreviations() {
+        // The raw path rewrites unambiguous long-option abbreviations before stripping the
+        // consumed markers, mirroring `argparse_rewrite` on the clap path.
+        let args: Vec<OsString> = ["paper", "--", "export", "--lim", "1", "id"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        let rewritten = argparse::rewrite(&args).expect("abbreviation is unambiguous");
+        let (command, rest) = strip_consumed_markers(&rewritten).expect("paper is a command");
+        let rest: Vec<&str> = rest.iter().map(|arg| arg.to_str().unwrap()).collect();
+        assert_eq!(command, "paper");
+        assert_eq!(rest, ["export", "--limit", "1", "id"]);
+    }
 }

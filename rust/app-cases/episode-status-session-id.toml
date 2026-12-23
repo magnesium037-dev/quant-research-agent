@@ -1,0 +1,6 @@
+bin.name = "qagent"
+args = ["episode", "--", "status", "e2000000000000000000000000000002"]
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "rust/qa-seed"
+status.code = 1
+fs.sandbox = true

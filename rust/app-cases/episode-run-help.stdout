@@ -1,0 +1,13 @@
+usage: qagent episode run [-h] [--steps STEPS] [--stream]
+                          [--continue-after-partial]
+                          id
+
+positional arguments:
+  id
+
+options:
+  -h, --help            show this help message and exit
+  --steps STEPS
+  --stream              使用现有流式工具接口
+  --continue-after-partial
+                        保留缺口并继续下一时点，已执行日不重做

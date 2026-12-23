@@ -20,6 +20,11 @@
 //! * extra positionals and unknown options (`unrecognized arguments: ...`, reported with the
 //!   root parser's usage like argparse), including `--` markers that argparse reports as extras
 //!   for parsers without positionals;
+//! * `--` directly before a subcommand name (`paper -- export ...`, `-- paper status --help`):
+//!   argparse's subparser positional `(-*A[-AO]*)` consumes and strips that marker before the
+//!   child parser runs, so the child starts with fresh option parsing (`--limit`, `--help`
+//!   after it are options again); a `--` before an invalid subcommand is reported as that
+//!   invalid choice at the parent (`paper -- --help`);
 //! * `--` before help/invalid nested actions/missing values: argparse's error wins
 //!   (`paper nope --help`, `ask --file --help`, `paper create -- --help`, `paper -- --help`,
 //!   `allocation -- --help`), while help that argparse would actually print stays with the
@@ -73,6 +78,20 @@ const CATEGORIES: &[&str] = &[
 ];
 const LOOKBACKS: &[i64] = &[20, 60, 120];
 const TOP_KS: &[i64] = &[1, 2];
+
+/// Whether `word` is a valid nested action for a subcommand-parent command. Used by the raw
+/// dispatch path to strip exactly the parent-level `--` markers argparse consumed before an
+/// action parser (an invalid choice is the prelude's error, never stripped).
+pub fn nested_action(command: &str, word: &str) -> bool {
+    let choices = match command {
+        "paper" => PAPER_ACTIONS,
+        "episode" => EPISODE_ACTIONS,
+        "memory" => MEMORY_ACTIONS,
+        "runs" => RUNS_ACTIONS,
+        _ => return false,
+    };
+    choices.contains(&word)
+}
 
 #[derive(Clone, Copy)]
 enum Val {
@@ -1250,6 +1269,51 @@ fn simulate(words: &[&str]) -> Outcome {
     while index < words.len() {
         let word = words[index];
         if !end_of_options && word == "--" {
+            // A subparser parent matches `(-*A[-AO]*)` and, when that match starts with `--`,
+            // removes the marker before handing the rest to the selected child parser
+            // (`_get_values`/`_SubParsersAction`): the next token is the subcommand choice and
+            // the child parses its remaining tokens from a clean end-of-options state. A
+            // trailing `--` alone does not satisfy `-*A`; it stays an extra and the parent's
+            // missing-action error wins.
+            if let Some(slot) = spec
+                .items
+                .iter()
+                .position(|item| matches!(item, Item::Sub { .. }))
+                && !filled[slot]
+                && !last_positional
+            {
+                let Item::Sub { dest, choices } = &spec.items[slot] else {
+                    return Outcome::Unmodeled;
+                };
+                let Some(next) = words.get(index + 1).copied() else {
+                    extras.push("--".to_string());
+                    end_of_options = true;
+                    index += 1;
+                    continue;
+                };
+                let Some(choice) = choices.iter().find(|choice| **choice == next) else {
+                    return Outcome::Error {
+                        path,
+                        message: format!(
+                            "argument {dest}: invalid choice: {} (choose from {})",
+                            quote(next),
+                            choices.join(", ")
+                        ),
+                    };
+                };
+                filled[slot] = true;
+                path.push(choice);
+                let Some(child) = spec_for(&path) else {
+                    return Outcome::Unmodeled;
+                };
+                spec = child;
+                filled = vec![false; spec.items.len()];
+                // The marker was consumed by the parent; the child parses its own tokens.
+                end_of_options = false;
+                last_positional = false;
+                index += 2;
+                continue;
+            }
             let absorbs = has_positionals(spec)
                 && (last_positional
                     || (index + 1 < words.len() && next_positional(spec, &filled).is_some()));
@@ -2500,6 +2564,236 @@ mod tests {
                 "--"
             ]),
             (vec![], "unrecognized arguments: --".to_string())
+        );
+    }
+
+    #[test]
+    fn double_dash_before_subcommand_is_consumed_and_child_parses_fresh() {
+        // Argparse's subparser match `(-*A[-AO]*)` consumes a `--` directly before the
+        // subcommand name and strips it before the child parses: options after it are normal
+        // options again (`paper -- export --limit 1 ID`, `paper -- status --help`).
+        for ok in [
+            &["paper", "--", "export", "--limit", "1", "id"][..],
+            &["paper", "--", "export", "--limit", "1", "--", "id"],
+            &["paper", "--", "run", "--steps", "1", "id"],
+            &["paper", "--", "run", "--", "--help"],
+            &["paper", "--", "run", "--", "--"],
+            &[
+                "paper",
+                "--",
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "id",
+            ],
+            &[
+                "paper",
+                "--",
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "--help",
+            ],
+            &["paper", "--", "status", "id"],
+            &["paper", "--", "status", "--", "--help"],
+            &["paper", "--", "list"],
+            &["paper", "--", "create", "--start", "x", "--end", "y"],
+            &["episode", "--", "status", "id"],
+            &["episode", "--", "run", "id", "--steps", "1"],
+            &["episode", "--", "run", "--", "--help"],
+            &["episode", "--", "export", "--", "--help"],
+            &["memory", "--", "list"],
+            &["memory", "--", "pending"],
+            &["memory", "--", "state", "id"],
+            &["memory", "--", "add", "--", "--category"],
+            &["runs", "--", "list"],
+            &["runs", "--", "show", "abc"],
+            &["--", "paper", "status", "id"],
+            &["--", "paper", "--", "export", "--limit", "1", "id"],
+            &["--", "paper", "status", "--", "--help"],
+            &["--", "allocation"],
+        ] {
+            assert!(matches!(outcome(ok), Outcome::Completed { .. }), "{ok:?}");
+        }
+        // Help after a consumed marker belongs to the selected child parser.
+        for (words, expected) in [
+            (
+                &["paper", "--", "status", "--help"][..],
+                vec!["paper", "status"],
+            ),
+            (
+                &["paper", "--", "export", "--help"],
+                vec!["paper", "export"],
+            ),
+            (&["paper", "--", "run", "--help"], vec!["paper", "run"]),
+            (&["paper", "--", "step", "--help"], vec!["paper", "step"]),
+            (
+                &["paper", "--", "create", "--help"],
+                vec!["paper", "create"],
+            ),
+            (&["paper", "--", "list", "--help"], vec!["paper", "list"]),
+            (&["--", "paper", "--help"], vec!["paper"]),
+            (
+                &["--", "paper", "status", "--help"],
+                vec!["paper", "status"],
+            ),
+            (
+                &[
+                    "paper", "--", "create", "--start", "x", "--end", "y", "--help",
+                ],
+                vec!["paper", "create"],
+            ),
+            (&["episode", "--", "run", "--help"], vec!["episode", "run"]),
+            (
+                &["episode", "--", "status", "--help"],
+                vec!["episode", "status"],
+            ),
+            (
+                &["episode", "--", "create", "--help"],
+                vec!["episode", "create"],
+            ),
+            (&["memory", "--", "list", "--help"], vec!["memory", "list"]),
+            (&["runs", "--", "list", "--help"], vec!["runs", "list"]),
+            (&["runs", "--", "show", "--help"], vec!["runs", "show"]),
+            (
+                &["paper", "--bad", "--", "status", "--help"],
+                vec!["paper", "status"],
+            ),
+        ] {
+            match outcome(words) {
+                Outcome::Help { path } => assert_eq!(path, expected, "{words:?}"),
+                _ => panic!("expected help for {words:?}"),
+            }
+        }
+        // A `--` before an invalid subcommand is that invalid choice at the parent parser,
+        // never a help request, an extra, or a fallback.
+        for (words, path, message) in [
+            (
+                &["paper", "--", "--help"][..],
+                vec!["paper"],
+                "argument action: invalid choice: '--help' (choose from create, list, status, step, run, export)",
+            ),
+            (
+                &["paper", "--", "--"],
+                vec!["paper"],
+                "argument action: invalid choice: '--' (choose from create, list, status, step, run, export)",
+            ),
+            (
+                &["paper", "--", "--bad"],
+                vec!["paper"],
+                "argument action: invalid choice: '--bad' (choose from create, list, status, step, run, export)",
+            ),
+            (
+                &["paper", "--bad", "--", "nope"],
+                vec!["paper"],
+                "argument action: invalid choice: 'nope' (choose from create, list, status, step, run, export)",
+            ),
+            (
+                &["episode", "--", "list"],
+                vec!["episode"],
+                "argument action: invalid choice: 'list' (choose from create, status, export, assess, run)",
+            ),
+            (
+                &["episode", "--", "--help"],
+                vec!["episode"],
+                "argument action: invalid choice: '--help' (choose from create, status, export, assess, run)",
+            ),
+            (
+                &["memory", "--", "--help"],
+                vec!["memory"],
+                "argument action: invalid choice: '--help' (choose from add, edit, delete, approve, reject, state, export, list, pending)",
+            ),
+            (
+                &["runs", "--", "--help"],
+                vec!["runs"],
+                "argument action: invalid choice: '--help' (choose from list, show)",
+            ),
+            (
+                &["--", "nope"],
+                vec![],
+                "argument command: invalid choice: 'nope' (choose from ask, chat, allocation, plan, review, backtest, paper, episode, memory, runs, doctor)",
+            ),
+            (
+                &["--", "--help"],
+                vec![],
+                "argument command: invalid choice: '--help' (choose from ask, chat, allocation, plan, review, backtest, paper, episode, memory, runs, doctor)",
+            ),
+            (
+                &["--", "--", "paper"],
+                vec![],
+                "argument command: invalid choice: '--' (choose from ask, chat, allocation, plan, review, backtest, paper, episode, memory, runs, doctor)",
+            ),
+        ] {
+            assert_eq!(error(words), (path, message.to_string()), "{words:?}");
+        }
+        // A trailing `--` with no subcommand is an extra; the missing-action error wins.
+        for (words, path) in [
+            (&["paper", "--"][..], vec!["paper"]),
+            (&["episode", "--"], vec!["episode"]),
+            (&["memory", "--"], vec!["memory"]),
+            (&["runs", "--"], vec!["runs"]),
+        ] {
+            assert_eq!(
+                error(words),
+                (
+                    path,
+                    "the following arguments are required: action".to_string()
+                ),
+                "{words:?}"
+            );
+        }
+        assert_eq!(
+            error(&["--"]),
+            (
+                vec![],
+                "the following arguments are required: command".to_string()
+            )
+        );
+        // Unknown parent options stay extras; they are reported at the root after the child
+        // parses unless the child/choice reports its own error first.
+        assert_eq!(
+            error(&["paper", "--bad", "--", "export", "--limit", "1", "id"]),
+            (vec![], "unrecognized arguments: --bad".to_string())
+        );
+        assert!(matches!(
+            outcome(&["paper", "--bad", "--", "export", "--help"]),
+            Outcome::Help { path } if path == ["paper", "export"]
+        ));
+        assert_eq!(
+            error(&["--", "paper", "--bad"]),
+            (
+                vec!["paper"],
+                "the following arguments are required: action".to_string()
+            )
+        );
+        // The marker is consumed at the parent even when the action's own positional
+        // validation fails (missing required ID / option value).
+        assert_eq!(
+            error(&["paper", "--", "status", "--"]),
+            (
+                vec!["paper", "status"],
+                "the following arguments are required: id".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["paper", "--", "export", "--limit", "--", "--help"]),
+            (
+                vec!["paper", "export"],
+                "argument --limit: expected one argument".to_string()
+            )
+        );
+        assert_eq!(
+            error(&["paper", "--", "run", "--", "--steps", "1"]),
+            (vec![], "unrecognized arguments: 1".to_string())
+        );
+        assert_eq!(
+            error(&["paper", "--", "list", "--", "--help"]),
+            (vec![], "unrecognized arguments: -- --help".to_string())
         );
     }
 }

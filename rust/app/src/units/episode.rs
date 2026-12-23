@@ -224,11 +224,10 @@ fn parse_run(words: &[&str]) -> Option<RunArgs> {
         // argparse's positional pattern `(-*A-*)` only absorbs a `--` marker directly before
         // the ID (`options -- ID`) or directly after it (`options ID --`). A marker after
         // options that follow the ID is reported as an extra, so leave those shapes to Python.
+        // After the marker any single token is the literal ID (argparse sees it as positional);
+        // the ID before a trailing marker must itself be positional.
         if marker + 2 == words.len() {
             let id = words[marker + 1];
-            if !is_positional(id) {
-                return None;
-            }
             parse_run_options(&words[..marker], &mut state, false)?;
             state.id = Some(id.to_string());
         } else if marker + 1 == words.len() {
@@ -817,6 +816,35 @@ mod tests {
         );
         assert_eq!(
             parse("episode", &words(&["run", "--", "id", "--steps", "1"])),
+            None
+        );
+        // After `--` any single token is the literal ID (option-like spelling included);
+        // the runtime reports `Invalid episode ID` for those.
+        for (items, id) in [
+            (&["run", "--", "--help"][..], "--help"),
+            (&["run", "--", "-h"], "-h"),
+            (&["run", "--", "--steps"], "--steps"),
+            (&["run", "--", "--"], "--"),
+            (&["run", "--steps", "1", "--", "--help"], "--help"),
+            (&["status", "--", "--"], "--"),
+        ] {
+            match parse("episode", &words(items)) {
+                Some(Request::Run(args)) => assert_eq!(args.id, id, "{items:?}"),
+                Some(Request::Status(found)) => assert_eq!(found, id, "{items:?}"),
+                other => panic!("expected claimed literal-ID request for {items:?}, got {other:?}"),
+            }
+        }
+        // A second marker or token after the literal ID is an argparse extra for the prelude.
+        assert_eq!(
+            parse("episode", &words(&["run", "--", "--help", "--"])),
+            None
+        );
+        assert_eq!(
+            parse("episode", &words(&["run", "--", "--help", "extra"])),
+            None
+        );
+        assert_eq!(
+            parse("episode", &words(&["run", "--", "--steps", "1"])),
             None
         );
     }

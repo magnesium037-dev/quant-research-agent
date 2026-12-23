@@ -1,0 +1,11 @@
+usage: qagent paper [-h] {create,list,status,step,run,export} ...
+
+positional arguments:
+  {create,list,status,step,run,export}
+    create              从现有数据源建立历史回放账户（请求网络）
+    step                手动推进一次虚拟交易日
+    run                 由现有受限 Agent 逐日操作虚拟盘（请求模型）
+    export              导出已产生的记录，不含未来数据
+
+options:
+  -h, --help            show this help message and exit
