@@ -2114,3 +2114,67 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 - 最终 `OBLIGATIONS-RESIDUAL-DRAFT.md`：**144 = A1（1）+ B116 + C27**（144/144 id 全列；历史 190→174→159→152→148→146→144；第 14 批关闭记录 + Too many redirects 复核；第 15 批无低成本结论；地板 143/116–143；17 条 waive 命令）。
 - 第 15 批/收尾：无低成本可达项；建议就 B116 批量 waive、C27 逐组决策（C10 远端 fetch seam 9、C9 paper_data wrapper 6、C8 Rust fixture 1、C1 overflow 6、C2 import 2、C3 无调用者 2、C5 env 1）、A1 实验预算 1 条转 C/waive 或保留延后；env waiver →143。
 - 风险：268 cases 的 Python 全量 replay 进行中、Rust 待跑；chat 2 条依赖 `.stdin` 与 qa-seed 无匹配（stdin `/open`、`/approve`）；Too many redirects 死代码判定依赖 `for hop in range(4)` 与 :67 分支（若未来改 hop 数/redirect 处理需复核）；C8/C9/C10 需 fixture/wrapper/fetch seam 或 waive；worker/allocation/import2/env 边界影响 145/146/142/143；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。
+## 23. 第十五批绑定扩展与最终闭环（2026-12-23；270-case 快照；新增 2 error；0 export / 0 强化；A 归零、C8 关闭）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 286 → **288 条**（+2 error，proposed，仍未激活）；真实仓库无 active bindings/decisions，未 waive/attest、未改源码/case、未在真实仓库 `--evidence --write`（lead 已刷新真实证据 270/744；270 副本基线 392/398；Rust 改动为工作树未提交：`fixture.rs`、`qagent-data/src/client.rs`、`data_test.rs`，未触碰）。本批 2 条为“证据不足”项真正闭环：**A1 `run_research 实验预算耗尽`**（低成本 case 关闭，复核更正）与 **C8 `paper.create_session Invalid paper session parameters`**（Rust fixture/data TypeError 对齐后关闭）。**A1/A2/A3 全部归零**；残余 **142 = A0 + B116 + C26**。
+
+### 23.1 2 个新 case 逐条归属
+| # | 新 case | 输出/证据 | obligation | 处理 |
+|---:|---|---|---|---|
+| 1 | `ask-experiment-budget` | exit1 partial；stderr 空；stdout failure bullets `- run_backtest: 实验预算耗尽`、`- 工具或实验预算达到上限。`（另有 `- 未完成最终模型回答…`、`- 模型未返回规定报告结构…`）与 12 个 `arguments.start: expected YYYY-MM-DD`；effects `events` 13（call-0..call-11 `arguments.start` 错；call-12 result.error=`实验预算耗尽`）、TABLE experiments 空（0 条实验落库）、runs 1 行 partial；单条 assistant 消息 13 个 `run_backtest` | `run_research:raise ValueError("实验预算耗尽")`（agent.py:881-884；`if name=='run_backtest': experiments_used+=1; if experiments_used > MAX_EXPERIMENTS: raise`，先于 16000 参数检查/json/白名单/dispatcher 与参数校验；:951-952 `experiments_used>=MAX_EXPERIMENTS` 追加 `工具或实验预算达到上限。` 并 break） | **新增 error**（A1 关闭；**复核更正：低成本**，单条消息 13 个 run_backtest 即可，不再是高成本/延后项） |
+| 2 | `paper-create-invalid-calendar-params` | exit1；stderr `错误: Invalid paper session parameters`；stdout 空；effects runs 1 行 failed（error=`ValueError`，run-paper-create-invalid-calendar-params）；fixture `calendar:[{"x":1}]`（非字符串 JSON 值） | `paper.create_session:raise ValueError("Invalid paper session parameters") from None`（paper.py:208-209；`except (TypeError, OverflowError)`） | **新增 error**（C8 关闭；Python `pd.to_datetime` TypeError；Rust：fixture calendar 允许非字符串 JSON 直通 + qagent-data client 按 pandas 抛 `<class 'dict'> is not convertible to datetime, at position 0`（全 bool 列 `dtype bool cannot be converted...`）+ paper provider 映射对齐） |
+
+**合计**：2 个新 id = 2 error；0 export/0 强化。
+
+### 23.2 新增 2 条（reason 详见 TOML §23）
+
+- **1.** `error:src/qagent/agent.py#run_research:raise ValueError("实验预算耗尽")` ← `cli:ask-experiment-budget`
+  - cli:ask-experiment-budget（argv=[ask, 帮我批量回测多个参数]，exit 1 partial；stderr 空；stdout 含 `- run_backtest: 实验预算耗尽`、`- 工具或实验预算达到上限。`（failure bullet，非 stderr）、12 个 `arguments.start: expected YYYY-MM-DD` 工具错误；.effects `events` 13 条（call-0..call-12：12 条 `arguments.start: expected YYYY-MM-DD`，call-12 result.error=`实验预算耗尽`；TABLE experiments 空/0 条实验落库；runs 1 行 partial；usage/计数中 experiments=13（尝试计数）））；触发输入：单条 assistant 消息 13 个 `run_backtest` tool_call（前 12 个参数校验失败；第 13 个 `experiments_used` 增至 13 > MAX_EXPERIMENTS=12）；agent.py:875-884：`if name == 'run_backtest': experiments_used += 1; if experiments_used > MAX_EXPERIMENTS: raise ValueError('实验预算耗尽')`（:881-884），先于 `len(arguments)>16000`/json/白名单/dispatcher 与参数校验；:951-952 预算达上限追加 failure `工具或实验预算达到上限。` 并 break；run_research 捕获 → run partial；无 tool 参数校验/实验执行，故 TABLE experiments 为空。**A1 复核更正**：该条为低成本（单条消息 13 个 run_backtest 即可），已由第 15 批 case 关闭，不再高成本。
+- **2.** `error:src/qagent/paper.py#create_session:raise ValueError("Invalid paper session parameters") from No` ← `cli:paper-create-invalid-calendar-params`
+  - cli:paper-create-invalid-calendar-params（argv=[paper, create, --start, 2026-04-20, --end, 2026-04-22]，exit 1；stderr=`错误: Invalid paper session parameters`；stdout 空；.effects runs 1 行 failed（error=`ValueError`，run-paper-create-invalid-calendar-params））；触发输入：fixture `calendar: [{"x":1}]`（非字符串 JSON 值）；Python 路径：paper.create_session 的 try（paper.py:174-209）调 `get_calendar()` → `pd.to_datetime` 对 dict 抛 `TypeError: <class 'dict'> is not convertible to datetime, at position 0` → `except (TypeError, OverflowError): raise ValueError("Invalid paper session parameters") from None`（:208-209）；Rust 侧：`rust/app/src/units/fixture.rs` calendar 允许非字符串 JSON 直通 → `rust/qagent-data/src/client.rs` 非可转换值按 pandas 抛同型 TypeError（dict/list/bool；全 bool 列 `dtype bool cannot be converted...`）→ paper provider 映射对齐 → 同一 stderr wrapper；**C8 复核关闭**（源码/fixture 支持已补齐）。
+
+### 23.3 独立复核（verify-impact）更正并入
+
+- **A1 更正**：`实验预算耗尽` 为低成本——单条 assistant 消息 13 个 `run_backtest`（前 12 个参数校验失败、第 13 个计数 13>12 在 dispatcher 前抛）；`ask-experiment-budget` 已录并关闭；不再列高成本/延后。
+- **C1 精确化**：`摘要输出未完整结束或请求了工具` 由 `compress_finish_null`/`compress_length`/`compress_tool_calls` 3 场景覆盖；`compress_progress_raise_tokens` 为 on_progress 抛错；`compression_invalid_fallback` 为 JSONDecodeError；`摘要为空` 可达但无场景（临时探针 Python/Rust 逐字节一致，warning `摘要压缩失败（ValueError）…`、extractive）；`apply_summary: 摘要须为1–4000字符` 在 run_research 不可达（validate 先拦；仅直接 API；Rust `qagent-memory` 同文案单测）；3 个 export 已被 10 个压缩场景执行。
+- **C10 模块覆盖**：9/9 在 `rust/qagent-materials/tests/` 模块差分覆盖（http 49/parse 73/local 17/140 全过）；“无远端 seam”仅 app 层成立（app 级关闭需夹具/豁免）。映射：compressed→`content_encoding_gzip_rejected`；10MB→`size_content_length_over`/`size_streamed_over`/`size_chunked_over` + parse `limit_bytes_*`；redirect→`redirect_missing_location`/`redirect_chain_4_too_many`/`redirect_loop_too_many`；HTTP→`status_404/204/201/500`；parse→`limit_text_pdf_page_over`、`html_no_paragraphs` 等、`unsupported_*`；`/bad-cl` 未列入 read_cases、TLS/代理不在其中。
+- **C9 覆盖缺口**：`Invalid Tencent hfq daily row` 无任何测试覆盖；`Invalid Tencent hfq OHLCV or date range` 仅断言 class=ValueError；`Tencent history response exceeds the size limit` 在 Python 被立即折叠、两边均不可观测（http_adapter_test 以 `unavailable or invalid` 覆盖超限行为）；其余已覆盖。
+- **未认领回退形态/known-diff**：paper `--` 形态至少 9 种（`status ID --`、`export ID --`、`export ID --limit N --`、`export --limit N ID --`、`step ID --action A --summary S --`、`run ID --`、`run --steps N -- ID`、`step --action A --summary S -- ID`、`run -- ID`；`status -- ID` 已认领）；argparse Unmodeled：int 选项 >i64、数值但非 Nd（`²`）、错误文案需非平凡 Python repr 的值（引号/反斜杠/控制字符/非 ASCII，如 `--cash a'b`、`-h=é`）、非 UTF-8 argv；短选项簇（`-hx/-xh/-x/-xq`）、全部 Nd、34 屏 help/usage 已认领；**新增 known-diff**：`COLUMNS`/TTY 宽度 ≠80 时 help 不重排（用户可触发、Python 会按宽度重排；非回退）。
+- **bridge/lift 事实**：app `rust-anything.json` `units: []`；`.app-record` 空/未跟踪；4 个 bridge crate（expert gate failed[size,runtime]、planning failed[size,literals]、strategy passed、trajectory passed）均不在 app 依赖图；`app lift` 第一道硬门是 obligations；lift 后未录形态不再有 Python 兜底。
+
+### 23.4 验证（`%TEMP%\oblig-bind-verify15\repo`，270 cases，286→288 bindings）
+| 项目 | 旧 286 bindings（副本 baseline） | +第十五批 2 后 |
+|---|---:|---:|
+| uncovered | **392** | **390** |
+| family blockers | 6 | 6 |
+| block `app lift` | **398** | **396** |
+| validation error | 0 | **0** |
+| removed | — | **2（恰为新 id 集合：2 error）** |
+| new uncovered | — | **0** |
+
+- 命令：副本（270 cases、evidence cli_cases=270/entries 744）→ 复制 286 proposed 为 active → check=392/398 → 加第十五批 2 条后 check=390/396；exit 1；无 validation error；差集恰为 2 个新 id；new 0；288 条全部被接受。
+### 23.5 第十四次全批准模拟（270 cases；288 bindings）
+
+在全新副本 `%TEMP%\oblig-full-sim14\repo`（270 cases，288 bindings）执行 288 bindings → 248 waive（39 组，§1–§4 exact ids）→ 6 family attest（ADRs 009–053）：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，270 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（288 bindings，未 waive） | **390** | 6 | **396** | 0 | 0 | error 200 + export 165 + flag 16 + env 9；较 sim13 −2 |
+| ① 248 条 waive 后 | **142** | 6 | **148** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **142** | **0** | **142** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 142（error-path 134 + export 7 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 142 block app lift`。
+- 账目：**744 = matched 66 + bound 288 + waived 248 + uncovered 142**；较 sim13（144）**−2**；env waiver → **141**；worker 边界剔除 → **143**；allocation 严格剔除 → **144**；import2 绑定 → **140**。
+- 残余 142：error 134 分模块 = episode 46、agent 14、store 13、data 12、materials 12、paper 10、paper_data 7、episode_runtime 6、strategy 6、planning 4、memory 2、backtest 1、cli 1（较 sim13：agent 15→14（实验预算关）、paper 11→10（invalid params 关））；export 7 = agent 3（compress_memory/definition/text_schema）+ memory 2（apply_summary/fallback_summary）+ episode 1（set_episode_opportunity）+ store 1（Store.get_snapshot）；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+- 探针：`command:runs`/`#ask` 已关闭 id waive → exit 2 `nothing to waive: … has a recorded case`；39 组 waive 全 exit 0、0 skipped、0 refused；attest 6/6 exit 0。
+### 23.6 最终残余与收尾
+
+- 最终 **142 = A0 + B116 + C26**：A1/A2/A3 全部归零；B116 = B1 18、B2 11、B3 9、B4 8、B5 6、B6 12、B7 13、B8 10、B9 13、B10 16（含 Too many redirects）；C26 = C1 6、C2 2、C3 2、C5 1、C9 6、C10 9（C4/C6/C7/C8 已关闭）。
+- **第 16 批结论：无低成本可达项**。C26 需决策/豁免或 fixture/seam/宽口径（C10 app 级 fetch seam 9、C9 wrapper 6、C1 overflow 6、C2 import 2、C3 无调用者 2、C5 env 1）；B116 为 waive 审批；A 已归零。建议收尾进入 B116 批量 waive + C26 决策/豁免审批。
+- 地板：B 全 waive → **C26**；C 按推荐处理/waive（C1 overflow case、C2 import、C3/C5 waive、C9/C10 宽口径/fetch seam 或 waive）→ 下界≈**116**（仅 B116）；保守 **116–142**；C9+C10 暂缓（6+9=15）→ **131–142**。
+- 文档：`OBLIGATIONS-RESIDUAL-DRAFT.md` 已重写为 **142 最终版**（142/142 id 全列；A 归零；C8 关闭；历史 190→174→159→152→148→146→144→142；§7 独立复核更正 + 回退/known-diff/lift 清单；16 条 waive 命令）。
+
+### 23.7 风险
+
+- 270 cases 的 Python/Rust 全量 replay 收尾；Rust 工作树改动（`fixture.rs`/`data_client`/`data_test.rs`）未提交，应用前需确认；`ask-experiment-budget` 依赖单条消息 13 个 run_backtest（effects events13/TABLE experiments 空/runs1 partial）；`paper-create-invalid-calendar-params` 依赖 fixture calendar 非字符串 JSON 与 Rust data TypeError 映射（dict/list/bool/全 bool 列）。
+- C10 模块级已验证但 app 级需夹具/豁免；C9 三处覆盖缺口（daily row 无覆盖、OHLCV/date range 仅 class、size limit 折叠不可观测）；C1 `摘要为空` 可达但无场景、`apply_summary` 字符数 error 仅直接 API；B116 为人工 waive 审批；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。

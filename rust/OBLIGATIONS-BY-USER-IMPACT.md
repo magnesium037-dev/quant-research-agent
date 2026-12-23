@@ -1,16 +1,23 @@
-# 剩余 144 项 obligations：按“对用户的影响”重分类（2026-12-23 13:30，只读分析，待你确认）
+# 剩余 obligations：按“对用户的影响”重分类（2026-12-23 16:30 更新：A1/C8 已打补丁并补录用例关闭）
 
-依据：`OBLIGATIONS-RESIDUAL-DRAFT.md` 的 144 条（第十三次全批准模拟基线：已绑定 286 条 + 已豁免 248 条 + 6 个 family 声明）。本文件只重排分类，不改 bindings、不 waive、不 attest、不改源码；触发任何动作都需要你另行批准。
+依据：`OBLIGATIONS-RESIDUAL-DRAFT.md`（2026-12-23 13:30 版 144 条）。本文件只做分类与记录，不改 bindings、不 waive、不 attest；触发激活/豁免/声明仍需要你另行批准。
 
-## 结论一览
+**最新状态（16:30）**：原“证据不足、需要你决定”的 2 条已按你的要求打补丁（Rust 源码修复）并补录 app 用例关闭，未走 waive：
+
+- A1 `run_research: 实验预算耗尽` → 新用例 `ask-experiment-budget`（单条模型回复里 13 个 `run_backtest` 调用；前 12 个参数校验失败，第 13 个触发预算报错 `run_backtest: 实验预算耗尽`；Python/Rust stdout 逐字节一致）。
+- C8 `paper.create_session: Invalid paper session parameters` → Rust 补丁：fixture `calendar` 允许非字符串值直通（`rust/app/src/units/fixture.rs`）；`get_calendar_index` 对 pandas 不能转换的值抛 `TypeError`（`rust/qagent-data/src/client.rs`：`<class 'dict'|'list'|'bool'> is not convertible to datetime, at position N`；全 bool 列 `dtype bool cannot be converted to datetime64[ns]`）；`paper.create_session` 既有映射把 `TypeError` 包装为 `Invalid paper session parameters`；新用例 `paper-create-invalid-calendar-params`（fixture `calendar:[{"x":1}]`，Python/Rust 均 exit1 stderr `错误: Invalid paper session parameters`）。qagent-data 新增测试 `test_calendar_non_convertible_values_raise_pandas_type_errors`；app 58 unit + 11 integration、data 全绿。
+
+因此当前 **残余 142 条 = 原类别 2（不影响功能、可安全豁免）**：B116 + C26（C1 6、C2 2、C3 2、C5 1、C9 6、C10 9）。类别 1 = 0，类别 3 = 0。第十五批绑定 + 第十四次模拟数字见 `OBLIGATIONS-RESIDUAL-DRAFT.md`（142 = 0 + 116 + 26；proposed bindings 288）。
+
+## 结论一览（13:30 首版；A1/C8 已于 16:30 关闭）
 
 | 新分类 | 条数 | 建议 |
 |---|---:|---|
 | 1. 真正影响用户功能、必须修复 | **0** | 不需要修 |
 | 2. 不影响功能、可以安全豁免 | **142** | 整批豁免 |
-| 3. 证据不足、需要你决定 | **2** | 我建议也豁免（理由见下） |
+| 3. 证据不足、需要你决定 | **0**（原 2 条已打补丁+补录用例关闭） | 无 |
 
-与旧 A/B/C 的对应：A1（1 条）→ 类别 3；B1–B10（116 条）→ 类别 2；C1（6）、C2（2）、C3（2）、C5（1）、C9（6）、C10（9）→ 类别 2；C8（1 条）→ 类别 3。合计 144。
+与旧 A/B/C 的对应（144 时）：A1（1 条）→ 类别 3（已关）；B1–B10（116 条）→ 类别 2；C1（6）、C2（2）、C3（2）、C5（1）、C9（6）、C10（9）→ 类别 2；C8（1 条）→ 类别 3（已关）。合计 144 → 关闭 2 → 142。
 
 ## 类别 1：真正影响用户功能、必须修复的（0 条）
 
@@ -30,14 +37,23 @@
 
 小计：116 + 6 + 9 + 6 + 2 + 2 + 1 = **142**。
 
-## 类别 3：证据不足、需要你决定的（2 条）
+## 类别 3：证据不足、需要你决定的（首版 2 条；16:30 已全部关闭）
 
 | 项 | 条数 | 对用户意味着什么 | 建议 |
 |---|---:|---|---|
-| `run_research: 实验预算耗尽`（A1） | 1 | 只有“同一条模型回复里一次要求 13 次以上回测”才会出现；正常每轮 1 次回测的上限停止（`工具或实验预算达到上限`）已有对比场景。Rust 写了同一句报错，但没有录过这个极端分支 | 豁免。若要闭环也可补 1 个“单消息 13 次回测”的场景（测试数据较大、成本中等） |
-| `paper.create_session: Invalid paper session parameters`（C8） | 1 | 只有行情日历数据本身畸形（如日历里混入对象而不是日期串）时 Python 才会报这句；Rust 数据层会更早报别的错。测试夹具当前只接受日期字符串，要验证需先改夹具 | 豁免。不建议为一条错误文案扩夹具；正常数据不会触发 |
+| `run_research: 实验预算耗尽`（A1） | 1 | 只有“同一条模型回复里一次要求 13 次以上回测”才会出现；正常每轮 1 次回测的上限停止（`工具或实验预算达到上限`）已有对比场景。Rust 写了同一句报错，但没有录过这个极端分支 | **已关闭**：`ask-experiment-budget` 用例（fixture 仅约 3KB、effects 约 21KB；A1 实际成本低，非高成本） |
+| `paper.create_session: Invalid paper session parameters`（C8） | 1 | 只有行情日历数据本身畸形（如日历里混入对象而不是日期串）时 Python 才会报这句；Rust 数据层此前会更早报别的错 | **已关闭**：fixture 直通 + data 层 pandas TypeError 兼容补丁 + `paper-create-invalid-calendar-params` 用例 |
 
-小计 **2**。
+小计 **2（已关闭 → 0）**。
+
+## 16:30 独立复核更正与补充（verify-impact）
+
+- C10 的 9 条在模块级均有 Python↔Rust 对比覆盖（重跑 140/140）：compressed→`content_encoding_gzip_rejected`；10MB→`size_content_length_over`/`size_streamed_over`/`size_chunked_over` + parse `limit_bytes_*`；redirect→`redirect_missing_location`/`redirect_chain_4_too_many`/`redirect_loop_too_many`；HTTP→`status_404/204/201/500`；parse→`limit_text_pdf_page_over`、`html_no_paragraphs`/`html_empty_document`/`html_script_style_only`、`unsupported_*` 等。“无远端 seam”只在 app 层成立（`/bad-cl` 未列入 read_cases、TLS/真实代理不在其中）。
+- C1 精确化：`摘要输出未完整结束或请求了工具` 由 `compress_finish_null/length/tool_calls` 覆盖；`compress_progress_raise_tokens` 是 tokens 进度回调抛错路径；`compression_invalid_fallback` 是 JSON 解析失败；`摘要为空` 可达但无场景（临时探针 Python/Rust 一致，警告 `摘要压缩失败（ValueError）…`、extractive）；`apply_summary: 摘要须为1–4000字符` 在 run_research 路径不可达（validate 先拦，仅直接 API；Rust 有同文案单测）；3 个 export 已被 10 个压缩场景执行。
+- C9：`Invalid Tencent hfq daily row` 无测试覆盖；`Invalid Tencent hfq OHLCV or date range` 仅断言 class；`Tencent history response exceeds the size limit` 被立即折叠，两边均不可观测（超限行为由 `unavailable or invalid` 覆盖）；其余已覆盖。
+- 未认领回退形态更新：`paper` 的 `--` 形态实测至少 9 种（`status ID --`、`export ID --`、`export ID --limit N --`、`export --limit N ID --`、`step ID --action A --summary S --`、`run ID --`、`run --steps N -- ID`、`step --action A --summary S -- ID`、`run -- ID`；`status -- ID` 已认领）；argparse Unmodeled 实为 int 选项 >i64、非 Nd 数值字符（`²`）、需非平凡 Python repr 的错误值（引号/反斜杠/控制字符/非 ASCII）、非 UTF-8 argv；短选项簇/全部 Nd/34 屏 help 已认领（旧 HANDOFF 清单过时）。
+- 新 known-diff：`COLUMNS`/TTY 宽度 ≠80 时 help 不重排（Python 会重排；非回退，用户可触发）。
+- `app lift` 前置事实：obligations 是第一道硬门；app `units: []`、`.app-record` 空/未跟踪；4 个 bridge crate 均不在 app 依赖图（expert gate failed[size,runtime]、planning failed[size,literals]、strategy passed、trajectory passed），需决定归档/删除或补通过；lift 后未录形态不再有 Python 兜底。
 
 ## 证据说明（本次核对做了什么）
 

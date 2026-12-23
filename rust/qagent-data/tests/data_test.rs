@@ -412,6 +412,66 @@ fn test_provider_frame_is_passed_through_unchanged() {
     assert_eq!(calendar.dates(), &[date("2024-01-02"), date("2024-01-03")]);
 }
 
+#[test]
+fn test_calendar_non_convertible_values_raise_pandas_type_errors() {
+    // `pd.to_datetime` reports object cells it cannot convert with the Python class name and
+    // the position in the Series; `paper.create_session` wraps `TypeError`/`OverflowError`
+    // as `Invalid paper session parameters`.
+    let dict = py_obj(vec![("x", int(1))]);
+    let (client, _, _) = make_client(
+        vec![Ok(vec![row(vec![("trade_date", dict)])])],
+        vec![],
+        utc(2026, 9, 17),
+    );
+    let (class, message) = report_error(client.get_calendar());
+    assert_eq!(class, "TypeError");
+    assert_eq!(
+        message,
+        "<class 'dict'> is not convertible to datetime, at position 0"
+    );
+
+    let items = PyJson::Array(vec![int(1), int(2)]);
+    let (client, _, _) = make_client(
+        vec![Ok(vec![row(vec![("trade_date", items)])])],
+        vec![],
+        utc(2026, 9, 17),
+    );
+    let (class, message) = report_error(client.get_calendar());
+    assert_eq!(class, "TypeError");
+    assert_eq!(
+        message,
+        "<class 'list'> is not convertible to datetime, at position 0"
+    );
+
+    // A bool-only column is pandas' `dtype bool`; bool + NaT is an object column.
+    let (client, _, _) = make_client(
+        vec![Ok(vec![
+            row(vec![("trade_date", PyJson::Bool(true))]),
+            row(vec![("trade_date", PyJson::Bool(false))]),
+        ])],
+        vec![],
+        utc(2026, 9, 17),
+    );
+    let (class, message) = report_error(client.get_calendar());
+    assert_eq!(class, "TypeError");
+    assert_eq!(message, "dtype bool cannot be converted to datetime64[ns]");
+
+    let (client, _, _) = make_client(
+        vec![Ok(vec![
+            row(vec![("trade_date", PyJson::Bool(true))]),
+            row(vec![("trade_date", PyJson::Null)]),
+        ])],
+        vec![],
+        utc(2026, 9, 17),
+    );
+    let (class, message) = report_error(client.get_calendar());
+    assert_eq!(class, "TypeError");
+    assert_eq!(
+        message,
+        "<class 'bool'> is not convertible to datetime, at position 0"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Synthetic market data for allocation / screen tests
 // ---------------------------------------------------------------------------

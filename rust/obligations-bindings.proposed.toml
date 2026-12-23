@@ -1,11 +1,11 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Fourteenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify14\repo against the 268-case snapshot:
-# with the first 284 bindings baseline was 394 uncovered / 400 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 2 error bindings of section 22 gives 392 uncovered / 398 block
-# (2/2 removed: 2 error, 0 new, no validation error). Total binds = 286.
-# Thirteenth full approval simulation (268 cases, 286 binds, 248 waive, 6 attest): final 144 uncovered = error 136 + export 7 + env 1
-# (waived 248, attested 6, block 144; 744 = 66 matched + 286 bound + 248 waived + 144 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 143.
-# Fourteenth batch closed C6 chat 2 (cli._chat_run + cli.main pending-memory); residual 146 -> 144 = A1 (run_research experiment budget) + B116 + C27; Too many redirects reclassified C10->B10 (dead code).
+# Fifteenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify15\repo against the 270-case snapshot:
+# with the first 286 bindings baseline was 392 uncovered / 398 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 2 error bindings of section 23 gives 390 uncovered / 396 block
+# (2/2 removed: 2 error, 0 new, no validation error). Total binds = 288.
+# Fourteenth full approval simulation (270 cases, 288 binds, 248 waive, 6 attest): final 142 uncovered = error 134 + export 7 + env 1
+# (waived 248, attested 6, block 142; 744 = 66 matched + 288 bound + 248 waived + 142 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 141.
+# Fifteenth batch closed A1 1 (run_research experiment budget, low-cost 13 run_backtest single msg) + C8 1 (paper invalid calendar params, Rust fixture/data TypeError alignment); residual 144 -> 142 = A0 + B116 + C26.
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
@@ -1725,7 +1725,7 @@ obligation = "error:src/qagent/episode_runtime.py#review_projection:raise ValueE
 cases = ["cli:episode-run-review-projection-over-budget"]
 reason = "cli:episode-run-review-projection-over-budget（argv=['episode', 'run', 'e4000000000000000000000000000004', '--steps', '1']，exit 1（partial）；stderr 空；stdout 含 `结果与反事实复盘尚未完整保存。`；.effects tool event result.error=`完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘`）；触发输入：`episode run e7…007 --steps 1`；completed review seed（version=1、cursor=1=steps 长度=execution_dates 长度、snapshot_id 校验通过）；`steps[0].evidence` 含 `source_id=\"big-ev\"`、`content=\"b\"*110000`（无 facts）、`decision.evidence_ids=[\"big-ev\"]`；脚本 episode_outcome；base projection 6,744 字节 → 116,987 字节；episode_runtime.py:185-188 dispatch `episode_outcome`（review phase）→ `episode.review_episode` + `episode.episode_trajectory` → `review_projection(trajectory, payload)`（:201-235）；`cited_sources` 收录被引用的 big-ev 且无 facts 时带完整 content（:217-218）；`if len(json.dumps(projected, ensure_ascii=False)) > 110_000: raise ValueError(\"完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘\")`（:232-233）；agent 工具循环捕获 → failures；run partial；effects episode_outcome result.error 同文案；**对应 A3 第 13 批可选计划**（seed 膨胀可行；复核确认）。"
 
-# ===== fourteenth batch (268-case snapshot; +2 error = cli._chat_run missing session + cli.main missing pending memory (C6 chat stdin); 394 -> 392; no strengthens) =====
+# ===== fourteenth batch (268-case snapshot; +2 error = cli._chat_run missing session + cli.main missing pending memory (C6 chat stdin); 394 -> 392) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/cli.py#_chat_run:raise ValueError(\"会话 ID 不唯一或不存在\")"
@@ -1737,3 +1737,16 @@ reason = "cli:chat-open-missing-session（argv=['chat', '--plain']（`chat --pla
 obligation = "error:src/qagent/cli.py#main:raise ValueError(\"待确认记忆 ID 不存在或不唯一\")"
 cases = ["cli:chat-approve-missing-memory"]
 reason = "cli:chat-approve-missing-memory（argv=['chat', '--plain']（`chat --plain`，.stdin=`/approve zzz-no-such / /exit`），exit 1；stderr=`错误: 待确认记忆 ID 不存在或不唯一`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（pending 无匹配）；stdin `/approve zzz-no-such` → chat 主循环 `question.startswith(('/approve ', '/reject '))` → `matches=[item for item in store.memory_list('pending') if item['id'].startswith('zzz-no-such')]` 为 0 个；cli.py:375-382 chat 主循环：`if len(matches) != 1: raise ValueError(\"待确认记忆 ID 不存在或不唯一\")`（:380）；main 捕获 → stderr `错误:`；未进入 memory_approve/reject；**对应 C6 交互 chat 项**（第 14 批关闭）。"
+
+# ===== fifteenth batch (270-case snapshot; +2 error = run_research 实验预算耗尽 (13 run_backtest single message) + paper.create_session Invalid paper session parameters (non-string calendar fixture); 392 -> 390; A1/C8 closed) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"实验预算耗尽\")"
+cases = ["cli:ask-experiment-budget"]
+reason = "cli:ask-experiment-budget（argv=[ask, 帮我批量回测多个参数]，exit 1 partial；stderr 空；stdout 含 `- run_backtest: 实验预算耗尽`、`- 工具或实验预算达到上限。`（failure bullet，非 stderr）、12 个 `arguments.start: expected YYYY-MM-DD` 工具错误；.effects `events` 13 条（call-0..call-12：12 条 `arguments.start: expected YYYY-MM-DD`，call-12 result.error=`实验预算耗尽`；TABLE experiments 空/0 条实验落库；runs 1 行 partial；usage/计数中 experiments=13（尝试计数）））；触发输入：单条 assistant 消息 13 个 `run_backtest` tool_call（前 12 个参数校验失败；第 13 个 `experiments_used` 增至 13 > MAX_EXPERIMENTS=12）；agent.py:875-884：`if name == 'run_backtest': experiments_used += 1; if experiments_used > MAX_EXPERIMENTS: raise ValueError('实验预算耗尽')`（:881-884），先于 `len(arguments)>16000`/json/白名单/dispatcher 与参数校验；:951-952 预算达上限追加 failure `工具或实验预算达到上限。` 并 break；run_research 捕获 → run partial；无 tool 参数校验/实验执行，故 TABLE experiments 为空。**A1 复核更正**：该条为低成本（单条消息 13 个 run_backtest 即可），已由第 15 批 case 关闭，不再高成本。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Invalid paper session parameters\") from No"
+cases = ["cli:paper-create-invalid-calendar-params"]
+reason = "cli:paper-create-invalid-calendar-params（argv=[paper, create, --start, 2026-04-20, --end, 2026-04-22]，exit 1；stderr=`错误: Invalid paper session parameters`；stdout 空；.effects runs 1 行 failed（error=`ValueError`，run-paper-create-invalid-calendar-params））；触发输入：fixture `calendar: [{\"x\":1}]`（非字符串 JSON 值）；Python 路径：paper.create_session 的 try（paper.py:174-209）调 `get_calendar()` → `pd.to_datetime` 对 dict 抛 `TypeError: <class 'dict'> is not convertible to datetime, at position 0` → `except (TypeError, OverflowError): raise ValueError(\"Invalid paper session parameters\") from None`（:208-209）；Rust 侧：`rust/app/src/units/fixture.rs` calendar 允许非字符串 JSON 直通 → `rust/qagent-data/src/client.rs` 非可转换值按 pandas 抛同型 TypeError（dict/list/bool；全 bool 列 `dtype bool cannot be converted...`）→ paper provider 映射对齐 → 同一 stderr wrapper；**C8 复核关闭**（源码/fixture 支持已补齐）。"

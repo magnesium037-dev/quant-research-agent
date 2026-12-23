@@ -1,0 +1,87 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+批量回测
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+[调用工具] run_backtest
+# 研究问题
+
+帮我批量回测多个参数
+
+## 证据
+
+未取得可引用的外部来源。
+
+## 影响推理
+
+未形成可验证结论。
+
+## 反证
+
+未形成可验证结论。
+
+## 未知项
+
+未形成可验证结论。
+
+- run_backtest: arguments.start: expected YYYY-MM-DD
+- run_backtest: 实验预算耗尽
+- 工具或实验预算达到上限。
+- 未完成最终模型回答；已完成工具结果保留在本次运行记录中。
+- 模型未返回规定报告结构；原始回答未作为研究结论发布。
+
+## 下一步验证
+
+未形成可验证结论。
+
+## 来源记录
+
+
+## 程序计算的实验结果
+
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+```json
+{"error": "arguments.start: expected YYYY-MM-DD", "retryable": false, "retry_policy": "same arguments already failed; choose different inputs or stop"}
+```
+
+运行: run-ask-experiment-budget | partial | [..]\qhome\reports\run-ask-experiment-budget.md

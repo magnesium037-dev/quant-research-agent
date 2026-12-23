@@ -286,6 +286,8 @@
     "episode-run-attempt-limit",
     "episode-run-review-projection-over-budget",
     "chat-open-missing-session",
-    "chat-approve-missing-memory"
+    "chat-approve-missing-memory",
+    "ask-experiment-budget",
+    "paper-create-invalid-calendar-params"
   ]
 }

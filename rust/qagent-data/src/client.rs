@@ -1348,6 +1348,19 @@ impl DataClient {
         if rows.is_empty() || !present {
             return Err(DataError::value("Trading calendar unavailable"));
         }
+        // pandas converts a bool-only Series as `dtype bool`; a bool mixed with NaT stays an
+        // `object` column and fails per value (`<class 'bool'> is not convertible...`).
+        if rows.iter().all(|row| {
+            matches!(
+                crate::value::get_raw(row, "trade_date"),
+                Some(crate::value::PyJson::Bool(_))
+            )
+        }) {
+            return Err(DataError::other(
+                "TypeError",
+                "dtype bool cannot be converted to datetime64[ns]".to_string(),
+            ));
+        }
         // Python converts the whole `trade_date` Series with one inferred format, so a
         // mixed-format Series raises pandas' format mismatch (e.g. `2024-01-02` +
         // `2024/01/03`). Reuse the same inference/validation as `pandas_series_timestamps`.
@@ -1478,6 +1491,21 @@ fn parse_calendar_stamp(
             }
             Ok(Some(result))
         }
-        other => Err(calendar_parse_error(&python_str(other), position)),
+        // `pd.to_datetime` raises `TypeError` for object cells it cannot convert; the message
+        // names the Python class and the position in the Series.
+        other => {
+            let py_type = match other {
+                crate::value::PyJson::Bool(_) => "bool",
+                crate::value::PyJson::Array(_) => "list",
+                crate::value::PyJson::Object(_) => "dict",
+                _ => "object",
+            };
+            Err(DataError::other(
+                "TypeError",
+                format!(
+                    "<class '{py_type}'> is not convertible to datetime, at position {position}"
+                ),
+            ))
+        }
     }
 }

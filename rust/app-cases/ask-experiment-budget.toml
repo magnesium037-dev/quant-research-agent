@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["ask", "帮我批量回测多个参数"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 1
+fs.sandbox = true
+fs.base = "ask-experiment-budget.in"

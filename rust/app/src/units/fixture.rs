@@ -40,8 +40,11 @@ pub struct Fixture {
     pub store_step: i64,
     /// Deterministic `uuid4().hex` replacements consumed by `Store::create_run`.
     pub run_ids: Vec<String>,
-    /// `tool_trade_date_hist_sina` rows: `trade_date` strings.
-    pub calendar: Vec<String>,
+    /// `tool_trade_date_hist_sina` rows: `trade_date` values. Normal fixtures use date
+    /// strings; other JSON values pass through unchanged so provider conversion errors can
+    /// be reproduced (`[{"x": 1}]` makes pandas raise `TypeError`, which `paper.create_session`
+    /// wraps as `Invalid paper session parameters`).
+    pub calendar: Vec<Value>,
     /// Provider failure detail for the calendar call (Python `_call` error detail).
     pub calendar_error: Option<String>,
     /// `fund_etf_hist_em` rows keyed by symbol, in the post-AKShare Chinese column shape.
@@ -185,16 +188,9 @@ impl Fixture {
             Some(_) => return Err("store.run_ids 须为字符串列表".to_string()),
         };
         let calendar = match obj.get("calendar") {
-            Some(Value::Array(items)) => items
-                .iter()
-                .map(|item| {
-                    item.as_str()
-                        .map(str::to_string)
-                        .ok_or_else(|| "calendar 须为日期字符串列表".to_string())
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+            Some(Value::Array(items)) => items.clone(),
             None => Vec::new(),
-            Some(_) => return Err("calendar 须为日期字符串列表".to_string()),
+            Some(_) => return Err("calendar 须为数组".to_string()),
         };
         let calendar_error = optional_string(obj.get("calendar_error"), "calendar_error")?;
         let mut history = BTreeMap::new();
@@ -505,7 +501,7 @@ pub fn open_store(home: &Path, fixture: Option<&Fixture>) -> Result<Store, Store
 /// Offline `AkSource`: serves the fixture's calendar/history rows and provider errors, keyed by
 /// the `AkCall` (not by call order, so the 4-thread allocation pool stays deterministic).
 struct FixtureAkSource {
-    calendar: Vec<String>,
+    calendar: Vec<Value>,
     calendar_error: Option<String>,
     history: BTreeMap<String, Vec<Value>>,
     history_errors: BTreeMap<String, String>,
@@ -552,9 +548,7 @@ impl AkSource for FixtureAkSource {
                 Ok(self
                     .calendar
                     .iter()
-                    .map(|date| {
-                        PyJson::Object(vec![("trade_date".to_string(), PyJson::Str(date.clone()))])
-                    })
+                    .map(|date| PyJson::Object(vec![("trade_date".to_string(), json_to_py(date))]))
                     .collect())
             }
             AkCall::FundEtfHistEm { symbol, .. } => {
@@ -671,10 +665,40 @@ mod tests {
         assert_eq!(merged["calendar"][0], "2026-05-01");
         assert!(merged.get("extends").is_none());
         let fixture = Fixture::from_value(&merged).unwrap();
-        assert_eq!(fixture.calendar, vec!["2026-05-01".to_string()]);
+        assert_eq!(
+            fixture.calendar,
+            vec![Value::String("2026-05-01".to_string())]
+        );
         assert_eq!(fixture.store_step, 1);
         assert!(fixture.quote_bytes.is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn non_string_calendar_values_pass_through_for_provider_errors() {
+        let value = serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-04-27T10:00:00+08:00",
+            "calendar": [{"x": 1}, true, ["y"]],
+            "store": {"clock_base": "2026-04-27T01:00:00.200000+00:00", "run_ids": ["a"]}
+        });
+        let fixture = Fixture::from_value(&value).unwrap();
+        assert_eq!(
+            fixture.calendar,
+            vec![
+                serde_json::json!({"x": 1}),
+                serde_json::json!(true),
+                serde_json::json!(["y"])
+            ]
+        );
+        let bad = Fixture::from_value(&serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-04-27T10:00:00+08:00",
+            "calendar": "2026-05-01",
+            "store": {"clock_base": "2026-04-27T01:00:00.200000+00:00", "run_ids": ["a"]}
+        }))
+        .expect_err("calendar must be an array");
+        assert!(bad.contains("calendar 须为数组"), "{bad}");
     }
 
     #[test]

@@ -1075,6 +1075,14 @@
     "chat-approve-missing-memory": {
       "digest": "034973a83668b55401893bf5345e0dfdede687eb9862fa2920d6f02f92a73726",
       "wild": []
+    },
+    "ask-experiment-budget": {
+      "digest": "f6767f2dc8113aa757829c43372d3e026f3630c1af7a5bece417c83412f1ec2d",
+      "wild": []
+    },
+    "paper-create-invalid-calendar-params": {
+      "digest": "8ccfc1a2aaa4cc2befda68ad8e2aa73de58ac7206968d7fcf1714658eb734fc8",
+      "wild": []
     }
   }
 }
