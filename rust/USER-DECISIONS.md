@@ -33,5 +33,5 @@
 ## 5. 纯 Rust 正式收尾路线（20:45 更新；仍未应用，等你点头）
 
 - `app lift` 工具与当前手写前端架构不兼容：`app wire` 会重写 `rust/app/src/units/mod.rs` 并删掉手写 argparse 预检/命令路由（main.rs 将编译失败）；`strategy` bridge 大多是 stub（仅 `rank_momentum` 真实现）、`trajectory` bridge 未被 app 使用；`main.rs` 被改后 `app lift` 在“仍调用原版 / 不报告 fallback”检查间循环（详见 `LIFT-READINESS.md` §5）。
-- 建议改走**手工纯 Rust cutover**：`rust/LIFT-CUTOVER.patch` 已生成（`main.rs` 去 `original` 引用与 kill switch、删 `src/original.rs`、7 个测试去 fallback-log 断言；未改 Python/obligations）。在临时副本验证：`cargo test` **66 unit + 11 integration 全过**、纯二进制 `app replay --build` **302/302（fallback:null）**、fmt 干净、真实仓库 `git apply --check` exit 0；**尚未应用**。
+- 建议改走**手工纯 Rust cutover**：`rust/LIFT-CUTOVER.patch` 已生成（`main.rs` 去 `original` 引用与 kill switch、删 `src/original.rs`、7 个测试去 fallback-log 断言；未改 Python/obligations）。在临时副本验证：`cargo test` **66 unit + 11 integration 全过**、纯二进制 `app replay --build` **302/302（fallback:null）**、fmt 干净、真实仓库 `git apply --check` exit 0；cutover 后 `package-rust.ps1` 也 **45 PASS/0 FAIL**（7 文件 18,059,280 B / `qagent.exe` 17,707,520 B）；**尚未应用**。
 - 批准后步骤：`git apply rust/LIFT-CUTOVER.patch` → 重建/测试/clippy → 全量 replay → 可选归档 4 个 bridge crate（`rust/expert`/`planning`/`strategy`/`trajectory`）→ `package-rust.ps1` + 无 Python 环境复验。obligations 账本清零仍按 §1 单独批准，与 cutover 独立。

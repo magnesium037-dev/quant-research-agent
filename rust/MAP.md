@@ -391,6 +391,11 @@
   - 手工纯 Rust cutover 原型（副本已验证）：`main.rs` 去 `mod original`/`report_fallbacks`/`RUST_ANYTHING_MODE`，3 处 `original::run` 换确定行为（未认领形态 `qagent: unsupported arguments (Rust-only build)` exit2；实测 `paper run -- --help`/`paper step … -- --help` exit2 且不创建 fallback log），删 `src/original.rs`，7 个 `tests/*_commands.rs` 去掉 fallback-log 断言；`cargo build`/`cargo test` **66 unit + 11 integration 全过**、`cargo fmt --check` 干净；纯二进制 `app replay --build` **302/302 passed、fallback:null、exit 0**（`%TEMP%\lift-proto-replay.json`）。改动导出为 `rust/LIFT-CUTOVER.patch`（30,840 B；`git apply --check` 真实仓库 exit 0；**未应用**）。
   - 建议：正式收尾走**手工 cutover 而非 `app lift`**（应用 patch → 重建/测试/clippy/全量 replay → 可选归档 4 个 bridge crate → `package-rust.ps1` + 无 Python 环境复验）。详见 `LIFT-READINESS.md` §5；待用户决定是否应用 patch（及类别 2 的 142 条豁免等）。
 
+## 更新（2026-12-23 20:55）
+
+- **安装态包重建（真实仓库，当前未 cutover 源码 `b677e48`）**：`scripts/package-rust.ps1` → `RESULT: ALL PASS` / `PACKAGE OK`；`dist/rust/qagent/` 7 文件 **18,145,808 B**、`qagent.exe` **17,794,048 B**（sha256 `c3b11c91608a0a99900674a3a19eed8a3169f8aa2a631281a3005f6f7ddb58fb`）、`VERIFY` 47 行 **45 PASS / 0 FAIL**（含第 16 批回退形态收口代码）；4 个资产哈希不变；`rust/PACKAGING.md` 已更新（注明该包仍含 Python 回退路径、包内无 Python，正式纯 Rust 包应 cutover 后重打包）。
+- **cutover 后安装态包在临时副本验证通过**：staging `qagent-lift-proto`（已应用 cutover 补丁）再跑 `package-rust.ps1` → `RESULT: ALL PASS` / `PACKAGE OK`；7 文件 **18,059,280 B**、`qagent.exe` **17,707,520 B**（sha256 `467a68804c8f8669f6a4d7bcc333db16df9e222cb83f3c9bc6902b040554dbb2`）、`VERIFY` 47 行 **45 PASS / 0 FAIL**（`%TEMP%\lift-proto-package.log`）。证明“应用 `rust/LIFT-CUTOVER.patch` → 重打包”的最终交付路径可走通；真实仓库仍未应用 cutover、未做任何需批准操作。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。
