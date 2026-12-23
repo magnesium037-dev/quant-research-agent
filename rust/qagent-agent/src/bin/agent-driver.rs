@@ -5,7 +5,8 @@
 //!
 //! Scenario fields (all optional unless noted):
 //! - `name`, `question`, `responses` (`message` raw response body, `error` {class,message},
-//!   `cancelled`, `stream` {events,message});
+//!   `cancelled`, `stream` {events,message} or {chunks[,message]} — with `chunks`, raw
+//!   OpenAI chunks are replayed through `streamed_message`'s assembly/validation path);
 //! - `env` (LLM_API_KEY etc.); `memories`; `runs` (pre-existing runs for lineage/recall);
 //! - `options`: `previous`, `allowed_files`, `portfolio`, `local_context`, `parent_run_id`,
 //!   `planning_now`, `expert_now`, `home`, `cancel` (`before`/`after_first_response`),
@@ -291,7 +292,18 @@ fn run_scenario(scenario: &Value, counter: usize) -> Value {
                     })
                     .unwrap_or_default();
                 let message = stream.get("message").cloned().unwrap_or(Value::Null);
-                responses.push(ScriptedResponse::Stream { events, message });
+                // `chunks` (optional) replays the raw stream through the Python-equivalent
+                // `streamed_message` assembly/validation path; without it the pre-baked
+                // `events` + `message` pair is used unchanged.
+                let chunks = stream
+                    .get("chunks")
+                    .and_then(Value::as_array)
+                    .map(|items| items.to_vec());
+                responses.push(ScriptedResponse::Stream {
+                    events,
+                    message,
+                    chunks,
+                });
             }
         }
     }

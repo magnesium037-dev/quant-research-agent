@@ -2875,6 +2875,7 @@ mod tests {
                 ("tokens".to_string(), json!({"total_tokens": 1})),
             ],
             message: json!({"content": "草稿后续", "reasoning_content": null, "tool_calls": []}),
+            chunks: None,
         }]));
         let mut progress: Vec<(String, Value)> = Vec::new();
         let mut binding = |kind: &str, value: Value| {

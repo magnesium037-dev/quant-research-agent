@@ -7,12 +7,13 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
 use qagent_llm::{
-    AssistantMessage, BoxFuture, CancelToken, ChatRequest, ChatResponse, EventSink, ModelClient,
-    ModelError, StreamRequest, ToolCall,
+    AssistantMessage, BoxFuture, CancelToken, ChatRequest, ChatResponse, Chunk, EventSink,
+    FixedClock, ModelClient, ModelError, Redactor, StreamAssembler, StreamRequest, ToolCall,
 };
 
 use crate::error::AgentError;
@@ -27,10 +28,20 @@ pub enum ScriptedResponse {
     Error { class: String, message: String },
     /// `KeyboardInterrupt()`.
     Cancelled,
-    /// Streaming script: events emitted to the sink, then the assembled message body.
+    /// Streaming script.
+    ///
+    /// * `chunks: Some(..)` — replay the raw OpenAI chunks through
+    ///   [`qagent_llm::StreamAssembler`], the same assembly/validation state machine as
+    ///   `agent.streamed_message` (content/reasoning/tool deltas, budgets, finish check,
+    ///   tool ID/name check, throttled preview and `tokens` events). `events` is ignored and
+    ///   `message`, when present, is only compared against the assembled result: `chunks`
+    ///   wins and a mismatch is reported on stderr.
+    /// * `chunks: None` — legacy pre-baked script: emit `events` to the sink unchanged, then
+    ///   return `message`.
     Stream {
         events: Vec<(String, Value)>,
         message: Value,
+        chunks: Option<Vec<Value>>,
     },
 }
 
@@ -171,6 +182,98 @@ fn assistant_from_message_json(raw: &Value) -> AssistantMessage {
     }
 }
 
+/// Canonical `{content, reasoning_content, tool_calls}` view of a fixture `stream.message`
+/// (the three fields the agent loop consumes). Empty reasoning is `null`, matching
+/// `streamed_message`'s `reasoning_content=reasoning or None`.
+fn message_semantics(message: &Value) -> Value {
+    let content = match message.get("content") {
+        None | Some(Value::Null) => Value::String(String::new()),
+        Some(other) => other.clone(),
+    };
+    let reasoning = match message.get("reasoning_content") {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::String(text)) if text.is_empty() => Value::Null,
+        Some(other) => other.clone(),
+    };
+    let tool_calls = message
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    let function = item.get("function");
+                    serde_json::json!({
+                        "id": item.get("id").and_then(Value::as_str).unwrap_or(""),
+                        "name": function
+                            .and_then(|value| value.get("name"))
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                        "arguments": function
+                            .and_then(|value| value.get("arguments"))
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    serde_json::json!({
+        "content": content,
+        "reasoning_content": reasoning,
+        "tool_calls": tool_calls,
+    })
+}
+
+/// Canonical view of a chunk-assembled message, comparable with [`message_semantics`].
+fn assembled_semantics(message: &AssistantMessage) -> Value {
+    let field = |value: &Option<Value>| -> String {
+        value
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    let reasoning = match message.reasoning_content.as_ref().and_then(Value::as_str) {
+        Some(text) if !text.is_empty() => Value::String(text.to_string()),
+        _ => Value::Null,
+    };
+    let tool_calls: Vec<Value> = message
+        .tool_calls
+        .iter()
+        .map(|call| {
+            serde_json::json!({
+                "id": field(&call.id),
+                "name": field(&call.name),
+                "arguments": field(&call.arguments),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "content": message.content,
+        "reasoning_content": reasoning,
+        "tool_calls": tool_calls,
+    })
+}
+
+/// `Some(detail)` when the chunks-assembled message differs from the fixture's pre-baked
+/// `message`; `chunks` stays authoritative and the caller reports `detail`.
+fn message_mismatch(assembled: &AssistantMessage, message: &Value) -> Option<String> {
+    let left = assembled_semantics(assembled);
+    let right = message_semantics(message);
+    if left == right {
+        return None;
+    }
+    let render = |value: &Value| {
+        qagent_llm::pyjson::dumps(value, &qagent_llm::DumpOptions::compact()).unwrap_or_default()
+    };
+    Some(format!(
+        "chunks={} message={}",
+        render(&left),
+        render(&right)
+    ))
+}
+
 impl ModelClient for ScriptedModelClient {
     fn create<'a>(
         &'a self,
@@ -199,7 +302,7 @@ impl ModelClient for ScriptedModelClient {
         &'a self,
         request: &'a StreamRequest,
         events: &'a dyn EventSink,
-        _cancel: &'a CancelToken,
+        cancel: &'a CancelToken,
     ) -> BoxFuture<'a, Result<AssistantMessage, ModelError>> {
         Box::pin(async move {
             self.stream_requests
@@ -208,8 +311,42 @@ impl ModelClient for ScriptedModelClient {
                 .push(request.clone());
             match self.next_response(true)? {
                 ScriptedResponse::Stream {
+                    message,
+                    chunks: Some(chunks),
+                    ..
+                } => {
+                    // `record_original.py`'s FakeStream replays `stream.chunks` through
+                    // `agent.streamed_message`; reuse the ported state machine so assembly,
+                    // budget order, finish/tool-ID validation and events match.
+                    let redactor = Redactor::from_env();
+                    // A fixed 50 ms preview clock makes throttling deterministic: the first
+                    // chunk emits one preview and `finish` always emits the final state, which
+                    // is what Python's FakeStream replay produces for fast chunks.
+                    let mut assembler = StreamAssembler::new(std::sync::Arc::new(FixedClock(
+                        Duration::from_millis(50),
+                    )));
+                    for raw in &chunks {
+                        // Python checks `cancelled()` at the top of every chunk iteration.
+                        if cancel.is_cancelled() {
+                            return Err(ModelError::cancelled());
+                        }
+                        let chunk = Chunk::from_value(raw)?;
+                        assembler.apply_chunk(chunk, events, &redactor)?;
+                    }
+                    let assembled = assembler.finish(events, &redactor, cancel)?;
+                    if message.is_object() {
+                        if let Some(detail) = message_mismatch(&assembled, &message) {
+                            eprintln!(
+                                "qagent: fixture stream.chunks 与 stream.message 不一致，以 chunks 为准: {detail}"
+                            );
+                        }
+                    }
+                    Ok(assembled)
+                }
+                ScriptedResponse::Stream {
                     events: scripted,
                     message,
+                    chunks: None,
                 } => {
                     for (kind, value) in scripted {
                         match kind.as_str() {
@@ -575,5 +712,411 @@ impl AgentStore for MemoryStore {
 
     fn home(&self) -> Option<&Path> {
         self.home.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qagent_llm::{streamed_request, ModelEvent, StreamRequest};
+
+    #[derive(Default)]
+    struct Recorder {
+        events: Mutex<Vec<ModelEvent>>,
+    }
+
+    impl EventSink for Recorder {
+        fn emit(&self, event: ModelEvent) {
+            self.events
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .push(event);
+        }
+    }
+
+    impl Recorder {
+        fn take(&self) -> Vec<ModelEvent> {
+            std::mem::take(
+                &mut *self
+                    .events
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner()),
+            )
+        }
+    }
+
+    fn run_stream(
+        response: ScriptedResponse,
+        cancel: CancelToken,
+    ) -> (Result<AssistantMessage, ModelError>, Vec<ModelEvent>) {
+        let recorder = Recorder::default();
+        let client = ScriptedModelClient::new(vec![response]);
+        let request: StreamRequest = streamed_request("fake", vec![], vec![]);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("current-thread runtime");
+        let outcome = runtime.block_on(client.streamed_message(&request, &recorder, &cancel));
+        (outcome, recorder.take())
+    }
+
+    fn chunks_response(chunks: Vec<Value>) -> ScriptedResponse {
+        ScriptedResponse::Stream {
+            events: Vec::new(),
+            message: Value::Null,
+            chunks: Some(chunks),
+        }
+    }
+
+    fn stream_value(events: &[ModelEvent], index: usize) -> Value {
+        events[index].value()
+    }
+
+    #[test]
+    fn chunks_assemble_like_message_and_emit_preview_final_and_tokens() {
+        // Equivalent of the recorded `episode-run-stream-fixture` stream items: a tool turn
+        // and a final two-chunk answer; the assembled result must equal the pre-baked message.
+        let chunks = vec![
+            serde_json::json!({"choices": [{"delta": {"reasoning_content": "先查工具。",
+                "tool_calls": [{"index": 0, "id": "t1", "function": {"name": "get_news",
+                    "arguments": "{\"key"}}]}, "finish_reason": null}]}),
+            serde_json::json!({"choices": [{"delta": {"content": "答", "tool_calls": [
+                {"index": 0, "function": {"arguments": "word\":\"\"}"}},
+                {"index": 1, "id": "t2", "function": {"name": "get_quotes", "arguments": "{}"}}]},
+                "finish_reason": "tool_calls"}]}),
+        ];
+        let message = serde_json::json!({
+            "content": "答",
+            "reasoning_content": "先查工具。",
+            "tool_calls": [
+                {"id": "t1", "type": "function", "function": {"name": "get_news",
+                    "arguments": "{\"keyword\":\"\"}"}},
+                {"id": "t2", "type": "function", "function": {"name": "get_quotes",
+                    "arguments": "{}"}},
+            ],
+        });
+        let response = ScriptedResponse::Stream {
+            // Pre-baked events are ignored when chunks are present.
+            events: vec![("tokens".to_string(), serde_json::json!({"stale": true}))],
+            message: message.clone(),
+            chunks: Some(chunks),
+        };
+        let (outcome, events) = run_stream(response, CancelToken::new());
+        let assembled = outcome.expect("chunks assemble");
+        assert_eq!(assembled.content, "答");
+        assert_eq!(
+            assembled.reasoning_content.as_ref().and_then(Value::as_str),
+            Some("先查工具。")
+        );
+        assert_eq!(
+            assembled
+                .tool_calls
+                .iter()
+                .map(|call| (
+                    call.id.as_ref().and_then(Value::as_str),
+                    call.name.as_ref().and_then(Value::as_str),
+                    call.arguments.as_ref().and_then(Value::as_str),
+                ))
+                .collect::<Vec<_>>(),
+            vec![
+                (Some("t1"), Some("get_news"), Some("{\"keyword\":\"\"}")),
+                (Some("t2"), Some("get_quotes"), Some("{}")),
+            ]
+        );
+        assert!(message_mismatch(&assembled, &message).is_none());
+
+        // One throttled preview after the first chunk, the final preview, then `tokens`.
+        assert_eq!(events.len(), 3);
+        assert_eq!(
+            stream_value(&events, 0),
+            serde_json::json!({"content": "", "reasoning": "先查工具。",
+                "pending_tools": ["get_news"]})
+        );
+        assert!(matches!(
+            events[0],
+            ModelEvent::Stream {
+                is_final: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            stream_value(&events, 1),
+            serde_json::json!({"content": "答", "reasoning": "先查工具。",
+                "pending_tools": ["get_news", "get_quotes"]})
+        );
+        assert!(matches!(
+            events[1],
+            ModelEvent::Stream { is_final: true, .. }
+        ));
+        assert_eq!(events[2].kind(), "tokens");
+        assert_eq!(stream_value(&events, 2), serde_json::json!({}));
+    }
+
+    #[test]
+    fn chunks_win_and_mismatch_is_recorded() {
+        let chunks = vec![serde_json::json!({"choices": [{
+            "delta": {"content": "来自 chunks"}, "finish_reason": "stop"}]})];
+        let message = serde_json::json!({"content": "来自 message"});
+        let (outcome, events) = run_stream(
+            ScriptedResponse::Stream {
+                events: Vec::new(),
+                message: message.clone(),
+                chunks: Some(chunks),
+            },
+            CancelToken::new(),
+        );
+        let assembled = outcome.expect("chunks assemble");
+        assert_eq!(assembled.content, "来自 chunks");
+        let detail = message_mismatch(&assembled, &message).expect("mismatch is recorded");
+        assert!(detail.contains("来自 chunks"), "{detail}");
+        assert!(detail.contains("来自 message"), "{detail}");
+        // The final preview uses the chunk-assembled content, not the stale message.
+        assert_eq!(
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    ModelEvent::Stream {
+                        content, is_final, ..
+                    } if *is_final => Some(content.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            vec!["来自 chunks"]
+        );
+        // Empty reasoning in the pre-baked message normalizes like `reasoning or None`.
+        let assembled = AssistantMessage {
+            content: serde_json::json!("x"),
+            reasoning_content: None,
+            tool_calls: Vec::new(),
+            usage: None,
+            model: None,
+        };
+        assert!(message_mismatch(
+            &assembled,
+            &serde_json::json!({"content": "x", "reasoning_content": ""})
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn chunk_stream_truncation_fails_before_final_events() {
+        let cases: Vec<(&str, Vec<Value>)> = vec![
+            (
+                "missing finish_reason",
+                vec![serde_json::json!({"choices": [{"delta": {"content": "草稿"}}]})],
+            ),
+            (
+                "finish_reason=length",
+                vec![serde_json::json!({"choices": [{
+                    "delta": {"content": "草稿"}, "finish_reason": "length"}]})],
+            ),
+            ("empty chunks", Vec::new()),
+        ];
+        for (label, chunks) in cases {
+            let (outcome, events) = run_stream(chunks_response(chunks), CancelToken::new());
+            let error = outcome.expect_err(label);
+            assert_eq!(error.class(), "ValueError", "{label}");
+            assert!(error.is_value_error(), "{label}");
+            assert_eq!(
+                error.visible_text(),
+                "模型输出未完整结束（截断或连接中断），草稿未发布",
+                "{label}"
+            );
+            if label == "empty chunks" {
+                assert!(events.is_empty(), "{label}");
+            } else {
+                // Only the throttled preview from the first chunk; no final preview/tokens.
+                assert_eq!(events.len(), 1, "{label}");
+                assert_eq!(
+                    stream_value(&events, 0),
+                    serde_json::json!({"content": "草稿", "reasoning": "",
+                        "pending_tools": []}),
+                    "{label}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chunk_stream_missing_tool_id_or_name_fails_after_final_events() {
+        for (id, name) in [("", "episode_observe"), ("t1", "")] {
+            let chunks = vec![serde_json::json!({"choices": [{"delta": {"tool_calls": [
+                {"index": 0, "id": id, "function": {"name": name, "arguments": "{}"}}
+            ]}, "finish_reason": "tool_calls"}]})];
+            let (outcome, events) = run_stream(chunks_response(chunks), CancelToken::new());
+            let error = outcome.expect_err("missing tool identity");
+            assert_eq!(error.class(), "ValueError");
+            assert_eq!(error.visible_text(), "模型工具调用缺少 ID 或名称");
+            // Python emits the final preview and `tokens` before validating tool identity.
+            assert_eq!(events.len(), 3);
+            assert_eq!(
+                stream_value(&events, 0),
+                serde_json::json!({"content": "", "reasoning": "",
+                    "pending_tools": [name]})
+            );
+            assert!(matches!(
+                events[1],
+                ModelEvent::Stream { is_final: true, .. }
+            ));
+            assert_eq!(events[2].kind(), "tokens");
+        }
+    }
+
+    #[test]
+    fn chunk_stream_tool_budget_accumulates_arguments_and_counts_tools() {
+        let limit = "x".repeat(16_000);
+        // Exactly 16,000 characters is allowed; the next chunk pushes it over.
+        let first = serde_json::json!({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "t", "function": {"name": "tool", "arguments": limit}}
+        ]}, "finish_reason": null}]});
+        let (ok, ok_events) = run_stream(
+            chunks_response(vec![
+                first.clone(),
+                serde_json::json!({"choices": [{
+                "delta": {"tool_calls": [{"index": 0, "function": {"arguments": ""}}]},
+                "finish_reason": "tool_calls"}]}),
+            ]),
+            CancelToken::new(),
+        );
+        assert!(ok.is_ok());
+        assert_eq!(ok_events.len(), 3);
+
+        let (outcome, events) = run_stream(
+            chunks_response(vec![
+                first,
+                serde_json::json!({"choices": [{
+                "delta": {"tool_calls": [{"index": 0, "function": {"arguments": "y"}}]},
+                "finish_reason": "tool_calls"}]}),
+            ]),
+            CancelToken::new(),
+        );
+        let error = outcome.expect_err("arguments over budget");
+        assert_eq!(error.class(), "ValueError");
+        assert_eq!(error.visible_text(), "模型工具请求超过预算");
+        // Budget checks run before preview output, so only the first chunk preview exists.
+        assert_eq!(events.len(), 1);
+        assert_eq!(
+            stream_value(&events, 0),
+            serde_json::json!({"content": "", "reasoning": "", "pending_tools": ["tool"]})
+        );
+
+        // 25 distinct tool indexes exceed MAX_TOOL_CALLS = 24.
+        let parts: Vec<Value> = (0..25)
+            .map(|index| {
+                serde_json::json!({"index": index, "id": format!("t{index}"),
+                    "function": {"name": "n", "arguments": "{}"}})
+            })
+            .collect();
+        let (outcome, events) = run_stream(
+            chunks_response(vec![serde_json::json!({"choices": [{
+                "delta": {"tool_calls": parts}, "finish_reason": "tool_calls"}]})]),
+            CancelToken::new(),
+        );
+        let error = outcome.expect_err("too many tools");
+        assert_eq!(error.visible_text(), "模型工具请求超过预算");
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn chunk_stream_context_budget_counts_content_and_reasoning_chars() {
+        // 160,000 Chinese characters are 480,000 UTF-8 bytes but exactly MAX_CONTEXT code
+        // points: Python's `len()` allows this, so the check must not count bytes.
+        let (ok, events) = run_stream(
+            chunks_response(vec![serde_json::json!({"choices": [{
+                "delta": {"content": "字".repeat(160_000)}, "finish_reason": "stop"}]})]),
+            CancelToken::new(),
+        );
+        assert!(ok.is_ok(), "160,000 chars must fit MAX_CONTEXT");
+        assert_eq!(events.len(), 3);
+
+        // 100,000 content + 60,000 reasoning = MAX_CONTEXT exactly; one more char fails.
+        let first = serde_json::json!({"choices": [{"delta": {
+            "content": "a".repeat(100_000), "reasoning_content": "b".repeat(60_000)},
+            "finish_reason": null}]});
+        let (outcome, events) = run_stream(
+            chunks_response(vec![
+                first,
+                serde_json::json!({"choices": [{
+                "delta": {"content": "c"}, "finish_reason": "stop"}]}),
+            ]),
+            CancelToken::new(),
+        );
+        let error = outcome.expect_err("context over budget");
+        assert_eq!(error.class(), "ValueError");
+        assert_eq!(error.visible_text(), "模型输出超过上下文预算");
+        // Budget checks run before preview output; only the first chunk's preview exists.
+        assert_eq!(events.len(), 1);
+        assert!(matches!(
+            events[0],
+            ModelEvent::Stream {
+                is_final: false,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn chunk_stream_emits_tokens_usage_from_a_chunk() {
+        let chunks = vec![
+            serde_json::json!({"choices": [{"delta": {"content": "答"},
+                "finish_reason": "stop"}]}),
+            serde_json::json!({"choices": [], "usage": {
+                "prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}}),
+        ];
+        let (outcome, events) = run_stream(chunks_response(chunks), CancelToken::new());
+        let assembled = outcome.expect("usage chunk");
+        assert_eq!(assembled.content, "答");
+        let tokens = events.last().expect("tokens event");
+        assert_eq!(tokens.kind(), "tokens");
+        assert_eq!(tokens.value()["prompt_tokens"], 3);
+        assert_eq!(tokens.value()["completion_tokens"], 2);
+        assert_eq!(tokens.value()["total_tokens"], 5);
+    }
+
+    #[test]
+    fn chunk_stream_checks_cancel_before_each_chunk_and_after_the_loop() {
+        let token = CancelToken::new();
+        token.cancel();
+        let chunks = vec![serde_json::json!({"choices": [{
+            "delta": {"content": "不应输出"}, "finish_reason": "stop"}]})];
+        let (outcome, events) = run_stream(chunks_response(chunks), token);
+        let error = outcome.expect_err("cancelled");
+        assert!(error.is_cancelled());
+        assert_eq!(error.class(), "KeyboardInterrupt");
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn legacy_stream_without_chunks_keeps_prebaked_events_and_message() {
+        let events = vec![
+            (
+                "stream".to_string(),
+                serde_json::json!({"content": "预烘焙", "reasoning": "",
+                    "pending_tools": []}),
+            ),
+            ("tokens".to_string(), serde_json::json!({"total_tokens": 1})),
+        ];
+        let (outcome, recorded) = run_stream(
+            ScriptedResponse::Stream {
+                events: events.clone(),
+                // Pre-baked `message` is authoritative in the legacy path, even if the
+                // pre-baked preview events disagree.
+                message: serde_json::json!({"content": "最终"}),
+                chunks: None,
+            },
+            CancelToken::new(),
+        );
+        let assembled = outcome.expect("legacy stream");
+        assert_eq!(assembled.content, "最终");
+        assert_eq!(recorded.len(), 2);
+        assert_eq!(recorded[0].value(), events[0].1);
+        assert!(matches!(
+            recorded[0],
+            ModelEvent::Stream {
+                is_final: false,
+                ..
+            }
+        ));
+        assert_eq!(recorded[1].kind(), "tokens");
+        assert_eq!(recorded[1].value(), events[1].1);
     }
 }

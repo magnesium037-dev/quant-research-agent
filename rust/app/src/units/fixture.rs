@@ -330,9 +330,13 @@ impl Fixture {
 /// * `{"error": {"class": "ValueError", "message": "..."}}` — raised by the client;
 /// * `{"cancelled": true}` — `KeyboardInterrupt` (cancel);
 /// * `{"stream": {"events": [{"kind": "stream"|"tokens", "value": {...}}, ...], "message":
-///   {"content": ..., "reasoning_content": ..., "tool_calls": [...]}}}` — one streamed turn
-///   (`ScriptedModelClient::streamed_message` emits the events then returns `message`; the
-///   Python recording seam consumes the matching `chunks` from the same fixture item);
+///   {"content": ..., "reasoning_content": ..., "tool_calls": [...]}, "chunks": [...]}` — one
+///   streamed turn. With `chunks` (optional, an array of OpenAI chunk objects) the chunks are
+///   replayed through `agent.streamed_message`'s assembly/validation path and are
+///   authoritative: `events` is ignored and `message`, when present, is only compared against
+///   the assembled result. Without `chunks` (legacy fixtures) the pre-baked `events` are
+///   emitted and `message` is returned as-is (`message` is required in that case). The Python
+///   recording seam (`scripts/record_original.py`) consumes `chunks` from the same item;
 /// * any other object — the raw non-streaming response body (`{"choices": [...]}`) returned by
 ///   `ScriptedModelClient::create` (and consumed by the agent loop like a `FakeClient` reply).
 ///
@@ -397,6 +401,18 @@ fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
         let Some(stream) = stream.as_object() else {
             return Err("model_responses.stream 须为对象".to_string());
         };
+        // `chunks` selects the Python-equivalent replay path; absent/null keeps the legacy
+        // pre-baked `events` + `message` behavior.
+        let chunks = match stream.get("chunks") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(items)) => {
+                if items.iter().any(|item| !item.is_object()) {
+                    return Err("model_responses.stream.chunks 须为对象列表".to_string());
+                }
+                Some(items.clone())
+            }
+            Some(_) => return Err("model_responses.stream.chunks 须为对象列表".to_string()),
+        };
         let events = match stream.get("events") {
             Some(Value::Array(items)) => items
                 .iter()
@@ -414,12 +430,17 @@ fn parse_model_response(value: &Value) -> Result<ScriptedResponse, String> {
             None | Some(Value::Null) => Vec::new(),
             Some(_) => return Err("model_responses.stream.events 须为对象列表".to_string()),
         };
-        let message = stream
-            .get("message")
-            .filter(|item| item.is_object())
-            .ok_or_else(|| "model_responses.stream.message 须为助手消息对象".to_string())?
-            .clone();
-        return Ok(ScriptedResponse::Stream { events, message });
+        let message = match stream.get("message") {
+            Some(value) if value.is_object() => value.clone(),
+            // Chunks are authoritative; `message` is optional there (only compared if given).
+            None | Some(Value::Null) if chunks.is_some() => Value::Null,
+            _ => return Err("model_responses.stream.message 须为助手消息对象".to_string()),
+        };
+        return Ok(ScriptedResponse::Stream {
+            events,
+            message,
+            chunks,
+        });
     }
     Ok(ScriptedResponse::Message(value.clone()))
 }
@@ -956,6 +977,106 @@ mod tests {
                 Fixture::from_value(&document).is_err(),
                 "{field} should reject non-row-list input"
             );
+        }
+    }
+
+    fn stream_fixture(stream: Value) -> Result<Fixture, String> {
+        let document = serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {"clock_base": "2026-09-21T08:00:00.123456+00:00"},
+            "model_responses": [{"stream": stream}],
+        });
+        Fixture::from_value(&document)
+    }
+
+    fn stream_chunks(response: &ScriptedResponse) -> (Option<usize>, &Value, usize) {
+        let ScriptedResponse::Stream {
+            events,
+            message,
+            chunks,
+        } = response
+        else {
+            panic!("expected a stream response");
+        };
+        (chunks.as_ref().map(Vec::len), message, events.len())
+    }
+
+    #[test]
+    fn stream_chunks_parse_with_or_without_message_and_reject_bad_shapes() {
+        let chunk = serde_json::json!({"choices": [{"delta": {"content": "hi"},
+            "finish_reason": "stop"}]});
+
+        // Chunks only: `message`/`events` are optional on the chunks path.
+        let chunks_only = stream_fixture(serde_json::json!({"chunks": [chunk]})).unwrap();
+        let (count, message, events) = stream_chunks(&chunks_only.model_responses[0]);
+        assert_eq!(count, Some(1));
+        assert!(message.is_null());
+        assert_eq!(events, 0);
+
+        // Chunks with pre-baked events/message (existing recorded shape): all parsed, chunks
+        // stay the authoritative source.
+        let recorded = stream_fixture(serde_json::json!({
+            "chunks": [chunk],
+            "events": [{"kind": "tokens", "value": {}}],
+            "message": {"content": "hi"},
+        }))
+        .unwrap();
+        let (count, message, events) = stream_chunks(&recorded.model_responses[0]);
+        assert_eq!(count, Some(1));
+        assert_eq!(message["content"], "hi");
+        assert_eq!(events, 1);
+
+        // An explicit empty chunk list is still the chunks path (Python FakeStream yields
+        // nothing and `streamed_message` reports truncation), not the legacy path.
+        let empty_chunks = stream_fixture(serde_json::json!({"chunks": []})).unwrap();
+        let (count, message, events) = stream_chunks(&empty_chunks.model_responses[0]);
+        assert_eq!(count, Some(0));
+        assert!(message.is_null());
+        assert_eq!(events, 0);
+
+        // `chunks: null` and absent `chunks` both select the legacy path, where `message` is
+        // required and returned as-is.
+        let legacy = stream_fixture(serde_json::json!({
+            "events": [{"kind": "tokens", "value": {}}],
+            "message": {"content": "legacy"},
+        }))
+        .unwrap();
+        let (count, message, events) = stream_chunks(&legacy.model_responses[0]);
+        assert_eq!(count, None);
+        assert_eq!(message["content"], "legacy");
+        assert_eq!(events, 1);
+        let null_chunks = stream_fixture(serde_json::json!({
+            "chunks": null,
+            "message": {"content": "legacy"},
+        }))
+        .unwrap();
+        let (count, message, _) = stream_chunks(&null_chunks.model_responses[0]);
+        assert_eq!(count, None);
+        assert_eq!(message["content"], "legacy");
+
+        // Legacy stream without a message object keeps the old validation error.
+        let missing_message =
+            stream_fixture(serde_json::json!({"events": []})).expect_err("message required");
+        assert!(missing_message.contains("stream.message 须为助手消息对象"));
+        let null_message = stream_fixture(serde_json::json!({"message": null}))
+            .expect_err("legacy message required");
+        assert!(null_message.contains("stream.message 须为助手消息对象"));
+
+        // With chunks, an explicitly supplied non-object message is still rejected.
+        let bad_message = stream_fixture(serde_json::json!({"chunks": [], "message": "x"}))
+            .expect_err("message must be an object");
+        assert!(bad_message.contains("stream.message 须为助手消息对象"));
+
+        // `chunks` must be an array of objects (null is the only non-array allowed).
+        for bad in [
+            serde_json::json!({"chunks": "x"}),
+            serde_json::json!({"chunks": {}}),
+            serde_json::json!({"chunks": [1]}),
+            serde_json::json!({"chunks": [{"choices": []}, "x"]}),
+        ] {
+            let error = stream_fixture(bad).expect_err("chunks must be objects");
+            assert!(error.contains("stream.chunks 须为对象列表"), "{error}");
         }
     }
 }
