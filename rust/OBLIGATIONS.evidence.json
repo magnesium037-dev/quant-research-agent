@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 220,
+    "cli_cases": 238,
     "http_cases": 0,
     "units": [
       {
@@ -2563,12 +2563,13 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
+        "cli:ask-action-report-plan",
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
         "cli:ask-fixture",
         "cli:ask-framework-section"
       ],
-      "case_count": 4
+      "case_count": 5
     },
     {
       "id": "command:src/qagent/cli.py#backtest",
@@ -2719,10 +2720,11 @@
       "state": "matched",
       "rule": "cli-command",
       "cases": [
+        "cli:paper-run-completed",
         "cli:paper-run-fixture",
         "cli:paper-run-steps2-fixture"
       ],
-      "case_count": 2
+      "case_count": 3
     },
     {
       "id": "command:src/qagent/cli.py#paper status",
@@ -3461,12 +3463,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-action-report-plan",
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
-        "cli:ask-fixture",
-        "cli:ask-framework-section"
+        "cli:ask-fixture"
       ],
-      "case_count": 27
+      "case_count": 29
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3475,12 +3477,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-action-report-plan",
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
-        "cli:ask-fixture",
-        "cli:ask-framework-section"
+        "cli:ask-fixture"
       ],
-      "case_count": 45
+      "case_count": 47
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3498,12 +3500,12 @@
       "rule": "cli-env",
       "cases": [
         "cli:alloc-rebalance-fixture",
+        "cli:ask-action-report-plan",
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
-        "cli:ask-fixture",
-        "cli:ask-framework-section"
+        "cli:ask-fixture"
       ],
-      "case_count": 45
+      "case_count": 47
     },
     {
       "id": "env:QAGENT_KNOWLEDGE_DIR",

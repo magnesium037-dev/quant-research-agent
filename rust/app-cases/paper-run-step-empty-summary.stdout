@@ -1,0 +1,584 @@
+{
+  "status": "partial",
+  "session_id": "0a000000000000000000000000000001",
+  "requested_steps": 1,
+  "generated_steps": 0,
+  "runs": [
+    {
+      "run_id": "run-paper-run-step-empty-summary",
+      "status": "partial"
+    }
+  ],
+  "errors": [
+    "Agent did not advance the paper account; stopped without inventing a decision."
+  ],
+  "account": {
+    "version": 1,
+    "session_id": "0a000000000000000000000000000001",
+    "status": "active",
+    "snapshot_id": "38a6b9efb0b9620078eff2706dc4a0c1919833fb6517000796d9394bbee8c0c4",
+    "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina",
+    "strategy_id": "etf_momentum_60_2_weekly",
+    "strategy_version": 1,
+    "universe_version": 1,
+    "fee_bps": 5,
+    "initial_cash": 100000.0,
+    "start": "2026-04-20",
+    "training_cutoff": "2026-04-20",
+    "completed_steps": 0,
+    "planned_steps": 5,
+    "attempt_count": 0,
+    "observation": {
+      "as_of": "2026-04-17",
+      "next_session_date": "2026-04-20",
+      "price_basis": "hfq",
+      "bars": [
+        {
+          "date": "2026-04-13",
+          "bars": {
+            "159915": {
+              "Open": 0.9812,
+              "High": 0.9928,
+              "Low": 0.9714,
+              "Close": 0.983,
+              "Volume": 1040.0
+            },
+            "510300": {
+              "Open": 1.1591,
+              "High": 1.1729,
+              "Low": 1.1475,
+              "Close": 1.1613,
+              "Volume": 1040.0
+            },
+            "510500": {
+              "Open": 1.3256,
+              "High": 1.3404,
+              "Low": 1.3123,
+              "Close": 1.3271,
+              "Volume": 1040.0
+            },
+            "511260": {
+              "Open": 1.5031,
+              "High": 1.5181,
+              "Low": 1.4877,
+              "Close": 1.5027,
+              "Volume": 1040.0
+            },
+            "512480": {
+              "Open": 1.7196,
+              "High": 1.7368,
+              "Low": 1.6999,
+              "Close": 1.7171,
+              "Volume": 1040.0
+            },
+            "512880": {
+              "Open": 1.9916,
+              "High": 2.0115,
+              "Low": 1.9677,
+              "Close": 1.9876,
+              "Volume": 1040.0
+            },
+            "513100": {
+              "Open": 2.3077,
+              "High": 2.3308,
+              "Low": 2.281,
+              "Close": 2.304,
+              "Volume": 1040.0
+            },
+            "513500": {
+              "Open": 2.6275,
+              "High": 2.6538,
+              "Low": 2.6,
+              "Close": 2.6263,
+              "Volume": 1040.0
+            },
+            "518880": {
+              "Open": 2.8976,
+              "High": 2.9293,
+              "Low": 2.8686,
+              "Close": 2.9003,
+              "Volume": 1040.0
+            },
+            "588000": {
+              "Open": 3.0812,
+              "High": 3.1178,
+              "Low": 3.0504,
+              "Close": 3.0869,
+              "Volume": 1040.0
+            }
+          }
+        },
+        {
+          "date": "2026-04-14",
+          "bars": {
+            "159915": {
+              "Open": 0.9764,
+              "High": 0.9881,
+              "Low": 0.9666,
+              "Close": 0.9783,
+              "Volume": 1050.0
+            },
+            "510300": {
+              "Open": 1.1527,
+              "High": 1.1657,
+              "Low": 1.1412,
+              "Close": 1.1542,
+              "Volume": 1050.0
+            },
+            "510500": {
+              "Open": 1.3208,
+              "High": 1.334,
+              "Low": 1.3076,
+              "Close": 1.3208,
+              "Volume": 1050.0
+            },
+            "511260": {
+              "Open": 1.5037,
+              "High": 1.5187,
+              "Low": 1.4867,
+              "Close": 1.5017,
+              "Volume": 1050.0
+            },
+            "512480": {
+              "Open": 1.7278,
+              "High": 1.7451,
+              "Low": 1.7072,
+              "Close": 1.7244,
+              "Volume": 1050.0
+            },
+            "512880": {
+              "Open": 2.0058,
+              "High": 2.0259,
+              "Low": 1.9824,
+              "Close": 2.0024,
+              "Volume": 1050.0
+            },
+            "513100": {
+              "Open": 2.3221,
+              "High": 2.3453,
+              "Low": 2.2974,
+              "Close": 2.3206,
+              "Volume": 1050.0
+            },
+            "513500": {
+              "Open": 2.634,
+              "High": 2.6623,
+              "Low": 2.6077,
+              "Close": 2.6359,
+              "Volume": 1050.0
+            },
+            "518880": {
+              "Open": 2.8905,
+              "High": 2.9246,
+              "Low": 2.8616,
+              "Close": 2.8956,
+              "Volume": 1050.0
+            },
+            "588000": {
+              "Open": 3.0612,
+              "High": 3.0979,
+              "Low": 3.0306,
+              "Close": 3.0672,
+              "Volume": 1050.0
+            }
+          }
+        },
+        {
+          "date": "2026-04-15",
+          "bars": {
+            "159915": {
+              "Open": 0.9719,
+              "High": 0.983,
+              "Low": 0.9622,
+              "Close": 0.9733,
+              "Volume": 1060.0
+            },
+            "510300": {
+              "Open": 1.1471,
+              "High": 1.1588,
+              "Low": 1.1356,
+              "Close": 1.1473,
+              "Volume": 1060.0
+            },
+            "510500": {
+              "Open": 1.3168,
+              "High": 1.33,
+              "Low": 1.3021,
+              "Close": 1.3153,
+              "Volume": 1060.0
+            },
+            "511260": {
+              "Open": 1.5048,
+              "High": 1.5198,
+              "Low": 1.4869,
+              "Close": 1.5019,
+              "Volume": 1060.0
+            },
+            "512480": {
+              "Open": 1.7361,
+              "High": 1.7535,
+              "Low": 1.7157,
+              "Close": 1.733,
+              "Volume": 1060.0
+            },
+            "512880": {
+              "Open": 2.0193,
+              "High": 2.0395,
+              "Low": 1.9974,
+              "Close": 2.0176,
+              "Volume": 1060.0
+            },
+            "513100": {
+              "Open": 2.3349,
+              "High": 2.3596,
+              "Low": 2.3116,
+              "Close": 2.3362,
+              "Volume": 1060.0
+            },
+            "513500": {
+              "Open": 2.6387,
+              "High": 2.6695,
+              "Low": 2.6123,
+              "Close": 2.6431,
+              "Volume": 1060.0
+            },
+            "518880": {
+              "Open": 2.8824,
+              "High": 2.917,
+              "Low": 2.8536,
+              "Close": 2.8881,
+              "Volume": 1060.0
+            },
+            "588000": {
+              "Open": 3.0415,
+              "High": 3.0762,
+              "Low": 3.0111,
+              "Close": 3.0457,
+              "Volume": 1060.0
+            }
+          }
+        },
+        {
+          "date": "2026-04-16",
+          "bars": {
+            "159915": {
+              "Open": 0.9676,
+              "High": 0.9777,
+              "Low": 0.9579,
+              "Close": 0.968,
+              "Volume": 1070.0
+            },
+            "510300": {
+              "Open": 1.1416,
+              "High": 1.153,
+              "Low": 1.1291,
+              "Close": 1.1405,
+              "Volume": 1070.0
+            },
+            "510500": {
+              "Open": 1.3131,
+              "High": 1.3262,
+              "Low": 1.2975,
+              "Close": 1.3106,
+              "Volume": 1070.0
+            },
+            "511260": {
+              "Open": 1.5062,
+              "High": 1.5213,
+              "Low": 1.4884,
+              "Close": 1.5034,
+              "Volume": 1070.0
+            },
+            "512480": {
+              "Open": 1.7443,
+              "High": 1.7617,
+              "Low": 1.7252,
+              "Close": 1.7426,
+              "Volume": 1070.0
+            },
+            "512880": {
+              "Open": 2.0323,
+              "High": 2.0533,
+              "Low": 2.012,
+              "Close": 2.033,
+              "Volume": 1070.0
+            },
+            "513100": {
+              "Open": 2.3468,
+              "High": 2.3739,
+              "Low": 2.3233,
+              "Close": 2.3504,
+              "Volume": 1070.0
+            },
+            "513500": {
+              "Open": 2.6425,
+              "High": 2.6743,
+              "Low": 2.6161,
+              "Close": 2.6478,
+              "Volume": 1070.0
+            },
+            "518880": {
+              "Open": 2.8737,
+              "High": 2.9069,
+              "Low": 2.845,
+              "Close": 2.8781,
+              "Volume": 1070.0
+            },
+            "588000": {
+              "Open": 3.0219,
+              "High": 3.0531,
+              "Low": 2.9917,
+              "Close": 3.0229,
+              "Volume": 1070.0
+            }
+          }
+        },
+        {
+          "date": "2026-04-17",
+          "bars": {
+            "159915": {
+              "Open": 0.9634,
+              "High": 0.973,
+              "Low": 0.953,
+              "Close": 0.9626,
+              "Volume": 1080.0
+            },
+            "510300": {
+              "Open": 1.1361,
+              "High": 1.1475,
+              "Low": 1.1228,
+              "Close": 1.1341,
+              "Volume": 1080.0
+            },
+            "510500": {
+              "Open": 1.3093,
+              "High": 1.3224,
+              "Low": 1.2937,
+              "Close": 1.3068,
+              "Volume": 1080.0
+            },
+            "511260": {
+              "Open": 1.508,
+              "High": 1.5231,
+              "Low": 1.4911,
+              "Close": 1.5062,
+              "Volume": 1080.0
+            },
+            "512480": {
+              "Open": 1.7529,
+              "High": 1.7707,
+              "Low": 1.7354,
+              "Close": 1.7532,
+              "Volume": 1080.0
+            },
+            "512880": {
+              "Open": 2.0453,
+              "High": 2.0687,
+              "Low": 2.0248,
+              "Close": 2.0482,
+              "Volume": 1080.0
+            },
+            "513100": {
+              "Open": 2.3584,
+              "High": 2.3867,
+              "Low": 2.3348,
+              "Close": 2.3631,
+              "Volume": 1080.0
+            },
+            "513500": {
+              "Open": 2.6456,
+              "High": 2.6765,
+              "Low": 2.6191,
+              "Close": 2.65,
+              "Volume": 1080.0
+            },
+            "518880": {
+              "Open": 2.8641,
+              "High": 2.8943,
+              "Low": 2.8355,
+              "Close": 2.8656,
+              "Volume": 1080.0
+            },
+            "588000": {
+              "Open": 3.0017,
+              "High": 3.0317,
+              "Low": 2.9692,
+              "Close": 2.9992,
+              "Volume": 1080.0
+            }
+          }
+        }
+      ],
+      "program_target": {
+        "action": "rebalance",
+        "signal_date": "2026-04-17",
+        "execution_date": "2026-04-20",
+        "target_weights": {
+          "513100": 0.495,
+          "512880": 0.495,
+          "513500": 0.0,
+          "512480": 0.0,
+          "518880": 0.0,
+          "588000": 0.0,
+          "511260": 0.0,
+          "510500": 0.0,
+          "159915": 0.0,
+          "510300": 0.0
+        },
+        "cash_weight": 0.01,
+        "rankings": [
+          {
+            "symbol": "513100",
+            "rank": 1,
+            "score": 0.09190462988633213,
+            "eligible": true,
+            "target_weight": 0.495
+          },
+          {
+            "symbol": "512880",
+            "rank": 2,
+            "score": 0.07692307692307693,
+            "eligible": true,
+            "target_weight": 0.495
+          },
+          {
+            "symbol": "513500",
+            "rank": 3,
+            "score": 0.0707070707070707,
+            "eligible": true,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "512480",
+            "rank": 4,
+            "score": 0.03062724119687261,
+            "eligible": true,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "518880",
+            "rank": 5,
+            "score": 0.02805481811006673,
+            "eligible": true,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "588000",
+            "rank": 6,
+            "score": -0.01345350481892043,
+            "eligible": false,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "511260",
+            "rank": 7,
+            "score": -0.023786376304361916,
+            "eligible": false,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "510500",
+            "rank": 8,
+            "score": -0.06241928540680155,
+            "eligible": false,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "159915",
+            "rank": 9,
+            "score": -0.06634335596508245,
+            "eligible": false,
+            "target_weight": 0.0
+          },
+          {
+            "symbol": "510300",
+            "rank": 10,
+            "score": -0.07511009623226228,
+            "eligible": false,
+            "target_weight": 0.0
+          }
+        ]
+      }
+    },
+    "account": {
+      "as_of": "2026-04-17",
+      "cash": 100000.0,
+      "positions": {
+        "159915": 0.0,
+        "510300": 0.0,
+        "510500": 0.0,
+        "511260": 0.0,
+        "512480": 0.0,
+        "512880": 0.0,
+        "513100": 0.0,
+        "513500": 0.0,
+        "518880": 0.0,
+        "588000": 0.0
+      },
+      "equity": 100000.0,
+      "net_value": 1.0,
+      "total_return": 0.0,
+      "fees": 0.0,
+      "max_drawdown": 0.0,
+      "turnover": 0.0,
+      "turnover_definition": "cumulative absolute traded notional / initial cash",
+      "actual_weights": {
+        "159915": 0.0,
+        "510300": 0.0,
+        "510500": 0.0,
+        "511260": 0.0,
+        "512480": 0.0,
+        "512880": 0.0,
+        "513100": 0.0,
+        "513500": 0.0,
+        "518880": 0.0,
+        "588000": 0.0
+      }
+    },
+    "benchmark": {
+      "as_of": "2026-04-17",
+      "cash": 100000.0,
+      "positions": {
+        "159915": 0.0,
+        "510300": 0.0,
+        "510500": 0.0,
+        "511260": 0.0,
+        "512480": 0.0,
+        "512880": 0.0,
+        "513100": 0.0,
+        "513500": 0.0,
+        "518880": 0.0,
+        "588000": 0.0
+      },
+      "equity": 100000.0,
+      "net_value": 1.0,
+      "total_return": 0.0,
+      "fees": 0.0,
+      "max_drawdown": 0.0,
+      "turnover": 0.0,
+      "turnover_definition": "cumulative absolute traded notional / initial cash",
+      "actual_weights": {
+        "159915": 0.0,
+        "510300": 0.0,
+        "510500": 0.0,
+        "511260": 0.0,
+        "512480": 0.0,
+        "512880": 0.0,
+        "513100": 0.0,
+        "513500": 0.0,
+        "518880": 0.0,
+        "588000": 0.0
+      }
+    },
+    "benchmark_definition": "equal-weight buy-and-hold from first execution, same fees and prior-close sizing",
+    "cash_benchmark_net_value": 1.0,
+    "last_step": null,
+    "limitations": [
+      "后复权小数研究单位；同一开盘价先卖后买，固定单边5bp费用。",
+      "未模拟整手、最低佣金、分红到账、涨跌停排队、流动性和市场冲击。",
+      "固定ETF池及后复权数据有选择与修订偏差；当前下载重构的后复权序列不是历史点时价格数据库。",
+      "历史观察不含实时新闻或报价。",
+      "连续步骤相互相关，不是独立试验；公开决策摘要不代表模型私有推理。"
+    ]
+  }
+}

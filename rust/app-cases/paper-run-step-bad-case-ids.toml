@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["paper", "run", "0a000000000000000000000000000001", "--steps", "1"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 1
+fs.sandbox = true
+fs.base = "paper-run-step-bad-case-ids.in"

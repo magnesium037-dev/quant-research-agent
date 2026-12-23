@@ -48,6 +48,19 @@ pub struct Fixture {
     pub history: BTreeMap<String, Vec<Value>>,
     /// Provider failure details for `fund_etf_hist_em`, keyed by symbol.
     pub history_errors: BTreeMap<String, String>,
+    /// `get_news` rows: `stock_info_global_em` when `keyword` is empty and `stock_news_em`
+    /// otherwise, in the post-AKShare Chinese column shape (`新闻标题`/`新闻内容`/`发布时间`/
+    /// `新闻链接`, plus the `标题`/`摘要`/`链接` fallbacks honoured by both implementations).
+    pub news: Vec<Value>,
+    /// `get_disclosures(kind="company")` rows (`stock_individual_notice_report`):
+    /// `公告标题`/`公告日期`/`网址` (or `链接`).
+    pub disclosures: Vec<Value>,
+    /// `get_disclosures(kind="fund")` rows (`fund_announcement_report_em`); `None` falls back
+    /// to `disclosures`, while `Some(vec![])` is an explicit empty fund feed.
+    pub fund_disclosures: Option<Vec<Value>>,
+    /// `get_research_reports` rows (`stock_research_report_em`):
+    /// `报告名称`/`日期`/`报告PDF链接`.
+    pub reports: Vec<Value>,
     /// Raw GBK Tencent quote response bytes, hex encoded (fixture JSON is UTF-8 only).
     pub quote_bytes: Option<Vec<u8>>,
     /// Transport failure kind (`TimeoutError`, `URLError`, ...) instead of a quote body.
@@ -213,6 +226,18 @@ impl Fixture {
             None | Some(Value::Null) => {}
             Some(_) => return Err("history_errors 须为 代码→字符串 的对象".to_string()),
         }
+        // Post-AKShare row lists: every row is an object with the canonical column names;
+        // `pd.DataFrame(rows).to_json(orient="records", ...)` is the identity on them when
+        // all rows share the same columns and value types (times stay strings). `None`
+        // means absent, so `fund_disclosures` can fall back to `disclosures`.
+        let news = optional_rows(obj.get("news"), "news")?;
+        let disclosures = optional_rows(obj.get("disclosures"), "disclosures")?;
+        let fund_disclosures = match obj.get("fund_disclosures") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(items)) => Some(rows_list(items, "fund_disclosures")?),
+            Some(_) => return Err("fund_disclosures 须为行对象列表".to_string()),
+        };
+        let reports = optional_rows(obj.get("reports"), "reports")?;
         let mut quote_bytes = None;
         let mut quote_error = None;
         match obj.get("quotes") {
@@ -280,6 +305,10 @@ impl Fixture {
             calendar_error,
             history,
             history_errors,
+            news,
+            disclosures,
+            fund_disclosures,
+            reports,
             quote_bytes,
             quote_error,
             paper_session_id,
@@ -403,6 +432,23 @@ fn optional_string(value: Option<&Value>, field: &str) -> Result<Option<String>,
     }
 }
 
+/// Validate a fixture row list: every entry must be a JSON object (one provider record).
+fn rows_list(items: &[Value], field: &str) -> Result<Vec<Value>, String> {
+    if items.iter().any(|item| !item.is_object()) {
+        return Err(format!("{field} 须为行对象列表"));
+    }
+    Ok(items.to_vec())
+}
+
+/// Absent or `null` row lists are empty; anything else must be a list of row objects.
+fn optional_rows(value: Option<&Value>, field: &str) -> Result<Vec<Value>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => rows_list(items, field),
+        Some(_) => Err(format!("{field} 须为行对象列表")),
+    }
+}
+
 /// `Store` with the fixture's deterministic id and clock hooks (production: `Store::new`).
 pub fn open_store(home: &Path, fixture: Option<&Fixture>) -> Result<Store, StoreError> {
     let Some(fixture) = fixture else {
@@ -442,6 +488,10 @@ struct FixtureAkSource {
     calendar_error: Option<String>,
     history: BTreeMap<String, Vec<Value>>,
     history_errors: BTreeMap<String, String>,
+    news: Vec<Value>,
+    disclosures: Vec<Value>,
+    fund_disclosures: Option<Vec<Value>>,
+    reports: Vec<Value>,
     calls: Mutex<Vec<AkCall>>,
 }
 
@@ -452,9 +502,19 @@ impl FixtureAkSource {
             calendar_error: fixture.calendar_error.clone(),
             history: fixture.history.clone(),
             history_errors: fixture.history_errors.clone(),
+            news: fixture.news.clone(),
+            disclosures: fixture.disclosures.clone(),
+            fund_disclosures: fixture.fund_disclosures.clone(),
+            reports: fixture.reports.clone(),
             calls: Mutex::new(Vec::new()),
         }
     }
+}
+
+/// Fixture rows already have the post-AKShare (Python-JSON) shape, so they pass through
+/// `json_to_py` unchanged: Chinese column order, strings/ints/floats/nulls preserved.
+fn rows_to_py(rows: &[Value]) -> Vec<PyJson> {
+    rows.iter().map(json_to_py).collect()
 }
 
 impl AkSource for FixtureAkSource {
@@ -483,10 +543,19 @@ impl AkSource for FixtureAkSource {
                 Ok(self
                     .history
                     .get(symbol)
-                    .map(|rows| rows.iter().map(json_to_py).collect())
+                    .map(|rows| rows_to_py(rows))
                     .unwrap_or_default())
             }
-            _ => Err(ProviderError::new("RuntimeError")),
+            // `get_news`: both the global fast-news feed and the per-symbol search read the
+            // fixture's `news` rows; the keyword is only carried on the call for logging.
+            AkCall::StockInfoGlobalEm | AkCall::StockNewsEm { .. } => Ok(rows_to_py(&self.news)),
+            AkCall::StockIndividualNoticeReport { .. } => Ok(rows_to_py(&self.disclosures)),
+            AkCall::FundAnnouncementReportEm { .. } => Ok(rows_to_py(
+                self.fund_disclosures
+                    .as_deref()
+                    .unwrap_or(&self.disclosures),
+            )),
+            AkCall::StockResearchReportEm { .. } => Ok(rows_to_py(&self.reports)),
         }
     }
 }
@@ -602,6 +671,10 @@ mod tests {
             calendar_error: None,
             history: BTreeMap::new(),
             history_errors: BTreeMap::new(),
+            news: Vec::new(),
+            disclosures: Vec::new(),
+            fund_disclosures: None,
+            reports: Vec::new(),
             quote_bytes: None,
             quote_error: None,
             paper_session_id: None,
@@ -668,5 +741,221 @@ mod tests {
             .unwrap();
         let parsed: Value = serde_json::from_str(arguments).unwrap();
         assert_eq!(parsed["location"], format!("{cwd}/a.md"));
+    }
+
+    fn rows_of(value: &Value) -> Vec<PyJson> {
+        value
+            .as_array()
+            .expect("row list")
+            .iter()
+            .map(json_to_py)
+            .collect()
+    }
+
+    fn fixture_with(extra: Value) -> Fixture {
+        let mut document = serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {
+                "clock_base": "2026-09-21T08:00:00.123456+00:00",
+                "run_ids": ["a"]
+            }
+        });
+        for (key, value) in extra.as_object().expect("extra object") {
+            document[key] = value.clone();
+        }
+        Fixture::from_value(&document).expect("valid fixture")
+    }
+
+    #[test]
+    fn fixture_ak_source_serves_news_disclosures_and_reports() {
+        let rows = serde_json::json!({
+            "news": [
+                {
+                    "新闻标题": "标题一",
+                    "新闻内容": "正文一",
+                    "发布时间": "2026-09-18 09:30:00",
+                    "新闻链接": "https://example.test/news/1"
+                },
+                {
+                    "新闻标题": "标题二",
+                    "新闻内容": null,
+                    "发布时间": "2026-09-17T09:30:00",
+                    "新闻链接": "https://example.test/news/2"
+                }
+            ],
+            "disclosures": [{
+                "公告标题": "公告一",
+                "公告日期": "2026-09-10T00:00:00.000",
+                "网址": "https://example.test/notice/1"
+            }],
+            "reports": [{
+                "序号": 1,
+                "报告名称": "研报一",
+                "日期": "2026-09-05T00:00:00.000",
+                "报告PDF链接": "https://example.test/report/1.pdf"
+            }]
+        });
+        let fixture = fixture_with(rows.clone());
+        let source = FixtureAkSource::new(&fixture);
+
+        // Both `get_news` feed shapes read the same `news` rows, keeping the JSON order and
+        // value types (string time, explicit null content, int serial).
+        let expected_news = rows_of(&rows["news"]);
+        for call in [
+            AkCall::StockInfoGlobalEm,
+            AkCall::StockNewsEm {
+                symbol: "510300".to_string(),
+            },
+        ] {
+            let fetched = source.fetch(&call).unwrap();
+            assert_eq!(fetched, expected_news, "{call:?}");
+            assert_eq!(
+                fetched[0].dumps(),
+                r#"{"新闻标题":"标题一","新闻内容":"正文一","发布时间":"2026-09-18 09:30:00","新闻链接":"https://example.test/news/1"}"#
+            );
+            assert_eq!(
+                fetched[1].dumps(),
+                r#"{"新闻标题":"标题二","新闻内容":null,"发布时间":"2026-09-17T09:30:00","新闻链接":"https://example.test/news/2"}"#
+            );
+        }
+
+        assert_eq!(
+            source
+                .fetch(&AkCall::StockIndividualNoticeReport {
+                    security: "510300".to_string(),
+                    symbol: "全部".to_string(),
+                    begin_date: "20260901".to_string(),
+                    end_date: "20260921".to_string(),
+                })
+                .unwrap(),
+            rows_of(&rows["disclosures"])
+        );
+        let reports = source
+            .fetch(&AkCall::StockResearchReportEm {
+                symbol: "510300".to_string(),
+            })
+            .unwrap();
+        assert_eq!(reports, rows_of(&rows["reports"]));
+        // Integer columns stay Python ints, not floats.
+        assert_eq!(
+            reports[0].dumps(),
+            r#"{"序号":1,"报告名称":"研报一","日期":"2026-09-05T00:00:00.000","报告PDF链接":"https://example.test/report/1.pdf"}"#
+        );
+
+        // Without `fund_disclosures`, the fund feed falls back to `disclosures`.
+        assert_eq!(
+            source
+                .fetch(&AkCall::FundAnnouncementReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap(),
+            rows_of(&rows["disclosures"])
+        );
+
+        // An explicit `fund_disclosures` list wins; `[]` is an explicit empty feed.
+        let fund_rows = serde_json::json!([{
+            "基金代码": "510300",
+            "公告标题": "2026年第二季度报告",
+            "公告日期": "2026-06-30T00:00:00.000",
+            "报告ID": "RID001"
+        }]);
+        let with_fund = fixture_with(serde_json::json!({ "fund_disclosures": fund_rows.clone() }));
+        assert_eq!(
+            FixtureAkSource::new(&with_fund)
+                .fetch(&AkCall::FundAnnouncementReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap(),
+            rows_of(&fund_rows)
+        );
+        let empty_fund = fixture_with(serde_json::json!({ "fund_disclosures": [] }));
+        assert!(
+            FixtureAkSource::new(&empty_fund)
+                .fetch(&AkCall::FundAnnouncementReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn fixture_row_lists_default_empty_and_validate_shape() {
+        let bare = fixture_with(serde_json::json!({}));
+        assert!(bare.news.is_empty());
+        assert!(bare.disclosures.is_empty());
+        assert!(bare.fund_disclosures.is_none());
+        assert!(bare.reports.is_empty());
+        let source = FixtureAkSource::new(&bare);
+        assert!(source.fetch(&AkCall::StockInfoGlobalEm).unwrap().is_empty());
+        assert!(
+            source
+                .fetch(&AkCall::StockIndividualNoticeReport {
+                    security: "510300".to_string(),
+                    symbol: "全部".to_string(),
+                    begin_date: String::new(),
+                    end_date: String::new(),
+                })
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            source
+                .fetch(&AkCall::StockResearchReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            source
+                .fetch(&AkCall::FundAnnouncementReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap()
+                .is_empty()
+        );
+
+        // `null` is treated like absent everywhere (`fund_disclosures: null` falls back).
+        let with_nulls = fixture_with(serde_json::json!({
+            "news": null,
+            "disclosures": [{"公告标题": "公告", "公告日期": null, "网址": null}],
+            "fund_disclosures": null,
+            "reports": null
+        }));
+        assert!(with_nulls.news.is_empty());
+        assert!(with_nulls.fund_disclosures.is_none());
+        assert!(with_nulls.reports.is_empty());
+        assert_eq!(
+            FixtureAkSource::new(&with_nulls)
+                .fetch(&AkCall::FundAnnouncementReportEm {
+                    symbol: "510300".to_string(),
+                })
+                .unwrap()[0]
+                .dumps(),
+            r#"{"公告标题":"公告","公告日期":null,"网址":null}"#
+        );
+
+        // Row lists must be arrays of objects; non-lists and non-object rows are rejected.
+        for (field, value) in [
+            ("news", serde_json::json!("row")),
+            ("news", serde_json::json!([["标题"]])),
+            ("disclosures", serde_json::json!([1])),
+            ("fund_disclosures", serde_json::json!([null])),
+            ("fund_disclosures", serde_json::json!({"公告标题": "x"})),
+            ("reports", serde_json::json!({})),
+        ] {
+            let mut document = serde_json::json!({
+                "schema": "qagent/app-plan-fixture@1",
+                "now": "2026-09-21T10:00:00+08:00",
+                "store": {"clock_base": "2026-09-21T08:00:00.123456+00:00"}
+            });
+            document[field] = value;
+            assert!(
+                Fixture::from_value(&document).is_err(),
+                "{field} should reject non-row-list input"
+            );
+        }
     }
 }

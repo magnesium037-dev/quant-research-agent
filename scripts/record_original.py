@@ -104,6 +104,26 @@ def _fixture_patches(fixture):
                 raise ValueError(f"AKShare {name} failed ({detail}); no data available")
             rows = (fixture.get("history") or {}).get(symbol, [])
             return pd.DataFrame(rows) if rows else pd.DataFrame()
+        # Post-AKShare rows for the catalog tools (`get_news`, `get_disclosures`,
+        # `get_research_reports`). Every row uses the canonical `_item`/`_pick` column
+        # names, so `pd.DataFrame(rows).to_json(orient="records", ...)` round-trips the
+        # fixture rows unchanged when all rows share the same columns and value types
+        # (times are strings). `fund_disclosures` falls back to `disclosures` when absent
+        # or null; an explicit empty list is an empty fund feed.
+        if name in ("stock_info_global_em", "stock_news_em"):
+            rows = fixture.get("news") or []
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
+        if name == "stock_individual_notice_report":
+            rows = fixture.get("disclosures") or []
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
+        if name == "fund_announcement_report_em":
+            rows = fixture.get("fund_disclosures")
+            if rows is None:
+                rows = fixture.get("disclosures") or []
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
+        if name == "stock_research_report_em":
+            rows = fixture.get("reports") or []
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
         raise ValueError("Unknown data API")
 
     class FakeUrlResponse:

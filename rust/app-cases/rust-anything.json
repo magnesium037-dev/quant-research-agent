@@ -238,6 +238,24 @@
     "episode-run-wait-with-zero-weight",
     "episode-run-sell-nonzero-weight",
     "episode-run-duplicate-alternative",
-    "ask-action-report"
+    "ask-action-report",
+    "ask-tool-args-too-long",
+    "ask-working-state-empty",
+    "paper-run-step-empty-summary",
+    "paper-run-step-bad-case-ids",
+    "paper-run-historical-future",
+    "paper-run-completed",
+    "paper-create-reversed-dates",
+    "paper-create-today",
+    "paper-create-short-calendar",
+    "paper-create-no-sessions",
+    "paper-create-weekly-warmup",
+    "paper-create-60-warmup",
+    "backtest-calendar-uncovered",
+    "episode-create-calendar-short",
+    "episode-create-no-sessions",
+    "episode-create-hfq-history",
+    "episode-run-analyze-bad-symbol",
+    "ask-action-report-plan"
   ]
 }

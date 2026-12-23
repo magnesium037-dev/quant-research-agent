@@ -1,0 +1,56 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+调用工具推理
+[调用工具] plan_rebalance
+[请求 2] [..]（非 token 数）；工具结果 1 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+工具结果处理推理
+## 建议：按策略调仓
+
+按清单先卖后买，卖出完成后更新持仓重算买入；数量为参考价格下估算。
+
+信号日：2026-09-18 · 本次执行日：2026-09-21 · 下次检查：2026-09-28
+
+状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行
+
+| 标的 | 目标比例 |
+| --- | ---: |
+| 513100 | 49.5% |
+| 512480 | 49.5% |
+| 现金 | 1.0% |
+
+| 标的 | 当前份额 | 理论目标 | 计划后份额 | 调整份额 | 参考价 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 510300 | 200 | 0 | 0 | -200 | 1.000 |
+| 512480 | 0 | 6600 | 6600 | +6600 | 1.500 |
+| 513100 | 5000 | 4900 | 4900 | -100 | 2.000 |
+
+- 卖出 510300：200 份，参考价 1.000，估算费用 5.00 元。
+- 卖出 513100：100 份，参考价 2.000，估算费用 5.00 元。
+- 买入 512480：6600 份，参考价 1.500，估算费用 5.00 元；以卖出完成后的资金为条件，更新后重算。
+
+条件全部成立时预计余款：485.00 元；合计估算费用：15.00 元。
+费用假设：单边 5bp，每笔最低 5 元；请按券商费用核对。
+
+价格参考有效至：2026-09-21T10:05:00+08:00；持仓或价格变化即重算。
+
+实价来源：Tencent Finance/qt.gtimg.cn；各参考时间保存在本次方案记录。
+
+信号来源：AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina；快照：`090c9fe670912186cd999309f4375b9af0ea595659282516a3385cec48c9520d`。
+
+- Today's bars are excluded even after market close; prices use hfq research units.
+- Targets follow the last weekly signal, not a new intraday ranking.
+- 价格或持仓变化后重算；清单未成交。历史回测为复权小数单位研究，未验证此份额清单的真实成交表现。
+
+
+## 解释与依据
+
+按程序方案执行调仓。
+
+## 来源记录
+
+- [S1] plan_rebalance — {"title": "固定池策略目标与人工清单", "url": null, "source_type": "quant_plan", "published_at": "2026-09-18", "content_status": "summary", "page": null, "paragraph": null, "id": null, "decision_at": null, "historical_reconstruction": null, "evidence": null, "scope": null, "source": "AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina", "[..]", "tool": "plan_rebalance", "request": null}
+
+
+运行: run-ask-action-report-plan | completed | [..]\qhome\reports\run-ask-action-report-plan.md

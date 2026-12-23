@@ -1,0 +1,1 @@
+{"schema":"qagent/app-plan-fixture@1","now":"2026-04-27T10:00:00+08:00","store":{"clock_base":"2026-04-27T01:00:00.200000+00:00","clock_step_seconds":1,"run_ids":["run-episode-create-calendar-short"]},"calendar":["2026-04-13","2026-04-14","2026-04-15","2026-04-16","2026-04-17"]}

@@ -1,14 +1,13 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Eighth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify8\repo against the 220-case snapshot:
-# with the first 227 bindings baseline was 451 uncovered / 457 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 13 bindings of section 16 gives 438 uncovered / 444 block
-# (13/13 removed: 11 error + 2 export, 0 new, no validation error). Total binds = 240.
-# Sections: 9 = first 102; 10 = second 62; 11 = third 7; 12 = fourth 5+2s; 13 = fifth 12; 14 = sixth 19; 15 = seventh 20;
-# 16 = eighth 13 = 7 validate + 2 client_from_env + data.get_disclosures start>end + episode hold/wait + exports render_action_report/framework_section.
-# Seventh full approval simulation (220 cases, 240 binds, 248 waive, 6 attest): final 190 uncovered = error 178 + export 11 + env 1
-# (waived 248, attested 6, block 190; 744 = 66 matched + 240 bound + 248 waived + 190 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 189.
-# Boundary: export data.get_disclosures NOT bound from validation-only case (needs success path + disclosures fake_call); trajectory duplicate/sell cases already matched;
-# ask-tool-number-range / ask-bad-base-url target already-bound obligations (strengthened existing bindings). Real check not activated: 678 uncovered / 684 block.
+# Ninth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify9\repo against the 238-case snapshot:
+# with the first 240 bindings baseline was 438 uncovered / 444 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 16 error bindings of section 17 gives 422 uncovered / 428 block
+# (16/16 removed: 16 error, 0 new, no validation error). Total binds = 256.
+# Strengthened existing exports (cases only, no new ids): render_action_report += ask-action-report-plan; run_session & status_session += paper-run-completed.
+# Eighth full approval simulation (238 cases, 256 binds, 248 waive, 6 attest): final 174 uncovered = error 162 + export 11 + env 1
+# (waived 248, attested 6, block 174; 744 = 66 matched + 256 bound + 248 waived + 174 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 173.
+# paper-run-completed is exit0 no-op (runner breaks on completed; no error obligation); ask-tool-args-too-long is non-stream ask -> run_research:886 工具参数过长 (stream-only :411 budget not hit).
+# Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
 # kind: flag
@@ -560,8 +559,8 @@ reason = "export cli.py:278 paper list 调 paper.list_sessions(home)；exit 0。
 # kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#status_session"
-cases = ["cli:paper-status-active"]
-reason = "export cli.py:280 paper status 调 paper.status_session(home, args.id)；exit 0。"
+cases = ["cli:paper-status-active", "cli:paper-run-completed"]
+reason = "export cli.py:280 paper status 调 paper.status_session(home, args.id)；exit 0。；补充新 case cli:paper-run-completed（第 9 批；runner 首先调用 status_session(home, session_id) 返回 completed 状态；exit 0、无 error/effects；与 cli:paper-status-active 的 active 分支互补，覆盖 completed 分支）。"
 
 # kind: export
 [[bind]]
@@ -981,8 +980,8 @@ reason = "export 由 CLI 调用链行使：agent.py:988 `working = finalize_memo
 # kind: export
 [[bind]]
 obligation = "export:src/qagent/paper_runner.py#run_session"
-cases = ["cli:paper-run-fixture"]
-reason = "export 由 CLI 调用链行使：cli.py:292-293 `from .paper_runner import run_session; result = run_session(store, args.id, steps=args.steps)`；paper-run-fixture exit 0。"
+cases = ["cli:paper-run-fixture", "cli:paper-run-completed"]
+reason = "export 由 CLI 调用链行使：cli.py:292-293 `from .paper_runner import run_session; result = run_session(store, args.id, steps=args.steps)`；paper-run-fixture exit 0。；补充新 case cli:paper-run-completed（第 9 批；argv=[paper, run, 0a000000000000000000000000000001, --steps, 1]，exit 0；stdout JSON `status=completed, requested_steps=1, generated_steps=0, runs=[]`；paper_runner.py:12-14 每轮先 status_session，completed 即 break，不调用 run_research；run_session 被调用并正常返回 no-op；无 error/effects）。"
 
 # kind: export
 [[bind]]
@@ -1379,7 +1378,7 @@ obligation = "export:src/qagent/store.py#Store.memory_reject"
 cases = ["cli:memory-reject-pending"]
 reason = "export 由 CLI 调用链行使：cli:memory-reject-pending（argv=[memory, reject, mem-p1]，exit 0）；stdout=`{\"status\": \"rejected\", ...}`；.effects DB dump 的 memories 行显示 `[\"mem-p1\", \"待确认：把回撤阈值调到 8%\", \"agent\", \"decision\", \"rejected\", …]`（由 pending 变 rejected，updated_at 变更）；路径 cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)` → store.py:141 `memory_reject` → :126-134 `_decide_memory` → 返回 rejected 行。"
 
-# ===== eighth batch (220-case snapshot; +13 = 7 agent.validate + 2 client_from_env + data.get_disclosures error + episode hold/wait + exports render_action_report/framework_section; 451 -> 438; 2 existing bindings strengthened with ask-tool-number-range/ask-bad-base-url) =====
+# ===== eighth batch (220-case snapshot; +13 = 7 agent.validate + 2 client_from_env + data.get_disclosures error + episode hold/wait + exports render_action_report/framework_section; 451 -> 438; 2 existing bindings strengthened) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: array length out of range\")"
@@ -1449,11 +1448,108 @@ reason = "cli:episode-run-wait-with-zero-weight（argv=['episode', 'run', 'e2000
 # kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#render_action_report"
-cases = ["cli:ask-action-report"]
-reason = "export 由 CLI 调用链行使：cli:ask-action-report（argv=[ask, 今天看什么]，exit 1=partial；无 tool_calls）；route_intent 命中 momentum_selection（agent.py:977 action_mode=True）→ agent.py:984 `report = render_action_report(answer, action_plans, [], ...)`；函数在 agent.py:534-545 完整执行并返回报告：因无程序方案，:539 生成 `本轮未形成行动方案，请查看未完成事项。`，:540 追加 failures `未取得程序计算的方案，模型自行给出的行动未发布。`；stdout 两者均出现（report 被写入）。**exit1 来自 run_research partial/failures，不是 render_action_report 抛错**；函数调用/返回路径真实行使（对比 §16.4 的 get_disclosures 仅 raise）。"
+cases = ["cli:ask-action-report", "cli:ask-action-report-plan"]
+reason = "export 由 CLI 调用链行使：cli:ask-action-report（argv=[ask, 今天看什么]，exit 1=partial；无 tool_calls）；route_intent 命中 momentum_selection（agent.py:977 action_mode=True）→ agent.py:984 `report = render_action_report(answer, action_plans, [], ...)`；函数在 agent.py:534-545 完整执行并返回报告：因无程序方案，:539 生成 `本轮未形成行动方案，请查看未完成事项。`，:540 追加 failures `未取得程序计算的方案，模型自行给出的行动未发布。`；stdout 两者均出现（report 被写入）。**exit1 来自 run_research partial/failures，不是 render_action_report 抛错**；函数调用/返回路径真实行使（对比 §16.4 的 get_disclosures 仅 raise）。；补充新 case cli:ask-action-report-plan（第 9 批；argv=[ask, 我的持仓怎么调仓, --portfolio …]，exit 0；scripted tool_call `plan_rebalance {}` → effects 含 plan_rebalance；stdout `## 建议：按策略调仓`、`状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行`、`- [S1] plan_rebalance …`；plan 由程序计算 → render_action_report 在 agent.py:984 走 plans 分支返回报告，不追加 :540 failure；验证 `45f531e` 的 plan_rebalance fixture now 注入；原有 ask-action-report 为 no-plan partial 路径）。"
 
 # kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#framework_section"
 cases = ["cli:ask-framework-section"]
 reason = "export 由 CLI 调用链行使：cli:ask-framework-section（argv=[ask, 测试工具参数]，exit 0）；scripted model tool_call `get_opportunity_framework {\"section\":\"需求\"}`（call_id=call-0）；agent.py:254 dispatch `get_opportunity_framework` 分支 `return framework_section(**arguments)`；agent.py:46 `def framework_section` 读取 FRAMEWORK_PATH 对应章节并返回；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。`、运行 completed。"
+
+# ===== ninth batch (238-case snapshot; +16 error = 1 run_research 工具参数过长 + 4 dispatch (working-state/summary/case-ids/historical-future) + 6 paper create + 1 backtest calendar + 3 episode create + 1 episode analyze; 438 -> 422; 3 existing exports strengthened: render_action_report (ask-action-report-plan), run_session/status_session (paper-run-completed); paper-run-completed exit0 no-op, no error id) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"工具参数过长\")"
+cases = ["cli:ask-tool-args-too-long"]
+reason = "cli:ask-tool-args-too-long（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet `- get_news: 工具参数过长`；.effects tool event result.error=`工具参数过长`）；触发输入：非流式 `ask 测试工具参数`；scripted model tool_call `get_news` 的 arguments 字符串长度 >16000（fixture 模型响应）；agent.py:885-886 `if len(tool.function.arguments) > 16000: raise ValueError(\"工具参数过长\")`；agent.py:891-892 捕获后记入 failures；本 case **非流式**（streamed_message 的 :411 `模型工具请求超过预算` 只在 stream 分支，不触发）；**A1 复核更正**：non-stream ask 可达，故不归 B6，已由第 9 批关闭。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"缺少当前会话状态或更新字段\")"
+cases = ["cli:ask-working-state-empty"]
+reason = "cli:ask-working-state-empty（argv=['ask', '更新工作状态']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `缺少当前会话状态或更新字段`；.effects tool event result.error=`缺少当前会话状态或更新字段`）；触发输入：scripted tool_call `update_working_state {}`（空对象；schema 无 required，agent.validate({}) 通过）；agent.py:249-250 dispatch `if working_memory is None or not arguments: raise ValueError(\"缺少当前会话状态或更新字段\")`；working_memory 在本地会话上下文存在，但 arguments 空；stdout `- update_working_state: 缺少当前会话状态或更新字段`。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"虚拟盘决策摘要不可为空\")"
+cases = ["cli:paper-run-step-empty-summary"]
+reason = "cli:paper-run-step-empty-summary（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`虚拟盘决策摘要不可为空`）；触发输入：`paper run 0a…001 --steps 1`；scripted tool_call `paper_step {\"action\":\"execute\",\"decision_summary\":\"   \"}`（纯空白，长度≥1 过 schema minLength=1，strip 后为空）；agent.py:231 dispatch paper_step 分支 `if not str(arguments.get('decision_summary','')).strip(): raise ValueError(\"虚拟盘决策摘要不可为空\")`；schema paper_step decision_summary minLength=1 → 空串被 validate 拦，纯空白可达；run_research 捕获记 failures → runner partial（exit1）；无 stderr。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"只可引用本轮按时间屏障检索到的案例 ID\")"
+cases = ["cli:paper-run-step-bad-case-ids"]
+reason = "cli:paper-run-step-bad-case-ids（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`只可引用本轮按时间屏障检索到的案例 ID`）；触发输入：`paper run --steps 1`；scripted tool_call `paper_step {\"action\":\"execute\",\"decision_summary\":\"合成调仓。\",\"case_ids\":[\"CASE-1\"]}`（未在本轮检索到的 case id）；agent.py:234-236 dispatch paper_step 分支检查 case_ids ⊆ 本轮按时间屏障检索到的集合 → :236 `raise ValueError(\"只可引用本轮按时间屏障检索到的案例 ID\")`；case_ids 数组 schema 合法但 CASE-1 未检索；run_research 捕获 → partial exit1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"案例查询不得越过本轮初始观察时间\")"
+cases = ["cli:paper-run-historical-future"]
+reason = "cli:paper-run-historical-future（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`案例查询不得越过本轮初始观察时间`）；触发输入：`paper run --steps 1`；scripted tool_call `get_historical_cases {\"as_of\":\"2099-01-01\"}`（晚于本轮初始观察时间 2026-09-18）；agent.py:215-220 dispatch get_historical_cases 分支检查 as_of ≤ 本轮初始观察（paper initial as_of）→ :220 `raise ValueError(\"案例查询不得越过本轮初始观察时间\")`；schema as_of 为 date 字符串，合法；run_research 捕获 → partial exit1。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper date range must be ordered and at mo"
+cases = ["cli:paper-create-reversed-dates"]
+reason = "cli:paper-create-reversed-dates（argv=['paper', 'create', '--start', '2026-04-24', '--end', '2026-04-20']，exit 1；stderr=`错误: Paper date range must be ordered and at most six years`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create（start>end；正常 YYYY-MM-DD 字符串，通过日期格式/顺序之前检查）；paper.py:182-184：date.fromisoformat 通过后 `if first > requested_last or (requested_last - first).days > 366*6: raise ValueError(\"Paper date range must be ordered and at most six years\")`（:184）；cli.py paper create 分支捕获 ValueError → stderr `错误:`。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper sessions require completed historica"
+cases = ["cli:paper-create-today"]
+reason = "cli:paper-create-today（argv=['paper', 'create', '--start', '2026-04-27', '--end', '2026-04-27']，exit 1；stderr=`错误: Paper sessions require completed historical days; today is excluded`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create，end 含今天（today 2026-12-23；`last = min(requested_last, _today()-timedelta(days=1))`）；paper.py:185-187 `last=min(requested_last, _today()-timedelta(days=1)); if last < first: raise ValueError(\"Paper sessions require completed historical days; today is excluded\")`（:187）；要求 start/end 合法、ordered、≤6y，仅剩 today 分支触发。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Trading calendar must cover the requested "
+cases = ["cli:paper-create-short-calendar"]
+reason = "cli:paper-create-short-calendar（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-22']，exit 1；stderr=`错误: Trading calendar must cover the requested range and its next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 只覆盖较短范围（不含请求 end 的下一交易日）；paper.py:191-193 `days=validate_calendar(...)`；`if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Trading calendar must cover the requested range and its next session\")`（:193）；calendar fixture 缺 next session/范围。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper date range must contain 1..1250 trad"
+cases = ["cli:paper-create-no-sessions"]
+reason = "cli:paper-create-no-sessions（argv=['paper', 'create', '--start', '2026-04-25', '--end', '2026-04-26']，exit 1；stderr=`错误: Paper date range must contain 1..1250 trading sessions`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 在 [start,end] 无交易日（evaluation.empty）；paper.py:194-196 `evaluation=days[(days>=first)&(days<=last)]; if evaluation.empty or len(evaluation)>MAX_SESSIONS: raise ValueError(\"Paper date range must contain 1..1250 trading sessions\")`（:196）；fixture calendar 与请求区间无交集。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Insufficient weekly signal warmup\")"
+cases = ["cli:paper-create-weekly-warmup"]
+reason = "cli:paper-create-weekly-warmup（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-22']，exit 1；stderr=`错误: Insufficient weekly signal warmup`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 使 evaluation[0] 之前无完整周信号（prior_schedule 空或 first_pos<1）；paper.py:197-200 `prior_schedule=[(s,e) for s,e in weekly_schedule(days) if e<=evaluation[0]]; if first_pos<1 or not prior_schedule: raise ValueError(\"Insufficient weekly signal warmup\")`（:200）；calendar 从 evaluation 首日附近开始。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Insufficient 60-session weekly signal warm"
+cases = ["cli:paper-create-60-warmup"]
+reason = "cli:paper-create-60-warmup（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-21']，exit 1；stderr=`错误: Insufficient 60-session weekly signal warmup`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 有 prior_schedule 但 `warmup_pos = get_loc(prior_schedule[-1][0]) - LOOKBACK < 0`（前序不足 60）；paper.py:201-203 `warmup_pos=days.get_loc(prior_schedule[-1][0])-LOOKBACK; if warmup_pos<0: raise ValueError(\"Insufficient 60-session weekly signal warmup\")`（:203；LOOKBACK=60）；calendar 足够 weekly 但不足 60 个前置交易日。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Trading calendar does not cover requested "
+cases = ["cli:backtest-calendar-uncovered"]
+reason = "cli:backtest-calendar-uncovered（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-28', '--end', '2026-10-02']，exit 1；stderr=`错误: Trading calendar does not cover requested range and next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest --symbols 510300 --start … --end …；fixture calendar 不含请求 end 的下一交易日（end=calendar 最后一天）；backtest.py:90-92 `if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Trading calendar does not cover requested range and next session\")`（:92）；failed run（stderr `错误:`，effects ValueError + f-string）；CLI 直接输出，不走 wrapper。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Calendar must cover range, warmup, and nex"
+cases = ["cli:episode-create-calendar-short"]
+reason = "cli:episode-create-calendar-short（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: Calendar must cover range, warmup, and next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --start … --end … --source … --symbols 510300 --event … --hypothesis …；fixture calendar 不含 next session（end=calendar 最后一天）；episode.py:219-222 `if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Calendar must cover range, warmup, and next session\")`（:222）；failed run；source packet 合法，仅命中本条。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require 1..1250 execution sessions\")"
+cases = ["cli:episode-create-no-sessions"]
+reason = "cli:episode-create-no-sessions（argv=['episode', 'create', '--start', '2026-04-25', '--end', '2026-04-26', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: Require 1..1250 execution sessions`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create；fixture calendar 与 [start,end] 无交集（evaluation.empty）；episode.py:223-225 `evaluation=days[(days>=first)&(days<=last)]; if evaluation.empty or len(evaluation)>1250: raise ValueError(\"Require 1..1250 execution sessions\")`（:225）；calendar 区间无 session。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(f\"{symbol}: episode hfq history unavailable"
+cases = ["cli:episode-create-hfq-history"]
+reason = "cli:episode-create-hfq-history（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: 510300: episode hfq history unavailable, incomplete, or invalid; no episode created`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create；fixture history 不完整/非法（或缺失），create_episode 的 history provider try/except 捕获后包装；episode.py:246-252 provider 调用/validate_frame 在 try 内；异常被 `except Exception: raise ValueError(f\"{symbol}: episode hfq history unavailable, incomplete, or invalid; no episode created\") from None`（:252）；failed run；内部 get_history/validate_frame 具体错误被此 wrapper 吞掉（不另绑）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#analyze_episode:raise ValueError(\"Symbol is outside the explicit episode uni"
+cases = ["cli:episode-run-analyze-bad-symbol"]
+reason = "cli:episode-run-analyze-bad-symbol（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Symbol is outside the explicit episode universe`）；触发输入：`episode run e2…002 --steps 1`；scripted tool_call `episode_analyze` 传合法六位码但不在该 episode 显式 universe（如 513100 vs episode symbols 510300）；episode.py:411-415 analyze_episode `if symbol not in state['snapshot']['symbols']: raise ValueError(\"Symbol is outside the explicit episode universe\")`（:415）；schema 只校验六位 pattern，unit 成员检查在此；episode_runtime dispatch 捕获 → .effects tool event result.error；run partial exit1；stderr 空。"
