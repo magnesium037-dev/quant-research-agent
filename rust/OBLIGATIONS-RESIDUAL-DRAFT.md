@@ -495,9 +495,7 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 - **C9（6 条）**：`Invalid Tencent hfq daily row` **无任何测试覆盖**；`Invalid Tencent hfq OHLCV or date range` 仅断言 class=ValueError；`Tencent history response exceeds the size limit` 在 Python 被立即折叠、两边均不可观测（`http_adapter_test` 以 `unavailable or invalid` 覆盖超限行为）；其余已覆盖。仍是宽口径/wrapper 或豁免项。
 ### 7.4 未认领回退形态与 known-diff（收尾清单）
 
-- **paper `--` 形态**（实测至少 9 种，`status ID --` 已认领）：`status ID --`、`export ID --`、`export ID --limit N --`、`export --limit N ID --`、`step ID --action A --summary S --`、`run ID --`、`run --steps N -- ID`、`step --action A --summary S -- ID`、`run -- ID`。
-- **argparse Unmodeled**：int 选项 >i64（`--lookback/--top-k/--limit/--steps` 等）；数值但非 Nd 字符（如 `²`）；错误文案需非平凡 Python repr 的值（引号/反斜杠/控制字符/非 ASCII，如 `--cash a'b`、`-h=é`）；非 UTF-8 argv。已认领：短选项簇（`-hx/-xh/-x/-xq`）、全部 Nd、34 屏 help/usage（此前清单过时）。
-- **新增 known-diff**：`COLUMNS`/TTY 宽度 ≠80 时 help 不重排（用户可触发；Python 会按宽度重排；属已知差异，非回退）。
+- **第 15–17 批收口后（2026-12-23 23:00，337-case）**：此前的 paper `--` 各形态已全部认领并回放（`status/export/step/run` 的 `--`、`paper -- <action>` 前导 `--`、根 `-- paper ...`、`paper step/run -- <任意单 token>`、多 `--` extras 错误等）；`argparse Unmodeled` 原列项均已关闭（>i64 int 选项、非 Nd 数字 `²`、需 Python repr 的错误值、Unicode 数字/全角负号、短选项簇、34 屏 help/usage、raw `--` 缩写）。**仍回退**：仅非 UTF-8 argv（Windows 不成对 surrogate，`to_str()` 拒绝）。**已知差异（非回退，非 obligations）**：`COLUMNS`/TTY 宽度 ≠80 时帮助不重排；运行环境设非默认 `PYTHONINTMAXSTRDIGITS` 时 Rust 仍按 4300 位上限（纯 Rust 运行时无 Python 解释器）；`memory add` 等随机 id/时间形态由 fixture case 覆盖语义。
 ### 7.5 bridge/lift 事实
 
 - app `rust-anything.json` 的 `units: []`；`.app-record` 空/未跟踪；4 个 bridge crate（expert gate failed[size,runtime]、planning failed[size,literals]、strategy passed、trajectory passed）均不在 app 依赖图；`app lift` 第一道硬门是 **obligations**；lift 后未录形态不再有 Python 兜底。
