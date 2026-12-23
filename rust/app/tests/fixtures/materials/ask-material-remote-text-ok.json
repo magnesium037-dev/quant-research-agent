@@ -1,0 +1,61 @@
+{
+  "schema": "qagent/app-plan-fixture@1",
+  "now": "2026-04-27T10:00:00+08:00",
+  "store": {
+    "clock_base": "2026-04-27T01:00:00.200000+00:00",
+    "clock_step_seconds": 1,
+    "run_ids": [
+      "run-ask-material-remote-text-ok"
+    ]
+  },
+  "model_responses": [
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "read-material-0",
+                "type": "function",
+                "function": {
+                  "name": "read_material",
+                  "arguments": "{\"location\": \"http://materials.fixture.test:38471/note.txt\"}"
+                }
+              }
+            ],
+            "reasoning_content": "读取材料推理"
+          },
+          "finish_reason": "tool_calls"
+        }
+      ]
+    },
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "{\"证据\": \"已通过 read_material 读取远程材料 [S1]：夹具文档第一段。\", \"影响推理\": \"该材料来自离线夹具，仅用于验证远程读取与引用链路，不构成真实投资依据。\", \"反证\": \"材料内容为合成文本，不能支持任何真实市场结论。\", \"未知项\": \"未访问真实网络，未验证外部出版物或数据。\", \"下一步验证\": \"由人工提供真实公开 URL 后在联网环境复核。\"}",
+            "tool_calls": null,
+            "reasoning_content": "材料读取后推理"
+          },
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "materials": {
+    "port": 38471,
+    "responses": {
+      "http://materials.fixture.test:38471/note.txt": {
+        "headers": {
+          "Content-Type": "text/plain; charset=utf-8"
+        },
+        "body": "First paragraph of the remote fixture document.\n\nSecond paragraph of the remote fixture document."
+      }
+    }
+  }
+}

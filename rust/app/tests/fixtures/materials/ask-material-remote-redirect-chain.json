@@ -1,0 +1,85 @@
+{
+  "schema": "qagent/app-plan-fixture@1",
+  "now": "2026-04-27T10:00:00+08:00",
+  "store": {
+    "clock_base": "2026-04-27T01:00:00.200000+00:00",
+    "clock_step_seconds": 1,
+    "run_ids": [
+      "run-ask-material-remote-redirect-chain"
+    ]
+  },
+  "model_responses": [
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "read-material-0",
+                "type": "function",
+                "function": {
+                  "name": "read_material",
+                  "arguments": "{\"location\": \"http://materials.fixture.test:38471/redirect-1\"}"
+                }
+              }
+            ],
+            "reasoning_content": "读取材料推理"
+          },
+          "finish_reason": "tool_calls"
+        }
+      ]
+    },
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "材料读取失败，错误已记录。",
+            "tool_calls": null,
+            "reasoning_content": "材料错误处理推理"
+          },
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "materials": {
+    "port": 38471,
+    "responses": {
+      "http://materials.fixture.test:38471/redirect-1": {
+        "status": 302,
+        "headers": {
+          "Location": "/redirect-2"
+        }
+      },
+      "http://materials.fixture.test:38471/redirect-2": {
+        "status": 301,
+        "headers": {
+          "Location": "/redirect-3"
+        }
+      },
+      "http://materials.fixture.test:38471/redirect-3": {
+        "status": 307,
+        "headers": {
+          "Location": "/redirect-4"
+        }
+      },
+      "http://materials.fixture.test:38471/redirect-4": {
+        "status": 308,
+        "headers": {
+          "Location": "http://materials.fixture.test:38471/note.txt"
+        }
+      },
+      "http://materials.fixture.test:38471/note.txt": {
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": "not reached: the 4th redirect is refused"
+      }
+    }
+  }
+}

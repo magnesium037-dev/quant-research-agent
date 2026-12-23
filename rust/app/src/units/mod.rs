@@ -17,6 +17,7 @@ mod help;
 mod help_texts;
 mod home;
 mod market;
+mod material_fixture;
 mod output;
 mod paper;
 mod plan;

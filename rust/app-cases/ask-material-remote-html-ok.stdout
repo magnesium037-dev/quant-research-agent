@@ -1,0 +1,40 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+读取材料推理
+[调用工具] read_material
+[请求 2] [..]（非 token 数）；工具结果 1 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+材料读取后推理
+# 研究问题
+
+看看材料
+
+## 证据
+
+已通过 read_material 读取远程材料 [S1]：夹具页面第一段。
+
+## 影响推理
+
+该材料来自离线夹具，仅用于验证远程读取与引用链路，不构成真实投资依据。
+
+## 反证
+
+材料内容为合成文本，不能支持任何真实市场结论。
+
+## 未知项
+
+未访问真实网络，未验证外部出版物或数据。
+
+## 下一步验证
+
+由人工提供真实公开 URL 后在联网环境复核。
+
+## 来源记录
+
+- [S1] read_material — [Fixture Page](<http://materials.fixture.test:38471/page.html>) — {"source_type": "external_material", "content_status": "full", "paragraph": 1, "source": "http://materials.fixture.test:38471/page.html", "[..]"}
+- [S2] read_material — [Fixture Page](<http://materials.fixture.test:38471/page.html>) — {"source_type": "external_material", "content_status": "full", "paragraph": 2, "source": "http://materials.fixture.test:38471/page.html", "[..]"}
+- [S3] read_material — [Fixture Page](<http://materials.fixture.test:38471/page.html>) — {"source_type": "external_material", "content_status": "full", "paragraph": 3, "source": "http://materials.fixture.test:38471/page.html", "[..]"}
+
+
+运行: run-ask-material-remote-html-ok | completed | [..]\qhome\reports\run-ask-material-remote-html-ok.md

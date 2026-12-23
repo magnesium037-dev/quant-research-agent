@@ -1,0 +1,66 @@
+{
+  "schema": "qagent/app-plan-fixture@1",
+  "now": "2026-04-27T10:00:00+08:00",
+  "store": {
+    "clock_base": "2026-04-27T01:00:00.200000+00:00",
+    "clock_step_seconds": 1,
+    "run_ids": [
+      "run-ask-material-remote-size-stream"
+    ]
+  },
+  "model_responses": [
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "read-material-0",
+                "type": "function",
+                "function": {
+                  "name": "read_material",
+                  "arguments": "{\"location\": \"http://materials.fixture.test:38471/too-large-stream.txt\"}"
+                }
+              }
+            ],
+            "reasoning_content": "读取材料推理"
+          },
+          "finish_reason": "tool_calls"
+        }
+      ]
+    },
+    {
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "材料读取失败，错误已记录。",
+            "tool_calls": null,
+            "reasoning_content": "材料错误处理推理"
+          },
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "materials": {
+    "port": 38471,
+    "responses": {
+      "http://materials.fixture.test:38471/too-large-stream.txt": {
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body_repeat": {
+          "text": "x",
+          "count": 10485761
+        },
+        "chunked": true,
+        "chunk_size": 65536
+      }
+    }
+  }
+}

@@ -355,6 +355,17 @@
     "root-paper-status-help",
     "runs-list",
     "runs-list-help",
-    "runs-nested-show-abc"
+    "runs-nested-show-abc",
+    "ask-material-local-size-limit",
+    "ask-material-remote-gzip",
+    "ask-material-remote-html-no-paragraphs",
+    "ask-material-remote-html-ok",
+    "ask-material-remote-http-404",
+    "ask-material-remote-pdf-text-limit",
+    "ask-material-remote-redirect-missing",
+    "ask-material-remote-size-header",
+    "ask-material-remote-size-stream",
+    "ask-material-remote-text-ok",
+    "ask-material-remote-unsupported"
   ]
 }

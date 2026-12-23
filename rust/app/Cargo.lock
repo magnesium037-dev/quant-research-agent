@@ -1376,12 +1376,14 @@ dependencies = [
  "qagent-episode",
  "qagent-integration",
  "qagent-llm",
+ "qagent-materials",
  "qagent-memory",
  "qagent-paper",
  "qagent-planning",
  "serde_json",
  "store",
  "tokio",
+ "url",
 ]
 
 [[package]]

@@ -594,3 +594,58 @@ fn local_authorization_case_and_sync_api() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn materials_read_material_blocking_runs_remote_and_local_paths() {
+    let server = TestServer::start(|path| match path {
+        "/txt" => response(
+            200,
+            Some("text/plain"),
+            &[],
+            b"blocking line one\n\nblocking line two",
+        ),
+        "/gzip" => response(
+            200,
+            Some("text/plain"),
+            &[("Content-Encoding", "gzip")],
+            b"body",
+        ),
+        _ => response(404, Some("text/plain"), &[], b"missing"),
+    });
+    let materials = test_materials(&[("public.test", &["127.0.0.1"])], fast_limits());
+    let doc = materials
+        .read_material_blocking(&server.url("/txt"), &[])
+        .expect("blocking remote read");
+    assert_eq!(doc.source, server.url("/txt"));
+    assert_eq!(doc.items.len(), 2);
+    assert_eq!(doc.items[0].content, "blocking line one");
+    assert_eq!(doc.items[1].paragraph, Some(2));
+    let err = materials
+        .read_material_blocking(&server.url("/gzip"), &[])
+        .unwrap_err();
+    assert_eq!(err.message(), qagent_materials::texts::ERR_ENCODING);
+    let err = materials
+        .read_material_blocking(&server.url("/status404"), &[])
+        .unwrap_err();
+    assert_eq!(err.message(), "Document unavailable: HTTP 404");
+
+    // Authorized local file through the same instance (no runtime/network needed).
+    let dir = temp_dir("blocking-local");
+    let sample = dir.join("sample.md");
+    std::fs::write(&sample, b"local blocking paragraph").unwrap();
+    let doc = materials
+        .read_material_blocking(&sample.to_string_lossy(), std::slice::from_ref(&sample))
+        .unwrap();
+    assert_eq!(doc.items[0].content, "local blocking paragraph");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn materials_read_material_blocking_inside_tokio_runtime_spawns_scoped_thread() {
+    let server = TestServer::start(|_| response(200, Some("text/plain"), &[], b"inside runtime"));
+    let materials = test_materials(&[("public.test", &["127.0.0.1"])], fast_limits());
+    let doc = materials
+        .read_material_blocking(&server.url("/x"), &[])
+        .unwrap();
+    assert_eq!(doc.items[0].content, "inside runtime");
+}

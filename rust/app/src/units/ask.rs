@@ -33,6 +33,7 @@ use store::{Store, StoreError};
 use super::commands::redaction_keys;
 use super::fixture::{self, Fixture};
 use super::home::{UserEnv, resolve_strict};
+use super::material_fixture;
 use super::output::{clean_text, render_output, write_stdout};
 use super::plan::{io_error, negative_number, text_file_bytes};
 
@@ -549,7 +550,17 @@ fn build_dispatcher(fixture: Option<&Fixture>) -> Result<BuiltinDispatcher, Fata
             let now = fixture
                 .market_time()
                 .map_err(|error| Fatal::from_store(&error))?;
-            Ok(dispatcher.with_planning_now(now))
+            let mut dispatcher = dispatcher.with_planning_now(now);
+            // Fixture-only remote-material seam: `materials` starts the loopback response
+            // server and injects a real `qagent_materials::Materials` instance configured
+            // with loopback-for-tests policy + resolver. Without the block, `read_material`
+            // keeps the production path.
+            if let Some(spec) = fixture.materials.as_ref() {
+                let reader = material_fixture::MaterialFixtureReader::start(spec)
+                    .map_err(|message| Fatal::value(format!("材料夹具启动失败: {message}")))?;
+                dispatcher = dispatcher.with_material_reader(Arc::new(reader));
+            }
+            Ok(dispatcher)
         }
         None => Ok(dispatcher),
     }
@@ -1123,6 +1134,56 @@ mod tests {
             dispatcher.planning_now,
             Some(fixture.market_time().unwrap())
         );
+    }
+
+    #[test]
+    fn dispatcher_injects_material_reader_only_when_materials_block_present() {
+        use qagent_agent::dispatch::MaterialReader;
+
+        let plain = Fixture::from_value(&json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {
+                "clock_base": "2026-09-21T02:00:00+00:00",
+                "clock_step_seconds": 1,
+                "run_ids": ["r"]
+            }
+        }))
+        .unwrap();
+        assert!(
+            build_dispatcher(Some(&plain))
+                .unwrap()
+                .material_reader
+                .is_none()
+        );
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let url = format!("http://materials.fixture.test:{port}/note.txt");
+        let fixture = Fixture::from_value(&json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {
+                "clock_base": "2026-09-21T02:00:00+00:00",
+                "clock_step_seconds": 1,
+                "run_ids": ["r"]
+            },
+            "materials": {
+                "port": port,
+                "responses": {
+                    url.clone(): {"headers": {"Content-Type": "text/plain"}, "body": "fixture text"}
+                }
+            }
+        }))
+        .unwrap();
+        let dispatcher = build_dispatcher(Some(&fixture)).unwrap();
+        let reader: &dyn MaterialReader = dispatcher.material_reader.as_deref().expect("reader");
+        let document = reader.read_material(&url, &[]).unwrap();
+        assert_eq!(document.source, url);
+        assert_eq!(document.items.len(), 1);
+        assert_eq!(document.items[0].content, "fixture text");
+        assert_eq!(document.items[0].source_type.as_str(), "external_material");
     }
 
     #[test]

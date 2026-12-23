@@ -1171,3 +1171,150 @@ tool call `{WORKDIR}/evidence.md`）exit 0、stderr 空、stdout 含 `[调用工
 资产哈希不变；MANIFEST staged 2026-12-23 05:14:37；VERIFY 5,235 字节。仍不纳入：review/memory/runs
 seeded（缺 seed DB）、paper status/step/export、chat、其它 episode-run 模型/流式形态、argparse/error、
 `doctor --online`、真实网络/模型。
+
+## Wave 2026-12-24: offline remote-material fixture seam (`materials` block, C10)
+
+`QAGENT_APP_FIXTURE` fixtures may now carry an optional top-level `materials` object. Absent
+or `null` keeps the previous behaviour byte-for-byte (production never loads a fixture; the
+`QAGENT_APP_FIXTURE` env var is only read when set). With the block, `ask`/`chat`
+`read_material` runs the **real** `qagent-materials` `_fetch`/`_parse` code against a
+loopback fixture server, for both the Rust app and the original Python CLI.
+
+### Schema
+
+```json
+"materials": {
+  "port": 38471,
+  "responses": {
+    "http://materials.fixture.test:38471/gzip.txt": {
+      "status": 200,
+      "headers": {"Content-Type": "text/plain", "Content-Encoding": "gzip"},
+      "body": "compressed transfer is refused before decoding"
+    },
+    "http://materials.fixture.test:38471/too-large-stream.txt": {
+      "headers": {"Content-Type": "text/plain"},
+      "body_repeat": {"text": "x", "count": 10485761},
+      "chunked": true,
+      "chunk_size": 65536
+    }
+  }
+}
+```
+
+- `port` (required, 1..65535): loopback listener port (`127.0.0.1:<port>`). Every fixture URL
+  must be `http://<host>:<port>/<path>[?query]`; the host is a fake name (e.g.
+  `materials.fixture.test`) and never resolved. `responses` is keyed by that full URL (route
+  = path+query; duplicate paths and non-`http`/wrong-port/credentialed/fragment URLs are
+  rejected at fixture load). The port is part of the URL, so it appears in `source`, sources
+  and tool-call arguments and must stay fixed for deterministic recordings.
+- The committed `ask-material-remote-*` fixtures use port **38471**, so recording/replaying
+  them (or running `tests/material_fixture.rs`) needs 38471 free on loopback; both listeners
+  retry `AddrInUse` for up to 2 s (Windows `TIME_WAIT`) and then fail loudly.
+- Response fields: `status` (100..599, default 200); `reason` (optional ASCII phrase);
+  `headers` (name→ASCII-value object; `Transfer-Encoding`/`Connection` are owned by the
+  server); exactly one of `body` (UTF-8 text), `body_hex` (hex bytes), `body_repeat`
+  (`{text, count}`; byte size capped at 64 MiB) or none; `chunked` (sends
+  `Transfer-Encoding: chunked`, split by `chunk_size`, default 65536); `omit_content_length`
+  (no framing header; body ends at connection close); `chunk_delay_ms` (sleep between body
+  writes); `delay_ms` (sleep before the response head). `headers.Content-Length` is passed
+  through when present; server adds `Content-Length` automatically otherwise. Unknown fields
+  are errors.
+- Unknown request paths get a server-generated `404`, so a fixture-mode URL missing from
+  `responses` fails with the real `Document unavailable: HTTP 404`.
+- Fixture mode is offline-only: the Rust reader uses
+  `Materials::with_options(Options { policy: IpPolicy::allow_loopback_for_tests(),
+  resolver: FixtureResolver, .. })` where `FixtureResolver` maps every hostname to
+  `127.0.0.1:<materials.port>`; the original's fake worker patches `materials._addresses` to
+  the same loopback mapping (no `getaddrinfo`). `https://`, a URL on another port, and any IP
+  literal other than `127.0.0.1` fail as `Document unavailable: network error` on both sides
+  without contacting an endpoint; embedded credentials and malformed locations still produce
+  the real `Only public HTTP(S) URLs without credentials are allowed` /
+  `Invalid material location` errors. `http://127.0.0.1:<port>/...` works on both sides.
+
+### Wiring
+
+- Rust: `Fixture::from_value` parses `materials` via `material_fixture::parse_material_spec`;
+  `ask::build_dispatcher` starts `material_fixture::MaterialFixtureReader` (loopback server +
+  `Materials` instance) and sets it on `BuiltinDispatcher::with_material_reader`
+  (`qagent-agent::dispatch::MaterialReader`, default `None` → production
+  `qagent_materials::read_material`). `qagent-materials` gained
+  `Materials::read_material_blocking` (fresh current-thread runtime, or a scoped OS thread
+  inside an existing runtime) so the sync dispatcher can call the configured instance. The
+  loopback server is a small raw `TcpListener` (one request per connection,
+  `Connection: close`, bind retry up to 2 s for Windows `TIME_WAIT`), owned by the reader
+  and stopped on drop.
+- Python original: all fixture helpers live in `rust/app/tests/material_fixture_recorder.py`
+  (`_material_*` validation, `_parse_material_fixture`, `_MaterialFixture`/`_MaterialServer`,
+  `_FAKE_MATERIAL_WORKER`, `run_material_worker`); the recorder only adds
+  `ROOT/rust/app/tests` to `sys.path`, imports the helper, and calls
+  `start_material_fixture(fixture)` / `stop_material_fixture(handle)` (registry callback)
+  plus `run_material_worker(...)` from its existing subprocess patch. Keeping the helpers
+  under `tests/` (not `scripts/`) means `rust-anything obligations` does not count this
+  recorder test harness as production error paths: the ledger stays at **744**, and
+  `scripts/record_original.py` keeps its original **10** obligations (+2 env entries).
+  With a `materials` block, the matching `socketserver` loopback server starts in the
+  recorder process and the `qagent.materials` subprocess is replaced by `.venv` Python `-c
+  _FAKE_MATERIAL_WORKER`, which patches only `materials._addresses` (URL validation
+  preserved) and then executes the same `_fetch` / `_parse` / JSON-or-error stdout body as
+  `materials.py`'s `__main__`. The parent still calls `subprocess.run(...,
+  capture_output=True, timeout=TIMEOUT, check=False)`, so worker failure/timeout/JSON
+  semantics are unchanged. Without a `materials` block the existing worker
+  (venv+`PYTHONPATH`) path is unchanged and the helper is never imported.
+
+### Fixtures (`rust/app/tests/fixtures/materials/`)
+
+Each fixture is a self-contained app fixture (`run_ids = ["run-<case>"]`, scripted
+`model_responses`: `read_material` tool call + final answer, plus only the routes that case
+needs) and can be copied straight into a case's `.in/app-fixture.json`. `args` is
+`["ask", "看看材料"]` unless noted; `env`/`QAGENT_HOME` are the usual fixture-case
+convention (`QAGENT_APP_FIXTURE=app-fixture.json`, `QAGENT_CONFIG=rust/missing-config.json`,
+`QAGENT_HOME=../qhome`).
+
+| C10 obligation (`error:src/qagent/materials.py#…`) | fixture / recommended case | args | exit | `read_material` error |
+|---|---|---|---|---|
+| `_fetch:raise ValueError("Compressed transfer unsupported; …")` | `ask-material-remote-gzip` | `ask 看看材料` | 1 | `Compressed transfer unsupported; request an uncompressed document` |
+| `_fetch:raise ValueError("Document exceeds 10 MB limit")` | `ask-material-remote-size-header` | `ask 看看材料` | 1 | `Document exceeds 10 MB limit` (Content-Length header check) |
+| `_fetch:raise ValueError("Document exceeds 10 MB limit")~2` | `ask-material-remote-size-stream` | `ask 看看材料` | 1 | `Document exceeds 10 MB limit` (chunked stream counted over 10 MiB; hits the `~2` raise) |
+| `_fetch:raise ValueError("Missing redirect target or too many redirects")` | `ask-material-remote-redirect-missing` (302 without Location) or `ask-material-remote-redirect-chain` (4th redirect refused) | `ask 看看材料` | 1 | `Missing redirect target or too many redirects` |
+| `_fetch:raise ValueError(f"Document unavailable: HTTP {response.status}")` | `ask-material-remote-http-404` | `ask 看看材料` | 1 | `Document unavailable: HTTP 404` |
+| `_parse:raise ValueError("Document exceeds 10 MB limit")` | `ask-material-local-size-limit` (no `materials` block) | `ask 看看材料 --file huge.txt` | 1 | `Document exceeds 10 MB limit` (from `_parse`; `.in/huge.txt` must be 10,485,761 bytes — `_fetch` caps remote bodies at 10 MiB, so the app-level path is the authorized local file) |
+| `_parse:raise ValueError("Extracted PDF exceeds text limit")` | `ask-material-remote-pdf-text-limit` | `ask 看看材料` | 1 | `Extracted PDF exceeds text limit` (21-page Flate PDF, 1,050,000 extracted chars, 7,706-byte body hex) |
+| `_parse:raise ValueError("No readable HTML paragraphs; …")` | `ask-material-remote-html-no-paragraphs` | `ask 看看材料` | 1 | `No readable HTML paragraphs; page may require login or JavaScript` |
+| `_parse:raise ValueError("Unsupported document type; use HTML, TXT, …")` | `ask-material-remote-unsupported` | `ask 看看材料` | 1 | `Unsupported document type; use HTML, TXT, Markdown or text PDF` |
+| success (extra) | `ask-material-remote-text-ok` | `ask 看看材料` | 0 | `completed`; sources S1/S2 `external_material`, title `note.txt`, url `http://materials.fixture.test:38471/note.txt` |
+| success (extra) | `ask-material-remote-html-ok` | `ask 看看材料` | 0 | `completed`; title `Fixture Page`, sources S1–S3 `external_material`, url `…/page.html` |
+
+`Too many redirects` (`materials.py:95`) remains dead code (not C10). `chat --plain` uses the
+same dispatcher; `看看材料\n` on stdin works with these fixtures too (chat exits 0 even when
+the run is `partial`). Timeout wording is not covered: `delay_ms`/`chunk_delay_ms` exist for
+slow/chunked shapes, but the original worker's own `_fetch` deadline surfaces
+`Material download timed out` while the Rust app maps the total deadline to `TimeoutError`;
+do not record an app timeout case from these fixtures without checking that difference.
+
+### Verification (2026-12-24)
+
+- `rust/app/tests/material_fixture.rs` runs the 9 C10 error fixtures (8 remote + local
+  10 MiB+1) and both success fixtures through the built `qagent.exe`; asserts exit code,
+  empty stderr/fallback log, `- read_material: <error>` stdout line, `运行: … | partial` /
+  `completed`, report bytes, stored run status and sources (`S1` url/title/source_type/tool).
+- Temporary E2E probe (`%TEMP%\c10-probe`, not committed) ran `record_original.py` and the
+  debug `qagent.exe` in the same working directory/`QAGENT_HOME`: all 12 fixtures matched
+  byte-for-byte on stdout, stderr, exit code, `app_db_dump.py` effects, report and memory
+  files after masking `fetched_at` (and memory `updated_at`), including the tool-event
+  `result.error`; 11 edge cases (unknown path, wrong port, https, credentials, loopback
+  literal, private/public/IPv6 literals, chat success/404) also matched. Existing
+  `ask-material-empty-md`, `ask-material-large-md`, `ask-news`, `ask-file-read-material`
+  still pass `rust-anything app replay --case`.
+- Tests: app **75 unit + 13 integration**, qagent-agent **48 unit** (+ existing integration),
+  qagent-materials **12 unit + 1 golden + 6 http_local**; `cargo clippy --all-targets --
+  -D warnings` and `cargo fmt --check` clean for the three crates; `python -m py_compile
+  scripts/record_original.py` OK.
+- Recorder helpers were later moved out of `scripts/` into
+  `rust/app/tests/material_fixture_recorder.py` (record_original only keeps an import and
+  three call sites). Re-checked: `rust-anything obligations . --json` → **744** obligations,
+  `scripts/record_original.py` back to its original 10 error/export entries (+2 env), zero
+  entries under `rust/app/tests/`; the E2E probe still matches **12/12** and edge **11/11**;
+  targeted `rust-anything app replay . --case …` is **1/1** for
+  `ask-material-remote-gzip`, `ask-material-remote-html-ok`, `ask-material-remote-text-ok`,
+  `ask-material-local-size-limit`, `ask-material-empty-md` and `ask-news` in both the Python
+  original and the Rust build (`replay-report.md` restored afterwards).

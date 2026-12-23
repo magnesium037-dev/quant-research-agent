@@ -485,6 +485,20 @@ fn initial_cash(arguments: &Value) -> PyNumber {
     }
 }
 
+/// `read_material` implementation used by [`BuiltinDispatcher`].
+///
+/// Production leaves the dispatcher's reader unset and calls
+/// `qagent_materials::read_material` directly. Fixtures/tests can inject a
+/// `qagent_materials::Materials` instance configured with a loopback resolver and policy
+/// so the real `_fetch`/`_parse` code runs against an offline local server.
+pub trait MaterialReader: Send + Sync {
+    fn read_material(
+        &self,
+        location: &str,
+        allowed_files: &[PathBuf],
+    ) -> Result<qagent_materials::MaterialDocument, qagent_materials::MaterialError>;
+}
+
 /// Built-in dispatcher wired to the direct crates.
 pub struct BuiltinDispatcher {
     pub registry: ToolRegistry,
@@ -493,6 +507,9 @@ pub struct BuiltinDispatcher {
     pub expert_paths: ExpertPaths,
     pub planning_now: Option<MarketTime>,
     pub expert_now: Option<PyDateTime>,
+    /// Test/fixture override for `read_material`; `None` keeps the production
+    /// `qagent_materials::read_material` path.
+    pub material_reader: Option<Arc<dyn MaterialReader>>,
     /// Per-tool scripted outcomes (checked before schema validation, like patching
     /// `agent.dispatch` by name).
     pub overrides: HashMap<String, ScriptedOutcome>,
@@ -512,6 +529,7 @@ impl BuiltinDispatcher {
             expert_paths: ExpertPaths::repo_default(),
             planning_now: None,
             expert_now: None,
+            material_reader: None,
             overrides: HashMap::new(),
             default_override: None,
             paper_execute_failure: None,
@@ -561,6 +579,11 @@ impl BuiltinDispatcher {
 
     pub fn with_expert_now(mut self, now: PyDateTime) -> Self {
         self.expert_now = Some(now);
+        self
+    }
+
+    pub fn with_material_reader(mut self, reader: Arc<dyn MaterialReader>) -> Self {
+        self.material_reader = Some(reader);
         self
     }
 
@@ -739,8 +762,11 @@ impl BuiltinDispatcher {
             "read_material" => {
                 let location = str_arg(arguments, "location")?;
                 let allowed: Vec<PathBuf> = ctx.allowed_files.iter().map(PathBuf::from).collect();
-                let document = qagent_materials::read_material(&location, &allowed)
-                    .map_err(|error| AgentError::from_material(&error))?;
+                let document = match &self.material_reader {
+                    Some(reader) => reader.read_material(&location, &allowed),
+                    None => qagent_materials::read_material(&location, &allowed),
+                }
+                .map_err(|error| AgentError::from_material(&error))?;
                 serde_json::to_value(&document)
                     .map_err(|error| AgentError::exception("TypeError", error.to_string()))
             }
@@ -1326,5 +1352,82 @@ mod tests {
             )
             .unwrap_err();
         assert_eq!(err.message, "时间无效");
+    }
+
+    struct StubMaterialReader {
+        seen: std::sync::Mutex<Vec<String>>,
+        fail: bool,
+    }
+
+    impl MaterialReader for StubMaterialReader {
+        fn read_material(
+            &self,
+            location: &str,
+            _allowed_files: &[PathBuf],
+        ) -> Result<qagent_materials::MaterialDocument, qagent_materials::MaterialError> {
+            self.seen.lock().unwrap().push(location.to_string());
+            if self.fail {
+                return Err(qagent_materials::MaterialError::value(
+                    "Document unavailable: HTTP 404",
+                ));
+            }
+            qagent_materials::Materials::new().parse(
+                b"stub remote paragraph",
+                "text/plain",
+                "http://fixture.test/stub.txt",
+            )
+        }
+    }
+
+    #[test]
+    fn material_reader_injection_overrides_read_material_only_when_set() {
+        let mut store = NoStore;
+        let mut ctx = DispatchContext {
+            store: &mut store,
+            run_id: "run-1",
+            allowed_files: &[],
+            portfolio: None,
+            working_memory: None,
+            recall_ids: None,
+            paper_context: None,
+        };
+        let reader = Arc::new(StubMaterialReader {
+            seen: std::sync::Mutex::new(Vec::new()),
+            fail: false,
+        });
+        let mut d = builtin().with_material_reader(reader.clone());
+        let payload = d
+            .dispatch(
+                "read_material",
+                &json!({"location": "http://fixture.test/stub.txt"}),
+                &mut ctx,
+            )
+            .unwrap();
+        assert_eq!(payload["source"], "http://fixture.test/stub.txt");
+        assert_eq!(payload["items"][0]["content"], "stub remote paragraph");
+        assert_eq!(payload["items"][0]["source_type"], "external_material");
+        assert_eq!(
+            reader.seen.lock().unwrap().clone(),
+            vec!["http://fixture.test/stub.txt".to_string()]
+        );
+
+        // Reader errors go through the same `AgentError::from_material` mapping.
+        let failing = Arc::new(StubMaterialReader {
+            seen: std::sync::Mutex::new(Vec::new()),
+            fail: true,
+        });
+        let mut d = builtin().with_material_reader(failing);
+        let err = d
+            .dispatch(
+                "read_material",
+                &json!({"location": "http://fixture.test/missing"}),
+                &mut ctx,
+            )
+            .unwrap_err();
+        assert_eq!(err.class, "ValueError");
+        assert_eq!(err.message, "Document unavailable: HTTP 404");
+
+        // Production wiring leaves the reader unset, keeping `qagent_materials::read_material`.
+        assert!(builtin().material_reader.is_none());
     }
 }

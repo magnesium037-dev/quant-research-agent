@@ -1,10 +1,14 @@
-//! Test/parity fixture injection for the plan-backed commands (`allocation`, `plan`, `review`).
+//! Test/parity fixture injection for the app commands (`ask`/`chat`, `allocation`, `plan`,
+//! `review`, `backtest`, `paper`, `episode`).
 //!
 //! Production runs the real `qagent-data` providers (`ReqwestTransport` + `HttpAkSource` +
 //! `SystemClock`) and the real `store`; tests and the Python↔Rust golden generator set
 //! `QAGENT_APP_FIXTURE` to a JSON document (see `rust/app/PORT-NOTES.md`) so every provider,
-//! clock and id source is deterministic and no socket is opened. The variable is never read
-//! unless it is set, so ordinary runs and the recorded app cases are unaffected.
+//! clock and id source is deterministic and no external socket is opened. The optional
+//! `materials` block instead opens a loopback-only fixture listener so `read_material` runs
+//! the real `qagent-materials` fetch/parse path offline (see `material_fixture.rs`). The
+//! variable is never read unless it is set, so ordinary runs and the recorded app cases are
+//! unaffected.
 //!
 //! This mirrors `store::Store::with_hooks` ("not for production callers") and the data
 //! crate's `ScriptedAkSource`/`ScriptedTransport`/`FixedClock` seams.
@@ -25,6 +29,8 @@ use qagent_data::{
 use qagent_planning::time::MarketTime;
 use serde_json::{Map, Value};
 use store::{Store, StoreError};
+
+use super::material_fixture::{self, MaterialFixtureSpec};
 
 /// The environment variable naming the fixture document; unset for production.
 pub const FIXTURE_ENV: &str = "QAGENT_APP_FIXTURE";
@@ -79,6 +85,9 @@ pub struct Fixture {
     /// Offline evidence archive for `episode create` (equivalent to passing this array as the
     /// `--source-packet` JSON); `None` uses the repository default archive / `--source-packet`.
     pub episode_sources: Option<Value>,
+    /// Offline remote-material seam: a loopback HTTP fixture server + `Materials` instance
+    /// used for `read_material` by `ask`/`chat` when present (see `material_fixture.rs`).
+    pub materials: Option<MaterialFixtureSpec>,
 }
 
 /// `load_from_env()`: `Ok(None)` when the variable is unset (production path).
@@ -292,6 +301,10 @@ impl Fixture {
             Some(value @ Value::Array(_)) => Some(value.clone()),
             Some(_) => return Err("episode_sources 须为来源对象列表".to_string()),
         };
+        let materials = match obj.get("materials") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(material_fixture::parse_material_spec(value)?),
+        };
         Ok(Fixture {
             now,
             store_base,
@@ -311,6 +324,7 @@ impl Fixture {
             model_responses,
             episode_ids,
             episode_sources,
+            materials,
         })
     }
 
@@ -675,6 +689,40 @@ mod tests {
     }
 
     #[test]
+    fn materials_block_parses_and_stays_optional() {
+        let plain = fixture_with(serde_json::json!({}));
+        assert!(plain.materials.is_none());
+        let fixture = fixture_with(serde_json::json!({
+            "materials": {
+                "port": 38471,
+                "responses": {
+                    "http://materials.fixture.test:38471/note.txt": {
+                        "headers": {"Content-Type": "text/plain"},
+                        "body": "hello"
+                    }
+                }
+            }
+        }));
+        let spec = fixture.materials.expect("materials spec");
+        assert_eq!(spec.port, 38471);
+        let route = spec.routes.get("/note.txt").expect("route");
+        assert_eq!(route.status, 200);
+        assert_eq!(route.body, b"hello");
+        assert_eq!(
+            route.headers,
+            vec![("Content-Type".to_string(), "text/plain".to_string())]
+        );
+        let bad = Fixture::from_value(&serde_json::json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {"clock_base": "2026-09-21T08:00:00.123456+00:00", "run_ids": ["a"]},
+            "materials": {"port": 0, "responses": {}}
+        }))
+        .unwrap_err();
+        assert!(bad.contains("materials.port"), "{bad}");
+    }
+
+    #[test]
     fn non_string_calendar_values_pass_through_for_provider_errors() {
         let value = serde_json::json!({
             "schema": "qagent/app-plan-fixture@1",
@@ -726,6 +774,7 @@ mod tests {
             model_responses: Vec::new(),
             episode_ids: Vec::new(),
             episode_sources: None,
+            materials: None,
         };
         let mut store = open_store(&dir, Some(&fixture)).unwrap();
         let first = store.create_run("q", "k").unwrap();

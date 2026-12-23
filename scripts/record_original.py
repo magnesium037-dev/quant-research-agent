@@ -7,6 +7,11 @@ When `QAGENT_APP_FIXTURE` is set, installs the same offline fixture seams as
 `rust/app/tests/make_*_fixtures.py` (and `rust/app`'s `fixture.rs`) so the
 original CLI can be recorded for network/model-backed commands without sockets.
 Unset means the plain original CLI, unchanged.
+
+The optional fixture `materials` block is handled by
+`rust/app/tests/material_fixture_recorder.py` (imported at runtime): it starts a
+loopback HTTP fixture server and runs the real `materials._fetch`/`_parse` worker
+against it, so only the URL→loopback DNS step is substituted.
 """
 import contextlib
 import json
@@ -65,6 +70,9 @@ def _substitute_workdir(value, cwd):
 
 
 def _fixture_patches(fixture):
+    sys.path.insert(0, str(ROOT / "rust" / "app" / "tests"))
+    import material_fixture_recorder
+
     from qagent import agent as agent_mod
     from qagent import backtest as backtest_mod
     from qagent import data, episode as episode_mod, paper as paper_mod, paper_data as paper_data_mod, planning, store as store_mod
@@ -208,6 +216,9 @@ def _fixture_patches(fixture):
             self.closed = True
 
     stack = contextlib.ExitStack()
+    material_fixture = material_fixture_recorder.start_material_fixture(fixture)
+    if material_fixture is not None:
+        stack.callback(material_fixture_recorder.stop_material_fixture, material_fixture)
     # Fixture-only: `qagent.materials` fetches HTTP(S) material through a
     # `python -m qagent.materials` worker. The recorder runs under the bare system
     # Python in the per-case run directory, so point that worker at this checkout's
@@ -220,6 +231,10 @@ def _fixture_patches(fixture):
     )
 
     def _run_material_worker(command, *args, **kwargs):
+        if material_fixture is not None:
+            return material_fixture_recorder.run_material_worker(
+                real_run, worker_python, material_fixture, command, args, kwargs
+            )
         if (
             isinstance(command, (list, tuple))
             and len(command) >= 4

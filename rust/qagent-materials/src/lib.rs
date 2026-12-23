@@ -164,6 +164,43 @@ impl Materials {
         }
     }
 
+    /// Blocking form of [`Materials::read_material`] for synchronous callers (the app's
+    /// tool dispatcher uses it for fixture-injected `Materials` instances).
+    ///
+    /// Runs on a fresh current-thread runtime, or on a scoped OS thread when the caller is
+    /// already inside a Tokio runtime, so it is safe from both sync and async contexts.
+    /// Local reads follow the same direct, no-runtime path as the free [`read_material`].
+    pub fn read_material_blocking(
+        &self,
+        location: &str,
+        allowed_files: &[PathBuf],
+    ) -> Result<MaterialDocument, MaterialError> {
+        validate_location(location)?;
+        if !is_remote(location) {
+            return self.read_local(location, allowed_files);
+        }
+        let materials = self.clone();
+        let location = location.to_owned();
+        let allowed = allowed_files.to_vec();
+        let run = move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|_| MaterialError::value(ERR_NETWORK))?;
+            runtime.block_on(materials.read_material(&location, &allowed))
+        };
+        if tokio::runtime::Handle::try_current().is_ok() {
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(run)
+                    .join()
+                    .unwrap_or_else(|_| Err(MaterialError::value(ERR_NETWORK)))
+            })
+        } else {
+            run()
+        }
+    }
+
     fn read_local(
         &self,
         location: &str,

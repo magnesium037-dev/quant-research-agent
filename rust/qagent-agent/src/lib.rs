@@ -27,8 +27,8 @@ pub mod tools;
 pub mod value;
 
 pub use dispatch::{
-    BuiltinDispatcher, DataProvider, DispatchContext, LiveDataProvider, PaperContext,
-    ScriptedDataProvider, ScriptedOutcome, SharedData, ToolDispatcher,
+    BuiltinDispatcher, DataProvider, DispatchContext, LiveDataProvider, MaterialReader,
+    PaperContext, ScriptedDataProvider, ScriptedOutcome, SharedData, ToolDispatcher,
 };
 pub use error::AgentError;
 pub use expert::{

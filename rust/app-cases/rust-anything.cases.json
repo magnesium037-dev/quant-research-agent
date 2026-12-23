@@ -1351,6 +1351,50 @@
     "runs-nested-show-abc": {
       "digest": "3d8f9015e7297105ef379a444075bbb2f46200c192c98ea9a886426b9b8ae1c7",
       "wild": []
+    },
+    "ask-material-local-size-limit": {
+      "digest": "264e91dd1a9e04b74986273c6424a3a6a1466dfadf448f2888da2aba49ce8667",
+      "wild": []
+    },
+    "ask-material-remote-gzip": {
+      "digest": "70933e3cb71063d66dbc423b4b5ad0d687a305729ce27b3f20c414598b7f53af",
+      "wild": []
+    },
+    "ask-material-remote-html-no-paragraphs": {
+      "digest": "240aaf3a858a6c9aedb19d76a1afd064cc1be2591926da2f490f455bcc683620",
+      "wild": []
+    },
+    "ask-material-remote-html-ok": {
+      "digest": "aa754722e017a2d65ba64267fddc776ebe1af8087dcbe284c21ddbe54e44593d",
+      "wild": []
+    },
+    "ask-material-remote-http-404": {
+      "digest": "c9d12f33c0f28ab2d358b0e80f1a33dc43173eaae8aa8bb8bb67a99af185cffd",
+      "wild": []
+    },
+    "ask-material-remote-pdf-text-limit": {
+      "digest": "c51202eee59efb94fd37b469f8c90fbc40e71e22b3969f21fdb8279be784685e",
+      "wild": []
+    },
+    "ask-material-remote-redirect-missing": {
+      "digest": "abacc7843985b8516ebadb2e5da07d3ae6af48456568807df7cc4ae6a3afbaa7",
+      "wild": []
+    },
+    "ask-material-remote-size-header": {
+      "digest": "9977298f2d3d86169c8f7308d6e76162b9702d74ed136d734b8ff2acb557afdc",
+      "wild": []
+    },
+    "ask-material-remote-size-stream": {
+      "digest": "a2b1e97b5afbd778aed4a00a62ab7dd2e021c93087e08f64bb144148cc989c51",
+      "wild": []
+    },
+    "ask-material-remote-text-ok": {
+      "digest": "d6a317418ae87277926ece647d74aafb5fdef7bd6bdfe45fa7872ad161d6dd77",
+      "wild": []
+    },
+    "ask-material-remote-unsupported": {
+      "digest": "bb88802b10f510edd73b334dce3e8837e3fcfdd3cafc6a3b99fd28d86ce68bb1",
+      "wild": []
     }
   }
 }
