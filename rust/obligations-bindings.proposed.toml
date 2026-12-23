@@ -1,12 +1,12 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Ninth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify9\repo against the 238-case snapshot:
-# with the first 240 bindings baseline was 438 uncovered / 444 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 16 error bindings of section 17 gives 422 uncovered / 428 block
-# (16/16 removed: 16 error, 0 new, no validation error). Total binds = 256.
-# Strengthened existing exports (cases only, no new ids): render_action_report += ask-action-report-plan; run_session & status_session += paper-run-completed.
-# Eighth full approval simulation (238 cases, 256 binds, 248 waive, 6 attest): final 174 uncovered = error 162 + export 11 + env 1
-# (waived 248, attested 6, block 174; 744 = 66 matched + 256 bound + 248 waived + 174 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 173.
-# paper-run-completed is exit0 no-op (runner breaks on completed; no error obligation); ask-tool-args-too-long is non-stream ask -> run_research:886 工具参数过长 (stream-only :411 budget not hit).
+# Tenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify10\repo against the 253-case snapshot:
+# with the first 256 bindings baseline was 422 uncovered / 428 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 15 bindings of section 18 (4 export + 11 error) gives 407 uncovered / 413 block
+# (15/15 removed: 11 error + 4 export, 0 new, no validation error). Total binds = 271.
+# Ninth full approval simulation (253 cases, 271 binds, 248 waive, 6 attest): final 159 uncovered = error 151 + export 7 + env 1
+# (waived 248, attested 6, block 159; 744 = 66 matched + 271 bound + 248 waived + 159 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 158.
+# Boundary: allocation-calendar-short/allocation-warmup-short raises are caught inside get_etf_allocation into stdout warnings (visible text, exit1 partial; effects no error);
+# paper _decimal nan hits third (~2) non-finite raise; bool/from None branches unreachable via CLI -> B. No export strengthens (get_quotes/get_etf_allocation/get_history/get_calendar/render_report already bound/matched).
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
@@ -1457,7 +1457,7 @@ obligation = "export:src/qagent/agent.py#framework_section"
 cases = ["cli:ask-framework-section"]
 reason = "export 由 CLI 调用链行使：cli:ask-framework-section（argv=[ask, 测试工具参数]，exit 0）；scripted model tool_call `get_opportunity_framework {\"section\":\"需求\"}`（call_id=call-0）；agent.py:254 dispatch `get_opportunity_framework` 分支 `return framework_section(**arguments)`；agent.py:46 `def framework_section` 读取 FRAMEWORK_PATH 对应章节并返回；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。`、运行 completed。"
 
-# ===== ninth batch (238-case snapshot; +16 error = 1 run_research 工具参数过长 + 4 dispatch (working-state/summary/case-ids/historical-future) + 6 paper create + 1 backtest calendar + 3 episode create + 1 episode analyze; 438 -> 422; 3 existing exports strengthened: render_action_report (ask-action-report-plan), run_session/status_session (paper-run-completed); paper-run-completed exit0 no-op, no error id) =====
+# ===== ninth batch (238-case snapshot; +16 error = 1 run_research 工具参数过长 + 4 dispatch + 6 paper create + 1 backtest calendar + 3 episode create + 1 episode analyze; 438 -> 422; 3 existing exports strengthened) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"工具参数过长\")"
@@ -1553,3 +1553,94 @@ reason = "cli:episode-create-hfq-history（argv=['episode', 'create', '--start',
 obligation = "error:src/qagent/episode.py#analyze_episode:raise ValueError(\"Symbol is outside the explicit episode uni"
 cases = ["cli:episode-run-analyze-bad-symbol"]
 reason = "cli:episode-run-analyze-bad-symbol（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Symbol is outside the explicit episode universe`）；触发输入：`episode run e2…002 --steps 1`；scripted tool_call `episode_analyze` 传合法六位码但不在该 episode 显式 universe（如 513100 vs episode symbols 510300）；episode.py:411-415 analyze_episode `if symbol not in state['snapshot']['symbols']: raise ValueError(\"Symbol is outside the explicit episode universe\")`（:415）；schema 只校验六位 pattern，unit 成员检查在此；episode_runtime dispatch 捕获 → .effects tool event result.error；run partial exit1；stderr 空。"
+
+# ===== tenth batch (253-case snapshot; +15 = 4 data exports (get_news/get_disclosures/get_research_reports/screen_etfs) + 11 error (transport quotes/_position/2 opportunity/2 get_history/2 get_calendar/2 get_etf_allocation warnings/1 paper _decimal non-finite); 422 -> 407; no strengthens) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#_fetch_tencent_quotes:raise ValueError(f\"Tencent realtime quotes failed ({type(exc"
+cases = ["cli:ask-get-quotes-transport-error"]
+reason = "cli:ask-get-quotes-transport-error（argv=['ask', '看看行情']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Tencent realtime quotes failed (URLError)`）；触发输入：scripted tool_call `get_quotes {\"symbols\":[\"510300\"]}`；quotes fixture 设为 transport_error（URLError）；data.py:153-160 `_fetch_tencent_quotes` 取腾讯实时报价；`except (OSError, ValueError) as exc` → `raise ValueError(f\"Tencent realtime quotes failed ({type(exc).__name__})\")`（:160；URLError→`Tencent realtime quotes failed (URLError)`）；agent 工具循环捕获记 failures；exit1 partial、stderr 空；agent 工具循环捕获 → effects tool event result.error 同文案，stdout `未完成事项`。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/cli.py#_position:raise ValueError(\"--position 格式为 CODE:QUANTITY:AVAILABLE，例如 "
+cases = ["cli:plan-position-bad"]
+reason = "cli:plan-position-bad（argv=['plan', '--cash', '10000', '--position', 'bad']，exit 1；stderr=`错误: --position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000`；stdout 空；.effects 仅 ValueError）；触发输入：argv=`plan --position bad …`（不合 CODE:QUANTITY:AVAILABLE）；cli.py `_position`（plan 参数解析）校验三段格式 → `raise ValueError(\"--position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000\")`；cli main 捕获 → stderr `错误:`；failed plan run。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_opportunity:raise ValueError(\"Opportunity requires an event, trigger or "
+cases = ["cli:episode-create-empty-event"]
+reason = "cli:episode-create-empty-event（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '', '--hypothesis', '合成假设']，exit 1；stderr=`错误: Opportunity requires an event, trigger or observation`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --event \"\"（空字符串；--event 为必填但 argparse 允许空串）；episode.py:188-190 `_opportunity`：`if not any(isinstance(value.get(key),str) and value[key].strip() for key in ('event','trigger','observation')): raise ValueError(\"Opportunity requires an event, trigger or observation\")`；create 传入 `{'event': args.event, ...}`；其它字段合法。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_opportunity:raise ValueError(\"Opportunity requires a hypothesis or thesi"
+cases = ["cli:episode-create-empty-hypothesis"]
+reason = "cli:episode-create-empty-hypothesis（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成线索', '--hypothesis', '']，exit 1；stderr=`错误: Opportunity requires a hypothesis or thesis`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --hypothesis \"\"（空字符串；event 合法）；episode.py:191-193 `_opportunity`：`if not (isinstance(value.get('hypothesis'),str) and value['hypothesis'].strip()) and not ...thesis...: raise ValueError(\"Opportunity requires a hypothesis or thesis\")`；其它字段合法。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"ETF history is empty or missing required c"
+cases = ["cli:backtest-history-empty"]
+reason = "cli:backtest-history-empty（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: ETF history is empty or missing required columns`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest --symbols 510300 …；fixture history 为空/缺少必需列；data.py:386-390 `get_history`：`if frame.empty or not {'日期', *names}.issubset(frame.columns): raise ValueError(\"ETF history is empty or missing required columns\")`；backtest 调 get_history → CLI stderr；failed run；stderr 外 effects 含 ValueError。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Invalid or duplicate daily dates\")"
+cases = ["cli:backtest-history-duplicate-dates"]
+reason = "cli:backtest-history-duplicate-dates（argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Invalid or duplicate daily dates`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture history 含重复日期；data.py:392-395 `result.index = pd.DatetimeIndex(pd.to_datetime(...))`; `if has_duplicates or hasnans or not normalize: raise ValueError(\"Invalid or duplicate daily dates\")`（:394-395）；backtest 调 get_history → stderr；failed run。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_calendar:raise ValueError(\"Trading calendar unavailable\")"
+cases = ["cli:backtest-calendar-empty"]
+reason = "cli:backtest-calendar-empty（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Trading calendar unavailable`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture calendar 为空列表（get_calendar 的 provider 返回空）；data.py get_calendar（约 :411-425）：`if frame.empty: raise ValueError(\"Trading calendar unavailable\")`（get_calendar 内，non-empty 校验）；backtest → stderr。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_calendar:raise ValueError(\"Invalid trading calendar\")"
+cases = ["cli:backtest-calendar-duplicate"]
+reason = "cli:backtest-calendar-duplicate（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Invalid trading calendar`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture calendar 含重复日期；data.py:415-425 `get_calendar`：`result = pd.DatetimeIndex(pd.to_datetime(frame['trade_date'], errors='raise'))`；`if result.has_duplicates or result.hasnans: raise ValueError(\"Invalid trading calendar\")`（:423-425）；backtest 调 get_calendar → stderr；backtest → stderr。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_etf_allocation:raise ValueError(\"Trading calendar must cover the previous a"
+cases = ["cli:allocation-calendar-short"]
+reason = "cli:allocation-calendar-short（argv=['allocation']，exit 1（partial，`## 建议：数据受阻`；stderr 空，.effects 无 error）；stdout warnings bullet `- Trading calendar must cover the previous and next weekly execution dates`）；触发输入：argv=`ask 我的持仓怎么调仓 --portfolio …`（allocation 路径）；fixture calendar 无 previous/upcoming 周执行日（execution ≤ today 或 > today 缺失）；data.py:259-266 `get_etf_allocation` try 内：`if not previous or not upcoming: raise ValueError(\"Trading calendar must cover the previous and next weekly execution dates\")`（:265）**被 try/except 捕获并写入 warnings**（不是异常上抛；effects 无 error；exit1 partial）；stdout report `## 建议：数据受阻` warnings 含 `- Trading calendar must cover the previous and next weekly execution dates`；**边界口径**：raise 行确实执行且文案在 stdout warnings 可见（exit1 partial）；若审阅只认异常上抛/非 warnings 路径，可剔除本 1 条（N−1，sim9 160）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_etf_allocation:raise ValueError(\"Trading calendar has insufficient 60-sessi"
+cases = ["cli:allocation-warmup-short"]
+reason = "cli:allocation-warmup-short（argv=['allocation']，exit 1（partial，`## 建议：数据受阻`；stderr 空，.effects 无 error）；stdout warnings bullet `- Trading calendar has insufficient 60-session warmup`）；触发输入：argv=`ask 我的持仓怎么调仓 --portfolio …`；fixture calendar 有周执行日但 `position < LOOKBACK`（60）或 completed 为空；data.py:267-273 `get_etf_allocation` try 内：`if position < LOOKBACK or completed.empty: raise ValueError(\"Trading calendar has insufficient 60-session warmup\")`（:272）**被 try/except 捕获写入 warnings**；stdout `## 建议：数据受阻` warnings 含该 bullet；exit1 partial；effects 无 error；**边界口径**同 allocation-calendar-short（可见 warnings + 行执行；可剔除 1 条）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/paper.py#_decimal:raise ValueError(\"Expected a finite number\")~2"
+cases = ["cli:paper-create-nan-cash"]
+reason = "cli:paper-create-nan-cash（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', 'nan']，exit 1；stderr=`错误: Expected a finite number`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create … --initial-cash nan（argparse float 接受 nan；`Decimal(str(nan))`=Decimal('NaN')，is_finite False）；paper.py:58-68 `_decimal`：`:60` bool 分支、`:64` Decimal 异常 from None、`:66` `if not result.is_finite(): raise ValueError(\"Expected a finite number\")`（第三个同名 raise → evidence 后缀 `~2`；nan 命中此条）；create_session 的 cash 校验调用；CLI stderr `错误: Expected a finite number`；其余两条（bool/转换异常）CLI float 不可达，已归 B8。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_news"
+cases = ["cli:ask-news"]
+reason = "cli:ask-news（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_news` 调用/结果）；触发输入：scripted tool_call `get_news {\"keyword\":\"510300\",\"days\":7,\"limit\":5}` 与 `get_news {}`（keyword+global 两次）；fixture news 4 行（含 future warning）；agent.py:255 dispatch `get_news` 分支 → data.get_news（data.py:201-227）；exit0；tool results 入上下文，stdout 报告完成；effects 记录两次工具调用与结果。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_disclosures"
+cases = ["cli:ask-disclosures"]
+reason = "cli:ask-disclosures（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_disclosures` 调用/结果）；触发输入：scripted tool_call `get_disclosures {\"symbol\":\"510300\",\"kind\":\"company\",\"start\":\"2026-09-01\",\"end\":\"2026-09-21\",\"limit\":5}` 与 `kind=\"fund\"`；fixture disclosures/fund_disclosures；agent.py:255 dispatch → data.get_disclosures（data.py:354-376）；company+fund 两分支均执行并返回；exit0。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#get_research_reports"
+cases = ["cli:ask-reports"]
+reason = "cli:ask-reports（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_research_reports` 调用/结果）；触发输入：scripted tool_call `get_research_reports {\"symbol\":\"510300\",\"limit\":5}`；fixture reports；agent.py:255 dispatch → data.get_research_reports（data.py:~378-383）；exit0。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/data.py#screen_etfs"
+cases = ["cli:ask-screen-etfs"]
+reason = "cli:ask-screen-etfs（exit0，stderr 空；stdout 报告成功；.effects 含工具 `screen_etfs` 调用/结果）；触发输入：scripted tool_call `screen_etfs {\"limit\":3}`；fixture calendar/history/quotes（固定 10 ETF 池 60 日周轮动）；agent.py:255 dispatch → data.screen_etfs（data.py:319-352）→ get_etf_allocation 共用策略；exit0；stdout 报告。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"

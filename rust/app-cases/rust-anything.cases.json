@@ -955,6 +955,66 @@
     "ask-action-report-plan": {
       "digest": "800adffbf9bb14028ba573397f4457a3de8301b2cc3680800bf02d76d35dd035",
       "wild": []
+    },
+    "ask-news": {
+      "digest": "cdddeaec39bdd6d869d9a73b7202d0df78adadabebf99bbf7e1b50567da7b093",
+      "wild": []
+    },
+    "ask-disclosures": {
+      "digest": "e2219bba0080188a652cabb09668ec2f5c8e353d893a139384bff59ad3255903",
+      "wild": []
+    },
+    "ask-reports": {
+      "digest": "fd83a22e6496fc071fdb16ee754ca32afaff8c439943cc937090987153a8b0aa",
+      "wild": []
+    },
+    "ask-screen-etfs": {
+      "digest": "d017475912d73c451ef472476e4ffeb85338081f85e476ea8d5a1a4804fd43bc",
+      "wild": []
+    },
+    "ask-get-quotes-transport-error": {
+      "digest": "77155453a8d095852fcbcf3c0fe4be5ce46a76a646cd5250d8211fe79d7b49a8",
+      "wild": []
+    },
+    "plan-position-bad": {
+      "digest": "f3e7e9114404954a01dc6bc9a246e0405a55cdc836ab4c5d379ffab90b0015e9",
+      "wild": []
+    },
+    "episode-create-empty-event": {
+      "digest": "c608b4c0fc63abcf726e8e86c98af2d36bd1c9079c7a1ea1fad4dceafdeb2f42",
+      "wild": []
+    },
+    "episode-create-empty-hypothesis": {
+      "digest": "4341d1ece2c209d9dd20d1fcc68b09842d41bdb892ba54b88b4d4db2e42da8c4",
+      "wild": []
+    },
+    "backtest-history-empty": {
+      "digest": "3cabc9ee96347feb1785c00228e86b8eaf53c611e1919d21e5ad33c38b9c7da5",
+      "wild": []
+    },
+    "backtest-history-duplicate-dates": {
+      "digest": "4f953c5826e49b0df1a35bb17988e33d916eb34c182f51f5e4c6ce2b0d43f8c6",
+      "wild": []
+    },
+    "backtest-calendar-empty": {
+      "digest": "a887ace4d2de9f1c30fa26475db9d500ed75d354e7ced0ccabdc1880b501b713",
+      "wild": []
+    },
+    "backtest-calendar-duplicate": {
+      "digest": "7d06abd7d8e22dd72cb3734965c21084aee8dc9d83f4e4fb2806b03233aa0659",
+      "wild": []
+    },
+    "allocation-calendar-short": {
+      "digest": "5537878ef372e85e59534c747a6fae1c066ca975d457802c384d273e597f7be2",
+      "wild": []
+    },
+    "allocation-warmup-short": {
+      "digest": "6901f31017310ce7536ec8b2f5561c6e895a969309b9ec3f391745eb8aff41d6",
+      "wild": []
+    },
+    "paper-create-nan-cash": {
+      "digest": "ba4a1833cdf9918fc63009aa7039ee65bd352ff6ed762897043d9a2c1b2ea2a9",
+      "wild": []
     }
   }
 }

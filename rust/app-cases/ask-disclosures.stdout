@@ -1,0 +1,41 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+调用工具推理
+[调用工具] get_disclosures
+[调用工具] get_disclosures
+[请求 2] [..]（非 token 数）；工具结果 2 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+工具结果处理推理
+# 研究问题
+
+看看公告
+
+## 证据
+
+离线夹具返回公司公告两条 [S1][S2] 与基金公告一条 [S3]；基金公告无可用网址。
+
+## 影响推理
+
+仅验证 get_disclosures 的离线数据接缝、日期过滤与来源登记，不构成投资判断。
+
+## 反证
+
+合成公告目录不能代表真实披露。
+
+## 未知项
+
+未读取公告正文，未核验真实网址。
+
+## 下一步验证
+
+接入真实公告源后复核日期与正文。
+
+## 来源记录
+
+- [S1] get_disclosures(510300) — [关于回购进展的公告](<https://example.test/notice/2>) — {"source_type": "disclosure_directory", "published_at": "2026-09-15T00:00:00+08:00", "content_status": "directory", "source": "AKShare/stock_individual_notice_report", "[..]"}
+- [S2] get_disclosures(510300) — [关于分红方案的公告](<https://example.test/notice/1>) — {"source_type": "disclosure_directory", "published_at": "2026-09-10T00:00:00+08:00", "content_status": "directory", "source": "AKShare/stock_individual_notice_report", "[..]"}
+- [S3] get_disclosures(510300) — 2026年第二季度报告 — {"source_type": "disclosure_directory", "published_at": "2026-06-30T00:00:00+08:00", "content_status": "directory", "source": "AKShare/fund_announcement_report_em", "[..]"}
+
+
+运行: run-ask-disclosures | completed | [..]\qhome\reports\run-ask-disclosures.md

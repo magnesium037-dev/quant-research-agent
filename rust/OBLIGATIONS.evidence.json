@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 238,
+    "cli_cases": 253,
     "http_cases": 0,
     "units": [
       {
@@ -2564,12 +2564,12 @@
       "rule": "cli-command",
       "cases": [
         "cli:ask-action-report-plan",
+        "cli:ask-disclosures",
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
-        "cli:ask-fixture",
-        "cli:ask-framework-section"
+        "cli:ask-fixture"
       ],
-      "case_count": 5
+      "case_count": 9
     },
     {
       "id": "command:src/qagent/cli.py#backtest",
@@ -3464,11 +3464,11 @@
       "cases": [
         "cli:alloc-rebalance-fixture",
         "cli:ask-action-report-plan",
+        "cli:ask-disclosures",
         "cli:ask-file-fixture",
-        "cli:ask-file-read-material",
-        "cli:ask-fixture"
+        "cli:ask-file-read-material"
       ],
-      "case_count": 29
+      "case_count": 33
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3478,11 +3478,11 @@
       "cases": [
         "cli:alloc-rebalance-fixture",
         "cli:ask-action-report-plan",
+        "cli:ask-disclosures",
         "cli:ask-file-fixture",
-        "cli:ask-file-read-material",
-        "cli:ask-fixture"
+        "cli:ask-file-read-material"
       ],
-      "case_count": 47
+      "case_count": 51
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3501,11 +3501,11 @@
       "cases": [
         "cli:alloc-rebalance-fixture",
         "cli:ask-action-report-plan",
+        "cli:ask-disclosures",
         "cli:ask-file-fixture",
-        "cli:ask-file-read-material",
-        "cli:ask-fixture"
+        "cli:ask-file-read-material"
       ],
-      "case_count": 47
+      "case_count": 51
     },
     {
       "id": "env:QAGENT_KNOWLEDGE_DIR",

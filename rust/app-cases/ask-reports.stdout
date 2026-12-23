@@ -1,0 +1,39 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+调用工具推理
+[调用工具] get_research_reports
+[请求 2] [..]（非 token 数）；工具结果 1 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+工具结果处理推理
+# 研究问题
+
+看看研报
+
+## 证据
+
+离线夹具返回研报目录两条 [S1][S2]。
+
+## 影响推理
+
+仅验证 get_research_reports 的离线数据接缝与来源登记，不构成投资判断。
+
+## 反证
+
+合成研报目录不能代表真实机构观点。
+
+## 未知项
+
+未下载研报全文，未核验分析师观点。
+
+## 下一步验证
+
+接入真实研报源后复核目录与全文。
+
+## 来源记录
+
+- [S1] get_research_reports(510300) — [沪深300ETF 深度报告](<https://example.test/report/2.pdf>) — {"source_type": "analyst_opinion", "published_at": "2026-09-12T00:00:00+08:00", "content_status": "directory", "source": "AKShare/stock_research_report_em", "[..]"}
+- [S2] get_research_reports(510300) — [沪深300ETF 季度点评](<https://example.test/report/1.pdf>) — {"source_type": "analyst_opinion", "published_at": "2026-09-05T00:00:00+08:00", "content_status": "directory", "source": "AKShare/stock_research_report_em", "[..]"}
+
+
+运行: run-ask-reports | completed | [..]\qhome\reports\run-ask-reports.md

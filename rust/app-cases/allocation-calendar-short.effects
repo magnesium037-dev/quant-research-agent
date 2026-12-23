@@ -1,0 +1,11 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+["run-allocation-calendar-short", "allocation", "allocation", "partial", "2026-04-27T01:00:00.200000+00:00", "2026-04-27T01:00:01.200000+00:00", "{\"action_plans\":[{\"action\":\"data_blocked\",\"cash_weight\":null,\"execution_date\":null,\"execution_status\":\"not_executed\",\"generated_at\":\"2026-04-27T10:00:00+08:00\",\"next_execution_date\":null,\"orders\":[],\"plan_id\":\"518e0c94a0327f10891cf4a32473c884b4d39983351c8515d291e46bffec00c2\",\"portfolio\":null,\"price_basis\":\"hfq\",\"reason\":\"固定池信号数据不完整，暂不能形成策略方案。\",\"reference_prices\":{},\"rows\":[],\"signal_date\":null,\"snapshot_id\":null,\"source\":\"AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina\",\"status\":\"data_blocked\",\"strategy_id\":\"etf_momentum_60_2_weekly\",\"strategy_version\":1,\"target_weights\":{},\"universe_version\":1,\"warnings\":[\"Today's bars are excluded even after market close; prices use hfq research units.\",\"Targets follow the last weekly signal, not a new intraday ranking.\",\"Trading calendar must cover the previous and next weekly execution dates\"]}],\"report\":\"## 建议：数据受阻\\n\\n固定池信号数据不完整，暂不能形成策略方案。\\n\\n信号日：未知 · 本次执行日：未知 · 下次检查：未知\\n\\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\\n\\n\\n- Today's bars are excluded even after market close; prices use hfq research units.\\n- Targets follow the last weekly signal, not a new intraday ranking.\\n- Trading calendar must cover the previous and next weekly execution dates\\n\",\"run_id\":\"run-allocation-calendar-short\",\"status\":\"partial\"}"]
+TABLE snapshots

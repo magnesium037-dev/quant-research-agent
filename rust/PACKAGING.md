@@ -177,6 +177,6 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 ## 复现记录
 
 - 脚本：`scripts/package-rust.ps1`（构建 + 暂存 + 验证；`-SkipBuild` 可快速重验）。
-- 产物（本机）：`dist/rust/qagent/`（7 文件，18,069,520 字节；`MANIFEST.txt` + `VERIFY.txt` 45 PASS/0 FAIL）。
-- 本次执行：`pwsh -NoProfile -File scripts\package-rust.ps1` → release 构建成功、`RESULT: ALL PASS`、
-  `PACKAGE OK`（exit 0）。
+- 产物（本机）：`dist/rust/qagent/`（7 文件，18,088,974 字节；`MANIFEST.txt` + `VERIFY.txt` 47 行 / 45 PASS / 0 FAIL）。
+- 本轮重建（2026-12-23 09:46，源码 `0466b2b`）：`qagent.exe` 17,737,216 字节（sha256 `b7d789eb5d50759e4be4ba4bd4e2dd0aed58ba785da332f011b816b0db50f1c4`）；`VERIFY.txt` 47 行 45 PASS / 0 FAIL（22 条命令形态/场景）；含 `ask` 工具 `planning_now` fixture 时钟修复；4 个资产哈希不变（`OPPORTUNITY_FRAMEWORK.md`、`expert_protocol.json`、`historical_cases.json`、`episode_pilot_sources.json`）。
+- 本次执行：`pwsh -NoProfile -File scripts\package-rust.ps1` → release 构建成功、`RESULT: ALL PASS`、`PACKAGE OK`（exit 0）。

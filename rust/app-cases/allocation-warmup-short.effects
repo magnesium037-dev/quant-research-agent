@@ -1,0 +1,11 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+["run-allocation-warmup-short", "allocation", "allocation", "partial", "2026-04-27T01:00:00.200000+00:00", "2026-04-27T01:00:01.200000+00:00", "{\"action_plans\":[{\"action\":\"data_blocked\",\"cash_weight\":null,\"execution_date\":\"2026-04-27\",\"execution_status\":\"not_executed\",\"generated_at\":\"2026-04-27T10:00:00+08:00\",\"next_execution_date\":\"2026-05-04\",\"orders\":[],\"plan_id\":\"b40c3671adf51746bdc80cf33a18e13046fbeeb649220ce31398cabef472abfe\",\"portfolio\":null,\"price_basis\":\"hfq\",\"reason\":\"固定池信号数据不完整，暂不能形成策略方案。\",\"reference_prices\":{},\"rows\":[],\"signal_date\":\"2026-04-24\",\"snapshot_id\":null,\"source\":\"AKShare/fund_etf_hist_em + AKShare/tool_trade_date_hist_sina\",\"status\":\"data_blocked\",\"strategy_id\":\"etf_momentum_60_2_weekly\",\"strategy_version\":1,\"target_weights\":{},\"universe_version\":1,\"warnings\":[\"Today's bars are excluded even after market close; prices use hfq research units.\",\"Targets follow the last weekly signal, not a new intraday ranking.\",\"Trading calendar has insufficient 60-session warmup\"]}],\"report\":\"## 建议：数据受阻\\n\\n固定池信号数据不完整，暂不能形成策略方案。\\n\\n信号日：2026-04-24 · 本次执行日：2026-04-27 · 下次检查：2026-05-04\\n\\n状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行\\n\\n\\n- Today's bars are excluded even after market close; prices use hfq research units.\\n- Targets follow the last weekly signal, not a new intraday ranking.\\n- Trading calendar has insufficient 60-session warmup\\n\",\"run_id\":\"run-allocation-warmup-short\",\"status\":\"partial\"}"]
+TABLE snapshots

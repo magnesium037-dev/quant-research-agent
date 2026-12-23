@@ -1,0 +1,15 @@
+## 建议：数据受阻
+
+固定池信号数据不完整，暂不能形成策略方案。
+
+信号日：未知 · 本次执行日：未知 · 下次检查：未知
+
+状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行
+
+
+- Today's bars are excluded even after market close; prices use hfq research units.
+- Targets follow the last weekly signal, not a new intraday ranking.
+- Trading calendar must cover the previous and next weekly execution dates
+
+
+运行: run-allocation-calendar-short | partial | [..]\qhome\reports\run-allocation-calendar-short.md

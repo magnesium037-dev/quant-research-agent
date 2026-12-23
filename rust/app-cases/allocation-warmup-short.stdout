@@ -1,0 +1,15 @@
+## 建议：数据受阻
+
+固定池信号数据不完整，暂不能形成策略方案。
+
+信号日：2026-04-24 · 本次执行日：2026-04-27 · 下次检查：2026-05-04
+
+状态：data_blocked · 策略：etf_momentum_60_2_weekly v1 · 未执行
+
+
+- Today's bars are excluded even after market close; prices use hfq research units.
+- Targets follow the last weekly signal, not a new intraday ranking.
+- Trading calendar has insufficient 60-session warmup
+
+
+运行: run-allocation-warmup-short | partial | [..]\qhome\reports\run-allocation-warmup-short.md

@@ -1,0 +1,42 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+调用工具推理
+[调用工具] get_news
+[调用工具] get_news
+[请求 2] [..]（非 token 数）；工具结果 2 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+工具结果处理推理
+# 研究问题
+
+看看新闻
+
+## 证据
+
+离线夹具返回新闻两条 [S1][S2] 与全局快讯两条 [S3][S4]；窗口外旧闻与未来日期新闻已被排除。
+
+## 影响推理
+
+仅验证 get_news 的离线数据接缝、时间窗口过滤与来源登记，不构成投资判断。
+
+## 反证
+
+合成新闻标题与正文不能代表真实市场信息。
+
+## 未知项
+
+未接入真实新闻源，未核验发布时间与链接内容。
+
+## 下一步验证
+
+接入真实新闻源后复核时间过滤与来源。
+
+## 来源记录
+
+- [S1] get_news — [沪深300ETF 分红公告解读](<https://example.test/news/2>) — {"source_type": "news", "published_at": "2026-09-20T08:00:00+08:00", "content_status": "summary", "source": "AKShare/stock_news_em", "[..]"}
+- [S2] get_news — [沪深300ETF 资金净流入](<https://example.test/news/1>) — {"source_type": "news", "published_at": "2026-09-18T09:30:00+08:00", "content_status": "summary", "source": "AKShare/stock_news_em", "[..]"}
+- [S3] get_news — [沪深300ETF 分红公告解读](<https://example.test/news/2>) — {"source_type": "news", "published_at": "2026-09-20T08:00:00+08:00", "content_status": "summary", "source": "AKShare/stock_info_global_em", "[..]"}
+- [S4] get_news — [沪深300ETF 资金净流入](<https://example.test/news/1>) — {"source_type": "news", "published_at": "2026-09-18T09:30:00+08:00", "content_status": "summary", "source": "AKShare/stock_info_global_em", "[..]"}
+
+
+运行: run-ask-news | completed | [..]\qhome\reports\run-ask-news.md

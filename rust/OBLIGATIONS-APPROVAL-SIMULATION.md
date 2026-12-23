@@ -1676,3 +1676,43 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 若用户批准 256 bindings + 248 waive + 6 attest：真实 684 block → **174 block**（174 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 174 = error 162 + export 11 + env 1；env waiver → **173**。
 - 后续（第 10 批/决策）：A2 剩余 48 + A3 11（`OBLIGATIONS-RESIDUAL-DRAFT.md` 同步：基线 190→174，A1 14 + A2 2 已关；工具参数过长 B6→A1 更正）；重点 materials 远端/HTML（fetch seam）、episode `_validate_decision` 8、streamed 4、paper `_decimal` 3、paper_data、data calendar/history/quotes、paper invalid params（可达，A2）；C 决策 17（export 11、env、overflow、import、无调用者、chat）；地板估算 ~98–115（推荐处理；B 98 + C 13～17）。
 - 风险：238 cases 的 Python 全量 replay 进行中、Rust 待跑；`45f531e` fixture now 注入为 `ask-action-report-plan`/`paper-run-*` 前置；边界项 disclosures/worker/import2；env waiver；attest 指纹；真实仓库无 active decisions。
+## 第九次全批准模拟（2026-12-23；253 cases；271 bindings；第十批后）
+
+仅在 `%TEMP%\oblig-full-sim9\repo`（253-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`（lead 已刷新真实证据 253/744；副本 253 基线 422/428）。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第十批 15 条（256→271；4 export + 11 error；0 强化）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，253 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（271 bindings，未 waive） | **407** | 6 | **413** | 0 | 0 | error 217 + export 165 + flag 16 + env 9；较 sim8 −15 |
+| ① 248 条 waive 后 | **159** | 6 | **165** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **159** | **0** | **159** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 159**（error-path **151** / export **7** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 159 block app lift`。
+- 账目：**744 = matched 66 + bound 271 + waived 248 + uncovered 159**；相对第八次（174）**−15**；env waiver → **158**；剔除 allocation warnings 两条边界 → **161**；worker 边界剔除 → **160**；import2 绑定 → **157**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本（253 cases）激活 271 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim9\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim9\repo" --check --json   # 407 uncovered + 6 = 413 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim9\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim9\repo"
+& $ra obligations "%TEMP%\oblig-full-sim9\repo" --check --json   # exit 1；159 / 0 / 159；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → 均 exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（407 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 271 bindings 后 blocking（407）求交：全部仍 blocking → skipped 0；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053）。
+### 最终仍 blocking 的 159 条（分组）
+
+- error-path（151）：`src/qagent/episode.py` 48、`src/qagent/agent.py` 19、`src/qagent/paper.py` 13、`src/qagent/store.py` 13、`src/qagent/data.py` 12、`src/qagent/materials.py` 12、`src/qagent/episode_runtime.py` 9、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/cli.py` 4、`src/qagent/planning.py` 4、`src/qagent/memory.py` 3、`src/qagent/backtest.py` 1。
+- export（7）：`src/qagent/agent.py` 3、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 7 清单：`compress_memory`、`definition`、`text_schema`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+### 结论与建议
+
+- 若用户批准 271 bindings + 248 waive + 6 attest：真实 684 block → **159 block**（159 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 159 = error 151 + export 7 + env 1；env waiver → **158**；allocation 两例若按严格口径剔除 → 161。
+- 后续：A2 24（materials 11、episode `_validate_decision` 7、dispatch_episode 4、memory `_snapshot` 1 用现有 `run-mem-bad-summary` seed 新 case、read_material 1 + A3 10）+ B101 + C24（C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C7 streamed4、C8 invalid params1、C9 paper_data6）；第 11 批优先级：memory summary 1 条低成本 + materials 远端/HTML（fetch seam）/其它 A2；C7/C8/C9 需协议/fixture/宽口径决策或 waive；地板约 101–125（推荐处理）。
+- 风险：253 cases 的 Python 全量 replay 进行中、Rust 待跑；allocation warnings 边界；paper_data wrapper/streamed 协议/Invalid params Rust fixture；worker 边界、import2、env waiver；attest 指纹；真实仓库无 active decisions。

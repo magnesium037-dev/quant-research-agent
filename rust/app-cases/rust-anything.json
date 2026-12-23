@@ -256,6 +256,21 @@
     "episode-create-no-sessions",
     "episode-create-hfq-history",
     "episode-run-analyze-bad-symbol",
-    "ask-action-report-plan"
+    "ask-action-report-plan",
+    "ask-news",
+    "ask-disclosures",
+    "ask-reports",
+    "ask-screen-etfs",
+    "ask-get-quotes-transport-error",
+    "plan-position-bad",
+    "episode-create-empty-event",
+    "episode-create-empty-hypothesis",
+    "backtest-history-empty",
+    "backtest-history-duplicate-dates",
+    "backtest-calendar-empty",
+    "backtest-calendar-duplicate",
+    "allocation-calendar-short",
+    "allocation-warmup-short",
+    "paper-create-nan-cash"
   ]
 }

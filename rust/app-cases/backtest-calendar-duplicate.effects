@@ -1,0 +1,12 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+["exp-backtest-calendar-duplicate", "run-backtest-calendar-duplicate", "{\"adjust\":\"hfq\",\"end\":\"2026-09-30\",\"initial_cash\":100000,\"lookback\":60,\"rebalance\":\"weekly\",\"start\":\"2026-07-01\",\"symbols\":[\"510300\",\"513100\"],\"template\":\"momentum_rotation\",\"top_k\":2}", null, "{\"error\":\"Invalid trading calendar\",\"holdout_previously_viewed\":false,\"parameters\":{\"adjust\":\"hfq\",\"end\":\"2026-09-30\",\"initial_cash\":100000,\"lookback\":60,\"rebalance\":\"weekly\",\"start\":\"2026-07-01\",\"symbols\":[\"510300\",\"513100\"],\"template\":\"momentum_rotation\",\"top_k\":2},\"snapshot_id\":null,\"status\":\"failed\"}", "failed", null, null, 0, "2026-10-05T01:00:01.100000+00:00"]
+TABLE memories
+TABLE runs
+["run-backtest-calendar-duplicate", "momentum_rotation", "backtest", "failed", "2026-10-05T01:00:00.100000+00:00", "2026-10-05T01:00:02.100000+00:00", "{\"error\":\"ValueError\"}"]
+TABLE snapshots
