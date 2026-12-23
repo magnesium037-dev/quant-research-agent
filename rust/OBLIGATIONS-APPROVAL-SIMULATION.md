@@ -1716,3 +1716,43 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 若用户批准 271 bindings + 248 waive + 6 attest：真实 684 block → **159 block**（159 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 159 = error 151 + export 7 + env 1；env waiver → **158**；allocation 两例若按严格口径剔除 → 161。
 - 后续：A2 24（materials 11、episode `_validate_decision` 7、dispatch_episode 4、memory `_snapshot` 1 用现有 `run-mem-bad-summary` seed 新 case、read_material 1 + A3 10）+ B101 + C24（C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C7 streamed4、C8 invalid params1、C9 paper_data6）；第 11 批优先级：memory summary 1 条低成本 + materials 远端/HTML（fetch seam）/其它 A2；C7/C8/C9 需协议/fixture/宽口径决策或 waive；地板约 101–125（推荐处理）。
 - 风险：253 cases 的 Python 全量 replay 进行中、Rust 待跑；allocation warnings 边界；paper_data wrapper/streamed 协议/Invalid params Rust fixture；worker 边界、import2、env waiver；attest 指纹；真实仓库无 active decisions。
+## 第十次全批准模拟（2026-12-23；260 cases；278 bindings；第十一批后）
+
+仅在 `%TEMP%\oblig-full-sim10\repo`（260-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`（lead 已刷新真实证据 260/744；副本 260 基线 407/413）。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第十一批 7 条（271→278；全 error：memory summary、dispatch 先调查、交易指标、streamed 4）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，260 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（278 bindings，未 waive） | **400** | 6 | **406** | 0 | 0 | error 210 + export 165 + flag 16 + env 9；较 sim9 −7 |
+| ① 248 条 waive 后 | **152** | 6 | **158** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **152** | **0** | **152** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 152**（error-path **144** / export **7** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 152 block app lift`。
+- 账目：**744 = matched 66 + bound 278 + waived 248 + uncovered 152**；相对第九次（159）**−7**；env waiver → **151**；worker 边界剔除 → **153**；allocation 严格剔除 → **154**；import2 绑定 → **150**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本（260 cases）激活 278 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim10\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim10\repo" --check --json   # 400 uncovered + 6 = 406 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim10\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim10\repo"
+& $ra obligations "%TEMP%\oblig-full-sim10\repo" --check --json   # exit 1；152 / 0 / 152；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（400 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 278 bindings 后 blocking（400）求交：全部仍 blocking → skipped 0；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053）。
+### 最终仍 blocking 的 152 条（分组）
+
+- error-path（144）：`src/qagent/episode.py` 48、`src/qagent/agent.py` 15、`src/qagent/paper.py` 13、`src/qagent/store.py` 13、`src/qagent/data.py` 12、`src/qagent/materials.py` 12、`src/qagent/episode_runtime.py` 7、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/cli.py` 4、`src/qagent/planning.py` 4、`src/qagent/memory.py` 2、`src/qagent/backtest.py` 1。
+- export（7）：`src/qagent/agent.py` 3、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 7 清单：`compress_memory`、`definition`、`text_schema`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+### 结论与建议
+
+- 若用户批准 278 bindings + 248 waive + 6 attest：真实 684 block → **152 block**（152 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 152 = error 144 + export 7 + env 1；env waiver → **151**。
+- 后续：A10（A3 only）、B112、C30（C1 6/C2 2/C3 2/C5 1/C6 2/C8 1/C9 6/C10 10）；地板：A 全关 → 142=B112+C30；B waive → C30；推荐下界≈112，保守 112–142（C8+C9+C10 暂缓 17 → 129–142）。第 12 批重点是 C 类决策（import2 绑定 −2、overflow 1 case −6、env waive −1、C3 无调用者 waive −2、C6 chat 2、C8/C9/C10 fixture/wrapper/seam）与 A3/地板确认。
+- 风险：260 cases 的 Python 全量 replay 进行中、Rust 待跑；streamed 4 条依赖 `a77db5c` chunks 对齐（无 usage、证据在 run report）；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。

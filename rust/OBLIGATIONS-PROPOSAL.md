@@ -1860,3 +1860,75 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 
 - 本批后剩余 159；`OBLIGATIONS-RESIDUAL-DRAFT.md` 已同步新基线 **159 = A34（A2 24 + A3 10）+ B101 + C24**（第 10 批关 15：4 C4 export + 11 A2 error；F/G 重分类：Decision finite A2→B1、streamed4 A2→C7、Invalid params A2→C8、paper_data6 A2/A3→C9、paper `_decimal` 余 2 A2→B8；memory `_snapshot` 留 A2 待第 11 批；分配两例已在关闭项内）。地板估算更新。
 - 风险：253 cases Python 全量 replay 进行中、Rust 待跑；allocation 两例为 warnings 捕获边界（可剔除 → 161）；streamed4/Invalid params/paper_data 需 fixture/宽口径或 waive（C7/C8/C9）；memory summary 可低成本第 11 批关闭；`QAGENT_KNOWLEDGE_DIR` waiver →158；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。
+## 19. 第十一批绑定扩展（2026-12-23；260-case 快照；新增 7 error；0 export / 0 强化）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 271 → **278 条**（+7 error，proposed，仍未激活）；真实仓库无 active bindings/decisions，未 waive/attest、未改源码/case、未在真实仓库 `--evidence --write`（lead 已刷新真实证据 260/744；260 副本基线 407/413）。本批 7 个新 case 全部核对：**3 个低成本 error**（memory 摘要格式、episode 先调查、交易须引用指标）+ **4 个 streamed_message error**（Rust chunks 对齐后首次可录：截断/缺 tool id/工具预算/上下文预算）；0 export、0 强化；无其它额外真实触达。
+
+### 19.1 7 个新 case 逐条归属
+| # | 新 case | 输出/证据 | obligation | 处理 |
+|---:|---|---|---|---|
+| 1 | `memory-export-bad-summary` | exit1；stderr `错误: 会话摘要格式无效，已从运行原文恢复`；stdout 空；effects 无 error 项（seed 数据）；共享 qhome seed `run-mem-bad-summary`（make_memory_fixtures.py:222-226：state 合法、`summary.compacted_turns=True` bool 非 int；无需新 seed/fixture） | `memory._snapshot:raise ValueError("会话摘要格式无效，已从运行原文恢复")`（memory.py:95；`type(compacted_turns) is not int` 分支） | **新增 error** |
+| 2 | `episode-run-decide-without-research` | exit1 partial；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；effects tool event result.error=`先实际调查材料并取得当时指标，再提交决策`（fresh episode 首调 `episode_decide`；schema 合法；无 search/analyze） | `episode_runtime.dispatch_episode`（episode_runtime.py:168；检查在 `trajectory.validate_decision` :171 之前） | **新增 error** |
+| 3 | `episode-run-trade-without-metrics` | exit1 partial；stderr 空；stdout 同上；effects result.error=`交易须引用实际取得的行情指标`（tool_calls: observe→search→analyze→decide；buy、target_weight>0、evidence_ids 2 个有效来源、metric_refs=[]） | `dispatch_episode`（episode_runtime.py:177；过 schema→trajectory→首次买入证据≥2 后触发） | **新增 error** |
+| 4 | `episode-run-stream-truncated` | exit1 partial；stderr 空；stdout `本轮未执行新决策…`；effects 无 tool error；DB run row `result.report` `## 运行缺口` bullet `- 模型输出未完整结束（截断或连接中断），草稿未发布`（转储出现 2 次）；chunks-only：content chunks、`finish_reason` 始终 null、无 usage（`token_usage=[]`） | `agent.py#streamed_message:raise ValueError("模型输出未完整结束（截断或连接中断），草稿未发布")`（agent.py:425） | **新增 error**（streamed 证据在 effects run report，不在 tool event） |
+| 5 | `episode-run-stream-missing-tool-id` | 同上 stdout/exit；effects run report `## 运行缺口` bullet `- 模型工具调用缺少 ID 或名称`；chunks-only tool_call `index=0, id="", function.name="episode_observe"`、finish_reason=tool_calls | `streamed_message:raise ValueError("模型工具调用缺少 ID 或名称")`（agent.py:432；流完整结束后逐个校验 id/name） | **新增 error** |
+| 6 | `episode-run-stream-tool-budget` | 同上 stdout/exit；effects run report `## 运行缺口` bullet `- 模型工具请求超过预算`；chunks-only 单次流式 tool_call 的 arguments 累积 >16000 字符 | `streamed_message:raise ValueError("模型工具请求超过预算")`（agent.py:412；`len(arguments)>16000 or len(tools)>MAX_TOOL_CALLS`） | **新增 error** |
+| 7 | `episode-run-stream-context-budget` | 同上 stdout/exit；effects run report `## 运行缺口` bullet `- 模型输出超过上下文预算`；chunks-only content 累积 > MAX_CONTEXT（约 16 万字节 fixture） | `streamed_message:raise ValueError("模型输出超过上下文预算")`（agent.py:414；`len(content)+len(reasoning) > MAX_CONTEXT`） | **新增 error** |
+
+**合计**：7 个新 id = 7 error；0 export；0 强化。**streamed 证据位置**：4 条均无 tool event / 无 `"error"` 字段；错误文案出现在 effects 转储的 DB run row `report` 的 `## 运行缺口` 部分（每案出现 2 次：run row report 及其它转储字段），`status=partial`、`token_usage=[]`（chunks-only、无 usage）；stdout 仅 `本轮未执行新决策，保留调查和失败，停止自动推进。`；stderr 空；exit1。
+
+### 19.2 新增 7 条（reason 详见 TOML §19）
+
+- **1.** `error:src/qagent/memory.py#_snapshot:raise ValueError("会话摘要格式无效，已从运行原文恢复")` ← `cli:memory-export-bad-summary`
+  - cli:memory-export-bad-summary（argv=['memory', 'export', 'run-mem-bad-summary']，exit 1；stderr=`错误: 会话摘要格式无效，已从运行原文恢复`；stdout 空；.effects 无 error 项（seed 已有数据））；触发输入：argv=`memory export run-mem-bad-summary`；共享 qhome seed `run-mem-bad-summary`（make_memory_fixtures.py:222-226：state 合法，`summary.compacted_turns=True` bool 非 int；seed 已有，无需新 fixture）；memory.py:85-97 `_snapshot`：state 校验（schema_version=1/session_id/state._valid_state/recent_turns list）通过后，summary 校验 `not isinstance(summary,dict) or not isinstance(summary.get('text'),str) or len(text)>SUMMARY_LIMIT or type(summary.get('compacted_turns')) is not int or compacted_turns<0` → :95 `raise ValueError("会话摘要格式无效，已从运行原文恢复")`；memory export → export_memory → _snapshot；CLI stderr；**对应复核 A2 计划**：现有 seed 直接触发，无需新增 seed/改 fixture。
+- **2.** `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("先实际调查材料并取得当时指标，再提交决策")` ← `cli:episode-run-decide-without-research`
+  - cli:episode-run-decide-without-research（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`先实际调查材料并取得当时指标，再提交决策`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；fresh episode 首个 tool_call `episode_decide`（schema 合法 decision；evidence_ids/metric_refs 允许空数组）；episode_runtime.py:166-168 `dispatch_episode`：`if not context['analysis_seen'] or not context['search_seen']: raise ValueError("先实际调查材料并取得当时指标，再提交决策")`（:168）；检查在 `trajectory.validate_decision`（:171）之前，schema 已先通过；run_research 捕获 → failures + partial；effects tool event result.error 同文案；stdout `本轮未执行新决策…`。
+- **3.** `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("交易须引用实际取得的行情指标")` ← `cli:episode-run-trade-without-metrics`
+  - cli:episode-run-trade-without-metrics（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`交易须引用实际取得的行情指标`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；tool_calls 顺序 `episode_observe`→`episode_search`→`episode_analyze`→`episode_decide`（buy、target_weight>0、evidence_ids 取 2 个本轮有效 source、metric_refs=[]）；episode_runtime.py:176-177 `dispatch_episode`：search/analyze 使 search_seen/analysis_seen；schema→trajectory.validate_decision（metric_refs=[] 允许；evidence_ids ⊆ 已读来源）→ :175 首次买入 evidence_ids≥2 → :177 `if decision['action'] in ('buy','increase','reduce','sell') and not decision['metric_refs']: raise ValueError("交易须引用实际取得的行情指标")`；episode._validate_decision 在 decide_episode 内（更晚）；run_research 捕获 → partial exit1；effects result.error 同文案。
+- **4.** `error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出未完整结束（截断或连接中断），草稿未发布")` ← `cli:episode-run-stream-truncated`
+  - cli:episode-run-stream-truncated（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`"error"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出未完整结束（截断或连接中断），草稿未发布`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only model_responses：content chunks `第 1 个时点`+`的研究与决策`，`finish_reason` 始终 null（无 usage chunk）→ 流结束 finish=None；agent.py:395-425 `streamed_message`：循环消费 chunks 后 `finish = choice.finish_reason or finish` 仍 None；`if finish not in ('stop','tool_calls'): raise ValueError("模型输出未完整结束（截断或连接中断），草稿未发布")`（:425）；run_research 捕获 → failures；run partial；无 tool_calls；**证据位置**：不是 tool event，而是 effects DB run row 的 `report` `## 运行缺口` bullet（effects 转储出现 2 次）。
+- **5.** `error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具调用缺少 ID 或名称")` ← `cli:episode-run-stream-missing-tool-id`
+  - cli:episode-run-stream-missing-tool-id（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`"error"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具调用缺少 ID 或名称`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：tool_call chunk `index=0, id="", function.name="episode_observe"`（缺 id；name 有）；finish_reason=tool_calls；agent.py:429-432：流完整结束后逐个 tool `if not tool['id'] or not tool['name']: raise ValueError("模型工具调用缺少 ID 或名称")`（:432）；Run partial；无 tool 真正执行；证据在 effects run row report `## 运行缺口` bullet。
+- **6.** `error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具请求超过预算")` ← `cli:episode-run-stream-tool-budget`
+  - cli:episode-run-stream-tool-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`"error"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具请求超过预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：单次流式 tool_call 的 arguments 累积超过 16000 字符（或 tool 数超过 MAX_TOOL_CALLS；本 fixture 为超长 arguments）；agent.py:407-412：`if len(target['arguments']) > 16000 or len(tools) > MAX_TOOL_CALLS: raise ValueError("模型工具请求超过预算")`（:412）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。
+- **7.** `error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出超过上下文预算")` ← `cli:episode-run-stream-context-budget`
+  - cli:episode-run-stream-context-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`"error"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出超过上下文预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：content 累积大量 `字` 字符，`len(content)+len(reasoning) > MAX_CONTEXT`；agent.py:413-414：`if len(content)+len(reasoning) > MAX_CONTEXT: raise ValueError("模型输出超过上下文预算")`（:414）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。
+
+### 19.3 边界/复核状态同步
+
+- **C7 流式已关闭**：`a77db5c` 后 Rust 消费 chunks 并校验 4 类 streamed 错误，Python/Rust 逐字节一致；4 个 chunks-only fixture（无 usage）已录为 `episode-run-stream-*`，C7 4 条 → 关闭（不再计入残余）。`streamed_message` 不再有未绑项。
+- **A2 归零**：3 个第 11 批低成本 case 关闭 `memory._snapshot` 摘要格式、`先实际调查材料并取得当时指标，再提交决策`、`交易须引用实际取得的行情指标`；A2 23→0（其余 A2 项此前已复核/重分类）。
+- **残余 152 = A10（A3 only）+ B112 + C30**：C7 4 关闭后 C 34→30（C1 6、C2 2、C3 2、C5 1、C6 2、C8 1、C9 6、C10 10）；A 13→10（A2 3 关闭、A3 10 不变）；B112 不变。
+- **第 11 批后地板**：A 全关（10）→ **142 = B112 + C30**；B 全 waive → **C30**；C 按推荐处理/waive（C1 6/C2 2/C3 2/C5 1/C6 2/C8 1/C9 6/C10 10）→ 下界≈**112**（仅 B112），保守 **112–142**；若 C8+C9+C10 暂缓（17）→ 约 **129–142**；无 C7 项。
+- **边界变体**：主口径 **152**；env waiver → **151**；worker 边界剔除 → **153**；allocation 严格剔除（batch10 两 warnings）→ **154**；import2 绑定 → **150**；第 9/10 批口径的 188/190→172/174 历史对照见残余草案。
+
+### 19.4 验证（`%TEMP%\oblig-bind-verify11\repo`，260 cases，271→278 bindings）
+| 项目 | 旧 271 bindings（副本 baseline） | +第十一批 7 后 |
+|---|---:|---:|
+| uncovered | **407** | **400** |
+| family blockers | 6 | 6 |
+| block `app lift` | **413** | **406** |
+| validation error | 0 | **0** |
+| removed | — | **7（恰为新 id 集合：7 error）** |
+| new uncovered | — | **0** |
+
+- 命令：副本（260 cases、evidence cli_cases=260/entries 744）→ 复制 271 proposed 为 active → check=407/413 → 加第十一批 7 条后 check=400/406；exit 1；无 validation error；差集恰为 7 个新 id；new 0；278 条全部被接受。
+### 19.5 第十次全批准模拟（260 cases；278 bindings）
+
+在全新副本 `%TEMP%\oblig-full-sim10\repo`（260 cases，278 bindings）执行 278 bindings → 248 waive（39 组，§1–§4 exact ids）→ 6 family attest（ADRs 009–053）：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，260 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（278 bindings，未 waive） | **400** | 6 | **406** | 0 | 0 | error 210 + export 165 + flag 16 + env 9；较 sim9 −7 |
+| ① 248 条 waive 后 | **152** | 6 | **158** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **152** | **0** | **152** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 152（error-path 144 + export 7 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 152 block app lift`。
+- 账目：**744 = matched 66 + bound 278 + waived 248 + uncovered 152**；较 sim9（159）**−7**；env waiver → **151**；worker 边界剔除 → **153**；allocation 严格剔除 → **154**；import2 绑定 → **150**。
+- 残余 152：error 144 分模块 = episode 48、agent 15、paper 13、store 13、data 12、materials 12、episode_runtime 7、paper_data 7、strategy 6、cli 4、planning 4、memory 2、backtest 1（expert 0/trajectory 0；较 sim9：episode_runtime 9→7（2 dispatch 关）、agent 19→15（4 streamed 关）、memory 3→2（summary 关））；export 7 = agent 3（compress_memory/definition/text_schema）+ memory 2（apply_summary/fallback_summary）+ episode 1（set_episode_opportunity）+ store 1（Store.get_snapshot）；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+- 探针：`command:runs`/`#ask` 已关闭 id waive → exit 2 `nothing to waive: … has a recorded case`；39 组 waive 全 exit 0、0 skipped、0 refused；attest 6/6 exit 0。
+### 19.6 残余与风险
+
+- 本批后剩余 152 = A10（A3 only）+ B112 + C30；`OBLIGATIONS-RESIDUAL-DRAFT.md` 已同步（基线 152；A2 归零；C7 关闭；159→152 对应：关 A2 3 + C7 4；C 30 = C1 6/C2 2/C3 2/C5 1/C6 2/C8 1/C9 6/C10 10）。
+- 后续（第 12 批/决策）：A3 10（opportunity 大 JSON argv 限制、`_review`、decide attempt/stale 2、paper _target、step_session 2、run_research budget、cli 来源包、review_projection）；B112（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema 前置）；C30（C1 overflow 6、C2 import 2、C3 无调用者 2、C5 env 1、C6 chat 2、C8 invalid params 1、C9 paper_data 6、C10 materials 10）。地板：A 全关 10 → 142=B112+C30；B waive → C30；推荐下界≈112，保守 112–142。
+- 风险：260 cases 的 Python 全量 replay 进行中、Rust 待跑；streamed 4 条依赖 `a77db5c` 的 chunks 对齐（fixture 无 usage，`token_usage=[]`；证据在 effects run report 而非 tool event）；C8/C9/C10 需 Rust fixture/wrapper/宽口径/fetch seam 或 waive；`QAGENT_KNOWLEDGE_DIR` waiver →151；worker/allocation/import2 边界影响 153/154/150；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。

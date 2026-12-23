@@ -1015,6 +1015,34 @@
     "paper-create-nan-cash": {
       "digest": "ba4a1833cdf9918fc63009aa7039ee65bd352ff6ed762897043d9a2c1b2ea2a9",
       "wild": []
+    },
+    "memory-export-bad-summary": {
+      "digest": "5159d80bbea2bfbb17bb313fe21c8fb0ef220b05f9db4fefd399e14300de04df",
+      "wild": []
+    },
+    "episode-run-decide-without-research": {
+      "digest": "872c2361999e8a055e086e2af1a6db8bc21e58f3db872843da1a98467325ff39",
+      "wild": []
+    },
+    "episode-run-trade-without-metrics": {
+      "digest": "a7f93470354db5ed899e94da192c5c46e88b8bcd3d084adc0adcfd968cb65a0c",
+      "wild": []
+    },
+    "episode-run-stream-truncated": {
+      "digest": "ac0d50cdabd75cf5743596d22c118a52145835d11f99e44b2219a2019e0fda91",
+      "wild": []
+    },
+    "episode-run-stream-missing-tool-id": {
+      "digest": "d19dafff4d134b7b821e57435890e41638b916c685d902c7ebb946dea8ca66ab",
+      "wild": []
+    },
+    "episode-run-stream-tool-budget": {
+      "digest": "a716d43c85fe030ae29c1559de0141022930a1e2c249a2267079dbc7f4dc7417",
+      "wild": []
+    },
+    "episode-run-stream-context-budget": {
+      "digest": "0e35c94f97e758dbd6ecb552657555917ac7c6f87726a7cb7079273c8c5483d4",
+      "wild": []
     }
   }
 }

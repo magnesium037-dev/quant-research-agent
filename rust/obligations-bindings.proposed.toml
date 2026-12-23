@@ -1,12 +1,11 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Tenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify10\repo against the 253-case snapshot:
-# with the first 256 bindings baseline was 422 uncovered / 428 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 15 bindings of section 18 (4 export + 11 error) gives 407 uncovered / 413 block
-# (15/15 removed: 11 error + 4 export, 0 new, no validation error). Total binds = 271.
-# Ninth full approval simulation (253 cases, 271 binds, 248 waive, 6 attest): final 159 uncovered = error 151 + export 7 + env 1
-# (waived 248, attested 6, block 159; 744 = 66 matched + 271 bound + 248 waived + 159 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 158.
-# Boundary: allocation-calendar-short/allocation-warmup-short raises are caught inside get_etf_allocation into stdout warnings (visible text, exit1 partial; effects no error);
-# paper _decimal nan hits third (~2) non-finite raise; bool/from None branches unreachable via CLI -> B. No export strengthens (get_quotes/get_etf_allocation/get_history/get_calendar/render_report already bound/matched).
+# Eleventh batch verified 2026-12-23 in %TEMP%\oblig-bind-verify11\repo against the 260-case snapshot:
+# with the first 271 bindings baseline was 407 uncovered / 413 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 7 error bindings of section 19 gives 400 uncovered / 406 block
+# (7/7 removed: 7 error, 0 new, no validation error). Total binds = 278.
+# Tenth full approval simulation (260 cases, 278 binds, 248 waive, 6 attest): final 152 uncovered = error 144 + export 7 + env 1
+# (waived 248, attested 6, block 152; 744 = 66 matched + 278 bound + 248 waived + 152 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 151.
+# Eleventh batch closed A2 3 (memory summary + dispatch research + dispatch trade-metrics) and C7 streamed 4 (Rust chunks alignment); residual 159 -> 152 = A10 (A3 only) + B112 + C30.
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
@@ -1554,7 +1553,7 @@ obligation = "error:src/qagent/episode.py#analyze_episode:raise ValueError(\"Sym
 cases = ["cli:episode-run-analyze-bad-symbol"]
 reason = "cli:episode-run-analyze-bad-symbol（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Symbol is outside the explicit episode universe`）；触发输入：`episode run e2…002 --steps 1`；scripted tool_call `episode_analyze` 传合法六位码但不在该 episode 显式 universe（如 513100 vs episode symbols 510300）；episode.py:411-415 analyze_episode `if symbol not in state['snapshot']['symbols']: raise ValueError(\"Symbol is outside the explicit episode universe\")`（:415）；schema 只校验六位 pattern，unit 成员检查在此；episode_runtime dispatch 捕获 → .effects tool event result.error；run partial exit1；stderr 空。"
 
-# ===== tenth batch (253-case snapshot; +15 = 4 data exports (get_news/get_disclosures/get_research_reports/screen_etfs) + 11 error (transport quotes/_position/2 opportunity/2 get_history/2 get_calendar/2 get_etf_allocation warnings/1 paper _decimal non-finite); 422 -> 407; no strengthens) =====
+# ===== tenth batch (253-case snapshot; +15 = 4 data exports + 11 error; 422 -> 407) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#_fetch_tencent_quotes:raise ValueError(f\"Tencent realtime quotes failed ({type(exc"
@@ -1644,3 +1643,46 @@ reason = "cli:ask-reports（exit0，stderr 空；stdout 报告成功；.effects 
 obligation = "export:src/qagent/data.py#screen_etfs"
 cases = ["cli:ask-screen-etfs"]
 reason = "cli:ask-screen-etfs（exit0，stderr 空；stdout 报告成功；.effects 含工具 `screen_etfs` 调用/结果）；触发输入：scripted tool_call `screen_etfs {\"limit\":3}`；fixture calendar/history/quotes（固定 10 ETF 池 60 日周轮动）；agent.py:255 dispatch → data.screen_etfs（data.py:319-352）→ get_etf_allocation 共用策略；exit0；stdout 报告。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
+
+# ===== eleventh batch (260-case snapshot; +7 error = memory _snapshot summary + 2 dispatch_episode (research/trade-metrics) + 4 streamed_message (truncated/missing tool id/tool budget/context budget); 407 -> 400; no strengthens) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/memory.py#_snapshot:raise ValueError(\"会话摘要格式无效，已从运行原文恢复\")"
+cases = ["cli:memory-export-bad-summary"]
+reason = "cli:memory-export-bad-summary（argv=['memory', 'export', 'run-mem-bad-summary']，exit 1；stderr=`错误: 会话摘要格式无效，已从运行原文恢复`；stdout 空；.effects 无 error 项（seed 已有数据））；触发输入：argv=`memory export run-mem-bad-summary`；共享 qhome seed `run-mem-bad-summary`（make_memory_fixtures.py:222-226：state 合法，`summary.compacted_turns=True` bool 非 int；seed 已有，无需新 fixture）；memory.py:85-97 `_snapshot`：state 校验（schema_version=1/session_id/state._valid_state/recent_turns list）通过后，summary 校验 `not isinstance(summary,dict) or not isinstance(summary.get('text'),str) or len(text)>SUMMARY_LIMIT or type(summary.get('compacted_turns')) is not int or compacted_turns<0` → :95 `raise ValueError(\"会话摘要格式无效，已从运行原文恢复\")`；memory export → export_memory → _snapshot；CLI stderr；**对应复核 A2 计划**：现有 seed 直接触发，无需新增 seed/改 fixture。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"先实际调查材料并取得当时指标，再提交决策\")"
+cases = ["cli:episode-run-decide-without-research"]
+reason = "cli:episode-run-decide-without-research（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`先实际调查材料并取得当时指标，再提交决策`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；fresh episode 首个 tool_call `episode_decide`（schema 合法 decision；evidence_ids/metric_refs 允许空数组）；episode_runtime.py:166-168 `dispatch_episode`：`if not context['analysis_seen'] or not context['search_seen']: raise ValueError(\"先实际调查材料并取得当时指标，再提交决策\")`（:168）；检查在 `trajectory.validate_decision`（:171）之前，schema 已先通过；run_research 捕获 → failures + partial；effects tool event result.error 同文案；stdout `本轮未执行新决策…`。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"交易须引用实际取得的行情指标\")"
+cases = ["cli:episode-run-trade-without-metrics"]
+reason = "cli:episode-run-trade-without-metrics（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`交易须引用实际取得的行情指标`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；tool_calls 顺序 `episode_observe`→`episode_search`→`episode_analyze`→`episode_decide`（buy、target_weight>0、evidence_ids 取 2 个本轮有效 source、metric_refs=[]）；episode_runtime.py:176-177 `dispatch_episode`：search/analyze 使 search_seen/analysis_seen；schema→trajectory.validate_decision（metric_refs=[] 允许；evidence_ids ⊆ 已读来源）→ :175 首次买入 evidence_ids≥2 → :177 `if decision['action'] in ('buy','increase','reduce','sell') and not decision['metric_refs']: raise ValueError(\"交易须引用实际取得的行情指标\")`；episode._validate_decision 在 decide_episode 内（更晚）；run_research 捕获 → partial exit1；effects result.error 同文案。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型输出未完整结束（截断或连接中断），草稿未发布\")"
+cases = ["cli:episode-run-stream-truncated"]
+reason = "cli:episode-run-stream-truncated（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出未完整结束（截断或连接中断），草稿未发布`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only model_responses：content chunks `第 1 个时点`+`的研究与决策`，`finish_reason` 始终 null（无 usage chunk）→ 流结束 finish=None；agent.py:395-425 `streamed_message`：循环消费 chunks 后 `finish = choice.finish_reason or finish` 仍 None；`if finish not in ('stop','tool_calls'): raise ValueError(\"模型输出未完整结束（截断或连接中断），草稿未发布\")`（:425）；run_research 捕获 → failures；run partial；无 tool_calls；**证据位置**：不是 tool event，而是 effects DB run row 的 `report` `## 运行缺口` bullet（effects 转储出现 2 次）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型工具调用缺少 ID 或名称\")"
+cases = ["cli:episode-run-stream-missing-tool-id"]
+reason = "cli:episode-run-stream-missing-tool-id（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具调用缺少 ID 或名称`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：tool_call chunk `index=0, id=\"\", function.name=\"episode_observe\"`（缺 id；name 有）；finish_reason=tool_calls；agent.py:429-432：流完整结束后逐个 tool `if not tool['id'] or not tool['name']: raise ValueError(\"模型工具调用缺少 ID 或名称\")`（:432）；Run partial；无 tool 真正执行；证据在 effects run row report `## 运行缺口` bullet。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型工具请求超过预算\")"
+cases = ["cli:episode-run-stream-tool-budget"]
+reason = "cli:episode-run-stream-tool-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具请求超过预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：单次流式 tool_call 的 arguments 累积超过 16000 字符（或 tool 数超过 MAX_TOOL_CALLS；本 fixture 为超长 arguments）；agent.py:407-412：`if len(target['arguments']) > 16000 or len(tools) > MAX_TOOL_CALLS: raise ValueError(\"模型工具请求超过预算\")`（:412）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型输出超过上下文预算\")"
+cases = ["cli:episode-run-stream-context-budget"]
+reason = "cli:episode-run-stream-context-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出超过上下文预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：content 累积大量 `字` 字符，`len(content)+len(reasoning) > MAX_CONTEXT`；agent.py:413-414：`if len(content)+len(reasoning) > MAX_CONTEXT: raise ValueError(\"模型输出超过上下文预算\")`（:414）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。"

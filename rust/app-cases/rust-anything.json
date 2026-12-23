@@ -271,6 +271,13 @@
     "backtest-calendar-duplicate",
     "allocation-calendar-short",
     "allocation-warmup-short",
-    "paper-create-nan-cash"
+    "paper-create-nan-cash",
+    "memory-export-bad-summary",
+    "episode-run-decide-without-research",
+    "episode-run-trade-without-metrics",
+    "episode-run-stream-truncated",
+    "episode-run-stream-missing-tool-id",
+    "episode-run-stream-tool-budget",
+    "episode-run-stream-context-budget"
   ]
 }

@@ -1,17 +1,17 @@
 # 待用户决定/批准（决策清单）
 
-日期：2026-12-23 10:35（Asia/Taipei）。只列需要你拍板的事项；在你批准前不执行激活 bindings、waive、attest、改主线、合并 PR 等动作。数字截至本轮，最新以 `HANDOFF.md`/`MAP.md` 为准。
+日期：2026-12-23 11:25（Asia/Taipei）。只列需要你拍板的事项；在你批准前不执行激活 bindings、waive、attest、改主线、合并 PR 等动作。数字截至本轮，最新以 `HANDOFF.md`/`MAP.md` 为准。
 
 ## 1. obligations（`app lift` 的硬门槛）
 
-现状：真实仓库 `obligations --check` = **684 block = 678 uncovered + 6 family**；`rust/obligations-bindings.proposed.toml` 是 proposed（未激活），含 **271 条**绑定（253-case 快照验证 271/271，uncovered 407、block 413）。`OBLIGATIONS-APPROVAL-SIMULATION.md` 第九次模拟：批准 271 bindings + 248 waive + 6 family attest 后残余 **159 uncovered**（error 151 + export 7 + env 1），block 159，仍不能 lift。所有逐条证据在 `OBLIGATIONS-PROPOSAL.md` §9–§18；可达性、后续批次与残余处理在 `OBLIGATIONS-REACHABILITY.md` 与 `OBLIGATIONS-RESIDUAL-DRAFT.md`。
+现状：真实仓库 `obligations --check` = **684 block = 678 uncovered + 6 family**；`rust/obligations-bindings.proposed.toml` 是 proposed（未激活），含 **278 条**绑定（260-case 快照验证 278/278，uncovered 400、block 406）。`OBLIGATIONS-APPROVAL-SIMULATION.md` 第十次模拟：批准 278 bindings + 248 waive + 6 family attest 后残余 **152 uncovered**（error 144 + export 7 + env 1），block 152，仍不能 lift。所有逐条证据在 `OBLIGATIONS-PROPOSAL.md` §9–§19；可达性、后续批次与残余处理在 `OBLIGATIONS-REACHABILITY.md` 与 `OBLIGATIONS-RESIDUAL-DRAFT.md`。
 
 需批准/选择：
 
-1.1 **绑定**：是否激活 `rust/obligations-bindings.proposed.toml` 为 `rust/obligations-bindings.toml`（271 条，含 1 条边界项 `materials.read_material:raise ValueError(result["error"])`；如认为它依赖 Python worker 包装层，可剔除，变 270 条；allocation 两条 warnings 捕获边界如按严格口径剔除则再 −2）。
-1.2 **waive**：是否批准 248 条 exact ids（39 组：out-of-scope 131、in-scope 常量 73、Feishu-only 8、内部候选 36；见 `OBLIGATIONS-PROPOSAL.md` §1–§4 与附录 A）。其中 `env:QAGENT_KNOWLEDGE_DIR`（1 条，录制 harness seam，运行期不读）建议加入 out-of-scope waive；批准后最终残余再 −1（159→158）。36 条内部候选是否按组 waive，还是逐条另议？另外 `OBLIGATIONS-RESIDUAL-DRAFT.md` 给出**第二批 waive 候选**：当前残余 159 = **A 可关 13**（A2 3 + A3 10）+ **B 建议 waive 112** + **C 需决策 34**；B112 为内部/被前置拦截/无调用者，按 10 组列了精确 id 与可复制命令（待批准，未执行）。
+1.1 **绑定**：是否激活 `rust/obligations-bindings.proposed.toml` 为 `rust/obligations-bindings.toml`（278 条，含 1 条边界项 `materials.read_material:raise ValueError(result["error"])`；如认为它依赖 Python worker 包装层，可剔除，变 277 条；allocation 两条 warnings 捕获边界如按严格口径剔除则再 −2）。
+1.2 **waive**：是否批准 248 条 exact ids（39 组：out-of-scope 131、in-scope 常量 73、Feishu-only 8、内部候选 36；见 `OBLIGATIONS-PROPOSAL.md` §1–§4 与附录 A）。其中 `env:QAGENT_KNOWLEDGE_DIR`（1 条，录制 harness seam，运行期不读）建议加入 out-of-scope waive；批准后最终残余再 −1（152→151）。36 条内部候选是否按组 waive，还是逐条另议？另外 `OBLIGATIONS-RESIDUAL-DRAFT.md` 给出**第二批 waive 候选**：当前残余 152 = **A 可关 10**（仅 A3 高成本/待确认）+ **B 建议 waive 112** + **C 需决策 30**；B112 为内部/被前置拦截/无调用者，按 10 组列了精确 id 与可复制命令（待批准，未执行）。
 1.3 **attest**：6 个 family（export/command/flag/route/env/error-path）因 4 个不可读 JS/Node 文件与部分站点无法枚举，当前为 partial/unknown；是否批准按当前 fingerprint attest（`OBLIGATIONS-PROPOSAL.md` §5 / 模拟文档 ADRs 048–053 草案）。
-1.4 **后续**：批准后执行顺序为：激活 bindings → 248(+1) 条 waive → 最后 6 family attest → 第 11 批（memory 1 + episode dispatch 2 + streamed 4，预计 159→152）与 A3 剩余评估，逐项 waive 使 `--check` 清零 → `app lift`（需 fallback=0、各单元 gate、资产/打包验证）。当前残余 159 的精确处理见 `OBLIGATIONS-RESIDUAL-DRAFT.md`：A13（A2 3 + A3 10）、B112、C34（overflow 6、import 期 export 2、无调用者 export 2、env 1、交互 chat 2、streamed 4、`Invalid paper session parameters` 1、paper_data 6、materials 远端 10）；A 全关 + B waive 后余 C34，地板约 **112–146**（推荐处理下界≈112；流式 4 关后 112–142）。若不批准，工作继续保持 proposed、不激活。
+1.4 **后续**：批准后执行顺序为：激活 bindings → 248(+1) 条 waive → 最后 6 family attest → 第 12 批（4 条 A3 冲刺：source packet 2MB、opportunity 大 JSON、paper attempt-limit、paper no-weekly-signal）与 A3 剩余评估，逐项 waive 使 `--check` 清零 → `app lift`（需 fallback=0、各单元 gate、资产/打包验证）。当前残余 152 的精确处理见 `OBLIGATIONS-RESIDUAL-DRAFT.md`：A10（A3）、B112、C30（overflow 6、import 期 export 2、无调用者 export 2、env 1、交互 chat 2、`Invalid paper session parameters` 1、paper_data 6、materials 远端 10；streamed 4 已由第 11 批关闭）；A 全关 + B waive 后余 C30，地板约 **112–142**（推荐处理下界≈112）。若不批准，工作继续保持 proposed、不激活。
 
 ## 2. GitHub 主线
 

@@ -35,6 +35,12 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-23 11:25）
+
+- `feat/rust-port`：已推进至 `a77db5c`（流式 fixture 对齐）及本轮提交（260 cases / 278 bindings / 第十次模拟；最新 `git log -1`）；自 `77100c4` 起 **48+** 个提交；本地与远端一致。仍无 PR、未触碰 `main` 与默认分支。
+- CI：`3f5b780`（run 51227397244）、`a77db5c`（run 51228123674）双平台 success；此前 `0466b2b`、`45f531e` 等均 success。
+- 其余结论不变：默认分支 `feat/research-agent-mvp` 与 `main` 分叉、无保护/required checks、无 force-push/删分支/revert 证据；主线与 PR 仍待用户决定（`USER-DECISIONS.md` §2）。
+
 ## 更新（2026-12-23 08:30）
 
 - `feat/rust-port`：`f3bb6fb` 后持续推进至 `51da589`（203 cases / 227 bindings / 第六次模拟）及当前提交（220 cases / 240 bindings / 第七次模拟；最新 `git log -1`）；自 `77100c4` 起 **41+** 个提交；本地与 `origin/feat/rust-port` 一致。仍无 PR、未触碰 `main` 与默认分支。

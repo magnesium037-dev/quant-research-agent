@@ -1,4 +1,4 @@
-# Obligations 残余 159 处理草案（2026-12-23；第九次模拟基线；复核版；只读分析；待用户批准，未执行）
+# Obligations 残余 152 处理草案（2026-12-23；第十次模拟基线；第 11 批后；只读分析；待用户批准，未执行）
 
 **性质：分析/提案，未执行**。依据 `%TEMP%\oblig-full-sim9\repo`（253-case、active **271 bindings + 248 waive + 6 attest**）的 `obligations --check --json`：**159 blocking id = error-path 151 + export 7 + env 1**（families 0、waived 248、attested 6、block 159；账目 744 = 66 matched + 271 bound + 248 waived + 159 uncovered）。本文件**不修改** bindings/proposal/toml/evidence，不激活/不 waive/不 attest、不 commit；真实仓库仅修改本文件。
 
@@ -6,23 +6,29 @@
 
 | 校验 | 数字 |
 |---|---:|
-| sim9 check blocking（total） | **159** |
-| error-path / export / env | **151 / 7 / 1** |
+| sim10 check blocking（total） | **152** |
+| error-path / export / env | **144 / 7 / 1** |
 | family blockers | 0（6 attested） |
 | waived / attested | 248 / 6 |
-| A 可关（A2+A3） | **13**（A2 3 + A3 10；A1 0） |
+| A 可关（A3 only） | **10**（A2 0 + A3 10） |
 | B 建议 waive | **112** |
-| C 需决策/后续 | **34** |
-| **A+B+C** | **13+112+34 = 159** ✓ |
+| C 需决策/后续 | **30** |
+| **A+B+C** | **10+112+30 = 152** ✓ |
 
 | 历史基线 | 构成 | 说明 |
 |---|---|---|
-| 初始 sim7 | **190** = A75（A1 14 + A2 50 + A3 11）+ B98 + C17 | error 178 + export 11 + env 1（220-case/240 binds） |
-| 第 9 批后 sim8 | **174** = A59（A2 48 + A3 11）+ B98 + C17 | 第 9 批关闭 16（A1 14 + A2 2）；238-case/256 binds |
-| 第 10 批后 sim9 | **159** = A34（A2 23 + A3 11）+ B101 + C24 | 第 10 批关闭 15（4 export C4 归零 + 11 A2 error）；F/G 重分类（Decision finite→B1；streamed→C7；Invalid params→C8；paper_data→C9；paper decimal 余 2→B8） |
-| **本轮复核后（总数不变）** | **159** = A13（A2 3 + A3 10）+ B112 + C34 | 复核移动：`_validate_decision` 余 7→B1；clock×2→B5；read_material invalid→B10；data.fetch→B7；materials 10→C10（A2 23→3；A3 11→10；B 101→112；C 24→34） |
 
-**边界变体**：主口径 **159**；env waiver → **158**；剔除 allocation 两条 warnings 边界 → **161**；worker 边界剔除 → **160**；import2 绑定 → **157**；第 11 批若关 3 条 → **156**；若另关 streamed4 → **152**（env waiver→**151**）。
+| 初始 sim7 | **190** = A75（A1 14 + A2 50 + A3 11）+ B98 + C17 | error 178 + export 11 + env 1（220-case/240 binds） |
+
+| 第 9 批后 sim8 | **174** = A59（A2 48 + A3 11）+ B98 + C17 | 第 9 批关闭 16（A1 14 + A2 2）；238-case/256 binds |
+
+| 第 10 批后 sim9 | **159** = A34（A2 23 + A3 11）+ B101 + C24 | 第 10 批关闭 15（4 export C4 归零 + 11 A2 error）；F/G 重分类（Decision finite→B1；streamed→C7；Invalid params→C8；paper_data→C9；paper decimal 余 2→B8） |
+
+| 复核后（第 11 批前） | **159** = A13（A2 3 + A3 10）+ B112 + C34 | 复核移动：`_validate_decision` 余 7→B1；clock×2→B5；read_material invalid→B10；data.fetch→B7；materials 10→C10 |
+
+| **第 11 批后 sim10（本稿）** | **152** = A10（A3 10；A2 0）+ B112 + C30 | 第 11 批关闭 7（A2 3：memory summary + dispatch 先调查/交易指标；C7 4：streamed `a77db5c`）；0 export/0 强化；260-case/278 binds |
+
+**边界变体**：主口径 **152**；env waiver → **151**；worker 边界剔除 → **153**；allocation 严格剔除 → **154**；import2 绑定 → **150**；C7 已关闭（streamed 4 不再计入）。
 
 ## 0.1 本轮只读复核结论（逐条）
 
@@ -31,17 +37,11 @@
 3. **`materials` → B10 1 + C10 10**：`read_material: Invalid material location`—`read_material` tool schema `text_schema(2000)`（agent.py:117-118：string、minLength=1、maxLength=2000、location required），空串/非字符串/超长均被 agent.validate 先拦；read_material 只在 dispatch 调用，CLI/tool 不可达；仅 direct Python 调用 → **B10**（A2→B）。其余 10 条 → **C10**：`_fetch` 6（compressed/10MB×2/missing redirect/too many redirects/HTTP status）+ `_parse` 3（No readable HTML paragraphs / Unsupported document type / Extracted PDF exceeds text limit）需远端 HTML/PDF fetch seam（当前无）；`_parse: Document exceeds 10 MB limit` 本地需 >10MB 文件（≥10MB fixture 成本高）。→ A2 materials 11→0；B10 14→15；C 24→34。
 4. **`data.py#fetch: expected hfq research prices` → B7（A3→B）**：`fetch` 为 `get_etf_allocation` 内嵌函数（data.py:276-280），仅线程池调用；`get_history` 恒设 `attrs.adjust=adjust='hfq'`（data.py:410-411），`frame.attrs.get('adjust','hfq') != 'hfq'` 恒 false；无 CLI/tool 直接调用者。**`get_etf_allocation: now must be timezone-aware` 已在 B7（确认）**：`get_etf_allocation(now=None)` 由 `_now()` 恒注入 aware UTC，CLI 无 now 入参。→ A3 11→**10**；B7 12→**13**。
 5. **`episode._opportunity: Opportunity must be bounded finite JSON` 保留 A3**：仅 `--event`+`--hypothesis` 拼成 opportunity >30000 字节触发；Windows argv 上限 32767，`--event` 约 30k 字符的 case 可能超限/不可靠 → 留 A3（观感成本高；可转 C/waive，已在 §1.2 注明）。
-6. **`streamed_message` 4 条**：仍在 **C7**（等另一 agent 对齐 Rust chunks；成功后可从 C7→A，第 11 批新批次；否则 waive/延后）。`paper_data` 6 条仍 C9（wrapper 隐藏）；`Invalid paper session parameters` 仍 C8（需 Rust fixture）；`memory._snapshot` 摘要格式仍 A2（现有 `run-mem-bad-summary` seed 可低成本关闭）。
+6. **第 11 批关闭（159→152，−7）**：A2 3 条（`memory._snapshot` 摘要格式；`dispatch_episode` 先实际调查、交易须引用行情指标；对应 `memory-export-bad-summary`、`episode-run-decide-without-research`、`episode-run-trade-without-metrics`）与 C7 4 条（`streamed_message`：输出未完整结束/缺 tool ID/工具预算/上下文预算；`a77db5c` chunks 对齐后录 `episode-run-stream-*`；证据在 effects run report `## 运行缺口`，无 tool error、无 usage）全部关闭；**A2 归零、C7 归零**；残余 152 = A10（A3 only）+ B112 + C30。
 
-## 1. A 类：可关（13 条；保留不 waive）
+## 1. A 类：可关（10 条；A3 only；A2 归零）
 
-### 1.1 A2 — 第 11 批可低成本关闭（3 条）
-
-- `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("交易须引用实际取得的行情指标")` — **第 11 批可低成本关闭**（可达）：先 `episode_search`+`episode_analyze` 使 search_seen/analysis_seen；再 `episode_decide` `action=buy, target_weight>0, metric_refs=[], evidence_ids=[2 个有效来源]`；过 schema/trajectory/证据≥2 后 dispatch :183-184 `not metric_refs` 触发 → 新 case `episode-run-trade-without-metrics`
-- `error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError("先实际调查材料并取得当时指标，再提交决策")` — **第 11 批可低成本关闭**（可达）：fresh episode 首调 `episode_decide` 有效 schema decision（evidence_ids/metric_refs 可为空数组）→ dispatch :171-173 先于 trajectory 检查 `not analysis_seen or not search_seen` 触发 → 新 case `episode-run-decide-without-research`
-- `error:src/qagent/memory.py#_snapshot:raise ValueError("会话摘要格式无效，已从运行原文恢复")` — **第 11 批可低成本关闭**—现有 `run-mem-bad-summary` seed（make_memory_fixtures.py:222-226，summary.compacted_turns=True 非 int，已在共享 qhome）；新增 case `memory-export-bad-summary`（args `memory export run-mem-bad-summary`、env/fs.base 同 bad-snapshot、expected exit1 stderr `错误: 会话摘要格式无效，已从运行原文恢复`）即可，无需新 seed/fixture
-
-### 1.2 A3 — 延后 / 高成本 / 待确认（10 条；确认不可达可转 B，成本高可转 C）
+### 1.1 A3 — 延后 / 高成本 / 待确认（10 条；确认不可达可转 B，成本高可转 C）
 
 - `error:src/qagent/agent.py#run_research:raise ValueError("实验预算耗尽")` — 延后—需超 MAX_EXPERIMENTS 的 scripted 多次 run_backtest（高成本）
 - `error:src/qagent/cli.py#main:raise ValueError("来源包超过大小上限")` — 延后—`episode create --source-packet` >2MB 文件（大 fixture）；或后续 episode create
@@ -54,7 +54,7 @@
 - `error:src/qagent/paper.py#step_session:raise ValueError("Paper session audit attempt limit reached"` — 延后—需 paper seed（attempts/observation 变化/无 weekly signal）；或后续 paper run 扩展
 - `error:src/qagent/paper.py#step_session:raise ValueError("Paper session changed after observation; s` — 延后—需 paper seed（attempts/observation 变化/无 weekly signal）；或后续 paper run 扩展
 
-> A 类共 13（A2 3 + A3 10）。**第 11 批计划**：3 个低成本新 case（`memory-export-bad-summary`、`episode-run-decide-without-research`、`episode-run-trade-without-metrics`）→ 关闭 A2 3 条 → 159→**156**（error 148 + export 7 + env 1；A3 10 + B112 + C34 = 156）。若 Rust 流式 chunks 对齐完成并加 4 个 streamed case → 再关 C7 4 条 → **152**（error 144 + export 7 + env 1；A3 10 + B112 + C30 = 152）；再 env waiver → **151**。没有其它低成本可达项（`本轮只可复盘` 不可达/已在 B5；opportunity 大 JSON 受 argv 限制；decide/paper seed/review_projection/run_research budget 均高成本或需 seed）。
+> A 类共 10（A3 only；A2 归零：第 11 批已关闭 3 条 = memory summary + dispatch 先调查 + dispatch 交易指标；C7 流式 4 条也已关闭）。**第 12 批/决策**：A3 10 条中 opportunity 大 JSON 受 Windows argv 限制、decide/paper seed/`_review`/review_projection/run_research budget 高成本或需 seed、cli 来源包需大 fixture；没有新的低成本可达项。若全部关闭 → 152−10 = **142 = B112 + C30**。
 
 ## 2. B 类：建议 waive 的精确 id（112 条；第二批 waive 草案，待用户批准，未执行）
 
@@ -282,7 +282,7 @@ Reason 草案：其它内部/被前置拦截/无调用者：planning `_prices`×
 rust-anything obligations waive 'error:src/qagent/backtest.py#run_backtest:raise ValueError("Invalid momentum parameters")' 'error:src/qagent/cli.py#write_report:raise ValueError("无效的运行 ID")' 'error:src/qagent/materials.py#read_material:raise ValueError("Invalid material location")' 'error:src/qagent/materials.py#read_material:raise ValueError("Material worker failed; document unavailab' 'error:src/qagent/memory.py#apply_summary:raise ValueError("无效摘要方法")' 'error:src/qagent/planning.py#_prices:raise ValueError()' 'error:src/qagent/planning.py#_prices:raise ValueError()~2' 'error:src/qagent/planning.py#build_plan:raise ArithmeticError("计划违反现金或只做多约束")' 'error:src/qagent/planning.py#validate_portfolio:raise ValueError()' 'error:src/qagent/strategy.py#rotation_targets:raise ValueError("Invalid momentum schedule")' 'error:src/qagent/strategy.py#rotation_targets:raise ValueError("Price dates must follow the trading calend' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: illegal OHLC")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: invalid daily dates")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: missing OHLCV columns")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: nonfinite, nonpositive price or' --reason '其它内部/被前置拦截/无调用者：planning `_prices`×2、`build_plan` ArithmeticError、`validate_portfolio` bare；`run_backtest Invalid momentum parameters`（argparse choices 先拦）；`rotation_targets Invalid momentum schedule`（同上/前置）；`strategy.validate_frame` 4（backtest 先经 data.get_history 同类检查；paper/episode 被 wrapper 吞；injected 仅内部）；`rotation_targets Price dates`（validate_frame.equals(expected) 后恒等）；`memory.apply_summary 无效摘要方法`；`cli.write_report 无效运行 ID`；`materials Material worker failed`（子进程非零退出防御）；**`materials read_material Invalid material location` → B10（本轮复核 A2→B）**：`read_material` tool schema `text_schema(2000)`（agent.py:117-118：string/minLength1/maxLength2000，required location），空串/非字符串/超长均被 agent.validate（text length/expected string）先拦；`read_material` 只在 dispatch 被调用，CLI/tool 不可达；仅 direct Python 调用可触发。' --repo '<repo>'
 ```
 
-## 3. C 类：需用户决策/后续（34 条；不能自动 waive）
+## 3. C 类：需用户决策/后续（30 条；不能自动 waive；C7 已关闭，C4 已关闭）
 
 ### C1 overflow/压缩高成本（6 条）
 
@@ -358,23 +358,6 @@ error:src/qagent/cli.py#main:raise ValueError("待确认记忆 ID 不存在或�
 
 处理选项：`C6` 需 stdin seam 新 case 或 waive。
 
-### C7 streamed_message 4 条需流式 fixture 协议对齐（4 条）
-
-```text
-error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具请求超过预算")
-error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具调用缺少 ID 或名称")
-error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出未完整结束（截断或连接中断），草稿未发布")
-error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出超过上下文预算")
-```
-
-说明：streamed_message 的 KeyboardInterrupt×2、模型工具请求超过预算、缺少 ID/名称、未完整结束、上下文预算：Python FakeStream 消费 chunks 并校验；Rust ScriptedModelClient 只回放预烘焙 events+message；Python 0.05s 节流影响既有 episode-run-stream-fixture 确定性。**另一 agent 正在对齐 Rust chunks；成功后这 4 条可转 A（第 11 批）**；否则可选 waive/延后。。
-
-若用户决定 waive（替代：C1 overflow case / C2 import 绑定 / C7 改流式协议（成功后转 A 第 11 批） / C8 改 Rust fixture / C9 宽口径或改 wrapper / C10 fetch seam 或大 fixture）：
-
-```powershell
-rust-anything obligations waive 'error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具请求超过预算")' 'error:src/qagent/agent.py#streamed_message:raise ValueError("模型工具调用缺少 ID 或名称")' 'error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出未完整结束（截断或连接中断），草稿未发布")' 'error:src/qagent/agent.py#streamed_message:raise ValueError("模型输出超过上下文预算")' --reason 'streamed_message 的 KeyboardInterrupt×2、模型工具请求超过预算、缺少 ID/名称、未完整结束、上下文预算：Python FakeStream 消费 chunks 并校验；Rust ScriptedModelClient 只回放预烘焙 events+message；Python 0.05s 节流影响既有 episode-run-stream-fixture 确定性。**另一 agent 正在对齐 Rust chunks；成功后这 4 条可转 A（第 11 批）**；否则可选 waive/延后。（用户批准的替代处理）' --repo '<repo>'
-```
-
 ### C8 Invalid paper session parameters（需 Rust fixture 支持，待定）（1 条）
 
 ```text
@@ -431,14 +414,12 @@ error:src/qagent/materials.py#_parse:raise ValueError("Unsupported document type
 rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise ValueError("Compressed transfer unsupported; request a' 'error:src/qagent/materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")' 'error:src/qagent/materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")~2' 'error:src/qagent/materials.py#_fetch:raise ValueError("Missing redirect target or too many redire' 'error:src/qagent/materials.py#_fetch:raise ValueError("Too many redirects")' 'error:src/qagent/materials.py#_fetch:raise ValueError(f"Document unavailable: HTTP {response.stat' 'error:src/qagent/materials.py#_parse:raise ValueError("Document exceeds 10 MB limit")' 'error:src/qagent/materials.py#_parse:raise ValueError("Extracted PDF exceeds text limit")' 'error:src/qagent/materials.py#_parse:raise ValueError("No readable HTML paragraphs; page may requ' 'error:src/qagent/materials.py#_parse:raise ValueError("Unsupported document type; use HTML, TXT, ' --reason '`_fetch` 6 条（compressed/10MB×2/missing redirect/too many redirects/HTTP status）+ `_parse` 3 条（No readable HTML paragraphs / Unsupported document type / Extracted PDF exceeds text limit）需远端 HTML/PDF fetch seam（当前无）；`_parse: Document exceeds 10 MB limit` 需本地 >10MB 文件（≥10MB fixture 成本高）。当前无 materials urlopen seam；归 C，需 seam/大 fixture 或 waive。（用户批准的替代处理）' --repo '<repo>'
 ```
 
-> C4（data 四 export）已由第 10 批全部关闭；C7 4 条若 Rust 流式对齐成功可转 A（第 11 批），届时 C 减 4、A 增 4。
+> C4（data 四 export）已由第 10 批全部关闭；C7（streamed 4）已由第 11 批关闭（`a77db5c` chunks 对齐），不再计入 C；C 现为 30 = C1 6/C2 2/C3 2/C5 1/C6 2/C8 1/C9 6/C10 10。
 
 ## 4. 分组计数与“地板”估算
 
 | 类别 | 组 | 条数 |
 |---|---|---:|
-
-| A | A2 | 3 |
 
 | A | A3 | 10 |
 
@@ -472,33 +453,31 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 
 | C | C6 | 2 |
 
-| C | C7 | 4 |
-
 | C | C8 | 1 |
 
 | C | C9 | 6 |
 
 | C | C10 | 10 |
 
-| **合计** | — | **159** |
+| **合计** | — | **152** |
 
 
-- **若 A 全部关闭（13 = A2 3 + A3 10）**：剩余 **146 = B112 + C34**；若第 11 批仅关 A2 3 → 余 **156 = A3 10 + B112 + C34**；若再关 streamed4（C7→A 并关闭）→ **152 = A3 10 + B112 + C30**。
-- **B 获准全部 waive（112）**：剩余 C34（C1 6、C2 2、C3 2、C5 1、C6 2、C7 4、C8 1、C9 6、C10 10）；C7 若成功转 A/关闭则 C30。
-- **估算地板**：A 全关 + B 全 waive 后，C34 按推荐：C3/C5 waive（−3）、C2 accept import（−2）、C1 补 overflow case（−6）、C6 stdin case 或 waive（−2）、C7 流式对齐后关闭/waive（−4）、C8 改 Rust fixture 或 waive（−1）、C9 宽口径/改 wrapper 或 waive（−6）、C10 fetch seam/大 fixture 或 waive（−10）→ 若全部处理/waive 则地板约 **112**（仅 B112；streamed 关闭则 B112 不变，C 余 30 可处理/waive）；保守（C 全按 waive/决策）约 **112–146**；若 C8+C9+C10 暂缓（17 条）→ 约 **129–146**；若 streamed 关闭（C−4）→ 地板约 **112–142**（C 余 30，保守 B112+C30=142，推荐下界 112）。
-- **与早先 85–95 的差异**：B=112（较初稿 91 +21：第 9 批 A1→B +9、B→A2 −1、`工具参数过长` B→A1 −1（→98）；第 10 批 Decision finite +1、paper `_decimal` 余 2 条 +2（→101）；本轮复核 `_validate_decision` 7 + clock 2 + read_material 1 + data.fetch 1（+11→112））；C=34（C1 6+C2 2+C3 2+C5 1+C6 2+C7 4+C8 1+C9 6+C10 10）。故地板从 85–95 上移到约 **112–146**（推荐下界≈112；C7 成功关闭后 112–142）。
-- **必须 waive/attest 才能清零的部分**：B112（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema 前置）；C 的 C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C7 stream4、C8 invalid1、C9 paper_data6、C10 materials10（按用户 waive/改 fixture/协议/宽口径/后续 case 决策）。
+- **A 全关（10 = A3 only）**：剩余 **142 = B112 + C30**；A2 已归零（第 11 批关闭 3）；C7 已关闭（4）。
+- **B 全 waive（112）**：剩余 C30（C1 6、C2 2、C3 2、C5 1、C6 2、C8 1、C9 6、C10 10）。
+- **估算地板**：A 全关 + B 全 waive 后，C30 按推荐：C3/C5 waive（−3）、C2 accept import（−2）、C1 补 overflow case（−6）、C6 stdin case 或 waive（−2）、C8 改 Rust fixture 或 waive（−1）、C9 宽口径/改 wrapper 或 waive（−6）、C10 fetch seam/大 fixture 或 waive（−10）→ 若全部处理/waive 则地板约 **112**（仅 B112）；保守（C 全按 waive/决策）约 **112–142**；若 C8+C9+C10 暂缓（17 条）→ 约 **129–142**；C7 已关闭（不再有 streamed 挂账）。
+- **与早先 85–95 的差异**：B=112（较初稿 91 +21：第 9 批 A1→B +9、B→A2 −1、`工具参数过长` B→A1 −1；第 10 批 Decision finite +1、paper `_decimal` 余 2 条 +2；复核 `_validate_decision` 7 + clock 2 + read_material 1 + data.fetch 1 → 112）；C=30（C1 6+C2 2+C3 2+C5 1+C6 2+C8 1+C9 6+C10 10；C4/C7 已关闭）。故地板从 85–95 上移到约 **112–142**（推荐下界≈112；C8+C9+C10 暂缓则 129–142）。
+- **必须 waive/attest 才能清零的部分**：B112（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema 前置）；C 的 C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C8 invalid1、C9 paper_data6、C10 materials10（按用户 waive/改 fixture/协议/宽口径/后续 case 决策）。
 
 ## 5. 待用户批准的命令草案（汇总）
 
 - B1–B10 各组命令见 §2（共 112 ids；每组独立；**未执行**）。
-- C 组 waive 备用命令见 §3（C1/C2/C3/C5/C7/C8/C9/C10；**未执行**，仅在用户决定 waive 时使用）；C6 需 stdin seam 或 waive。
+- C 组 waive 备用命令见 §3（C1/C2/C3/C5/C8/C9/C10；**未执行**，仅在用户决定 waive 时使用）；C6 需 stdin seam 或 waive；C7 已关闭、C4 已关闭。
 - 执行任一 waive 前：重跑 `obligations --evidence --write` + `--check` 复核 id 仍是 blocking；`attest` 始终在 ledger 稳定后最后执行。
 
 ## 6. 风险
 
-- 本文件基于 sim9 基线 159 + 本轮复核重分类；A/B/C 为估算/分组判断，个别边界项（A3、B 的 bare raise/遮蔽项、C7/C8/C9/C10）可随用户口径/新 fixture/协议调整；若把“raise 执行但消息被 wrapper 隐藏/仅 warnings 可见”的项计入，部分 C/A3 可转绑定（allocation 两例已按可见 warnings 绑定）。
-- B 组 waive 理由依赖当前源码行/白名单/schema；代码变更后需复核。C7 等 Rust 流式 chunks 对齐；C8 需 Rust fixture calendar 类型支持；C9 需改 wrapper 或宽口径；C10 需 materials fetch seam/大 fixture；C1 需 overflow fixture；C6 需 stdin seam。
-- `QAGENT_KNOWLEDGE_DIR` env 为录制 seam（scripts/record_original.py），建议 waive；`env` 条为 C5（→158，或第 11 批后 152→151）。
-- 第 11 批：memory summary（现有 seed）、episode decide-without-research、episode trade-without-metrics 为低风险 3 项；streamed4 取决于 Rust 流式对齐；其余 A3/C 需额外成本/决策。
-- 253 case 的 Python/Rust 全量 replay 收尾、新 case 重录/改名、ledger 行号变化均可能影响 id；执行前以最新 `--check` 为准。
+- 本文件基于 sim10 基线 152 + 第 11 批关闭与复核重分类；A/B/C 为估算/分组判断，个别边界项（A3、B 的 bare raise/遮蔽项、C8/C9/C10）可随用户口径/新 fixture/协议调整。
+- B 组 waive 理由依赖当前源码行/白名单/schema；代码变更后需复核。C8 需 Rust fixture calendar 类型支持；C9 需改 wrapper 或宽口径；C10 需 materials fetch seam/大 fixture；C1 需 overflow fixture；C6 需 stdin seam。
+- `QAGENT_KNOWLEDGE_DIR` env 为录制 seam（scripts/record_original.py），建议 waive；`env` 条为 C5（→151）。
+- 第 11 批的 7 条已关闭（memory summary、dispatch 先调查/交易指标、streamed 4）；A2 归零、C7 关闭；残余 152 = A10（A3）+B112+C30；推荐处理下界≈112（C 全处理/waive），保守 112–142。
+- 253→260 case 的 Python/Rust 全量 replay 收尾、新 case 重录/改名、ledger 行号变化均可能影响 id；执行前以最新 `--check` 为准。
