@@ -1,0 +1,11 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+["run-ask-bad-base-url", "你好", "research", "partial", "2026-04-27T01:00:00.200000+00:00", "2026-04-27T01:00:02.200000+00:00", "{\"action_plans\":[],\"context\":{},\"episode_phase\":null,\"episode_session_id\":null,\"episode_steps\":[],\"local_context\":true,\"memory_exports\":{\"json\":\"{HOME}\\\\memory\\\\run-a[REDACTED].json\",\"text\":\"{HOME}\\\\memory\\\\run-a[REDACTED].md\"},\"paper_session_id\":null,\"paper_steps\":[],\"parent_run_id\":null,\"pending_memories\":[],\"plan_reviews\":[],\"report\":\"# 研究问题\\n\\n你好\\n\\n## 证据\\n\\n未取得可引用的外部来源。\\n\\n## 影响推理\\n\\n未形成可验证结论。\\n\\n## 反证\\n\\n未形成可验证结论。\\n\\n## 未知项\\n\\n未形成可验证结论。\\n\\n- LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址\\n- 模型未返回规定报告结构；原始回答未作为研究结论发布。\\n\\n## 下一步验证\\n\\n未形成可验证结论。\\n\\n## 来源记录\\n\\n\",\"run_id\":\"run-a[REDACTED]\",\"sources\":{},\"status\":\"partial\",\"token_usage\":[],\"usage\":{\"experiments\":0,\"model_calls\":0,\"tool_calls\":0},\"working_memory\":{\"parent_run_id\":null,\"recent_turns\":[{\"answer\":\"# 研究问题\\n\\n你好\\n\\n## 证据\\n\\n未取得可引用的外部来源。\\n\\n## 影响推理\\n\\n未形成可验证结论。\\n\\n## 反证\\n\\n未形成可验证结论。\\n\\n## 未知项\\n\\n未形成可验证结论。\\n\\n- LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址\\n- 模型未返回规定报告结构；原始回答未作为研究结论发布。\\n\\n## 下一步验证\\n\\n未形成可验证结论。\\n\\n## 来源记录\\n\\n\",\"question\":\"你好\",\"run_id\":\"run-a[REDACTED]\",\"status\":\"partial\"}],\"run_id\":\"run-a[REDACTED]\",\"run_status\":\"partial\",\"schema_version\":1,\"session_id\":\"run-a[REDACTED]\",\"state\":{\"completed\":[],\"constraints\":[],\"decisions\":[],\"goal\":\"你好\",\"next_steps\":[],\"open_questions\":[]},\"summary\":{\"compacted_turns\":0,\"method\":\"none\",\"text\":\"\"},\"updated_at\":\"{TS}\",\"warnings\":[]}}"]
+TABLE snapshots

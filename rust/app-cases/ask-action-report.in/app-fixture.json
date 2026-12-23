@@ -1,0 +1,1 @@
+{"schema":"qagent/app-plan-fixture@1","now":"2026-04-27T10:00:00+08:00","store":{"clock_base":"2026-04-27T01:00:00.200000+00:00","clock_step_seconds":1,"run_ids":["run-ask-action-report"]},"model_responses":[{"choices":[{"index":0,"message":{"role":"assistant","content":"当前没有可发布的行动方案。","tool_calls":null,"reasoning_content":"行动报告推理"},"finish_reason":"stop"}]}]}

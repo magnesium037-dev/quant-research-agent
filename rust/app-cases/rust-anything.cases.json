@@ -815,6 +815,74 @@
     "review-no-plan-fixture": {
       "digest": "5f8700e2c57bae158e7f18f3ff18f6856f854f9a760ebc9057188cd7f1a5af6d",
       "wild": []
+    },
+    "ask-missing-model": {
+      "digest": "d6eb49f59e8291ed0352c4c8a06fcf315b5d97a1ce03a776da5e5cf478854aa7",
+      "wild": []
+    },
+    "ask-bad-port": {
+      "digest": "a481ccfe48b6b43e34925cb4f82bf211f72d77cfb63742d369ecc0e8632c03de",
+      "wild": []
+    },
+    "ask-bad-base-url": {
+      "digest": "4f72f06200cb164dd1c76f5a2c890ba734752b24ffaf54c4aa673d0468cc3af3",
+      "wild": []
+    },
+    "ask-tool-array-length": {
+      "digest": "9f8a9da27aab68af2eb1fafc88f9d44b8f0eb874b2a1d74903335e66248733e5",
+      "wild": []
+    },
+    "ask-tool-duplicate-items": {
+      "digest": "5bfc32f0416a60a806d216d441243b8e152131fd1400d6aaa953c6299848167a",
+      "wild": []
+    },
+    "ask-tool-bad-date": {
+      "digest": "a52af76342881eb5e421d3054e281e114a6c381b75df38b0a1e3ed77fa319fbe",
+      "wild": []
+    },
+    "ask-tool-bad-kind": {
+      "digest": "eb6e5d23a56a44e8ee1742c67458ee80b3de17178ea4b444621ae153d920f4ab",
+      "wild": []
+    },
+    "ask-tool-invalid-choice": {
+      "digest": "b9de530ad8b5afa0cff63adfae5f746d32b1c579f8ecd61300a1f17a79e4927b",
+      "wild": []
+    },
+    "ask-tool-invalid-symbol": {
+      "digest": "7e0d23444bbf203e40c35a1547fb56a2dc8c87035442932841df371656fd0523",
+      "wild": []
+    },
+    "ask-tool-number-range": {
+      "digest": "af2a191e6cfabd6f2756cf1d4ca0a4778c09a26e3e4900cbdc52b3b9d8304294",
+      "wild": []
+    },
+    "ask-tool-text-length": {
+      "digest": "982b6604002f9de3a41455198037dc75beddf25241fb89e0fe085d280302a28c",
+      "wild": []
+    },
+    "ask-get-disclosures-range": {
+      "digest": "d103646d127afd02811bd7227d8014380f6c3a695fdfb4927e463c7ad19aa950",
+      "wild": []
+    },
+    "ask-framework-section": {
+      "digest": "4aa002490ad92a75f13c4722feda3d08cae7eff6f9519201cf7cb236cb1a8046",
+      "wild": []
+    },
+    "episode-run-wait-with-zero-weight": {
+      "digest": "4fb2cec802958d38f40ed275b925f961e054ff8a41028cb724f666c1afb3f568",
+      "wild": []
+    },
+    "episode-run-sell-nonzero-weight": {
+      "digest": "0c81c3b8a45c8db6a7c52d2742360a4b857aaeeca955896bec0db0a8a9e48beb",
+      "wild": []
+    },
+    "episode-run-duplicate-alternative": {
+      "digest": "430934852145f68716bbf6f9d875768ff0cd3536a9acf5fd6ee0c514202d0587",
+      "wild": []
+    },
+    "ask-action-report": {
+      "digest": "e4922e876c0f4dd860ea6038d32fb4d1b2705d29558b82eb98236db1ecb89a1f",
+      "wild": []
     }
   }
 }

@@ -35,11 +35,11 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
-## 更新（2026-12-23 07:15）
+## 更新（2026-12-23 08:30）
 
-- `feat/rust-port`：`f3bb6fb` 后继续推进至 `62adaa7`（184 cases / 207 proposed bindings / 第五次模拟 / InfoHub MCP 80/80 / reachability 分析；其后 `6e1d353` 为 HANDOFF 哈希修正）；自 `77100c4` 起 **39** 个提交；本地与 `origin/feat/rust-port` 一致。仍无 PR、未触碰 `main` 与默认分支。
-- CI：`adfa5ba` run 51189508680 success；`62adaa7` run 51195441579、`6e1d353` run 51195491384 于 07:15 在跑；`8d2985d`/`6fba27f`/`adfa5ba` 等近几轮均双平台 success。
-- 其余结论不变：默认分支 `feat/research-agent-mvp`（`77100c4`）与 `main`（`5285a2c`）分叉、无分支保护/required checks、无 force-push/删分支/revert 证据；主线选择与是否开 PR 仍待用户决定。
+- `feat/rust-port`：`f3bb6fb` 后持续推进至 `51da589`（203 cases / 227 bindings / 第六次模拟）及当前提交（220 cases / 240 bindings / 第七次模拟；最新 `git log -1`）；自 `77100c4` 起 **41+** 个提交；本地与 `origin/feat/rust-port` 一致。仍无 PR、未触碰 `main` 与默认分支。
+- CI：`51da589` 及更早各轮 push 均双平台 success（最近已确认 `6e1d353` run 51195491384、`51da589` 待/已跑）；`8d2985d`/`6fba27f`/`adfa5ba` 等全部 success。
+- 其余结论不变：默认分支 `feat/research-agent-mvp`（`77100c4`）与 `main`（`5285a2c`）分叉、无分支保护/required checks、无 force-push/删分支/revert 证据；主线选择与是否开 PR 仍待用户决定（见 `USER-DECISIONS.md` §2）。
 
 ## 检查依据
 

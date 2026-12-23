@@ -1558,3 +1558,99 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 - 第七批关闭 materials 本地 4 + URL `_addresses` 2（+ 边界 result-error 1）、episode source/日期 7、paper 2、memory/review 3 error、export Store.memory_reject；**expert 仍 0 残余**；bound 227。
 - 剩余可达项（第 8 批计划，见 `OBLIGATIONS-REACHABILITY.md` §4）：materials 剩余 12（远端 `_fetch` HTTP/redirect/compressed/HTML/10MB 等需 materials urlopen seam，以及 worker-failed/Invalid location 等边界；`read_material` 导出已绑）；episode 55（`_validate_decision` 多分支、`_opportunity`、create/review/decide 等）；agent 33（validate 7、streamed 4、dispatch/run 等）；data 20 / paper_data 7（calendar/history/quotes fixture + 新闻/公告/研报/筛选新 fake_call seam）；paper 20（日历/范围/`_decimal`/seed 类）；store 13（get_snapshot/finish_run/record_experiment/pairing 等内部/out-of-scope）；export 13（read_action_report/framework_section 可新 case；news×4 需 seam；overflow 3；definition/text_schema import 期；get_snapshot/set_episode_opportunity 无调用者 waive）。
 - 风险：a) materials worker seam 依赖 `.venv` python + `PYTHONPATH=ROOT/src`，`result["error"]` 为 Python 子进程包装层（Rust 无该层；已按边界标注，可按审阅口径剔除）；b) 本地 PDF/1M 字符夹具体积与 Rust replay 行为需稳定（lead 称 203/203、fallback 0 已过）；c) `QAGENT_KNOWLEDGE_DIR` 仍建议 waive，批准后 203→202；d) 14+7 等新 case 若重录改名/改输入，绑定/行号需复核；e) attest 指纹随 ledger 变化须最后执行；真实仓库无 active bindings/decisions，`--check` 684/678。
+## 16. 第八批绑定扩展（2026-12-23；220-case 快照；新增 11 error + 2 export = 13，另强化 2 条既有 binding）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 227 → **240 条**（+13，proposed，仍未激活）；真实仓库无 active bindings/decisions，未 waive/attest、未改源码/case、未在真实仓库 `--evidence --write`。本批 17 个新 case 全部核对，使用 220-case 副本证据（`verify8` 内 `--evidence --write` 得 cli_cases=220/entries 744）；**13 条新 id**，另 2 条既有绑定增加新 case refs（不新增 id），2 条 trajectory 已 matched 不绑，1 条 export 边界不绑。
+
+### 16.1 17 个新 case 的逐条归属
+| # | 新 case | 实际触发/输出 | 对应 obligation/export | 处理 |
+|---:|---|---|---|---|
+| 1 | `ask-tool-array-length` | `run_backtest: arguments.symbols: array length out of range`（symbols 1 个；stdout 未完成事项 + effects） | `agent.validate` array length out of range（agent.py:185） | **新增** |
+| 2 | `ask-tool-duplicate-items` | `run_backtest: arguments.symbols: duplicate items`（510300 重复） | `agent.validate` duplicate items（agent.py:188-189） | **新增** |
+| 3 | `ask-tool-bad-date` | `run_backtest: arguments.start: expected YYYY-MM-DD`（start=2026/01/01） | `agent.validate` expected YYYY-MM-DD（agent.py:197-198） | **新增** |
+| 4 | `ask-tool-bad-kind` | `get_quotes: arguments.symbols: expected array`（symbols="510300" 非数组） | `agent.validate` expected {kind}（agent.py:174-175） | **新增** |
+| 5 | `ask-tool-invalid-choice` | `get_disclosures: arguments.kind: invalid choice`（kind=bogus；先于 start>end/dispatch） | `agent.validate` invalid choice（agent.py:177） | **新增** |
+| 6 | `ask-tool-invalid-symbol` | `get_quotes: arguments.symbols: invalid symbol`（51030 非六位） | `agent.validate` invalid symbol（agent.py:194-195） | **新增** |
+| 7 | `ask-tool-number-range` | `screen_etfs: arguments.limit: number out of range`（limit=99） | `agent.validate` number out of range（agent.py:199-201） | **已绑**（batch3 `episode-run-bad-decision-shape`）→ **强化**：cases 加本 case |
+| 8 | `ask-tool-text-length` | `propose_memory: arguments.text: text length out of range`（text=""） | `agent.validate` text length out of range（agent.py:191） | **新增** |
+| 9 | `ask-missing-model` | 三 env 显式空；stdout `## 未知项` → `- 缺少模型配置: LLM_API_KEY`；无 stderr/effects | `agent.client_from_env` 缺少模型配置（agent.py:86-91；missing 只含 api_key） | **新增** |
+| 10 | `ask-bad-port` | env `LLM_BASE_URL=https://example.test:99999/v1`；stdout `## 未知项` → `- LLM_BASE_URL 端口无效` | `client_from_env` 端口无效（agent.py:100-102，`url.port` 抛 ValueError） | **新增** |
+| 11 | `ask-bad-base-url` | env `LLM_BASE_URL=http://example.test/v1`；stdout `## 未知项` → `- LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址` | `client_from_env` LLM_BASE_URL 须为…（agent.py:95-98） | **已绑**（`doctor-online-bad-url`）→ **强化**：cases 加本 case |
+| 12 | `ask-get-disclosures-range` | tool_call get_disclosures start=2026-04-20 > end=2026-04-10；stdout `未完成事项：- get_disclosures: start must not exceed end`；effects 同文案 | error：`data.get_disclosures start must not exceed end`（data.py:354-359） | **新增 error**；**export `data.get_disclosures` 不绑**（见 16.3） |
+| 13 | `ask-action-report` | 无 tool_calls；问题“今天看什么”命中 momentum_selection→action_mode；exit1/partial；stdout 含 `本轮未形成行动方案，请查看未完成事项。` 与 `未完成事项：- 未取得程序计算的方案，模型自行给出的行动未发布。` | export `agent.render_action_report`（agent.py:534-545；:977/:984 调用，:539/:540 内生成/追加） | **新增 export**（函数完整执行并返回；exit1 来自 failures，不是该函数抛错） |
+| 14 | `ask-framework-section` | tool_call `get_opportunity_framework {"section":"需求"}`；exit0；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。` | export `agent.framework_section`（agent.py:46/254；dispatch 返回章节内容） | **新增 export** |
+| 15 | `episode-run-duplicate-alternative` | effects `alternatives: invalid or duplicate action`（trajectory.py:126） | `trajectory.validate_decision` 该 obligation | 已 **matched**（unit 证据）→ **不绑** |
+| 16 | `episode-run-sell-nonzero-weight` | effects `target_weight: sell requires a complete exit at zero`（trajectory.py:101） | `trajectory.validate_decision` 该 obligation | 已 **matched** → **不绑** |
+| 17 | `episode-run-wait-with-zero-weight` | effects `hold/wait must use target_weight=null`（wait + target_weight=0.0） | `episode._validate_decision hold/wait must use target_weight=null`（episode.py:483） | **新增** |
+
+**合计**：13 条新 id = 11 error（7 validate + 2 client_from_env + 1 data.get_disclosures + 1 episode hold/wait）+ 2 export（render_action_report、framework_section）；2 条强化既有绑定（number out of range、LLM_BASE_URL 须为…）；2 条已 matched；1 条 export 边界不绑。17 个 case 全部有明确归属，未发现额外真实触达（`ask-tool-invalid-choice` 在 validate 即抛，未到 data.get_disclosures start>end；`ask-missing-model` 在 client_from_env 即抛，未到 run_research 缺少 LLM_MODEL；其余各单条）。
+
+### 16.2 新增 13 条与强化 2 条（逐条 reason/源码见 TOML §16）
+
+- **1.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: array length out of range")` ← `cli:ask-tool-array-length`
+  - cli:ask-tool-array-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: array length out of range`；.effects tool event result.error=`arguments.symbols: array length out of range`）；触发输入：tool_call run_backtest arguments `{"symbols":["510300"],"start":"2026-07-01","end":"2026-09-30"}`（symbols 长度 1 < SYMBOLS.minItems=2）；agent.py:170-187 `validate`：array 分支 `if not schema.get('minItems',0) <= len(value) <= schema.get('maxItems',50): raise ValueError(f"{path}: array length out of range")`（:185）；agent.py:901/889 工具调用前 validate；path=arguments.symbols
+- **2.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: duplicate items")` ← `cli:ask-tool-duplicate-items`
+  - cli:ask-tool-duplicate-items（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: duplicate items`；.effects tool event result.error=`arguments.symbols: duplicate items`）；触发输入：tool_call run_backtest arguments symbols=`["510300","510300"]`（长度合法但重复；SYMBOLS uniqueItems）；agent.py:187-189 array 分支 `if schema.get('uniqueItems') and len(set(value)) != len(value): raise ValueError(f"{path}: duplicate items")`（:188-189）
+- **3.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: expected YYYY-MM-DD")` ← `cli:ask-tool-bad-date`
+  - cli:ask-tool-bad-date（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.start: expected YYYY-MM-DD`；.effects tool event result.error=`arguments.start: expected YYYY-MM-DD`）；触发输入：tool_call run_backtest arguments start=`2026/01/01`（不合 YYYY-MM-DD 正则；DATE schema format=date）；agent.py:196-198 string 分支 `if schema.get('format')=='date': if not re.fullmatch(...): raise ValueError(f"{path}: expected YYYY-MM-DD")`（:197-198）；path=arguments.start
+- **4.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: expected {kind}")` ← `cli:ask-tool-bad-kind`
+  - cli:ask-tool-bad-kind（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: expected array`；.effects tool event result.error=`arguments.symbols: expected array`）；触发输入：tool_call get_quotes arguments `{"symbols":"510300"}`（symbols 期望 array，传字符串）；agent.py:172-175 `kind=schema['type']`；`valid=...` 判定失败 → `raise ValueError(f"{path}: expected {kind}")`（:174-175）；kind=array、path=arguments.symbols
+- **5.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: invalid choice")` ← `cli:ask-tool-invalid-choice`
+  - cli:ask-tool-invalid-choice（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.kind: invalid choice`；.effects tool event result.error=`arguments.kind: invalid choice`）；触发输入：tool_call get_disclosures arguments `{"symbol":"510300","kind":"bogus","start":"2026-04-20","end":"2026-04-10"}`（kind 不在 schema.enum；先于 start>end 与 dispatch 校验）；agent.py:176-177 `if 'enum' in schema and value not in schema['enum']: raise ValueError(f"{path}: invalid choice")`（:177）；path=arguments.kind；未触发 data.get_disclosures start>end（validate 先抛）
+- **6.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: invalid symbol")` ← `cli:ask-tool-invalid-symbol`
+  - cli:ask-tool-invalid-symbol（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: invalid symbol`；.effects tool event result.error=`arguments.symbols: invalid symbol`）；触发输入：tool_call get_quotes arguments symbols=`["51030","513100"]`（`51030` 不匹配 SYMBOL.pattern 六位数字）；agent.py:192-195 string 分支 `if 'pattern' in schema and not re.fullmatch(...): raise ValueError(f"{path}: invalid symbol")`（:194-195）；item 校验 path=arguments.symbols
+- **7.** `error:src/qagent/agent.py#validate:raise ValueError(f"{path}: text length out of range")` ← `cli:ask-tool-text-length`
+  - cli:ask-tool-text-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.text: text length out of range`；.effects tool event result.error=`arguments.text: text length out of range`）；触发输入：tool_call propose_memory arguments `{"text":""}`（空串 < text_schema minLength=1）；agent.py:190-192 string 分支 `if not schema.get('minLength',0) <= len(value) <= schema.get('maxLength',2000): raise ValueError(f"{path}: text length out of range")`（:191）；path=arguments.text
+- **8.** `error:src/qagent/agent.py#client_from_env:raise ValueError("缺少模型配置: " + ", ".join(labels[key] for key ` ← `cli:ask-missing-model`
+  - cli:ask-missing-model（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- 缺少模型配置: LLM_API_KEY`；.effects 空（未进入模型/工具循环））；触发输入：env 显式 `LLM_API_KEY=""`、`LLM_BASE_URL=""`、`LLM_MODEL=""`（均空）；fixture model_responses=[] 不提供 fake client，run_research 调 `client_from_env()`（agent.py:744-746）；agent.py:86-91 `client_from_env`：`missing=[key for key in ('base_url','model','api_key') if not config.get(key)]`；`if missing: labels=...; raise ValueError("缺少模型配置: " + ", ".join(labels[key] for key in missing))`（:89-91）；本 case 只缺 api_key → 文案 `缺少模型配置: LLM_API_KEY`
+- **9.** `error:src/qagent/agent.py#client_from_env:raise ValueError("LLM_BASE_URL 端口无效") from exc` ← `cli:ask-bad-port`
+  - cli:ask-bad-port（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- LLM_BASE_URL 端口无效`；.effects 空（未进入模型/工具循环））；触发输入：env `LLM_BASE_URL="https://example.test:99999/v1"`（scheme/host 合法，但 urlsplit().port 越界抛 ValueError）；agent.py:95-102：先通过 scheme/credentials 校验，随后 `try: url.port except ValueError as exc: raise ValueError("LLM_BASE_URL 端口无效") from exc`（:100-102）
+- **10.** `error:src/qagent/data.py#get_disclosures:raise ValueError("start must not exceed end")` ← `cli:ask-get-disclosures-range`
+  - cli:ask-get-disclosures-range（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: start must not exceed end`；.effects tool event result.error=`start must not exceed end`）；触发输入：tool_call get_disclosures arguments `{"symbol":"510300","kind":"company","start":"2026-04-20","end":"2026-04-10"}`（start>end，通过 schema 类型/日期/枚举校验后进入 dispatch）；agent.py:901/887 dispatch → data.get_disclosures（data.py:354-359）；`if start > end: raise ValueError("start must not exceed end")`（:358-359）；早于 `_call` 数据取数；**export `data.get_disclosures` 不绑**：该 case 只执行到校验即 raise（未走 `_call`/返回完整 disclosure 数据），且 record_original `fake_call` 尚无公告 API 分支；见 §16.4 边界说明。
+- **11.** `error:src/qagent/episode.py#_validate_decision:raise ValueError("hold/wait must use target_weight=null")` ← `cli:episode-run-wait-with-zero-weight`
+  - cli:episode-run-wait-with-zero-weight（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout 为 partial 结果；.effects tool event result.error=`hold/wait must use target_weight=null`）；触发输入：tool_call episode_decide 的 decision：`action="wait", target_weight=0.0`（wait 必须 null）；fixture 先 observe/search/analyze；episode_runtime.py dispatch episode_decide → episode._validate_decision（episode.py:443）；`raise ValueError("hold/wait must use target_weight=null")`（:483）；agent 工具循环捕获 → .effects tool event result.error
+- **12.** `export:src/qagent/agent.py#render_action_report` ← `cli:ask-action-report`
+  - export 由 CLI 调用链行使：cli:ask-action-report（argv=[ask, 今天看什么]，exit 1=partial；无 tool_calls）；route_intent 命中 momentum_selection（agent.py:977 action_mode=True）→ agent.py:984 `report = render_action_report(answer, action_plans, [], ...)`；函数在 agent.py:534-545 完整执行并返回报告：因无程序方案，:539 生成 `本轮未形成行动方案，请查看未完成事项。`，:540 追加 failures `未取得程序计算的方案，模型自行给出的行动未发布。`；stdout 两者均出现（report 被写入）。**exit1 来自 run_research partial/failures，不是 render_action_report 抛错**；函数调用/返回路径真实行使（对比 §16.4 的 get_disclosures 仅 raise）。
+- **13.** `export:src/qagent/agent.py#framework_section` ← `cli:ask-framework-section`
+  - export 由 CLI 调用链行使：cli:ask-framework-section（argv=[ask, 测试工具参数]，exit 0）；scripted model tool_call `get_opportunity_framework {"section":"需求"}`（call_id=call-0）；agent.py:254 dispatch `get_opportunity_framework` 分支 `return framework_section(**arguments)`；agent.py:46 `def framework_section` 读取 FRAMEWORK_PATH 对应章节并返回；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。`、运行 completed。
+
+- 强化 1：`error:src/qagent/agent.py#validate:raise ValueError(f"{path}: number out of range")` cases += `cli:ask-tool-number-range`（screen_etfs limit=99 → `arguments.limit: number out of range`；agent.py:199-201；同一模板，path 变化）。
+- 强化 2：`error:src/qagent/agent.py#client_from_env:raise ValueError("LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP …` cases += `cli:ask-bad-base-url`（http://example.test/v1 → stdout `## 未知项` bullet；agent.py:95-98）。
+
+### 16.3 边界判断（disclosures export / action report / trajectory 两条）
+
+- **export `data.get_disclosures`：不绑（建议）**。`ask-get-disclosures-range` 只调用到 `data.get_disclosures` 的入口校验（data.py:359 `start must not exceed end` 即 raise），未走到 `_call`/返回 disclosure 数据；导出义务应有成功/完整调用路径证明，且 record_original 的 `fake_call` 目前只实现 calendar/history 两个 API（公告 API 会 `Unknown data API`）。建议第 9 批在 `fake_call` 增加公告分支 + 成功 case 后再绑。若审阅接受“仅调用到校验即行使 export”的宽口径，可加 1 条（两 case refs？本 case 单 ref），则 N=14、verify 437/443、sim7 189；**本批不纳入**。
+- **export `agent.render_action_report`：绑**。`ask-action-report` exit1 是 run_research partial（`failures` 汇总）而非该函数抛错：`route_intent('今天看什么')`→momentum_selection→action_mode=True（agent.py:977）→ :984 调 `render_action_report(...)`；函数在 agent.py:534-545 完整执行并返回报告；:539 的 `本轮未形成行动方案…` 与 :540 追加的 `未取得程序计算的方案…` 均出现在 stdout/report 中，证明函数体执行并返回。与 disclosures 的“校验即 raise、未完成函数”有本质区别。
+- **trajectory 两条（duplicate-alternative / sell-nonzero-weight）：不绑**。evidence 状态均为 matched（前期 unit:rust/trajectory 用例已覆盖）；新 episode case 只是再次触达，不能/无需新增绑定；如未来 ledger 重算使它们重新 uncovered，可用这两 case 追加（源码：trajectory.py:126 `alternatives: invalid or duplicate action`；:101 `target_weight: sell requires a complete exit at zero`）。
+
+### 16.4 验证（`%TEMP%\oblig-bind-verify8\repo`，220 cases，227→240 bindings）
+| 项目 | 旧 227 bindings（副本 baseline） | +第八批 13 后 |
+|---|---:|---:|
+| uncovered | **451** | **438** |
+| family blockers | 6 | 6 |
+| block `app lift` | **457** | **444** |
+| validation error | 0 | **0** |
+| removed | — | **13（恰为新 id 集合）** |
+| new uncovered | — | **0** |
+
+- 命令：`obligations "%TEMP%\oblig-bind-verify8\repo" --evidence --write`（副本内，cli_cases=220/entries 744）→ 复制 227 proposed 为 active → check=451/457 → 加第八批 13 条后 check=438/444；exit 1；无 validation error；差集恰为 13 个新 id；new 0；240 条全部被接受（含 2 条强化 case refs）。
+- 若采纳 disclosures export 宽口径：1 条 → 437/443、N=14；若剔除 action-report 之类（不推荐，函数已返回）则相反；以本表 438/444 为准。
+
+### 16.5 第七次全批准模拟（220 cases；240 bindings）
+
+在全新副本 `%TEMP%\oblig-full-sim7\repo`（220 cases，240 bindings）执行 240 bindings → 248 waive（39 组，§1–§4 exact ids）→ 6 family attest（ADRs 009–053）：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，203 证据未动） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（240 bindings，未 waive） | **438** | 6 | **444** | 0 | 0 | error 244 + export 169 + flag 16 + env 9；较 sim6 −13 |
+| ① 248 条 waive 后 | **190** | 6 | **196** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **190** | **0** | **190** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 190（error-path 178 + export 11 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 190 block app lift`。
+- 账目：**744 = matched 66 + bound 240 + waived 248 + uncovered 190**；较 sim6（203）**−13**；若批准 `env:QAGENT_KNOWLEDGE_DIR` out-of-scope waiver 则最终 **189**；若再采纳 disclosures export 宽口径则 **188**（本批不采纳，见 16.3）。
+- 残余 190：error 178 分模块 = episode 54、agent 24、paper 20、data 19、store 13、materials 12、episode_runtime 9、paper_data 7、strategy 6、cli 5、planning 4、memory 3、backtest 2（expert 0；agent 33→24 为 7 validate + 2 client，data 20→19，episode 55→54；trajectory 0）；export 11 = agent 3（compress_memory/definition/text_schema）+ data 4（get_disclosures/get_news/get_research_reports/screen_etfs）+ memory 2（apply_summary/fallback_summary）+ episode 1（set_episode_opportunity）+ store 1（Store.get_snapshot）；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+- 探针：`command:runs`/`#ask` 已关闭 id waive → 仍 exit 2 `nothing to waive: … has a recorded case`；39 组 waive 全 exit 0、0 skipped、0 refused；attest 6/6 exit 0。
+### 16.6 未绑/残余与风险
+
+- 本批后剩余 190 的可关闭抓手（第 9 批/后续）：materials 剩余 12（远端 `_fetch` HTTP/redirect/compressed/HTML/10MB 需 materials urlopen seam，worker-failed/Invalid location 边界）；episode 54（`_validate_decision` 多分支、`_opportunity`/create/review/decide 等）；agent 24（`streamed_message` 4、dispatch/run 约 11、compress_memory 2、framework_section 错误/内部等）；data 19（calendar/history/quotes fixture 可测 + 新闻/公告/研报/筛选需 fake_call seam；`get_quotes`/`get_news` 校验需按 schema 与数据层区分）；paper 20（日期/日历/`_decimal`/seed 类）；store 13（get_snapshot/finish_run/record_experiment/pairing 内部/out-of-scope）；export 11：`get_news/get_research_reports/get_disclosures/screen_etfs` 需 fake_call+成功 case，overflow 3（apply_summary/fallback_summary/compress_memory），import 期 2（definition/text_schema），无调用者 2（get_snapshot/set_episode_opportunity 建议 waive）。
+- 风险：a) 220 cases 的 Rust replay 正在收尾（lead 称逐条 1/1 已过；全量未最终确认；应用绑定前确认稳定）；b) 8 个 `ask-tool-*` 依赖 schema 与 validate 顺序，重新录制/改 schema 会改变触发模板；c) client 三 case 依赖 env 空值/URL 形态与 stdout `## 未知项` 文案；d) action-report 是 partial/exit1 路径，export 绑定基于函数执行+返回证据（可审阅口径）；e) `QAGENT_KNOWLEDGE_DIR` 仍建议 waive（190→189）；f) attest 指纹随 ledger 变化须最后执行；真实仓库无 active bindings/decisions，`--check` 684/678。

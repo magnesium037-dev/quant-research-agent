@@ -1,5 +1,7 @@
 # qagent 距离 `app lift` / 纯 Rust 还差什么
 
+> 注：本文件是 2026-12-22 的快照（当时 63 cases / 687 block）。之后 case 已到 203、proposed bindings 到 227、第六次模拟残余 203；最新数字与剩余项以 `HANDOFF.md`、`MAP.md`、`OBLIGATIONS-REACHABILITY.md` 为准。
+
 日期：2026-12-22（只读分析；未改源码、tests、录制；未 commit/push）。
 范围：qagent CLI (`src/qagent`、`scripts/` 仅作对照) 的纯 Rust 交付；TUI、Feishu、简历脚本、`check_expert_paper.py`、`run_episode_pilot.py`、Node/npm 启动器按 `rust/DECISIONS.md` ADR-001 与 `rust/MAP.md` 不移植，旧 Python 留档。
 

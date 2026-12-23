@@ -1,6 +1,6 @@
 # Obligations 可达性与后续 case 批次分析（只读分析/提案，未执行）
 
-> **更新（第七批后）**：第六批（§14）关闭 19 条（14 expert + 4 error + 1 export）；第七批（§15）再关闭 **20 条（19 error + 1 export：materials 7（含 worker 边界 `read_material:result["error"]`）、episode 7、paper 2、memory/review 3 error + export Store.memory_reject）**。当前 203 cases、227 bindings、第六次模拟最终 **203（error 189 + export 13 + env 1）**；剩余计划指向第 8 批与“地板”（§4/§6）。`read_material:raise ValueError(result["error"])` 为 Python worker 子进程包装层（materials.py:171；Rust 进程内无此层），按源码 raise 口径并入、可审阅剔除（剔后 204）；`Material worker failed`/`Invalid material location` 等仍为边界/不可达候选。本文正文基于 242 基线（170-case/188 bindings），恢复数字以 §14/§15/模拟稿为准。
+> **更新（第八批后）**：第六批（§14）关闭 19 条、第七批（§15）关闭 20 条；第八批（§16）再关闭 **13 条（11 error + 2 export：7 个 `agent.validate` 模板 + 2 个 `client_from_env`（缺少模型配置/端口无效）+ `data.get_disclosures start>end` 校验 + episode `hold/wait target_weight=null` + export `render_action_report`/`framework_section`）**，另强化 2 条既有绑定（`number out of range`、`LLM_BASE_URL 须为…`）。当前 220 cases、240 bindings、第七次模拟最终 **190（error 178 + export 11 + env 1）**；env waiver 后 189。边界：`trajectory` 两条（duplicate-alternative/sell-nonzero-weight）已 matched 不绑；export `data.get_disclosures` 因 case 仅到校验即 raise 未走成功/取数路径而不绑（需 `fake_call` 公告 seam + 成功 case；若宽口径接受则 189）；`read_material:result["error"]` 仍为 worker 边界项（可剔后 191）。剩余指向第 9 批与“地板”（§4/§6）。本文正文基于 242 基线（170-case/188 bindings），恢复数字以 §14–§16/模拟稿为准。
 
 日期：2026-12-23（Asia/Taipei）。**性质：只读分析 + 提案**。本轮未改源码/case/bindings/OBLIGATIONS*.json，未 waive/attest，未 commit；未运行 `--evidence --write`（只读 `--check`/读源码/case）；未在真实仓库写任何文件（本文件除外）。临时实验均在 `%TEMP%`。
 

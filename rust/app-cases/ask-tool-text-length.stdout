@@ -1,0 +1,14 @@
+[上下文] 模型 deepseek-flash；已批准记忆 2 字符（截断：False）；前轮摘录 0 字符（截断：False）；商业方法 1068 字符；待确认记忆 0 条；授权文件 0 个；工具 16 个。摘要 0 字符（none），压缩 0 轮。
+[请求 1] [..]（非 token 数）；工具结果 0 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+调用工具推理
+[调用工具] propose_memory
+[请求 2] [..]（非 token 数）；工具结果 1 条；等待模型…
+[模型推理 · 接口返回内容，非核验结论]
+工具结果处理推理
+工具参数错误，已记录。
+
+未完成事项：
+- propose_memory: arguments.text: text length out of range
+
+运行: run-ask-tool-text-length | partial | [..]\qhome\reports\run-ask-tool-text-length.md

@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 203,
+    "cli_cases": 220,
     "http_cases": 0,
     "units": [
       {
@@ -2565,9 +2565,10 @@
       "cases": [
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
-        "cli:ask-fixture"
+        "cli:ask-fixture",
+        "cli:ask-framework-section"
       ],
-      "case_count": 3
+      "case_count": 4
     },
     {
       "id": "command:src/qagent/cli.py#backtest",
@@ -3463,9 +3464,9 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
         "cli:ask-fixture",
-        "cli:backtest-default-fixture"
+        "cli:ask-framework-section"
       ],
-      "case_count": 26
+      "case_count": 27
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3477,9 +3478,9 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
         "cli:ask-fixture",
-        "cli:backtest-default-fixture"
+        "cli:ask-framework-section"
       ],
-      "case_count": 44
+      "case_count": 45
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3500,9 +3501,9 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material",
         "cli:ask-fixture",
-        "cli:backtest-default-fixture"
+        "cli:ask-framework-section"
       ],
-      "case_count": 44
+      "case_count": 45
     },
     {
       "id": "env:QAGENT_KNOWLEDGE_DIR",

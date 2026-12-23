@@ -1,0 +1,11 @@
+bin.name = "qagent"
+args = ["ask", "你好"]
+env.add.LLM_API_KEY = "synthetic-fixture-key"
+env.add.LLM_BASE_URL = "https://example.test:99999/v1"
+env.add.LLM_MODEL = "deepseek-flash"
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 1
+fs.sandbox = true
+fs.base = "ask-bad-port.in"

@@ -221,6 +221,23 @@
     "memory-reject-approved",
     "memory-reject-pending",
     "memory-add-empty-text",
-    "review-no-plan-fixture"
+    "review-no-plan-fixture",
+    "ask-missing-model",
+    "ask-bad-port",
+    "ask-bad-base-url",
+    "ask-tool-array-length",
+    "ask-tool-duplicate-items",
+    "ask-tool-bad-date",
+    "ask-tool-bad-kind",
+    "ask-tool-invalid-choice",
+    "ask-tool-invalid-symbol",
+    "ask-tool-number-range",
+    "ask-tool-text-length",
+    "ask-get-disclosures-range",
+    "ask-framework-section",
+    "episode-run-wait-with-zero-weight",
+    "episode-run-sell-nonzero-weight",
+    "episode-run-duplicate-alternative",
+    "ask-action-report"
   ]
 }

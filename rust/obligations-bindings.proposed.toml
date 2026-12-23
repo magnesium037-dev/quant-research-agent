@@ -1,14 +1,14 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Seventh batch verified 2026-12-23 in %TEMP%\oblig-bind-verify7\repo against the 203-case snapshot:
-# with the first 207 bindings baseline was 471 uncovered / 477 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 20 bindings of section 15 gives 451 uncovered / 457 block
-# (20/20 removed: 19 error + 1 export, 0 new, no validation error). Total binds = 227.
-# Sections: 9 = first 102 (134-case: 677 -> 575); 10 = second 62 (137-case: 575 -> 513); 11 = third 7 (146-case: 513 -> 506);
-# 12 = fourth 5 + 2 strengthened (158-case: 506 -> 501); 13 = fifth 12 expert (170-case: 502 -> 490);
-# 14 = sixth 19 (184-case: 490 -> 471); 15 = seventh 20 (203-case: 471 -> 451).
-# Sixth full approval simulation (203 cases, 227 binds, 248 waive, 6 attest): final 203 uncovered = error 189 + export 13 + env 1
-# (waived 248, attested 6, block 203; 744 = 66 matched + 227 bound + 248 waived + 203 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 202.
-# Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
+# Eighth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify8\repo against the 220-case snapshot:
+# with the first 227 bindings baseline was 451 uncovered / 457 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 13 bindings of section 16 gives 438 uncovered / 444 block
+# (13/13 removed: 11 error + 2 export, 0 new, no validation error). Total binds = 240.
+# Sections: 9 = first 102; 10 = second 62; 11 = third 7; 12 = fourth 5+2s; 13 = fifth 12; 14 = sixth 19; 15 = seventh 20;
+# 16 = eighth 13 = 7 validate + 2 client_from_env + data.get_disclosures start>end + episode hold/wait + exports render_action_report/framework_section.
+# Seventh full approval simulation (220 cases, 240 binds, 248 waive, 6 attest): final 190 uncovered = error 178 + export 11 + env 1
+# (waived 248, attested 6, block 190; 744 = 66 matched + 240 bound + 248 waived + 190 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 189.
+# Boundary: export data.get_disclosures NOT bound from validation-only case (needs success path + disclosures fake_call); trajectory duplicate/sell cases already matched;
+# ask-tool-number-range / ask-bad-base-url target already-bound obligations (strengthened existing bindings). Real check not activated: 678 uncovered / 684 block.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
 # kind: flag
@@ -344,8 +344,8 @@ reason = "argv=['ask', '']，exit 1，stderr=`错误: 问题须为 1–12000 字
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP "
-cases = ["cli:doctor-online-bad-url"]
-reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；确证到达该 raise。cli.py:121 doctor online 调 client_from_env；agent.py:86 起校验。"
+cases = ["cli:doctor-online-bad-url", "cli:ask-bad-base-url"]
+reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；确证到达该 raise。cli.py:121 doctor online 调 client_from_env；agent.py:86 起校验。；补充新 case cli:ask-bad-base-url：argv=[ask, 你好]，exit 1；env `LLM_BASE_URL=http://example.test/v1`（非 https 且非 127.0.0.1/::1 回环）；stdout `## 未知项 - LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；agent.py:95-98 scheme/local_http/credentials 校验 → 该 raise；无 stderr/effects。"
 
 # kind: error
 [[bind]]
@@ -1006,8 +1006,8 @@ reason = "cli:episode-run-first-buy-single-source（exit 1）effects/DB events �
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: number out of range\")"
-cases = ["cli:episode-run-bad-decision-shape"]
-reason = "cli:episode-run-bad-decision-shape（exit 1）effects/DB events 含 `arguments.decision.target_weight: number out of range`；agent.py:201 `raise ValueError(f\"{path}: number out of range\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`，path=`arguments.decision.target_weight`（effects/DB events name=episode_decide/call_id=decide-bad-shape-0，result.error 为该文案）；验证发生在 dispatch_episode 之前，工具 error 由工具循环捕获。"
+cases = ["cli:episode-run-bad-decision-shape", "cli:ask-tool-number-range"]
+reason = "cli:episode-run-bad-decision-shape（exit 1）effects/DB events 含 `arguments.decision.target_weight: number out of range`；agent.py:201 `raise ValueError(f\"{path}: number out of range\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`，path=`arguments.decision.target_weight`（effects/DB events name=episode_decide/call_id=decide-bad-shape-0，result.error 为该文案）；验证发生在 dispatch_episode 之前，工具 error 由工具循环捕获。；补充新 case cli:ask-tool-number-range：argv=[ask, 测试工具参数]，exit 1；scripted tool_call screen_etfs `{\"limit\":99}` → stdout `未完成事项：- screen_etfs: arguments.limit: number out of range`；agent.py:199-201 number 分支 `not schema.get('minimum',…)<=value<=schema.get('maximum',…)` → 该 raise（同模板，path=arguments.limit）；effects 同文案。"
 
 # kind: error
 [[bind]]
@@ -1143,7 +1143,7 @@ obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\
 cases = ["cli:ask-knowledge-symbols-invalid"]
 reason = "cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError(\"案例标的无效\")`（get_historical_cases 校验 symbols 须为非空列表/合法代码）"
 
-# ===== sixth batch (184-case snapshot; +19 = 14 expert error + 2 materials + paper initial_cash + agent whitelist + export read_material; 490 -> 471) =====
+# ===== sixth batch (184-case snapshot; +19 = 14 expert + 2 materials + paper + agent + export read_material; 490 -> 471) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源 URL 不一致\")"
@@ -1258,7 +1258,7 @@ obligation = "export:src/qagent/materials.py#read_material"
 cases = ["cli:ask-file-read-material"]
 reason = "export 由 CLI 调用链行使：cli:ask-file-read-material（argv=[ask, 看看材料, --file, evidence.md]，exit 0）；scripted model tool_call read_material location=`{WORKDIR}/evidence.md`（call_id=read-material-0）；stdout `[调用工具] read_material`、`已通过 read_material 读取授权文件 [S1]：合成授权材料，仅用于离线验证。`；.effects 含 read_material tool event；路径 cli.py ask/chat → agent.run_research → agent.py:270-272 `from .materials import read_material; return read_material(**arguments, allowed_files=...)` → materials.read_material（materials.py:158-171）。"
 
-# ===== seventh batch (203-case snapshot; +20 = 6 materials + 1 worker result-error + 7 episode source/date + 2 paper + 3 memory/review error + export Store.memory_reject; 471 -> 451) =====
+# ===== seventh batch (203-case snapshot; +20 = materials 7 + episode 7 + paper 2 + memory/review 4; 471 -> 451) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Document contains no readable text\")"
@@ -1378,3 +1378,82 @@ reason = "cli:review-no-plan-fixture（argv=['review', 'arch-no-plans']，exit 1
 obligation = "export:src/qagent/store.py#Store.memory_reject"
 cases = ["cli:memory-reject-pending"]
 reason = "export 由 CLI 调用链行使：cli:memory-reject-pending（argv=[memory, reject, mem-p1]，exit 0）；stdout=`{\"status\": \"rejected\", ...}`；.effects DB dump 的 memories 行显示 `[\"mem-p1\", \"待确认：把回撤阈值调到 8%\", \"agent\", \"decision\", \"rejected\", …]`（由 pending 变 rejected，updated_at 变更）；路径 cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)` → store.py:141 `memory_reject` → :126-134 `_decide_memory` → 返回 rejected 行。"
+
+# ===== eighth batch (220-case snapshot; +13 = 7 agent.validate + 2 client_from_env + data.get_disclosures error + episode hold/wait + exports render_action_report/framework_section; 451 -> 438; 2 existing bindings strengthened with ask-tool-number-range/ask-bad-base-url) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: array length out of range\")"
+cases = ["cli:ask-tool-array-length"]
+reason = "cli:ask-tool-array-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: array length out of range`；.effects tool event result.error=`arguments.symbols: array length out of range`）；触发输入：tool_call run_backtest arguments `{\"symbols\":[\"510300\"],\"start\":\"2026-07-01\",\"end\":\"2026-09-30\"}`（symbols 长度 1 < SYMBOLS.minItems=2）；agent.py:170-187 `validate`：array 分支 `if not schema.get('minItems',0) <= len(value) <= schema.get('maxItems',50): raise ValueError(f\"{path}: array length out of range\")`（:185）；agent.py:901/889 工具调用前 validate；path=arguments.symbols"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: duplicate items\")"
+cases = ["cli:ask-tool-duplicate-items"]
+reason = "cli:ask-tool-duplicate-items（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: duplicate items`；.effects tool event result.error=`arguments.symbols: duplicate items`）；触发输入：tool_call run_backtest arguments symbols=`[\"510300\",\"510300\"]`（长度合法但重复；SYMBOLS uniqueItems）；agent.py:187-189 array 分支 `if schema.get('uniqueItems') and len(set(value)) != len(value): raise ValueError(f\"{path}: duplicate items\")`（:188-189）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: expected YYYY-MM-DD\")"
+cases = ["cli:ask-tool-bad-date"]
+reason = "cli:ask-tool-bad-date（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.start: expected YYYY-MM-DD`；.effects tool event result.error=`arguments.start: expected YYYY-MM-DD`）；触发输入：tool_call run_backtest arguments start=`2026/01/01`（不合 YYYY-MM-DD 正则；DATE schema format=date）；agent.py:196-198 string 分支 `if schema.get('format')=='date': if not re.fullmatch(...): raise ValueError(f\"{path}: expected YYYY-MM-DD\")`（:197-198）；path=arguments.start"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: expected {kind}\")"
+cases = ["cli:ask-tool-bad-kind"]
+reason = "cli:ask-tool-bad-kind（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: expected array`；.effects tool event result.error=`arguments.symbols: expected array`）；触发输入：tool_call get_quotes arguments `{\"symbols\":\"510300\"}`（symbols 期望 array，传字符串）；agent.py:172-175 `kind=schema['type']`；`valid=...` 判定失败 → `raise ValueError(f\"{path}: expected {kind}\")`（:174-175）；kind=array、path=arguments.symbols"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: invalid choice\")"
+cases = ["cli:ask-tool-invalid-choice"]
+reason = "cli:ask-tool-invalid-choice（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.kind: invalid choice`；.effects tool event result.error=`arguments.kind: invalid choice`）；触发输入：tool_call get_disclosures arguments `{\"symbol\":\"510300\",\"kind\":\"bogus\",\"start\":\"2026-04-20\",\"end\":\"2026-04-10\"}`（kind 不在 schema.enum；先于 start>end 与 dispatch 校验）；agent.py:176-177 `if 'enum' in schema and value not in schema['enum']: raise ValueError(f\"{path}: invalid choice\")`（:177）；path=arguments.kind；未触发 data.get_disclosures start>end（validate 先抛）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: invalid symbol\")"
+cases = ["cli:ask-tool-invalid-symbol"]
+reason = "cli:ask-tool-invalid-symbol（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: invalid symbol`；.effects tool event result.error=`arguments.symbols: invalid symbol`）；触发输入：tool_call get_quotes arguments symbols=`[\"51030\",\"513100\"]`（`51030` 不匹配 SYMBOL.pattern 六位数字）；agent.py:192-195 string 分支 `if 'pattern' in schema and not re.fullmatch(...): raise ValueError(f\"{path}: invalid symbol\")`（:194-195）；item 校验 path=arguments.symbols"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: text length out of range\")"
+cases = ["cli:ask-tool-text-length"]
+reason = "cli:ask-tool-text-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.text: text length out of range`；.effects tool event result.error=`arguments.text: text length out of range`）；触发输入：tool_call propose_memory arguments `{\"text\":\"\"}`（空串 < text_schema minLength=1）；agent.py:190-192 string 分支 `if not schema.get('minLength',0) <= len(value) <= schema.get('maxLength',2000): raise ValueError(f\"{path}: text length out of range\")`（:191）；path=arguments.text"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"缺少模型配置: \" + \", \".join(labels[key] for key "
+cases = ["cli:ask-missing-model"]
+reason = "cli:ask-missing-model（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- 缺少模型配置: LLM_API_KEY`；.effects 空（未进入模型/工具循环））；触发输入：env 显式 `LLM_API_KEY=\"\"`、`LLM_BASE_URL=\"\"`、`LLM_MODEL=\"\"`（均空）；fixture model_responses=[] 不提供 fake client，run_research 调 `client_from_env()`（agent.py:744-746）；agent.py:86-91 `client_from_env`：`missing=[key for key in ('base_url','model','api_key') if not config.get(key)]`；`if missing: labels=...; raise ValueError(\"缺少模型配置: \" + \", \".join(labels[key] for key in missing))`（:89-91）；本 case 只缺 api_key → 文案 `缺少模型配置: LLM_API_KEY`"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"LLM_BASE_URL 端口无效\") from exc"
+cases = ["cli:ask-bad-port"]
+reason = "cli:ask-bad-port（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- LLM_BASE_URL 端口无效`；.effects 空（未进入模型/工具循环））；触发输入：env `LLM_BASE_URL=\"https://example.test:99999/v1\"`（scheme/host 合法，但 urlsplit().port 越界抛 ValueError）；agent.py:95-102：先通过 scheme/credentials 校验，随后 `try: url.port except ValueError as exc: raise ValueError(\"LLM_BASE_URL 端口无效\") from exc`（:100-102）"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/data.py#get_disclosures:raise ValueError(\"start must not exceed end\")"
+cases = ["cli:ask-get-disclosures-range"]
+reason = "cli:ask-get-disclosures-range（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: start must not exceed end`；.effects tool event result.error=`start must not exceed end`）；触发输入：tool_call get_disclosures arguments `{\"symbol\":\"510300\",\"kind\":\"company\",\"start\":\"2026-04-20\",\"end\":\"2026-04-10\"}`（start>end，通过 schema 类型/日期/枚举校验后进入 dispatch）；agent.py:901/887 dispatch → data.get_disclosures（data.py:354-359）；`if start > end: raise ValueError(\"start must not exceed end\")`（:358-359）；早于 `_call` 数据取数；**export `data.get_disclosures` 不绑**：该 case 只执行到校验即 raise（未走 `_call`/返回完整 disclosure 数据），且 record_original `fake_call` 尚无公告 API 分支；见 §16.4 边界说明。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/episode.py#_validate_decision:raise ValueError(\"hold/wait must use target_weight=null\")"
+cases = ["cli:episode-run-wait-with-zero-weight"]
+reason = "cli:episode-run-wait-with-zero-weight（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout 为 partial 结果；.effects tool event result.error=`hold/wait must use target_weight=null`）；触发输入：tool_call episode_decide 的 decision：`action=\"wait\", target_weight=0.0`（wait 必须 null）；fixture 先 observe/search/analyze；episode_runtime.py dispatch episode_decide → episode._validate_decision（episode.py:443）；`raise ValueError(\"hold/wait must use target_weight=null\")`（:483）；agent 工具循环捕获 → .effects tool event result.error"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#render_action_report"
+cases = ["cli:ask-action-report"]
+reason = "export 由 CLI 调用链行使：cli:ask-action-report（argv=[ask, 今天看什么]，exit 1=partial；无 tool_calls）；route_intent 命中 momentum_selection（agent.py:977 action_mode=True）→ agent.py:984 `report = render_action_report(answer, action_plans, [], ...)`；函数在 agent.py:534-545 完整执行并返回报告：因无程序方案，:539 生成 `本轮未形成行动方案，请查看未完成事项。`，:540 追加 failures `未取得程序计算的方案，模型自行给出的行动未发布。`；stdout 两者均出现（report 被写入）。**exit1 来自 run_research partial/failures，不是 render_action_report 抛错**；函数调用/返回路径真实行使（对比 §16.4 的 get_disclosures 仅 raise）。"
+
+# kind: export
+[[bind]]
+obligation = "export:src/qagent/agent.py#framework_section"
+cases = ["cli:ask-framework-section"]
+reason = "export 由 CLI 调用链行使：cli:ask-framework-section（argv=[ask, 测试工具参数]，exit 0）；scripted model tool_call `get_opportunity_framework {\"section\":\"需求\"}`（call_id=call-0）；agent.py:254 dispatch `get_opportunity_framework` 分支 `return framework_section(**arguments)`；agent.py:46 `def framework_section` 读取 FRAMEWORK_PATH 对应章节并返回；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。`、运行 completed。"
