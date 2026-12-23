@@ -278,6 +278,12 @@
     "episode-run-stream-truncated",
     "episode-run-stream-missing-tool-id",
     "episode-run-stream-tool-budget",
-    "episode-run-stream-context-budget"
+    "episode-run-stream-context-budget",
+    "episode-create-packet-too-large",
+    "episode-create-opportunity-too-large",
+    "paper-run-attempt-limit",
+    "paper-run-no-weekly-signal",
+    "episode-run-attempt-limit",
+    "episode-run-review-projection-over-budget"
   ]
 }

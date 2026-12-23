@@ -25,11 +25,10 @@
 //!   `allocation -- --help`), while help that argparse would actually print stays with the
 //!   existing `help` module (or the Python fallback).
 //!
-//! Deliberately not claimed (still fall back): attached/abbreviated help forms (`-hx`,
-//! `--hel`), long-option abbreviations (`--ca`, `--sym`, `--onl`) and short-option clusters,
-//! unusual numeric spellings Python accepts (`1_0`, surrounding whitespace, non-ASCII digits),
-//! option tokens whose error text needs a non-trivial Python repr, and any shape the
-//! simulator below does not model exactly.
+//! Deliberately not claimed (still fall back): short-option clusters other than the `-h...`
+//! forms above, option tokens whose error text needs a non-trivial Python repr, and any shape
+//! the simulator below does not model exactly. Numeric spellings Python accepts (`1_0`,
+//! surrounding whitespace, every Unicode `Nd` digit block) are handled by `pynum`.
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -1400,16 +1399,20 @@ mod tests {
             outcome(&["paper", "export", "id", "--limit", "５"]),
             Outcome::Completed { .. }
         ));
-        // Unicode decimal digits in mapped blocks behave like ASCII digits; a digit from an
-        // unmodelled block is `Unsupported` and stays on fallback.
+        // Every Unicode Nd block (full-width, Devanagari, mathematical bold, …) behaves like
+        // ASCII digits in both parsing and the argparse prelude.
         assert!(matches!(
             outcome(&["plan", "--cash", "\u{0967}\u{0968}"]),
             Outcome::Completed { .. }
         ));
-        assert!(matches!(pynum::float("\u{1D7CE}"), Parsed::Unsupported));
+        assert_eq!(pynum::float("\u{1D7CE}"), Parsed::Value(0.0));
         assert!(matches!(
             outcome(&["plan", "--cash", "\u{1D7CE}"]),
-            Outcome::Unmodeled
+            Outcome::Completed { .. }
+        ));
+        assert!(matches!(
+            outcome(&["plan", "--cash", "\u{1D7CF}\u{1D7D8}"]),
+            Outcome::Completed { .. }
         ));
         assert!(matches!(
             outcome(&[

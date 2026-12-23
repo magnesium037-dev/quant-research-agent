@@ -2,10 +2,11 @@
 //!
 //! `argparse` converts option values with Python's `int`/`float` before validating `type`,
 //! `choices` or the command's own domain. Python accepts surrounding whitespace, single
-//! underscores between digits, `inf`/`nan` spellings and Unicode decimal digits (e.g. full-width
-//! `１２３`). This module mirrors the accepted ASCII + common Unicode-digit subset; inputs it
-//! cannot classify (other Unicode digit blocks, huge integers) return `Unsupported` so callers
-//! can leave them on the original Python path instead of misreporting an error.
+//! underscores between digits, `inf`/`nan` spellings and any Unicode decimal digit (`Nd`) block
+//! (e.g. full-width `１２３`, mathematical bold `𝟏`). This module mirrors that grammar over all
+//! 68 Unicode `Nd` blocks; inputs it cannot classify (other numeric categories, huge integers)
+//! return `Unsupported` so callers can leave them on the original Python path instead of
+//! misreporting an error.
 
 /// Result of a Python-style numeric conversion.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -177,17 +178,24 @@ pub fn int(text: &str) -> IntResult {
     IntResult::Value(signed as i64)
 }
 
-/// Unicode decimal digit value for ASCII `0-9`, full-width `０-９` and Arabic-Indic blocks.
-/// Other Unicode digit blocks are reported as unsupported by the callers (not mapped to a
-/// wrong value); they stay on Python fallback.
+/// Zero code point of every Unicode `Nd` decimal-digit block (Unicode 15: 68 blocks, each ten
+/// contiguous code points `0..9`). Generated from Python `unicodedata` (`category == "Nd"`,
+/// `digit == 0`); `Nd` blocks are stable and contiguous.
+const ND_ZEROS: [u32; 68] = [
+    0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6,
+    0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0,
+    0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0,
+    0x11650, 0x116C0, 0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
+    0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0, 0x1E4F0,
+    0x1E950, 0x1FBF0,
+];
+
+/// Unicode decimal digit value (`0..=9`) for every Unicode `Nd` code point; `None` for other
+/// characters (including numeric characters outside `Nd`, which Python's `int`/`float` reject).
 fn decimal_digit(ch: char) -> Option<u8> {
     let code = ch as u32;
-    if (0x30..=0x39).contains(&code) {
-        return Some((code - 0x30) as u8);
-    }
-    for zero in [
-        0xFF10u32, 0x0660, 0x06F0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66,
-    ] {
+    for zero in ND_ZEROS {
         if (zero..zero + 10).contains(&code) {
             return Some((code - zero) as u8);
         }
@@ -206,6 +214,11 @@ mod tests {
         assert_eq!(float("\t5\n"), Parsed::Value(5.0));
         assert_eq!(float("１００"), Parsed::Value(100.0));
         assert_eq!(float("١٠٠"), Parsed::Value(100.0));
+        // Mathematical bold (U+1D7CE..), double-struck and every other Unicode Nd block.
+        assert_eq!(float("𝟙.𝟝"), Parsed::Value(1.5));
+        assert_eq!(float("𝟙e𝟚"), Parsed::Value(100.0));
+        assert_eq!(float("𝟙𝟚.𝟛e-𝟙"), Parsed::Value(1.23));
+        assert_eq!(float("𝟙_𝟘"), Parsed::Value(10.0));
         assert_eq!(float("+1_0"), Parsed::Value(10.0));
         assert_eq!(float(".5"), Parsed::Value(0.5));
         assert_eq!(float("5."), Parsed::Value(5.0));
@@ -231,6 +244,10 @@ mod tests {
         assert_eq!(int(" 020 "), IntResult::Value(20));
         assert_eq!(int("２０"), IntResult::Value(20));
         assert_eq!(int("١٠"), IntResult::Value(10));
+        // Mathematical bold (U+1D7CE..), double-struck (U+1D7D8..) and every other Nd block.
+        assert_eq!(int("𝟙𝟚"), IntResult::Value(12));
+        assert_eq!(int("𝟘"), IntResult::Value(0));
+        assert_eq!(int("𝟙_𝟚"), IntResult::Value(12));
         assert_eq!(int("+5"), IntResult::Value(5));
         assert_eq!(int("-0"), IntResult::Value(0));
         assert_eq!(int("1__0"), IntResult::Invalid);

@@ -1756,3 +1756,83 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 若用户批准 278 bindings + 248 waive + 6 attest：真实 684 block → **152 block**（152 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 152 = error 144 + export 7 + env 1；env waiver → **151**。
 - 后续：A10（A3 only）、B112、C30（C1 6/C2 2/C3 2/C5 1/C6 2/C8 1/C9 6/C10 10）；地板：A 全关 → 142=B112+C30；B waive → C30；推荐下界≈112，保守 112–142（C8+C9+C10 暂缓 17 → 129–142）。第 12 批重点是 C 类决策（import2 绑定 −2、overflow 1 case −6、env waive −1、C3 无调用者 waive −2、C6 chat 2、C8/C9/C10 fixture/wrapper/seam）与 A3/地板确认。
 - 风险：260 cases 的 Python 全量 replay 进行中、Rust 待跑；streamed 4 条依赖 `a77db5c` chunks 对齐（无 usage、证据在 run report）；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。
+## 第十一次全批准模拟（2026-12-23；264 cases；282 bindings；第十二批后）
+
+仅在 `%TEMP%\oblig-full-sim11\repo`（264-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`（lead 已刷新真实证据 264/744；副本 264 基线 400/406）。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第十二批 4 条 error（278→282；cli 来源包、opportunity 大 JSON、paper step attempt limit、paper `_target`）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，264 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（282 bindings，未 waive） | **396** | 6 | **402** | 0 | 0 | error 206 + export 165 + flag 16 + env 9；较 sim10 −4 |
+| ① 248 条 waive 后 | **148** | 6 | **154** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **148** | **0** | **148** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 148**（error-path **140** / export **7** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 148 block app lift`。
+- 账目：**744 = matched 66 + bound 282 + waived 248 + uncovered 148**；相对第十次（152）**−4**；env waiver → **147**；worker 剔除 → **149**；allocation 严格剔除 → **150**；import2 绑定 → **146**；第 13 批关 attempt limit → **147**；若同批关 review_projection → **146**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本（264 cases）激活 282 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim11\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim11\repo" --check --json   # 396 uncovered + 6 = 402 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim11\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim11\repo"
+& $ra obligations "%TEMP%\oblig-full-sim11\repo" --check --json   # exit 1；148 / 0 / 148；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（396 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 282 bindings 后 blocking（396）求交：全部仍 blocking → skipped 0；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053）。
+### 最终仍 blocking 的 148 条（分组）
+
+- error-path（140）：`src/qagent/episode.py` 47、`src/qagent/agent.py` 15、`src/qagent/store.py` 13、`src/qagent/data.py` 12、`src/qagent/materials.py` 12、`src/qagent/paper.py` 11、`src/qagent/episode_runtime.py` 7、`src/qagent/paper_data.py` 7、`src/qagent/strategy.py` 6、`src/qagent/planning.py` 4、`src/qagent/cli.py` 3、`src/qagent/memory.py` 2、`src/qagent/backtest.py` 1。
+- export（7）：`src/qagent/agent.py` 3、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 7 清单：`compress_memory`、`definition`、`text_schema`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+### 结论与建议
+
+- 若用户批准 282 bindings + 248 waive + 6 attest：真实 684 block → **148 block**（148 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 148 = error 140 + export 7 + env 1；env waiver → **147**。
+- 后续：A3（A2 1：attempt limit；A3 2：review_projection + run_research budget）、B115、C30；第 13 批：attempt limit（1，低成本）→ 147；可选 review_projection（1，seed 膨胀）→ 146；地板：A 全关 3 → 145=B115+C30；B waive → C30；推荐下界≈115，保守 115–145（C8+C9+C10 暂缓 17 → 132–145）。
+- 风险：264 cases 的 Python 全量 replay 进行中、Rust 待跑；opportunity 大 JSON 用约 30k `--event`（实测可录制）；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；review_projection seed 膨胀约束；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。
+## 第十二次全批准模拟（2026-12-23；266 cases；284 bindings；第十三批后）
+
+仅在 `%TEMP%\oblig-full-sim12\repo`（266-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`（lead 已刷新真实证据 266/744；副本 266 基线 396/402）。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第十三批 2 条 error（282→284；episode attempt limit、review_projection over budget）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，266 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（284 bindings，未 waive） | **394** | 6 | **400** | 0 | 0 | error 204 + export 165 + flag 16 + env 9；较 sim11 −2 |
+| ① 248 条 waive 后 | **146** | 6 | **152** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **146** | **0** | **146** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 146**（error-path **138** / export **7** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 146 block app lift`。
+- 账目：**744 = matched 66 + bound 284 + waived 248 + uncovered 146**；相对第十一次（148）**−2**；env waiver → **145**；worker 剔除 → **147**；allocation 严格剔除 → **148**；import2 绑定 → **144**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本（266 cases）激活 284 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim12\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim12\repo" --check --json   # 394 uncovered + 6 = 400 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim12\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim12\repo"
+& $ra obligations "%TEMP%\oblig-full-sim12\repo" --check --json   # exit 1；146 / 0 / 146；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（394 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 284 bindings 后 blocking（394）求交：全部仍 blocking → skipped 0；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053）。
+### 最终仍 blocking 的 146 条（分组）
+
+- error-path（138）：`src/qagent/episode.py` 46、`src/qagent/agent.py` 15、`src/qagent/store.py` 13、`src/qagent/data.py` 12、`src/qagent/materials.py` 12、`src/qagent/paper.py` 11、`src/qagent/paper_data.py` 7、`src/qagent/episode_runtime.py` 6、`src/qagent/strategy.py` 6、`src/qagent/planning.py` 4、`src/qagent/cli.py` 3、`src/qagent/memory.py` 2、`src/qagent/backtest.py` 1。
+- export（7）：`src/qagent/agent.py` 3、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 7 清单：`compress_memory`、`definition`、`text_schema`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+### 结论与建议
+
+- 若用户批准 284 bindings + 248 waive + 6 attest：真实 684 block → **146 block**（146 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 146 = error 138 + export 7 + env 1；env waiver → **145**。
+- 后续：残余 146 = A1（run_research 实验预算耗尽）+ B115 + C30；A2/A3 归零；第 14 批无低成本可达项（A1 需 13 次 backtest、effects 大 → 保留 A/转 C/waive；其余为 C30 决策/waive 与 B115 waive）；地板：A 全关 1 → 145=B115+C30；B waive → C30；推荐下界≈115，保守 115–145（C8+C9+C10 暂缓 17 → 132–145）。
+- 风险：266 cases 的 Python 全量 replay 进行中、Rust 待跑；review_projection 依赖 big-ev 110,000 字符 seed；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。

@@ -35,6 +35,11 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-23 12:20）
+
+- `feat/rust-port`：已推进至 `a694e4c` 及本轮提交（266 cases / 284 bindings / 第十二次模拟 / Unicode Nd 扩展；最新 `git log -1`）；自 `77100c4` 起 **52+** 个提交；本地与远端一致；仍无 PR、未触碰 `main`/默认分支。
+- CI：`a694e4c`（run 51235777496）、`a77db5c`、`3f5b780` 等近期 push 双平台 success；本轮提交待跑。
+
 ## 更新（2026-12-23 11:25）
 
 - `feat/rust-port`：已推进至 `a77db5c`（流式 fixture 对齐）及本轮提交（260 cases / 278 bindings / 第十次模拟；最新 `git log -1`）；自 `77100c4` 起 **48+** 个提交；本地与远端一致。仍无 PR、未触碰 `main` 与默认分支。

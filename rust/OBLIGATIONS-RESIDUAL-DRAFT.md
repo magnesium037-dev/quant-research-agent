@@ -1,4 +1,4 @@
-# Obligations 残余 152 处理草案（2026-12-23；第十次模拟基线；第 11 批后；只读分析；待用户批准，未执行）
+# Obligations 残余 146 处理草案（2026-12-23；第十二次模拟基线；第 13 批后；只读分析；待用户批准，未执行）
 
 **性质：分析/提案，未执行**。依据 `%TEMP%\oblig-full-sim9\repo`（253-case、active **271 bindings + 248 waive + 6 attest**）的 `obligations --check --json`：**159 blocking id = error-path 151 + export 7 + env 1**（families 0、waived 248、attested 6、block 159；账目 744 = 66 matched + 271 bound + 248 waived + 159 uncovered）。本文件**不修改** bindings/proposal/toml/evidence，不激活/不 waive/不 attest、不 commit；真实仓库仅修改本文件。
 
@@ -6,29 +6,33 @@
 
 | 校验 | 数字 |
 |---|---:|
-| sim10 check blocking（total） | **152** |
-| error-path / export / env | **144 / 7 / 1** |
+| sim12 check blocking（total） | **146** |
+| error-path / export / env | **138 / 7 / 1** |
 | family blockers | 0（6 attested） |
 | waived / attested | 248 / 6 |
-| A 可关（A3 only） | **10**（A2 0 + A3 10） |
-| B 建议 waive | **112** |
+| A 可关（A1 only） | **1**（run_research 实验预算耗尽；A2/A3 归零） |
+| B 建议 waive | **115** |
 | C 需决策/后续 | **30** |
-| **A+B+C** | **10+112+30 = 152** ✓ |
+| **A+B+C** | **1+115+30 = 146** ✓ |
 
 | 历史基线 | 构成 | 说明 |
 |---|---|---|
 
 | 初始 sim7 | **190** = A75（A1 14 + A2 50 + A3 11）+ B98 + C17 | error 178 + export 11 + env 1（220-case/240 binds） |
 
-| 第 9 批后 sim8 | **174** = A59（A2 48 + A3 11）+ B98 + C17 | 第 9 批关闭 16（A1 14 + A2 2）；238-case/256 binds |
+| 第 9 批后 sim8 | **174** = A59（A2 48 + A3 11）+ B98 + C17 | 第 9 批关闭 16；238-case/256 binds |
 
-| 第 10 批后 sim9 | **159** = A34（A2 23 + A3 11）+ B101 + C24 | 第 10 批关闭 15（4 export C4 归零 + 11 A2 error）；F/G 重分类（Decision finite→B1；streamed→C7；Invalid params→C8；paper_data→C9；paper decimal 余 2→B8） |
+| 第 10 批后 sim9 | **159** = A34（A2 23 + A3 11）+ B101 + C24 | 第 10 批关闭 15；F/G 重分类 |
 
-| 复核后（第 11 批前） | **159** = A13（A2 3 + A3 10）+ B112 + C34 | 复核移动：`_validate_decision` 余 7→B1；clock×2→B5；read_material invalid→B10；data.fetch→B7；materials 10→C10 |
+| 复核后（第 11 批前） | **159** = A13（A2 3 + A3 10）+ B112 + C34 | 复核移动（_validate_decision/clock/read_material/data.fetch/materials） |
 
-| **第 11 批后 sim10（本稿）** | **152** = A10（A3 10；A2 0）+ B112 + C30 | 第 11 批关闭 7（A2 3：memory summary + dispatch 先调查/交易指标；C7 4：streamed `a77db5c`）；0 export/0 强化；260-case/278 binds |
+| 第 11 批后 sim10 | **152** = A10（A3 10；A2 0）+ B112 + C30 | 第 11 批关闭 7（A2 3 + C7 4） |
 
-**边界变体**：主口径 **152**；env waiver → **151**；worker 边界剔除 → **153**；allocation 严格剔除 → **154**；import2 绑定 → **150**；C7 已关闭（streamed 4 不再计入）。
+| 第 12 批后 sim11 | **148** = A3（A2 1 + A3 2）+ B115 + C30 | 第 12 批关闭 4 A3；A3 复核（attempt→A2、_review/stale×2→B、review_projection/预算→A3） |
+
+| **第 13 批后 sim12（本稿）** | **146** = A1（run_research 实验预算耗尽）+ B115 + C30 | 第 13 批关闭 2（A2 attempt limit + A3 review_projection over budget；均 error）；0 export/0 强化；**A2/A3 归零**；266-case/284 binds |
+
+**边界变体**：主口径 **146**；env waiver → **145**；worker 边界剔除 → **147**；allocation 严格剔除 → **148**；import2 绑定 → **144**；第 14 批已无低成本可达项（A1 实验预算需 13 次 backtest、effects 大；建议保留 A 或转 C/waive；C30 需决策/waive）。
 
 ## 0.1 本轮只读复核结论（逐条）
 
@@ -39,24 +43,19 @@
 5. **`episode._opportunity: Opportunity must be bounded finite JSON` 保留 A3**：仅 `--event`+`--hypothesis` 拼成 opportunity >30000 字节触发；Windows argv 上限 32767，`--event` 约 30k 字符的 case 可能超限/不可靠 → 留 A3（观感成本高；可转 C/waive，已在 §1.2 注明）。
 6. **第 11 批关闭（159→152，−7）**：A2 3 条（`memory._snapshot` 摘要格式；`dispatch_episode` 先实际调查、交易须引用行情指标；对应 `memory-export-bad-summary`、`episode-run-decide-without-research`、`episode-run-trade-without-metrics`）与 C7 4 条（`streamed_message`：输出未完整结束/缺 tool ID/工具预算/上下文预算；`a77db5c` chunks 对齐后录 `episode-run-stream-*`；证据在 effects run report `## 运行缺口`，无 tool error、无 usage）全部关闭；**A2 归零、C7 归零**；残余 152 = A10（A3 only）+ B112 + C30。
 
-## 1. A 类：可关（10 条；A3 only；A2 归零）
+7. **A3 余 6 条复核（第 12 批后，已并入 148 分类）**：① `episode.decide_episode: Episode attempt limit reached` **可达 → A2（第 13 批低成本）**：`_load` 仅拒 `len(attempts)>2500`（episode.py:108），seed `attempts`=2500 个 `{}` 可通过；`decide_episode` :577 `if len(state["attempts"]) >= 2500: raise`（:578）；dispatch 经 observe→search→analyze→合法 decide 后由 episode.decide_episode 抛出（tool error、run partial）→ 新 case `episode-run-attempt-limit`（seed 复制现有 episode seed + attempts 2500 `{}`，重算 snapshot_id；低风险）。② `episode._review: Result and counterfactual review requires a completed episode` **不可达 → B4**：`_review` 仅由 `review_episode`（episode_outcome，dispatch 仅 review phase 可调）与 `episode_trajectory` 的 `if completed` 调用（episode.py:723）；review phase 由 make_context 的 `initial.status==completed` 判定；active episode 不会进 `_review`。③ `decide_episode: Stale episode observation…` **不可达 → B4**：dispatch 传 `expected_as_of=context["as_of"]`（来自本次 observe 的初始观察）；单 CLI run 内 decide 前 state 不变（decide 后 steps 非空，research 先报“本轮决策已执行…”）；仅并发外部写者可触发，单进程/`_locked` 下无路径。④ `paper.step_session: Paper session changed after observation…` **不可达 → B8**：`expected_as_of` 来自本轮 paper observe 的 `as_of`；`step_session` 在 `_locked` 内重载 state 后比较（paper.py:447-452）；单 run 无并发写者，恒等。⑤ `episode_runtime.review_projection: 完整复盘超出单轮上下文预算…` **留 A3（第 13 批可选）**：`review_projection` 在 `json.dumps(projected)` >110,000 时抛（episode_runtime.py:232-233）；seed 可复制 completed review seed 并膨胀 steps（`_load` 限制 len(steps)==cursor==len(execution_dates)、文件 ≤50MB、snapshot_id 重算；execution_dates 长度在 `_load` 未额外上限，可 seed 约 12–20 步×每步 ~10KB 决策/证据达到阈值；成本中高，但可行）→ 第 13 批可选 case `episode-run-review-projection-over-budget`；若不做则留 A3 或转 C/waive。⑥ `run_research: 实验预算耗尽` **留 A3（延后/高成本）**：`experiments_used > MAX_EXPERIMENTS`（agent.py:883-884；MAX_EXPERIMENTS=12）需 >12 次 run_backtest 工具调用；scripted 13 次可行但 effects/fixture 体积与耗时较大；本轮不做，保留 A3。另 `本轮只可复盘` 仍未绑、在 B5。→ 新计数 **148 = A3（A2 1 + A3 2）+ B115 + C30**。
 
-### 1.1 A3 — 延后 / 高成本 / 待确认（10 条；确认不可达可转 B，成本高可转 C）
+8. **第 13 批关闭（148→146，−2；A2/A3 归零）**：① `episode.decide_episode: Episode attempt limit reached` ← `episode-run-attempt-limit`（seed `attempts`=2500 `{}`；`_load` 仅拒 >2500 放行；observe→search→analyze→合法 decide 后 :577-578 抛；effects episode_decide result.error、exit1 partial、stdout `本轮未执行新决策…`）；② `episode_runtime.review_projection: 完整复盘超出单轮上下文预算…` ← `episode-run-review-projection-over-budget`（completed seed cursor=1=steps=execution_dates；steps[0].evidence `big-ev` content=110000 字符、decision.evidence_ids=["big-ev"]；base projection 6,744→116,987 >110,000；effects episode_outcome result.error、exit1 partial、stdout `结果与反事实复盘尚未完整保存。`）。残余 **146 = A1（run_research 实验预算耗尽；原 A3 延后/高成本）+ B115 + C30**；**A2/A3 归零**。第 14 批无低成本可达项：A1 实验预算需 >12 次 run_backtest（MAX_EXPERIMENTS=12；agent.py:883-884；effects/fixture 大、耗时），建议保留 A/转 C/waive；C30 为决策/waive（C1 6、C2 2、C3 2、C5 1、C6 2、C8 1、C9 6、C10 10）。
 
-- `error:src/qagent/agent.py#run_research:raise ValueError("实验预算耗尽")` — 延后—需超 MAX_EXPERIMENTS 的 scripted 多次 run_backtest（高成本）
-- `error:src/qagent/cli.py#main:raise ValueError("来源包超过大小上限")` — 延后—`episode create --source-packet` >2MB 文件（大 fixture）；或后续 episode create
-- `error:src/qagent/episode.py#_opportunity:raise ValueError("Opportunity must be bounded finite JSON") ` — **保留 A3**—`Opportunity must be bounded finite JSON`：只有 `--event`+`--hypothesis` 拼成 opportunity >30000 字节才触发；Windows argv 上限 32767，`--event` 约 30k 字符的 case 可能超限/不可靠；暂留 A3（可转 C/waive，注明 argv 限制）
-- `error:src/qagent/episode.py#_review:raise ValueError("Result and counterfactual review requires ` — 延后/待确认—需构造 completed 但无 review 的 seed；可转 waive
-- `error:src/qagent/episode.py#decide_episode:raise ValueError("Episode attempt limit reached")` — 延后—需 seed/多轮失败（attempt limit）或 stale observation 时钟 fixture
-- `error:src/qagent/episode.py#decide_episode:raise ValueError("Stale episode observation; no action execu` — 延后—需 seed/多轮失败（attempt limit）或 stale observation 时钟 fixture
-- `error:src/qagent/episode_runtime.py#review_projection:raise ValueError("完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘")` — 延后—需超大复盘/seed（高成本）
-- `error:src/qagent/paper.py#_target:raise ValueError("Paper session has no observable weekly sig` — 延后—需 paper seed（attempts/observation 变化/无 weekly signal）；或后续 paper run 扩展
-- `error:src/qagent/paper.py#step_session:raise ValueError("Paper session audit attempt limit reached"` — 延后—需 paper seed（attempts/observation 变化/无 weekly signal）；或后续 paper run 扩展
-- `error:src/qagent/paper.py#step_session:raise ValueError("Paper session changed after observation; s` — 延后—需 paper seed（attempts/observation 变化/无 weekly signal）；或后续 paper run 扩展
+## 1. A 类：可关（1 条；仅 A1：run_research 实验预算耗尽；A2/A3 归零）
 
-> A 类共 10（A3 only；A2 归零：第 11 批已关闭 3 条 = memory summary + dispatch 先调查 + dispatch 交易指标；C7 流式 4 条也已关闭）。**第 12 批/决策**：A3 10 条中 opportunity 大 JSON 受 Windows argv 限制、decide/paper seed/`_review`/review_projection/run_research budget 高成本或需 seed、cli 来源包需大 fixture；没有新的低成本可达项。若全部关闭 → 152−10 = **142 = B112 + C30**。
+### 1.1 A1 — 延后/高成本（1 条；建议保留 A 或转 C/waive）
 
-## 2. B 类：建议 waive 的精确 id（112 条；第二批 waive 草案，待用户批准，未执行）
+- `error:src/qagent/agent.py#run_research:raise ValueError("实验预算耗尽")` — **保留 A1（延后/高成本；第 14 批无低成本）**：需 >12 次 run_backtest（MAX_EXPERIMENTS=12；agent.py:883-884）；scripted 13 次可行但 effects/fixture 体积与耗时大；建议保留 A 或转 C/waive
+
+> A 类仅 1 条（A1：run_research `实验预算耗尽`；A2/A3 已归零）。**第 14 批无低成本可达项**：该条需 >12 次 run_backtest（MAX_EXPERIMENTS=12；agent.py:883-884），scripted 13 次可行但 effects/fixture 体积与耗时大；建议保留 A 或转 C/waive。若 A 全关（1）→ **145 = B115 + C30**；B 全 waive → **C30**；C 按推荐处理/waive → 下界≈**115**，保守 **115–145**（C8+C9+C10 暂缓 17 → 132–145）。
+
+## 2. B 类：建议 waive 的精确 id（115 条；第二批 waive 草案，待用户批准，未执行）
 
 > 每条均为 sim9 `--check` blocking id；按组给 reason 与可复制命令（PowerShell 单引号；`<repo>` 替换绝对路径）。**本组未执行**；用户可按组批准/剔除。
 
@@ -131,21 +130,23 @@ Reason 草案：episode 审计/存储防御/无调用者：`attach_episode_audit
 rust-anything obligations waive 'error:src/qagent/episode.py#_audit_value:raise ValueError' 'error:src/qagent/episode.py#_load:raise ValueError' 'error:src/qagent/episode.py#_load:raise ValueError~2' 'error:src/qagent/episode.py#_persist:raise ValueError("Episode storage limit reached; state was n' 'error:src/qagent/episode.py#attach_episode_audit:raise ValueError("Episode tool audit is immutable")' 'error:src/qagent/episode.py#attach_episode_audit:raise ValueError("Unknown episode step")' 'error:src/qagent/episode.py#attach_episode_audit:raise ValueError("tool_log must be a bounded list")' 'error:src/qagent/episode.py#set_episode_opportunity:raise ValueError("Episode opportunity is immutable")' 'error:src/qagent/episode.py#set_episode_opportunity:raise ValueError("Opportunity must be set before the first d' --reason 'episode 审计/存储防御/无调用者：`attach_episode_audit` 3、`_audit_value`、`_load`×2、`_persist`、`set_episode_opportunity`×2（CLI 无调用者；仅导出/单元测试）。' --repo '<repo>'
 ```
 
-### B4（6 条）
+### B4（8 条）
 
 ```text
+error:src/qagent/episode.py#_review:raise ValueError("Result and counterfactual review requires 
 error:src/qagent/episode.py#analyze_episode:raise ValueError("lookback must be 1..120")
 error:src/qagent/episode.py#decide_episode:raise ValueError("Episode is completed")
+error:src/qagent/episode.py#decide_episode:raise ValueError("Stale episode observation; no action execu
 error:src/qagent/episode.py#decide_episode:raise ValueError("tool_log must be a list")
 error:src/qagent/episode.py#save_episode_review:raise ValueError("Public episode review must be an object")
 error:src/qagent/episode.py#save_episode_review:raise ValueError("Public review requires a completed episode
 error:src/qagent/episode.py#search_episode_evidence:raise ValueError("Require bounded query and limit 1..10")
 ```
 
-Reason 草案：episode 其余被 schema/运行器遮蔽：`analyze_episode` lookback 被 schema 60..120 收窄；`decide_episode` Episode is completed（review phase 白名单排除 decide）、tool_log must be list；`save_episode_review` object（schema review object 先拦）、requires completed（review phase/outcome 门控后 cursor 必完成）；`search_episode_evidence` 边界被 schema query≤200/limit1..8 收窄。
+Reason 草案：episode 其余被 schema/运行器遮蔽：`analyze_episode` lookback 被 schema 60..120 收窄；`decide_episode` Episode is completed（review phase 白名单排除 decide）、tool_log must be list；`save_episode_review` object（schema review object 先拦）、requires completed（review phase/outcome 门控后 cursor 必完成）；`search_episode_evidence` 边界被 schema query≤200/limit1..8 收窄。 **第 12 批 A3 复核新增**：`episode._review: Result and counterfactual review requires a completed episode`（`_review` 仅由 review_episode/episode_outcome（dispatch 仅 review phase）与 episode_trajectory 的 `if completed` 调用；active 不进入）与 `decide_episode: Stale episode observation…`（dispatch expected_as_of=本次 observe 的 as_of；单 run 内 decide 前 state 不变、decide 后 steps 非空；仅并发外部写者可触发）→ 防御性/阶段守卫，B4。
 
 ```powershell
-rust-anything obligations waive 'error:src/qagent/episode.py#analyze_episode:raise ValueError("lookback must be 1..120")' 'error:src/qagent/episode.py#decide_episode:raise ValueError("Episode is completed")' 'error:src/qagent/episode.py#decide_episode:raise ValueError("tool_log must be a list")' 'error:src/qagent/episode.py#save_episode_review:raise ValueError("Public episode review must be an object")' 'error:src/qagent/episode.py#save_episode_review:raise ValueError("Public review requires a completed episode' 'error:src/qagent/episode.py#search_episode_evidence:raise ValueError("Require bounded query and limit 1..10")' --reason 'episode 其余被 schema/运行器遮蔽：`analyze_episode` lookback 被 schema 60..120 收窄；`decide_episode` Episode is completed（review phase 白名单排除 decide）、tool_log must be list；`save_episode_review` object（schema review object 先拦）、requires completed（review phase/outcome 门控后 cursor 必完成）；`search_episode_evidence` 边界被 schema query≤200/limit1..8 收窄。' --repo '<repo>'
+rust-anything obligations waive 'error:src/qagent/episode.py#_review:raise ValueError("Result and counterfactual review requires ' 'error:src/qagent/episode.py#analyze_episode:raise ValueError("lookback must be 1..120")' 'error:src/qagent/episode.py#decide_episode:raise ValueError("Episode is completed")' 'error:src/qagent/episode.py#decide_episode:raise ValueError("Stale episode observation; no action execu' 'error:src/qagent/episode.py#decide_episode:raise ValueError("tool_log must be a list")' 'error:src/qagent/episode.py#save_episode_review:raise ValueError("Public episode review must be an object")' 'error:src/qagent/episode.py#save_episode_review:raise ValueError("Public review requires a completed episode' 'error:src/qagent/episode.py#search_episode_evidence:raise ValueError("Require bounded query and limit 1..10")' --reason 'episode 其余被 schema/运行器遮蔽：`analyze_episode` lookback 被 schema 60..120 收窄；`decide_episode` Episode is completed（review phase 白名单排除 decide）、tool_log must be list；`save_episode_review` object（schema review object 先拦）、requires completed（review phase/outcome 门控后 cursor 必完成）；`search_episode_evidence` 边界被 schema query≤200/limit1..8 收窄。 **第 12 批 A3 复核新增**：`episode._review: Result and counterfactual review requires a completed episode`（`_review` 仅由 review_episode/episode_outcome（dispatch 仅 review phase）与 episode_trajectory 的 `if completed` 调用；active 不进入）与 `decide_episode: Stale episode observation…`（dispatch expected_as_of=本次 observe 的 as_of；单 run 内 decide 前 state 不变、decide 后 steps 非空；仅并发外部写者可触发）→ 防御性/阶段守卫，B4。' --repo '<repo>'
 ```
 
 ### B5（6 条）
@@ -212,7 +213,7 @@ Reason 草案：data 被 schema/调用方前置或内部守卫：`_call Unknown 
 rust-anything obligations waive 'error:src/qagent/data.py#_call:raise ValueError("Unknown data API")' 'error:src/qagent/data.py#_fetch_tencent_daily:raise ValueError("Tencent adjusted daily history unavailable' 'error:src/qagent/data.py#_fetch_tencent_daily:raise ValueError(f"Tencent daily history failed ({type(exc).' 'error:src/qagent/data.py#_limit:raise ValueError("limit must be 1..50")' 'error:src/qagent/data.py#_symbol:raise ValueError("symbol must be a six digit code")' 'error:src/qagent/data.py#fetch:raise ValueError(f"{symbol}: expected hfq research prices")' 'error:src/qagent/data.py#get_disclosures:raise ValueError("kind must be company or fund")' 'error:src/qagent/data.py#get_etf_allocation:raise ValueError("now must be a timezone-aware datetime")' 'error:src/qagent/data.py#get_history:raise ValueError("Require start <= end and hfq research pric' 'error:src/qagent/data.py#get_news:raise ValueError("Invalid news query")' 'error:src/qagent/data.py#get_quotes:raise ValueError("Specify 1..20 unique ETF symbols")' 'error:src/qagent/data.py#screen_etfs:raise ValueError("limit must be 1..5")' 'error:src/qagent/paper_data.py#get_tencent_history:raise ValueError("Require start <= end and hfq research pric' --reason 'data 被 schema/调用方前置或内部守卫：`_call Unknown data API`（APIS allow-list）；`_fetch_tencent_daily`×2（无调用者）；`get_history Require start <= end and hfq research prices`（调用方先校验）；`get_etf_allocation now must be timezone-aware`（**复核确认 B7**：`get_etf_allocation(now=None)` 由 `_now()` 恒注入 aware UTC，CLI 无 now 入参）；`get_quotes Specify 1..20 unique ETF symbols`（SYMBOLS schema 先拦）；`get_disclosures kind`（schema enum）；`get_news Invalid news query`（schema 先拦）；`screen_etfs limit`（schema 1..5 先拦）；`_limit`/`_symbol`（schema 先拦）；**`data.fetch: expected hfq research prices` → B7（本轮复核 A3→B）**：`fetch` 是 `get_etf_allocation` 内嵌函数（data.py:276-280），仅由线程池调用；`get_history` 恒设 `attrs.adjust=adjust=''hfq''`（data.py:410-411），`frame.attrs.get(''adjust'',''hfq'') != ''hfq''` 恒 false；无 CLI/tool 直接调用者。' --repo '<repo>'
 ```
 
-### B8（9 条）
+### B8（10 条）
 
 ```text
 error:src/qagent/paper.py#_decimal:raise ValueError("Expected a finite number")
@@ -224,12 +225,13 @@ error:src/qagent/paper.py#create_session:raise ValueError("Dates must use YYYY-M
 error:src/qagent/paper.py#create_session:raise ValueError("Injected histories must cover the fixed te
 error:src/qagent/paper.py#create_session:raise ValueError("history_source must be akshare or tencent"
 error:src/qagent/paper.py#create_session:raise ValueError~2
+error:src/qagent/paper.py#step_session:raise ValueError("Paper session changed after observation; s
 ```
 
-Reason 草案：paper/paper_data 被 argparse/调用方/内部守卫：create_session 第一条 `Dates must use YYYY-MM-DD`（:177 非字符串；:182 已绑）、bare/~2（控制流）、Injected histories（非 CLI 参数）、history_source（argparse choices）；`_load`×2（状态损坏防御）；`_decimal` 余两条（`:60` bool：CLI float 不产生 bool；`:64` from None：`Decimal(str(float))` 对有限/±inf/nan 均可转换，不抛 ValueError/InvalidOperation → 仅内部非 float 类型可达）；paper_data `Require start <= end and hfq research prices`（create_session 已校验日期顺序、provider 以 expected 有序日期调用，仅直接调用可达）。
+Reason 草案：paper/paper_data 被 argparse/调用方/内部守卫：create_session 第一条 `Dates must use YYYY-MM-DD`（:177 非字符串；:182 已绑）、bare/~2（控制流）、Injected histories（非 CLI 参数）、history_source（argparse choices）；`_load`×2（状态损坏防御）；`_decimal` 余两条（`:60` bool：CLI float 不产生 bool；`:64` from None：`Decimal(str(float))` 对有限/±inf/nan 均可转换，不抛 ValueError/InvalidOperation → 仅内部非 float 类型可达）；paper_data `Require start <= end and hfq research prices`（create_session 已校验日期顺序、provider 以 expected 有序日期调用，仅直接调用可达）。 **第 12 批 A3 复核新增**：`paper.step_session: Paper session changed after observation…`（expected_as_of 来自本轮 paper observe；_locked 内重载后比较 paper.py:447-452；单 run 无并发写者恒等）→ 防御性并发守卫，B8。
 
 ```powershell
-rust-anything obligations waive 'error:src/qagent/paper.py#_decimal:raise ValueError("Expected a finite number")' 'error:src/qagent/paper.py#_decimal:raise ValueError("Expected a finite number") from None' 'error:src/qagent/paper.py#_load:raise ValueError' 'error:src/qagent/paper.py#_load:raise ValueError~2' 'error:src/qagent/paper.py#create_session:raise ValueError' 'error:src/qagent/paper.py#create_session:raise ValueError("Dates must use YYYY-MM-DD")' 'error:src/qagent/paper.py#create_session:raise ValueError("Injected histories must cover the fixed te' 'error:src/qagent/paper.py#create_session:raise ValueError("history_source must be akshare or tencent"' 'error:src/qagent/paper.py#create_session:raise ValueError~2' --reason 'paper/paper_data 被 argparse/调用方/内部守卫：create_session 第一条 `Dates must use YYYY-MM-DD`（:177 非字符串；:182 已绑）、bare/~2（控制流）、Injected histories（非 CLI 参数）、history_source（argparse choices）；`_load`×2（状态损坏防御）；`_decimal` 余两条（`:60` bool：CLI float 不产生 bool；`:64` from None：`Decimal(str(float))` 对有限/±inf/nan 均可转换，不抛 ValueError/InvalidOperation → 仅内部非 float 类型可达）；paper_data `Require start <= end and hfq research prices`（create_session 已校验日期顺序、provider 以 expected 有序日期调用，仅直接调用可达）。' --repo '<repo>'
+rust-anything obligations waive 'error:src/qagent/paper.py#_decimal:raise ValueError("Expected a finite number")' 'error:src/qagent/paper.py#_decimal:raise ValueError("Expected a finite number") from None' 'error:src/qagent/paper.py#_load:raise ValueError' 'error:src/qagent/paper.py#_load:raise ValueError~2' 'error:src/qagent/paper.py#create_session:raise ValueError' 'error:src/qagent/paper.py#create_session:raise ValueError("Dates must use YYYY-MM-DD")' 'error:src/qagent/paper.py#create_session:raise ValueError("Injected histories must cover the fixed te' 'error:src/qagent/paper.py#create_session:raise ValueError("history_source must be akshare or tencent"' 'error:src/qagent/paper.py#create_session:raise ValueError~2' 'error:src/qagent/paper.py#step_session:raise ValueError("Paper session changed after observation; s' --reason 'paper/paper_data 被 argparse/调用方/内部守卫：create_session 第一条 `Dates must use YYYY-MM-DD`（:177 非字符串；:182 已绑）、bare/~2（控制流）、Injected histories（非 CLI 参数）、history_source（argparse choices）；`_load`×2（状态损坏防御）；`_decimal` 余两条（`:60` bool：CLI float 不产生 bool；`:64` from None：`Decimal(str(float))` 对有限/±inf/nan 均可转换，不抛 ValueError/InvalidOperation → 仅内部非 float 类型可达）；paper_data `Require start <= end and hfq research prices`（create_session 已校验日期顺序、provider 以 expected 有序日期调用，仅直接调用可达）。 **第 12 批 A3 复核新增**：`paper.step_session: Paper session changed after observation…`（expected_as_of 来自本轮 paper observe；_locked 内重载后比较 paper.py:447-452；单 run 无并发写者恒等）→ 防御性并发守卫，B8。' --repo '<repo>'
 ```
 
 ### B9（13 条）
@@ -421,7 +423,7 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 | 类别 | 组 | 条数 |
 |---|---|---:|
 
-| A | A3 | 10 |
+| A | A1 | 1 |
 
 | B | B1 | 18 |
 
@@ -429,7 +431,7 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 
 | B | B3 | 9 |
 
-| B | B4 | 6 |
+| B | B4 | 8 |
 
 | B | B5 | 6 |
 
@@ -437,7 +439,7 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 
 | B | B7 | 13 |
 
-| B | B8 | 9 |
+| B | B8 | 10 |
 
 | B | B9 | 13 |
 
@@ -459,25 +461,26 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 
 | C | C10 | 10 |
 
-| **合计** | — | **152** |
+| **合计** | — | **146** |
 
 
-- **A 全关（10 = A3 only）**：剩余 **142 = B112 + C30**；A2 已归零（第 11 批关闭 3）；C7 已关闭（4）。
-- **B 全 waive（112）**：剩余 C30（C1 6、C2 2、C3 2、C5 1、C6 2、C8 1、C9 6、C10 10）。
-- **估算地板**：A 全关 + B 全 waive 后，C30 按推荐：C3/C5 waive（−3）、C2 accept import（−2）、C1 补 overflow case（−6）、C6 stdin case 或 waive（−2）、C8 改 Rust fixture 或 waive（−1）、C9 宽口径/改 wrapper 或 waive（−6）、C10 fetch seam/大 fixture 或 waive（−10）→ 若全部处理/waive 则地板约 **112**（仅 B112）；保守（C 全按 waive/决策）约 **112–142**；若 C8+C9+C10 暂缓（17 条）→ 约 **129–142**；C7 已关闭（不再有 streamed 挂账）。
-- **与早先 85–95 的差异**：B=112（较初稿 91 +21：第 9 批 A1→B +9、B→A2 −1、`工具参数过长` B→A1 −1；第 10 批 Decision finite +1、paper `_decimal` 余 2 条 +2；复核 `_validate_decision` 7 + clock 2 + read_material 1 + data.fetch 1 → 112）；C=30（C1 6+C2 2+C3 2+C5 1+C6 2+C8 1+C9 6+C10 10；C4/C7 已关闭）。故地板从 85–95 上移到约 **112–142**（推荐下界≈112；C8+C9+C10 暂缓则 129–142）。
-- **必须 waive/attest 才能清零的部分**：B112（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema 前置）；C 的 C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C8 invalid1、C9 paper_data6、C10 materials10（按用户 waive/改 fixture/协议/宽口径/后续 case 决策）。
+- **A 全关（1 = run_research 实验预算耗尽）**：剩余 **145 = B115 + C30**；第 14 批无低成本可达项（该条需 13 次 backtest、effects 大；建议保留 A 或转 C/waive）。
+- **B 全 waive（115）**：剩余 C30（C1 6、C2 2、C3 2、C5 1、C6 2、C8 1、C9 6、C10 10）。
+- **估算地板**：A 全关 + B 全 waive 后，C30 按推荐：C3/C5 waive（−3）、C2 accept import（−2）、C1 补 overflow case（−6）、C6 stdin case 或 waive（−2）、C8 改 Rust fixture 或 waive（−1）、C9 宽口径/改 wrapper 或 waive（−6）、C10 fetch seam/大 fixture 或 waive（−10）→ 全部处理/waive 则地板约 **115**（仅 B115）；保守（C 全按 waive/决策）约 **115–145**；C8+C9+C10 暂缓（17）→ **132–145**。
+- **与早先 85–95 的差异**：B=115（较初稿 91 +24：第 9 批 A1→B +9、B→A2 −1、工具参数过长 B→A1 −1；第 10 批 Decision +1、decimal2 +2；复核 _validate_decision 7 + clock2 + read_material 1 + data.fetch 1 → 112；第 12 批 _review 1 + decide stale 1 + paper step stale 1 → 115）；C=30（C1 6+C2 2+C3 2+C5 1+C6 2+C8 1+C9 6+C10 10；C4/C7 已关闭）。故地板约 **115–145**（推荐下界≈115；C8+C9+C10 暂缓 132–145）。
+- **必须 waive/attest 才能清零的部分**：B115（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema/并发守卫）；C 的 C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C6 chat2、C8 invalid1、C9 paper_data6、C10 materials10；A1 实验预算 1 条建议转 C/waive 或保留延后。
 
 ## 5. 待用户批准的命令草案（汇总）
 
-- B1–B10 各组命令见 §2（共 112 ids；每组独立；**未执行**）。
-- C 组 waive 备用命令见 §3（C1/C2/C3/C5/C8/C9/C10；**未执行**，仅在用户决定 waive 时使用）；C6 需 stdin seam 或 waive；C7 已关闭、C4 已关闭。
+- B1–B10 各组命令见 §2（共 115 ids；每组独立；**未执行**）。
+- C 组 waive 备用命令见 §3（C1/C2/C3/C5/C8/C9/C10；**未执行**，仅在用户决定 waive 时使用）；C6 需 stdin seam 或 waive；C7/C4 已关闭。
 - 执行任一 waive 前：重跑 `obligations --evidence --write` + `--check` 复核 id 仍是 blocking；`attest` 始终在 ledger 稳定后最后执行。
 
 ## 6. 风险
 
-- 本文件基于 sim10 基线 152 + 第 11 批关闭与复核重分类；A/B/C 为估算/分组判断，个别边界项（A3、B 的 bare raise/遮蔽项、C8/C9/C10）可随用户口径/新 fixture/协议调整。
+- 本文件基于 sim12 基线 146 + 第 13 批关闭与复核；A/B/C 为估算/分组判断，个别边界项（A1、B 的 bare raise/遮蔽项、C8/C9/C10）可随用户口径/新 fixture/协议调整。
 - B 组 waive 理由依赖当前源码行/白名单/schema；代码变更后需复核。C8 需 Rust fixture calendar 类型支持；C9 需改 wrapper 或宽口径；C10 需 materials fetch seam/大 fixture；C1 需 overflow fixture；C6 需 stdin seam。
-- `QAGENT_KNOWLEDGE_DIR` env 为录制 seam（scripts/record_original.py），建议 waive；`env` 条为 C5（→151）。
-- 第 11 批的 7 条已关闭（memory summary、dispatch 先调查/交易指标、streamed 4）；A2 归零、C7 关闭；残余 152 = A10（A3）+B112+C30；推荐处理下界≈112（C 全处理/waive），保守 112–142。
-- 253→260 case 的 Python/Rust 全量 replay 收尾、新 case 重录/改名、ledger 行号变化均可能影响 id；执行前以最新 `--check` 为准。
+- `QAGENT_KNOWLEDGE_DIR` env 为录制 seam（scripts/record_original.py），建议 waive；`env` 条为 C5（→145）。
+- 第 13 批 2 条已关闭（attempt limit + review_projection over budget）；A2/A3 归零；残余 146 = A1（run_research 实验预算）+ B115 + C30；地板约 115–145（推荐下界≈115）。
+- 第 14 批无低成本可达项：A1 实验预算需 >12 次 backtest（MAX_EXPERIMENTS=12；effects 大）建议保留 A/转 C/waive；其余为 C30 决策/waive 与 B115 waive。
+- 264→266 case 的 Python/Rust 全量 replay 收尾、新 case 重录/改名、ledger 行号变化均可能影响 id；执行前以最新 `--check` 为准。

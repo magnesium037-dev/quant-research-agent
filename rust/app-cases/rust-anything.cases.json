@@ -1043,6 +1043,30 @@
     "episode-run-stream-context-budget": {
       "digest": "0e35c94f97e758dbd6ecb552657555917ac7c6f87726a7cb7079273c8c5483d4",
       "wild": []
+    },
+    "episode-create-packet-too-large": {
+      "digest": "5d878531e692df43d9547328b6be4a3413d5e0cadd4b90dab372f364b8bf2b01",
+      "wild": []
+    },
+    "episode-create-opportunity-too-large": {
+      "digest": "2ec84a41b5d1111be17e9f73d8aaeddd7fb32a69ef92a6b2fb39e8691654a7f3",
+      "wild": []
+    },
+    "paper-run-attempt-limit": {
+      "digest": "48927e41270c21f606b928d256ef5e90eaf8d6f80072603a923564bd586f15f9",
+      "wild": []
+    },
+    "paper-run-no-weekly-signal": {
+      "digest": "c506b7e1490d6cab3614eb598c2e4b935ea8f480f0d948130627b12880ebf591",
+      "wild": []
+    },
+    "episode-run-attempt-limit": {
+      "digest": "ad334fc75622e1663de358d71cfcb01467a0b3c99486a18a3a2369ed223982a4",
+      "wild": []
+    },
+    "episode-run-review-projection-over-budget": {
+      "digest": "4b6194c1a162dae26927904da7922e104b347038c14860e2030bbf91952cc78f",
+      "wild": []
     }
   }
 }

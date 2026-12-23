@@ -1,0 +1,11 @@
+db
+DB ../qhome/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+["run-episode-create-opportunity-too-large", "trade research episode creation", "episode_create", "failed", "2026-04-27T01:00:00.200000+00:00", "2026-04-27T01:00:01.200000+00:00", "{\"end\":\"2026-04-17\",\"error\":\"ValueError\",\"source\":\"akshare\",\"start\":\"2026-04-13\",\"symbols\":[\"510300\"]}"]
+TABLE snapshots
