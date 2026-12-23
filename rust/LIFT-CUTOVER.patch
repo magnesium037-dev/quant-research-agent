@@ -1,0 +1,811 @@
+diff --git a/rust/app/src/main.rs b/rust/app/src/main.rs
+index b42a889..d3125ac 100644
+--- a/rust/app/src/main.rs
++++ b/rust/app/src/main.rs
+@@ -1,18 +1,15 @@
+ mod cli;
+-mod original;
+ mod units;
+ 
+ use std::ffi::OsString;
+ use std::process::ExitCode;
+ 
+ fn main() -> ExitCode {
+-    original::report_fallbacks();
+     let argv: Vec<OsString> = std::env::args_os().collect();
+-    let mode_is_old = std::env::var_os("RUST_ANYTHING_MODE").is_some_and(|mode| mode == "old");
+     // argparse-owned usage errors and error-before-help shapes (including `--` shapes) are
+     // answered by the raw-argv prelude before clap can strip `--` or reject unknown commands.
+     let mut dispatch_argv = argv.clone();
+-    if !mode_is_old {
++    {
+         if let Some(code) = units::dispatch_argparse(&argv[1..]) {
+             return code;
+         }
+@@ -27,10 +24,10 @@ fn main() -> ExitCode {
+     // `--` forms bypass clap (which would strip the marker or confuse `--help` after it) and
+     // run the raw-argv command dispatch; the parsers handle `--` as argparse's end-of-options.
+     if argv.iter().skip(1).any(|arg| arg == "--") {
+-        if !mode_is_old && let Some(code) = units::dispatch_raw(&argv[1..]) {
++        if let Some(code) = units::dispatch_raw(&argv[1..]) {
+             return code;
+         }
+-        return original::run(&argv[1..]);
++        return unclaimed();
+     }
+     // clap consumes `--` as an end-of-options marker before the trailing args reach
+     // `units::dispatch`, so `... -- --help` would otherwise look like a help request.
+@@ -45,7 +42,6 @@ fn main() -> ExitCode {
+         }
+     }
+     if !help_after_double_dash
+-        && !mode_is_old
+         && let Ok(matches) = cli::command().try_get_matches_from(&dispatch_argv)
+     {
+         let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
+@@ -53,5 +49,11 @@ fn main() -> ExitCode {
+             return code;
+         }
+     }
+-    original::run(&argv[1..])
++    unclaimed()
++}
++
++/// Pure-Rust behavior for argument shapes no parser claims (previously the Python fallback).
++fn unclaimed() -> ExitCode {
++    eprintln!("qagent: unsupported arguments (Rust-only build)");
++    ExitCode::from(2)
+ }
+diff --git a/rust/app/src/original.rs b/rust/app/src/original.rs
+deleted file mode 100644
+index bb466d9..0000000
+--- a/rust/app/src/original.rs
++++ /dev/null
+@@ -1,362 +0,0 @@
+-use std::ffi::OsString;
+-use std::io::Write;
+-use std::path::{Path, PathBuf};
+-use std::process::{Command, ExitCode, ExitStatus};
+-
+-const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
+-    Some(root) => root,
+-    None => concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
+-};
+-const RUN: &[&str] = &["python", "scripts/record_original.py"];
+-const FALLBACK_LOG: &str = "RUST_ANYTHING_FALLBACK_LOG";
+-const ORIGINAL_BASE: &str = "RUST_ANYTHING_ORIGINAL_BASE";
+-
+-/// Where an installed package finds `node_modules/...`: the folder its launcher resolved the
+-/// original from, else the nearest one above this binary while it sits inside `node_modules`.
+-fn installed(word: &str) -> Option<OsString> {
+-    if !word.starts_with("node_modules/") {
+-        return None;
+-    }
+-    if let Some(base) = std::env::var_os(ORIGINAL_BASE) {
+-        let path = Path::new(&base).join(word);
+-        if path.exists() {
+-            return Some(path.into_os_string());
+-        }
+-    }
+-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+-    if !exe.components().any(|c| c.as_os_str() == "node_modules") {
+-        return None;
+-    }
+-    exe.ancestors()
+-        .skip(1)
+-        .map(|dir| dir.join(word))
+-        .find(|path| path.exists())
+-        .map(PathBuf::into_os_string)
+-}
+-
+-fn resolve(word: &str) -> OsString {
+-    if word.starts_with('-') {
+-        return word.into();
+-    }
+-    if let Some(path) = installed(word) {
+-        return path;
+-    }
+-    let path = Path::new(ROOT).join(word);
+-    let looks_like_path = word.contains('/') || word.contains('\\') || path.is_file();
+-    if looks_like_path && path.exists() {
+-        return std::path::absolute(&path).unwrap_or(path).into_os_string();
+-    }
+-    word.into()
+-}
+-
+-fn log() -> Option<std::fs::File> {
+-    let path = std::env::var_os(FALLBACK_LOG)?;
+-    std::fs::OpenOptions::new()
+-        .create(true)
+-        .append(true)
+-        .open(path)
+-        .ok()
+-}
+-
+-/// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
+-pub fn report_fallbacks() {
+-    let _ = log();
+-}
+-
+-/// Runs the original with the same arguments, stdin and environment, and passes its output and
+-/// exit code through. Each call is one fallback.
+-pub fn run(args: &[OsString]) -> ExitCode {
+-    run_with(args, None)
+-}
+-
+-/// For glue that read stdin and then declines the case: runs the original with `input` as its
+-/// stdin. Each call is one fallback.
+-#[allow(dead_code)]
+-pub fn run_with_stdin(args: &[OsString], input: &[u8]) -> ExitCode {
+-    run_with(args, Some(input))
+-}
+-
+-fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {
+-    if let Some(mut file) = log() {
+-        let line: Vec<String> = args
+-            .iter()
+-            .map(|a| a.to_string_lossy().into_owned())
+-            .collect();
+-        let _ = writeln!(file, "{}", line.join(" "));
+-    }
+-    let code = run_original(args, input);
+-    journal::record_cli(args, input, code);
+-    ExitCode::from(code)
+-}
+-
+-fn run_original(args: &[OsString], input: Option<&[u8]>) -> u8 {
+-    let Some((program, rest)) = RUN.split_first() else {
+-        return 127;
+-    };
+-    let mut command = Command::new(resolve(program));
+-    command.args(rest.iter().map(|w| resolve(w))).args(args);
+-    // The original never sees the variable the front door consumed: it could journal into the same file.
+-    command.env_remove(journal::ENV);
+-    #[cfg(windows)]
+-    if Path::new(program)
+-        .file_stem()
+-        .and_then(|name| name.to_str())
+-        .is_some_and(|name| {
+-            ["python", "python3", "py"]
+-                .iter()
+-                .any(|candidate| name.eq_ignore_ascii_case(candidate))
+-        })
+-        && std::env::var_os("PYTHONIOENCODING").is_none()
+-    {
+-        command.env("PYTHONIOENCODING", "utf-8");
+-    }
+-    let status = match input {
+-        None => command.status(),
+-        Some(input) => command
+-            .stdin(std::process::Stdio::piped())
+-            .spawn()
+-            .and_then(|mut child| {
+-                if let Some(mut pipe) = child.stdin.take() {
+-                    let _ = pipe.write_all(input);
+-                }
+-                child.wait()
+-            }),
+-    };
+-    match status {
+-        Ok(status) => exit_code(status),
+-        Err(e) => {
+-            eprintln!(
+-                "front door: cannot run the original `{}`: {e}",
+-                RUN.join(" ")
+-            );
+-            127
+-        }
+-    }
+-}
+-
+-fn exit_code(status: ExitStatus) -> u8 {
+-    if let Some(code) = status.code() {
+-        return (code & 0xff) as u8;
+-    }
+-    #[cfg(unix)]
+-    {
+-        use std::os::unix::process::ExitStatusExt;
+-        if let Some(signal) = status.signal() {
+-            return (128 + signal) as u8;
+-        }
+-    }
+-    1
+-}
+-
+-#[allow(dead_code)]
+-mod journal {
+-    // The fallback journal of a generated front door. This one file is the whole writer: it is pasted
+-    // into the CLI and the HTTP front door (`include_str!`) and also included by the strict reader of
+-    // `obligations fallbacks`, which takes its bounds (`MAX_FILE`, `MAX_LINE`, the status range) from
+-    // here, so the writer never produces a line the reader refuses.
+-    //
+-    // It stays out of the way: when `RUST_ANYTHING_FALLBACK_JOURNAL` names no file nothing happens, and
+-    // when it does, every error is swallowed. The line is written once the original's outcome is known
+-    // (a command's exit code; a request's status, before its body streams through), in one
+-    // `write_all`, to a file opened for appending. Never the content of a stdin or a body, nor a
+-    // header: a length and a FNV-1a 64 digest. No `serde_json`: the generated crate does not have it.
+-
+-    use std::ffi::OsString;
+-    use std::io::Write;
+-
+-    pub const ENV: &str = "RUST_ANYTHING_FALLBACK_JOURNAL";
+-    /// A journal that already holds this much takes no more lines.
+-    pub const MAX_FILE: u64 = 1024 * 1024;
+-    /// A line longer than this is replaced by a `skipped` line.
+-    pub const MAX_LINE: usize = 64 * 1024;
+-    /// The HTTP statuses a line carries (hyper accepts 100 to 999). Any other status is written as no
+-    /// answer. The reader of `obligations fallbacks` takes its bounds from here.
+-    pub const HTTP_STATUS_MIN: u16 = 100;
+-    pub const HTTP_STATUS_MAX: u16 = 999;
+-
+-    /// FNV-1a 64 as 16 lowercase hexadecimal digits.
+-    pub fn fnv(bytes: &[u8]) -> String {
+-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+-        for b in bytes {
+-            hash ^= u64::from(*b);
+-            hash = hash.wrapping_mul(0x0100_0000_01b3);
+-        }
+-        format!("{hash:016x}")
+-    }
+-
+-    /// The file named by the variable, when it names one.
+-    fn target() -> Option<OsString> {
+-        std::env::var_os(ENV).filter(|path| !path.is_empty())
+-    }
+-
+-    pub fn enabled() -> bool {
+-        target().is_some()
+-    }
+-
+-    /// `text` as a JSON string: `"` and `\` escaped, characters below 0x20 as `\u00XX`, the rest as is.
+-    fn quote(text: &str, out: &mut String) {
+-        out.push('"');
+-        for c in text.chars() {
+-            match c {
+-                '"' => out.push_str("\\\""),
+-                '\\' => out.push_str("\\\\"),
+-                c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+-                c => out.push(c),
+-            }
+-        }
+-        out.push('"');
+-    }
+-
+-    /// The line of one fallback of a command line. `stdin` is what the front door sent to the original,
+-    /// when it read it first.
+-    pub fn cli_line(args: &[OsString], stdin: Option<&[u8]>, status: u8) -> String {
+-        let mut lossy = false;
+-        let mut line = String::from("{\"v\":1,\"kind\":\"cli\",\"args\":[");
+-        for (i, arg) in args.iter().enumerate() {
+-            if i > 0 {
+-                line.push(',');
+-            }
+-            match arg.to_str() {
+-                Some(text) => quote(text, &mut line),
+-                None => {
+-                    lossy = true;
+-                    quote(&arg.to_string_lossy(), &mut line);
+-                }
+-            }
+-        }
+-        line.push(']');
+-        if lossy {
+-            line.push_str(",\"lossy\":true");
+-        }
+-        if let Some(input) = stdin {
+-            line.push_str(&format!(
+-                ",\"stdin_bytes\":{},\"stdin_fnv\":\"{}\"",
+-                input.len(),
+-                fnv(input)
+-            ));
+-        }
+-        line.push_str(&format!(",\"status\":{status}}}"));
+-        bounded(line)
+-    }
+-
+-    /// The line of one fallback of an HTTP request. `status` is absent when the original did not answer.
+-    pub fn http_line(method: &str, path: &str, body: &[u8], status: Option<u16>) -> String {
+-        if !path.starts_with('/') {
+-            return skipped(path.len(), path.as_bytes());
+-        }
+-        let status = status.filter(|s| (HTTP_STATUS_MIN..=HTTP_STATUS_MAX).contains(s));
+-        let mut line = String::from("{\"v\":1,\"kind\":\"http\",\"method\":");
+-        quote(method, &mut line);
+-        line.push_str(",\"path\":");
+-        quote(path, &mut line);
+-        if !body.is_empty() {
+-            line.push_str(&format!(
+-                ",\"body_bytes\":{},\"body_fnv\":\"{}\"",
+-                body.len(),
+-                fnv(body)
+-            ));
+-        }
+-        if let Some(status) = status {
+-            line.push_str(&format!(",\"status\":{status}"));
+-        }
+-        line.push('}');
+-        bounded(line)
+-    }
+-
+-    /// The line standing for what was not written: its size and the FNV-1a 64 digest of it, so that two
+-    /// different fallbacks of one size are two different entries to the reader.
+-    fn skipped(bytes: usize, what: &[u8]) -> String {
+-        format!(
+-            "{{\"v\":1,\"kind\":\"skipped\",\"bytes\":{bytes},\"fnv\":\"{}\"}}",
+-            fnv(what)
+-        )
+-    }
+-
+-    fn bounded(line: String) -> String {
+-        if line.len() > MAX_LINE {
+-            skipped(line.len(), line.as_bytes())
+-        } else {
+-            line
+-        }
+-    }
+-
+-    /// Whether `file` is the file behind this process's stdout or stderr (same device and inode): a
+-    /// journal named like the redirected output would add its line to what the program prints.
+-    #[cfg(unix)]
+-    fn is_standard_stream(file: &std::fs::File) -> bool {
+-        use std::os::fd::AsFd;
+-        use std::os::unix::fs::MetadataExt;
+-        let Ok(mine) = file.metadata() else {
+-            return true;
+-        };
+-        [
+-            std::io::stdout().as_fd().try_clone_to_owned(),
+-            std::io::stderr().as_fd().try_clone_to_owned(),
+-        ]
+-        .into_iter()
+-        .flatten()
+-        .any(|fd| {
+-            std::fs::File::from(fd)
+-                .metadata()
+-                .is_ok_and(|m| m.dev() == mine.dev() && m.ino() == mine.ino())
+-        })
+-    }
+-
+-    #[cfg(not(unix))]
+-    fn is_standard_stream(_file: &std::fs::File) -> bool {
+-        false
+-    }
+-
+-    /// Appends `line` and a newline in one write to the regular file `path`, unless the journal is
+-    /// already full. Never opens anything else: a named pipe with no reader would hold the process, and
+-    /// `/dev/stdout` would add the line to the output. Every failure is swallowed.
+-    pub fn append_to(path: &std::ffi::OsStr, line: &str) {
+-        match std::fs::metadata(path) {
+-            Ok(meta) if meta.is_file() => {}
+-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+-            _ => return,
+-        }
+-        let mut options = std::fs::OpenOptions::new();
+-        options.create(true).append(true);
+-        #[cfg(unix)]
+-        {
+-            use std::os::unix::fs::OpenOptionsExt;
+-            options.mode(0o600);
+-        }
+-        let Ok(mut file) = options.open(path) else {
+-            return;
+-        };
+-        // The path may have changed between the two looks: judge what was opened.
+-        match file.metadata() {
+-            Ok(meta) if meta.is_file() && meta.len() < MAX_FILE => {}
+-            _ => return,
+-        }
+-        if is_standard_stream(&file) {
+-            return;
+-        }
+-        let mut bytes = Vec::with_capacity(line.len() + 1);
+-        bytes.extend_from_slice(line.as_bytes());
+-        bytes.push(b'\n');
+-        let _ = file.write_all(&bytes);
+-    }
+-
+-    fn append(line: &str) {
+-        if let Some(path) = target() {
+-            append_to(&path, line);
+-        }
+-    }
+-
+-    /// One fallback of a command line, after the original returned `status`.
+-    pub fn record_cli(args: &[OsString], stdin: Option<&[u8]>, status: u8) {
+-        if enabled() {
+-            append(&cli_line(args, stdin, status));
+-        }
+-    }
+-
+-    /// One fallback of an HTTP request, after the original answered `status` (or did not).
+-    pub fn record_http(method: &str, path: &str, body: &[u8], status: Option<u16>) {
+-        if enabled() {
+-            append(&http_line(method, path, body, status));
+-        }
+-    }
+-}
+diff --git a/rust/app/tests/agent_commands.rs b/rust/app/tests/agent_commands.rs
+index 283fdca..b8ddeda 100644
+--- a/rust/app/tests/agent_commands.rs
++++ b/rust/app/tests/agent_commands.rs
+@@ -242,7 +242,6 @@ fn golden_agent_commands_match_original_outputs_and_side_effects() {
+             config_path = Some(target);
+         }
+ 
+-        let fallback = temp.0.join("fallback.log");
+         let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+         command.current_dir(root);
+         for key in [
+@@ -260,7 +259,6 @@ fn golden_agent_commands_match_original_outputs_and_side_effects() {
+             command.env_remove(key);
+         }
+         command.env("QAGENT_HOME", &home);
+-        command.env("RUST_ANYTHING_FALLBACK_LOG", &fallback);
+         match &config_path {
+             Some(path) => command.env("QAGENT_CONFIG", path),
+             None => command.env(
+@@ -323,15 +321,6 @@ fn golden_agent_commands_match_original_outputs_and_side_effects() {
+             "{name}: exit code"
+         );
+ 
+-        let logged = fs::read(&fallback).unwrap_or_else(|error| {
+-            panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-        });
+-        assert!(
+-            logged.is_empty(),
+-            "{name}: unexpectedly fell back to the original: {}",
+-            String::from_utf8_lossy(&logged)
+-        );
+-
+         assert_eq!(
+             collect_tree(&home.join("reports"), &home_text),
+             expected_map(case, "reports"),
+diff --git a/rust/app/tests/backtest_commands.rs b/rust/app/tests/backtest_commands.rs
+index c5571f3..2d0f461 100644
+--- a/rust/app/tests/backtest_commands.rs
++++ b/rust/app/tests/backtest_commands.rs
+@@ -69,10 +69,9 @@ fn resolved_display(path: &Path) -> String {
+     text
+ }
+ 
+-fn base_command(fallback: &Path) -> Command {
++fn base_command() -> Command {
+     let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+     command.current_dir(manifest_dir());
+-    command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+     command.env(
+         "QAGENT_CONFIG",
+         manifest_dir().join("rust").join("missing-config.json"),
+@@ -95,17 +94,6 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &str) {
+     );
+ }
+ 
+-fn assert_no_fallback(name: &str, fallback: &Path) {
+-    let bytes = fs::read(fallback).unwrap_or_else(|error| {
+-        panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-    });
+-    assert!(
+-        bytes.is_empty(),
+-        "{name}: unexpectedly fell back to the original: {}",
+-        String::from_utf8_lossy(&bytes)
+-    );
+-}
+-
+ fn expected_string(case: &Value, key: &str) -> String {
+     case[key]
+         .as_str()
+@@ -203,8 +191,7 @@ fn golden_backtest_commands_match_original_outputs_and_side_effects() {
+             fixture_path.display()
+         );
+ 
+-        let fallback = temp.0.join("fallback.log");
+-        let mut command = base_command(&fallback);
++        let mut command = base_command();
+         command.env("QAGENT_HOME", &home);
+         command.env("QAGENT_APP_FIXTURE", &fixture_path);
+         for argument in case["args"].as_array().unwrap() {
+@@ -223,7 +210,6 @@ fn golden_backtest_commands_match_original_outputs_and_side_effects() {
+         }
+ 
+         let output = command.output().unwrap();
+-        assert_no_fallback(name, &fallback);
+ 
+         let expected_code = case["code"].as_i64().unwrap() as i32;
+         assert_eq!(
+diff --git a/rust/app/tests/episode_commands.rs b/rust/app/tests/episode_commands.rs
+index 435a44f..2f3e7d2 100644
+--- a/rust/app/tests/episode_commands.rs
++++ b/rust/app/tests/episode_commands.rs
+@@ -110,7 +110,6 @@ fn golden_episode_commands_match_original_outputs_and_side_effects() {
+             fs::copy(fixture_dir.join(source.as_str().unwrap()), &target).unwrap();
+         }
+ 
+-        let fallback = temp.0.join("fallback.log");
+         let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+         command.current_dir(root);
+         command.env("QAGENT_HOME", &home);
+@@ -118,7 +117,6 @@ fn golden_episode_commands_match_original_outputs_and_side_effects() {
+             "QAGENT_CONFIG",
+             root.join("rust").join("missing-config.json"),
+         );
+-        command.env("RUST_ANYTHING_FALLBACK_LOG", &fallback);
+         for key in [
+             "RUST_ANYTHING_MODE",
+             "RUST_ANYTHING_FALLBACK_JOURNAL",
+@@ -154,15 +152,6 @@ fn golden_episode_commands_match_original_outputs_and_side_effects() {
+             "{name}: exit code"
+         );
+ 
+-        let empty = fs::read(&fallback).unwrap_or_else(|error| {
+-            panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-        });
+-        assert!(
+-            empty.is_empty(),
+-            "{name}: unexpectedly fell back to the original: {}",
+-            String::from_utf8_lossy(&empty)
+-        );
+-
+         let expected_exports: BTreeMap<String, String> = case
+             .get("export_files")
+             .and_then(Value::as_object)
+diff --git a/rust/app/tests/memory_commands.rs b/rust/app/tests/memory_commands.rs
+index a565160..572f1dd 100644
+--- a/rust/app/tests/memory_commands.rs
++++ b/rust/app/tests/memory_commands.rs
+@@ -96,17 +96,6 @@ fn normalize_value(value: &Value, home: &str) -> Value {
+     }
+ }
+ 
+-fn assert_no_fallback(name: &str, fallback: &Path) {
+-    let bytes = fs::read(fallback).unwrap_or_else(|error| {
+-        panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-    });
+-    assert!(
+-        bytes.is_empty(),
+-        "{name}: unexpectedly fell back to the original: {}",
+-        String::from_utf8_lossy(&bytes)
+-    );
+-}
+-
+ fn apply_env(command: &mut Command, env_spec: &Value, name: &str, step: usize) {
+     for (key, value) in env_spec.as_object().unwrap() {
+         match value {
+@@ -121,10 +110,9 @@ fn apply_env(command: &mut Command, env_spec: &Value, name: &str, step: usize) {
+     }
+ }
+ 
+-fn base_command(fallback: &Path) -> Command {
++fn base_command() -> Command {
+     let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+     command.current_dir(manifest_dir());
+-    command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+     command.env(
+         "QAGENT_CONFIG",
+         manifest_dir().join("rust").join("missing-config.json"),
+@@ -207,7 +195,6 @@ fn golden_memory_commands_match_original_outputs() {
+             other => panic!("{name}: unknown home kind {other}"),
+         }
+         let home_text = resolved_display(&home);
+-        let fallback = temp.0.join("fallback.log");
+         let env_spec = &case["env"];
+         let steps = case["steps"].as_array().unwrap();
+         assert!(!steps.is_empty(), "{name}: no steps");
+@@ -223,7 +210,7 @@ fn golden_memory_commands_match_original_outputs() {
+             });
+             fs::write(&fixture_path, serde_json::to_string(&fixture_doc).unwrap()).unwrap();
+ 
+-            let mut command = base_command(&fallback);
++            let mut command = base_command();
+             command.env("QAGENT_HOME", &home);
+             command.env("QAGENT_APP_FIXTURE", &fixture_path);
+             apply_env(&mut command, env_spec, name, index);
+@@ -256,7 +243,6 @@ fn golden_memory_commands_match_original_outputs() {
+                 step["args"]
+             );
+         }
+-        assert_no_fallback(name, &fallback);
+ 
+         // Compare the memory fact table, the runs table and exported files after the
+         // whole sequence.
+diff --git a/rust/app/tests/paper_commands.rs b/rust/app/tests/paper_commands.rs
+index 6b5b293..8028086 100644
+--- a/rust/app/tests/paper_commands.rs
++++ b/rust/app/tests/paper_commands.rs
+@@ -69,10 +69,9 @@ fn resolved_display(path: &Path) -> String {
+     text
+ }
+ 
+-fn base_command(fallback: &Path) -> Command {
++fn base_command() -> Command {
+     let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+     command.current_dir(manifest_dir());
+-    command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+     command.env(
+         "QAGENT_CONFIG",
+         manifest_dir().join("rust").join("missing-config.json"),
+@@ -95,17 +94,6 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &str) {
+     );
+ }
+ 
+-fn assert_no_fallback(name: &str, fallback: &Path) {
+-    let bytes = fs::read(fallback).unwrap_or_else(|error| {
+-        panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-    });
+-    assert!(
+-        bytes.is_empty(),
+-        "{name}: unexpectedly fell back to the original: {}",
+-        String::from_utf8_lossy(&bytes)
+-    );
+-}
+-
+ fn expected_string(case: &Value, key: &str) -> String {
+     case[key]
+         .as_str()
+@@ -192,8 +180,7 @@ fn golden_paper_commands_match_original_outputs_and_side_effects() {
+             fixture_path.display()
+         );
+ 
+-        let fallback = temp.0.join("fallback.log");
+-        let mut command = base_command(&fallback);
++        let mut command = base_command();
+         command.env("QAGENT_HOME", &home);
+         command.env("QAGENT_APP_FIXTURE", &fixture_path);
+         for argument in case["args"].as_array().unwrap() {
+@@ -212,7 +199,6 @@ fn golden_paper_commands_match_original_outputs_and_side_effects() {
+         }
+ 
+         let output = command.output().unwrap();
+-        assert_no_fallback(name, &fallback);
+ 
+         let expected_code = case["code"].as_i64().unwrap() as i32;
+         assert_eq!(
+diff --git a/rust/app/tests/plan_commands.rs b/rust/app/tests/plan_commands.rs
+index 5a2c640..ad2ef27 100644
+--- a/rust/app/tests/plan_commands.rs
++++ b/rust/app/tests/plan_commands.rs
+@@ -70,10 +70,9 @@ fn resolved_display(path: &Path) -> String {
+     text
+ }
+ 
+-fn base_command(fallback: &Path) -> Command {
++fn base_command() -> Command {
+     let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+     command.current_dir(manifest_dir());
+-    command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+     command.env(
+         "QAGENT_CONFIG",
+         manifest_dir().join("rust").join("missing-config.json"),
+@@ -96,17 +95,6 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &str) {
+     );
+ }
+ 
+-fn assert_no_fallback(name: &str, fallback: &Path) {
+-    let bytes = fs::read(fallback).unwrap_or_else(|error| {
+-        panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-    });
+-    assert!(
+-        bytes.is_empty(),
+-        "{name}: unexpectedly fell back to the original: {}",
+-        String::from_utf8_lossy(&bytes)
+-    );
+-}
+-
+ fn expected_string(case: &Value, key: &str) -> String {
+     case[key]
+         .as_str()
+@@ -154,8 +142,7 @@ fn golden_plan_commands_match_original_outputs_and_side_effects() {
+             fixture_path.display()
+         );
+ 
+-        let fallback = temp.0.join("fallback.log");
+-        let mut command = base_command(&fallback);
++        let mut command = base_command();
+         command.env("QAGENT_HOME", &home);
+         command.env("QAGENT_APP_FIXTURE", &fixture_path);
+         for argument in case["args"].as_array().unwrap() {
+@@ -174,7 +161,6 @@ fn golden_plan_commands_match_original_outputs_and_side_effects() {
+         }
+ 
+         let output = command.output().unwrap();
+-        assert_no_fallback(name, &fallback);
+ 
+         let expected_code = case["code"].as_i64().unwrap() as i32;
+         assert_eq!(
+diff --git a/rust/app/tests/store_commands.rs b/rust/app/tests/store_commands.rs
+index 72b0da5..1b5921c 100644
+--- a/rust/app/tests/store_commands.rs
++++ b/rust/app/tests/store_commands.rs
+@@ -64,10 +64,9 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &str) {
+     );
+ }
+ 
+-fn base_command(fallback: &Path) -> Command {
++fn base_command() -> Command {
+     let mut command = Command::new(env!("CARGO_BIN_EXE_qagent"));
+     command.current_dir(manifest_dir());
+-    command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+     command.env(
+         "QAGENT_CONFIG",
+         manifest_dir().join("rust").join("missing-config.json"),
+@@ -79,17 +78,6 @@ fn base_command(fallback: &Path) -> Command {
+     command
+ }
+ 
+-fn assert_no_fallback(name: &str, fallback: &Path) {
+-    let bytes = fs::read(fallback).unwrap_or_else(|error| {
+-        panic!("{name}: fallback log was not created (report_fallbacks): {error}")
+-    });
+-    assert!(
+-        bytes.is_empty(),
+-        "{name}: unexpectedly fell back to the original: {}",
+-        String::from_utf8_lossy(&bytes)
+-    );
+-}
+-
+ #[test]
+ fn golden_store_commands_match_original_outputs() {
+     let root = manifest_dir();
+@@ -119,8 +107,7 @@ fn golden_store_commands_match_original_outputs() {
+             other => panic!("{name}: unknown home kind {other}"),
+         }
+ 
+-        let fallback = temp.0.join("fallback.log");
+-        let mut command = base_command(&fallback);
++        let mut command = base_command();
+         command.env("QAGENT_HOME", &home);
+         for argument in case["args"].as_array().unwrap() {
+             command.arg(argument.as_str().unwrap());
+@@ -154,7 +141,6 @@ fn golden_store_commands_match_original_outputs() {
+             &output.stderr,
+             case["stderr"].as_str().unwrap(),
+         );
+-        assert_no_fallback(name, &fallback);
+     }
+ }
+ 
+@@ -165,8 +151,7 @@ fn default_and_relative_qagent_home_are_resolved() {
+     let temp = TempDir::new("default-home");
+     let profile = temp.0.join("profile");
+     fs::create_dir_all(&profile).unwrap();
+-    let fallback = temp.0.join("fallback-default.log");
+-    let mut command = base_command(&fallback);
++    let mut command = base_command();
+     command.current_dir(&temp.0);
+     command.args(["runs", "list"]);
+     command.env_remove("QAGENT_HOME");
+@@ -178,11 +163,9 @@ fn default_and_relative_qagent_home_are_resolved() {
+     assert_eq!(output.stdout, expected_empty_list());
+     assert!(output.stderr.is_empty());
+     assert!(profile.join(".qagent").join("research.db").is_file());
+-    assert_no_fallback("default-home", &fallback);
+ 
+     // `~` in `QAGENT_HOME` expands through USERPROFILE just like `Path.expanduser()`.
+-    let fallback = temp.0.join("fallback-tilde.log");
+-    let mut command = base_command(&fallback);
++    let mut command = base_command();
+     command.current_dir(&temp.0);
+     command.args(["memory", "list"]);
+     command.env("QAGENT_HOME", "~/qa-home");
+@@ -194,15 +177,13 @@ fn default_and_relative_qagent_home_are_resolved() {
+     assert_eq!(output.stdout, expected_empty_list());
+     assert!(output.stderr.is_empty());
+     assert!(profile.join("qa-home").join("research.db").is_file());
+-    assert_no_fallback("tilde-home", &fallback);
+ 
+     // Relative `QAGENT_HOME` is resolved against the working directory, and the missing
+     // directory and schema are created by `Store::new` just like the original.
+     let temp = TempDir::new("relative-home");
+     let work = temp.0.join("nested").join("work");
+     fs::create_dir_all(&work).unwrap();
+-    let fallback = temp.0.join("fallback-relative.log");
+-    let mut command = base_command(&fallback);
++    let mut command = base_command();
+     command.current_dir(&work);
+     command.args(["memory", "pending"]);
+     command.env("QAGENT_HOME", "nested-home");
+@@ -211,5 +192,4 @@ fn default_and_relative_qagent_home_are_resolved() {
+     assert_eq!(output.stdout, expected_empty_list());
+     assert!(output.stderr.is_empty());
+     assert!(work.join("nested-home").join("research.db").is_file());
+-    assert_no_fallback("relative-home", &fallback);
+ }

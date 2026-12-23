@@ -383,6 +383,14 @@
 - 仍回退（收口后）：非 UTF-8 argv；`paper step/run -- --help` 等非负数字面量 `--` 后形态；`PYTHONINTMAXSTRDIGITS` 非默认时 ≥4301 位；少数未列目标非常规形态；`COLUMNS≠80` help 重排 known-diff（非回退）。TTY/Feishu 不移植（ADR-008/001）。
 - 文档：`LIFT-READINESS.md` 新增；`HANDOFF.md`/`USER-DECISIONS.md`/`GITHUB-SYNC-REPORT.md` 已更新；`OBLIGATIONS-BY-USER-IMPACT.md` 仍 **0 必须修 / 142 可安全豁免 / 0 待定**；真实仓库无 active bindings/decisions/waive/attest，`main` 未动。
 
+## 更新（2026-12-23 20:45）
+
+- 等待用户决定期间，在临时副本 `%TEMP%\qagent-lift-proto`（75 MB）继续实测 `app lift` 路线与手工纯 Rust cutover；**真实仓库未改**（仅新增 `rust/LIFT-CUTOVER.patch` 草案 + 文档；未执行任何需批准操作）：
+  - `app wire` 实测（`app wire <staging> strategy --command backtest --no-check`）：会**重写 `rust/app/src/units/mod.rs`**（只剩 wire 路由，删除手写 `dispatch_argparse`/`argparse_rewrite`/`dispatch_raw`/`dispatch_words`，main.rs 将编译失败）、加 `strategy` 依赖/`units` 项/`units/strategy.rs` 占位 glue（`unimplemented!`，要求调 `strategy::port`）；且 `rust/strategy/src/port.rs` 仅 `rank_momentum` 真实现，`validate_calendar`/`weekly_schedule`/`rotation_targets`/`validate_frame` 都是固定 Err stub（bridge 无法表达 pandas）→ wire `strategy` 对真实功能无意义；`trajectory` bridge 真实但 app 用 `qagent-episode` 内嵌子集、未用；`expert`/`planning` gate failed。→ `app lift` 的“至少 wire 一个单元”与 ADR-007 直接端口架构不兼容。
+  - `app lift` 对 `main.rs` 的检查循环（副本三态实测）：原样 → “src/main.rs was changed and still calls the original…remove mod original/report_fallbacks/original::run”；删 `mod original`+`report_fallbacks`+`original::run` 并删 `original.rs` → “the front door does not report its fallbacks (src/original.rs changed?)”；保留 `mod original`+`report_fallbacks` 仅去 `original::run` → 又报“main.rs was changed…”。我们的 main.rs 必须保留 argparse 预检（`dispatch_argparse`/`argparse_rewrite`/`dispatch_raw` 在 clap 之前，支撑 100+ case），非 front-door 模板 → **`app lift` 工具不适用于本仓当前架构**。
+  - 手工纯 Rust cutover 原型（副本已验证）：`main.rs` 去 `mod original`/`report_fallbacks`/`RUST_ANYTHING_MODE`，3 处 `original::run` 换确定行为（未认领形态 `qagent: unsupported arguments (Rust-only build)` exit2；实测 `paper run -- --help`/`paper step … -- --help` exit2 且不创建 fallback log），删 `src/original.rs`，7 个 `tests/*_commands.rs` 去掉 fallback-log 断言；`cargo build`/`cargo test` **66 unit + 11 integration 全过**、`cargo fmt --check` 干净；纯二进制 `app replay --build` **302/302 passed、fallback:null、exit 0**（`%TEMP%\lift-proto-replay.json`）。改动导出为 `rust/LIFT-CUTOVER.patch`（30,840 B；`git apply --check` 真实仓库 exit 0；**未应用**）。
+  - 建议：正式收尾走**手工 cutover 而非 `app lift`**（应用 patch → 重建/测试/clippy/全量 replay → 可选归档 4 个 bridge crate → `package-rust.ps1` + 无 Python 环境复验）。详见 `LIFT-READINESS.md` §5；待用户决定是否应用 patch（及类别 2 的 142 条豁免等）。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

@@ -1,6 +1,6 @@
 # 待用户决定/批准（决策清单）
 
-日期：2026-12-23 18:50（Asia/Taipei）。只列需要你拍板的事项；在你批准前不执行激活 bindings、waive、attest、改主线、合并 PR 等动作。数字截至本轮，最新以 `HANDOFF.md`/`MAP.md` 为准。**A1/C8 已由 Rust 补丁+用例关闭；第 16 批补录 32 条回退形态收口的验收 case（270→302），无新绑定，未执行任何 waive/激活/attest/main 操作。**
+日期：2026-12-23 20:45（Asia/Taipei）。只列需要你拍板的事项；在你批准前不执行激活 bindings、waive、attest、改主线、合并 PR 等动作。数字截至本轮，最新以 `HANDOFF.md`/`MAP.md` 为准。**A1/C8 已由 Rust 补丁+用例关闭；第 16 批补录 32 条回退形态收口的验收 case（270→302），无新绑定，未执行任何 waive/激活/attest/main 操作；`app lift` 路线实测不适用，已备好经副本验证的手工纯 Rust cutover 补丁（未应用，见 §5）。**
 
 ## 1. obligations（`app lift` 的硬门槛）
 
@@ -29,3 +29,9 @@
 ## 4. 若只回一句“按推荐办”
 
 推荐：批准 1.1–1.3（含 `env:QAGENT_KNOWLEDGE_DIR` waiver）与按用户影响分类的类别 2（142 条，即 B116 + C26）整批豁免；A1/C8 已补丁关闭、类别 3 归零；主线保持 `feat/rust-port`，按你的偏好开 PR 到指定主线并加 required checks；known-diff 先保留记录、不写 `[[size]]`/不掩盖；随后处理 bridge 去留与未认领回退形态，再 `app lift`。
+
+## 5. 纯 Rust 正式收尾路线（20:45 更新；仍未应用，等你点头）
+
+- `app lift` 工具与当前手写前端架构不兼容：`app wire` 会重写 `rust/app/src/units/mod.rs` 并删掉手写 argparse 预检/命令路由（main.rs 将编译失败）；`strategy` bridge 大多是 stub（仅 `rank_momentum` 真实现）、`trajectory` bridge 未被 app 使用；`main.rs` 被改后 `app lift` 在“仍调用原版 / 不报告 fallback”检查间循环（详见 `LIFT-READINESS.md` §5）。
+- 建议改走**手工纯 Rust cutover**：`rust/LIFT-CUTOVER.patch` 已生成（`main.rs` 去 `original` 引用与 kill switch、删 `src/original.rs`、7 个测试去 fallback-log 断言；未改 Python/obligations）。在临时副本验证：`cargo test` **66 unit + 11 integration 全过**、纯二进制 `app replay --build` **302/302（fallback:null）**、fmt 干净、真实仓库 `git apply --check` exit 0；**尚未应用**。
+- 批准后步骤：`git apply rust/LIFT-CUTOVER.patch` → 重建/测试/clippy → 全量 replay → 可选归档 4 个 bridge crate（`rust/expert`/`planning`/`strategy`/`trajectory`）→ `package-rust.ps1` + 无 Python 环境复验。obligations 账本清零仍按 §1 单独批准，与 cutover 独立。
