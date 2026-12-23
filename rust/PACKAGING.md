@@ -177,7 +177,7 @@ cargo test --manifest-path rust\app\Cargo.toml --offline
 ## 复现记录
 
 - 脚本：`scripts/package-rust.ps1`（构建 + 暂存 + 验证；`-SkipBuild` 可快速重验）。
-- 产物（本机）：`dist/rust/qagent/`（7 文件，**18,145,808 字节**；`MANIFEST.txt` + `VERIFY.txt` 47 行 / 45 PASS / 0 FAIL）。
-- 最近重建（2026-12-23 20:43，源码 `b677e48`，含第 16 批回退形态收口）：`qagent.exe` 17,794,048 字节（sha256 `c3b11c91608a0a99900674a3a19eed8a3169f8aa2a631281a3005f6f7ddb58fb`）；`VERIFY.txt` 47 行 45 PASS / 0 FAIL；4 个资产哈希不变（`6949f272…`、`4d303b45…`、`ad68d7a7…`、`107b6a03…`）。**注意**：该包仍是“未应用手工 cutover”的构建（`main.rs` 的 Python 回退路径仍在；包内不含 Python，未认领形态在包内不可用）；正式纯 Rust 包应在应用 `rust/LIFT-CUTOVER.patch` 后重跑本脚本。已在临时副本验证 cutover 后打包：7 文件 18,059,280 字节、`qagent.exe` 17,707,520 字节（sha256 `467a68804c8f8669f6a4d7bcc333db16df9e22cb83f3c9bc6902b040554dbb2` 前缀 `467a6880…`）、`VERIFY` 47 行 45 PASS/0 FAIL、`RESULT: ALL PASS`（`LIFT-READINESS.md` §5.4）。
-- 历史重建（2026-12-23 09:46，源码 `0466b2b`）：`qagent.exe` 17,737,216 字节（sha256 `b7d789eb…`）；`VERIFY` 45 PASS；含 `ask` 工具 `planning_now` fixture 时钟修复。
+- 产物（本机）：`dist/rust/qagent/`（7 文件，**18,152,464 字节**；`MANIFEST.txt` + `VERIFY.txt` 47 行 / 45 PASS / 0 FAIL）。
+- 最近重建（2026-12-23 22:55，源码 `f10d9da`，含第 16/17 批：回退形态收口、argparse 嵌套 `--`/paper marker、paper 缺失 session Python OSError 文案）：`qagent.exe` 17,800,704 字节（sha256 `c68d63f4cec7ef96a28d6b0f45c00165c07e5755b25b508523ea390a12cd71e9`）；`VERIFY.txt` 47 行 45 PASS / 0 FAIL；4 个资产哈希不变（`6949f272…`、`4d303b45…`、`ad68d7a7…`、`107b6a03…`）。**注意**：该包仍是“未应用手工 cutover”的构建（`main.rs` 的 Python 回退路径仍在；包内不含 Python，未认领形态在包内不可用）；正式纯 Rust 包应在应用 `rust/LIFT-CUTOVER.patch` 后重跑本脚本。已在临时副本验证 cutover 后打包：7 文件 18,059,280 字节、`qagent.exe` 17,707,520 字节（sha256 `467a68804c8f8669f6a4d7bcc333db16df9e222cb83f3c9bc6902b040554dbb2` 前缀 `467a6880…`）、`VERIFY` 47 行 45 PASS/0 FAIL、`RESULT: ALL PASS`（`LIFT-READINESS.md` §5.4）。
+- 历史重建（2026-12-23 20:43，源码 `b677e48`）：`qagent.exe` 17,794,048 字节（sha256 `c3b11c91…`）；45 PASS。（2026-12-23 09:46，源码 `0466b2b`）：`qagent.exe` 17,737,216 字节（sha256 `b7d789eb…`）；45 PASS；含 `ask` 工具 `planning_now` fixture 时钟修复。
 - 本次执行：`pwsh -NoProfile -File scripts\package-rust.ps1` → release 构建成功、`RESULT: ALL PASS`、`PACKAGE OK`（exit 0）。

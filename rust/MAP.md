@@ -396,6 +396,16 @@
 - **安装态包重建（真实仓库，当前未 cutover 源码 `b677e48`）**：`scripts/package-rust.ps1` → `RESULT: ALL PASS` / `PACKAGE OK`；`dist/rust/qagent/` 7 文件 **18,145,808 B**、`qagent.exe` **17,794,048 B**（sha256 `c3b11c91608a0a99900674a3a19eed8a3169f8aa2a631281a3005f6f7ddb58fb`）、`VERIFY` 47 行 **45 PASS / 0 FAIL**（含第 16 批回退形态收口代码）；4 个资产哈希不变；`rust/PACKAGING.md` 已更新（注明该包仍含 Python 回退路径、包内无 Python，正式纯 Rust 包应 cutover 后重打包）。
 - **cutover 后安装态包在临时副本验证通过**：staging `qagent-lift-proto`（已应用 cutover 补丁）再跑 `package-rust.ps1` → `RESULT: ALL PASS` / `PACKAGE OK`；7 文件 **18,059,280 B**、`qagent.exe` **17,707,520 B**（sha256 `467a68804c8f8669f6a4d7bcc333db16df9e222cb83f3c9bc6902b040554dbb2`）、`VERIFY` 47 行 **45 PASS / 0 FAIL**（`%TEMP%\lift-proto-package.log`）。证明“应用 `rust/LIFT-CUTOVER.patch` → 重打包”的最终交付路径可走通；真实仓库仍未应用 cutover、未做任何需批准操作。
 
+## 更新（2026-12-23 23:00）
+
+- **第 17 批：argparse 嵌套 `--` / paper marker 回退收口 + paper 缺失 session 错误文案**（提交 `f10d9da`；代码由 `app-leading-dash` 子 agent 与 lead 完成，真实仓库未应用 cutover、未做需批准操作）：
+  - `rust/app/src/units/{argparse,mod,paper,episode}.rs`：实现嵌套子命令的父层 `--` 语义（`paper/episode/memory/runs -- <action> ...` 与根 `-- <cmd> ...`；含 `paper -- export --limit 1 ID`、`paper -- run -- --help`、`paper -- status --help`、`memory -- list`、`runs -- show abc` 等；raw 分发先做长选项缩写改写 `--lim`/`--hel`）；`paper step/run` 的 `[options] -- <单 token>` 接受任意 token 当位置 ID（`paper run -- --help` → `Invalid paper session ID`；`parse_run_request` 在数值归一化前取 ID/steps）；修复此前 `paper -- export/run/step ...` 被误报 exit2 argparse 错误（Python 实为运行期 exit1/执行）。`episode run -- --help`/`episode -- run -- --help` 同规则。
+  - `rust/qagent-paper/src/persist.rs`：`io_error` 对 NotFound/PermissionDenied/AlreadyExists 输出 Python `OSError.__str__` 文案（`[Errno 2/13/17] ...: '<path Python repr>'`，Windows 反斜杠双写/引号选择），修复 `paper step`（含 `paper -- step`）合法格式但缺失 session 的 ENOENT 文案：`错误: [Errno 2] No such file or directory: '[CWD]\\rust\\qa-seed\\paper\\0b...lock'`（`paper run` 缺 session 仍 `Paper session unavailable or invalid`）。
+  - 测试：app **71 unit + 11 integration** 全过；qagent-paper **54 tests**（+1 `io_errors_use_python_oserror_text`）；clippy/fmt 干净。探针：`app-fallback-probe2` 119/119（fb=0 且字节一致）+ 额外 23（22 一致+1 随机 id 语义一致）+ 178 条随机/系统 `--` fuzz **178/178**。
+  - **35 条新 case → 337**（`rust/app-cases`；旧 302 哈希 **0 changed**；`%TEMP%\final-replay-337a.log` 与 `337b.log` 两次完整全量：Python **337/337**、Rust **337/337**、fallback **0.0% (0/337)**、exit 0；`replay-report.md` 337/337；改名 `paper-step-dashed-missing-session`、`paper-run-marker-help` 单 case 双 1/1）。证据刷新 `cli_cases=337`、entries 744；真实 `obligations --check` 仍 **678 uncovered + 6 family**（新 case 未新增/减少 uncovered）。
+  - **cutover 副本复验**：`qagent-lift-proto` 同步最新修复+337 case 后（无 `original.rs`/无 Python 回退）`app replay --build` **337/337 passed、fallback:null**；app 测试 71+11 通过；`rust/LIFT-CUTOVER.patch` 在真实仓库 `git apply --check` 仍 exit 0（**未应用**）。
+  - 剩余回退/差异：非 UTF-8 argv（Windows 不成对 surrogate）、非默认 `PYTHONINTMAXSTRDIGITS`；`COLUMNS≠80` 时 help 不重排（known-diff）；`memory add` 成功形态随机 id（仅 fixture case）；`app lift` 工具不适用；obligations 账本清零/是否应用 cutover 仍等用户决定。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

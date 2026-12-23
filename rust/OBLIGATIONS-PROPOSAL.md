@@ -2203,3 +2203,17 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 - 17 条 argparse 退出码/文案属非 obligations 口径（app fallback fix 收口），不在 obligations 账本内；`paper --`/负 ID/limit 等形态已作为验收 case 记录，不改变 142 残余。
 - 8 条 exit0 paper 形态 case 仅作回归；既有 export 绑定仍以原核心 case 为据（可选未来强化，但本轮按“无需强化”处理，不改 bindings）。
 - 无 active bindings/decisions；attest 指纹/waive 未执行；真实 `--check` 仍 684/678。
+
+## 25. 337-case 复核：数字不变（2026-12-23 22:40；第 17/18 批验收 case）
+
+**核对方法**：把真实仓库当前 337 个 app case 复制到 `%TEMP%\oblig-bind-verify17\repo`（排除 target），evidence `cli_cases=337`/entries 744，激活当前 288 条 `obligations-bindings.proposed.toml` 为副本 active，执行 `obligations --check --json`；与上一版 390 个 id 集合（142 blocking + 248 waived）做差集；并核对 35 个新 case 的 stderr/effects 与 evidence/绑定行。另在 `%TEMP%\oblig-full-sim16\repo`（337 cases、288 bindings）重跑 288 bindings → 248 waive → 6 attest 复核残余。
+
+- **核对结果**：**uncovered 390 / block 396**（error 200 + export 165 + flag 16 + env 9），与 302-case 时完全一致（390 个 id new-only 0、missing 0）；288 bindings 不变、无新 uncovered、无新绑定/强化、无 validation error（check exit 1）。
+- **sim 复核**（337-case 副本重跑）：baseline 390+6=396 → 248 waive → 142+6=148 → 6 attest → **最终 142 uncovered（error 134 + export 7 + env 1）/0 family/waived 248/attested 6/block 142**，exit 1；账目 **744 = 66 + 288 + 248 + 142**；残余 **142 = A0 + B116 + C26**（与 sim14 完全相同）。
+- **35 个新 case 归属**（无新 obligation 行/无绑定变化）：
+  - **5 条 exit2 argparse/usage**（无 obligation 行）：`paper-bad-export-limit1`、`paper-export-limit-double-dash-help`、`paper-run-double-dash-help-extra`、`paper-run-double-dash-steps1`、`root-paper-bad`。
+  - **13 条 exit0 help/list 路径**（无新错误行；help/list 输出）：`episode-run-help`、`memory-list`、`memory-list-help`、`memory-nested-delete-nope`、`paper-create-help`、`paper-list`、`paper-status-abbrev-help`、`paper-status-help`、`root-paper-help`、`root-paper-list`、`root-paper-status-help`、`runs-list`、`runs-list-help`。
+  - **15 条 exit1 → 已绑定 error 行**（不新增/不强化）：`episode-run-double-dash-help`、`episode-status-session-id` → `episode._path`/`episode._load`（已绑 `episode-status-missing`/`episode-assess-valid-missing`）；`paper-export-abbrev-limit1`、`paper-export-limit1-session-id`、`paper-run-missing-session`、`paper-run-steps1-session-id`、`paper-status-session-id` → `paper._load`（已绑 `paper-status-valid-missing`）；`paper-run-double-dash-help`、`paper-run-marker-help`、`paper-run-steps1-double-dash-help`、`paper-status-double-dash-help`、`paper-status-invalid-id`、`paper-step-double-dash-action`、`paper-step-double-dash-help` → `paper._path`（已绑 `paper-status-missing`）；`runs-nested-show-abc` → `store.Store.get_run`（已绑 `runs-show-missing`；同文案 `运行不存在` 的 `Store.finish_run` 在 B9 残余，**未被触发**——`runs show` 走 get_run，非 finish_run）。
+  - **2 条 exit1 ENOENT 文案**（无 obligation 行）：`paper-step-missing-session`、`paper-step-dashed-missing-session` → stderr `错误: [Errno 2] No such file or directory: '[CWD]\rust\qa-seed\paper\0b…002.lock'`，来自 qagent-paper `persist.rs` 的 `io_error`（FileNotFoundError 的 OSError 处理，非 Python `raise ValueError` obligation 行）。
+- **全量 replay（lead 提供，未由本回复重跑）**：两次全量 `final-replay-337a/b.log` 均 **Python 337/337、Rust 337/337、fallback 0**。
+- **结论**：337-case 快照下数字与分类**完全不变**：288 bindings、390 uncovered、396 block、sim 残余 142 = A0+B116+C26；不产生新绑定、不覆盖此前 678 uncovered（新错误仅落已绑定行/argparse/ENOENT/无 obligation 路径）。文档同步：本 §25、`OBLIGATIONS-RESIDUAL-DRAFT.md` 顶部/§7.6、`OBLIGATIONS-REACHABILITY.md` 顶部；未改 bindings/源码/case/其他文档；未 commit/waive/attest。
