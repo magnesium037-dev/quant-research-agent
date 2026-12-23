@@ -16,7 +16,7 @@
       "family": "command",
       "completeness": "partial",
       "count": 23,
-      "reason": "14 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "reason": "15 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface",
         "argparse"
@@ -26,7 +26,7 @@
       "family": "flag",
       "completeness": "partial",
       "count": 66,
-      "reason": "14 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "reason": "15 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface",
         "argparse"
@@ -36,7 +36,7 @@
       "family": "route",
       "completeness": "unknown",
       "count": 0,
-      "reason": "8 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "reason": "9 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface"
       ]
@@ -45,7 +45,7 @@
       "family": "env",
       "completeness": "partial",
       "count": 15,
-      "reason": "23 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
+      "reason": "24 sites could not be enumerated (first at bin/bootstrap.cjs:1)",
       "detectors": [
         "tree-sitter-surface",
         "os",
@@ -139,7 +139,7 @@
       "id": "export:scripts/record_original.py#ROOT",
       "family": "export",
       "name": "ROOT",
-      "site": "scripts/record_original.py:22",
+      "site": "scripts/record_original.py:27",
       "unit": "scripts/",
       "detail": "value"
     },
@@ -2955,7 +2955,7 @@
       "id": "env:QAGENT_APP_FIXTURE",
       "family": "env",
       "name": "QAGENT_APP_FIXTURE",
-      "site": "scripts/record_original.py:310",
+      "site": "scripts/record_original.py:325",
       "unit": "scripts/",
       "detail": null
     },
@@ -2987,7 +2987,7 @@
       "id": "env:QAGENT_KNOWLEDGE_DIR",
       "family": "env",
       "name": "QAGENT_KNOWLEDGE_DIR",
-      "site": "scripts/record_original.py:244",
+      "site": "scripts/record_original.py:259",
       "unit": "scripts/",
       "detail": null
     },
@@ -3051,7 +3051,7 @@
       "id": "error:scripts/record_original.py#(module):raise SystemExit(_run())",
       "family": "error-path",
       "name": "(module)",
-      "site": "scripts/record_original.py:319",
+      "site": "scripts/record_original.py:334",
       "unit": "scripts/",
       "detail": "raise SystemExit(_run())"
     },
@@ -3059,7 +3059,7 @@
       "id": "error:scripts/record_original.py#FakeClient.create:raise KeyboardInterrupt()",
       "family": "error-path",
       "name": "FakeClient.create",
-      "site": "scripts/record_original.py:187",
+      "site": "scripts/record_original.py:195",
       "unit": "scripts/",
       "detail": "raise KeyboardInterrupt()"
     },
@@ -3067,7 +3067,7 @@
       "id": "error:scripts/record_original.py#FakeClient.create:raise mapping.get(error[\"class\"], type(error[\"class\"], (Exce",
       "family": "error-path",
       "name": "FakeClient.create",
-      "site": "scripts/record_original.py:183",
+      "site": "scripts/record_original.py:191",
       "unit": "scripts/",
       "detail": "raise mapping.get(error[\"class\"], type(error[\"class\"], (Exception,), {}))( error[\"message\"] )"
     },
@@ -3075,7 +3075,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(\"Unknown data API\")",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:127",
+      "site": "scripts/record_original.py:135",
       "unit": "scripts/",
       "detail": "raise ValueError(\"Unknown data API\")"
     },
@@ -3083,7 +3083,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:98",
+      "site": "scripts/record_original.py:106",
       "unit": "scripts/",
       "detail": "raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")"
     },
@@ -3091,7 +3091,7 @@
       "id": "error:scripts/record_original.py#fake_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data~2",
       "family": "error-path",
       "name": "fake_call",
-      "site": "scripts/record_original.py:104",
+      "site": "scripts/record_original.py:112",
       "unit": "scripts/",
       "detail": "raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")"
     },
@@ -3099,7 +3099,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise OSError(\"synthetic quote error\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:150",
+      "site": "scripts/record_original.py:158",
       "unit": "scripts/",
       "detail": "raise OSError(\"synthetic quote error\")"
     },
@@ -3107,7 +3107,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise TimeoutError(\"synthetic quote timeout\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:147",
+      "site": "scripts/record_original.py:155",
       "unit": "scripts/",
       "detail": "raise TimeoutError(\"synthetic quote timeout\")"
     },
@@ -3115,7 +3115,7 @@
       "id": "error:scripts/record_original.py#fake_urlopen:raise data.URLError(\"synthetic quote network error\")",
       "family": "error-path",
       "name": "fake_urlopen",
-      "site": "scripts/record_original.py:149",
+      "site": "scripts/record_original.py:157",
       "unit": "scripts/",
       "detail": "raise data.URLError(\"synthetic quote network error\")"
     },
@@ -6044,6 +6044,11 @@
     },
     {
       "family": "command",
+      "site": "scripts/record_original.py:74",
+      "reason": "package material_fixture_recorder is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+    },
+    {
+      "family": "command",
       "site": "src/qagent/agent.py:101",
       "reason": "package openai is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
     },
@@ -6111,6 +6116,11 @@
       "family": "flag",
       "site": "scripts/package-rust.ps1:1",
       "reason": "2 PowerShell files are not read by the Python scan (scripts/package-rust.ps1, scripts/replay-app-cases.ps1)"
+    },
+    {
+      "family": "flag",
+      "site": "scripts/record_original.py:74",
+      "reason": "package material_fixture_recorder is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
     },
     {
       "family": "flag",
@@ -6184,6 +6194,11 @@
     },
     {
       "family": "route",
+      "site": "scripts/record_original.py:74",
+      "reason": "package material_fixture_recorder is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+    },
+    {
+      "family": "route",
       "site": "src/qagent/agent.py:101",
       "reason": "package openai is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
     },
@@ -6234,12 +6249,17 @@
     },
     {
       "family": "env",
-      "site": "scripts/record_original.py:229",
+      "site": "scripts/record_original.py:74",
+      "reason": "package material_fixture_recorder is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+    },
+    {
+      "family": "env",
+      "site": "scripts/record_original.py:244",
       "reason": "the whole environment is read, not named variables"
     },
     {
       "family": "env",
-      "site": "scripts/record_original.py:248",
+      "site": "scripts/record_original.py:263",
       "reason": "a path is expanded with expanduser; whether it reads the home directory variable is not known"
     },
     {

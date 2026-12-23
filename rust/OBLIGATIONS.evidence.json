@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 337,
+    "cli_cases": 348,
     "http_cases": 0,
     "units": [
       {
@@ -2569,7 +2569,7 @@
         "cli:ask-file-read-material",
         "cli:ask-fixture"
       ],
-      "case_count": 9
+      "case_count": 11
     },
     {
       "id": "command:src/qagent/cli.py#backtest",
@@ -2814,7 +2814,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--base-url\"]}"
     },
     {
@@ -2823,7 +2823,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--gateway-state\"]}"
     },
     {
@@ -2832,7 +2832,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--home\"]}"
     },
     {
@@ -2841,7 +2841,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--model\"]}"
     },
     {
@@ -2850,7 +2850,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--online\"]}"
     },
     {
@@ -2859,7 +2859,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--steps\"]}"
     },
     {
@@ -2868,7 +2868,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--episode-id\"]}"
     },
     {
@@ -2877,7 +2877,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--gateway-state\"]}"
     },
     {
@@ -2886,7 +2886,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--home\"]}"
     },
     {
@@ -2895,7 +2895,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--max-days\"]}"
     },
     {
@@ -2904,7 +2904,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--min-request-interval\"]}"
     },
     {
@@ -2913,7 +2913,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--model\"]}"
     },
     {
@@ -2922,7 +2922,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--online\"]}"
     },
     {
@@ -2931,7 +2931,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--probe-tools\"]}"
     },
     {
@@ -2940,7 +2940,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--source-cache\"]}"
     },
     {
@@ -2949,7 +2949,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--thinking-budget\"]}"
     },
     {
@@ -2958,7 +2958,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--no-thinking\"]}"
     },
     {
@@ -2967,7 +2967,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"--portfolio\"]}"
     },
     {
@@ -2976,7 +2976,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"ask\",\"--file\"]}"
     },
     {
@@ -2985,7 +2985,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"ask\",\"<question>\"]}"
     },
     {
@@ -2994,7 +2994,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--end\"]}"
     },
     {
@@ -3003,7 +3003,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--initial-cash\"]}"
     },
     {
@@ -3012,7 +3012,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--lookback\"]}"
     },
     {
@@ -3021,7 +3021,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--rebalance\"]}"
     },
     {
@@ -3030,7 +3030,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--start\"]}"
     },
     {
@@ -3039,7 +3039,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--symbols\"]}"
     },
     {
@@ -3048,7 +3048,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"backtest\",\"--top-k\"]}"
     },
     {
@@ -3057,7 +3057,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"chat\",\"--file\"]}"
     },
     {
@@ -3066,7 +3066,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"chat\",\"--plain\"]}"
     },
     {
@@ -3075,7 +3075,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"doctor\",\"--online\"]}"
     },
     {
@@ -3084,7 +3084,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--end\"]}"
     },
     {
@@ -3093,7 +3093,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--event\"]}"
     },
     {
@@ -3102,7 +3102,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--hypothesis\"]}"
     },
     {
@@ -3111,7 +3111,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--initial-cash\"]}"
     },
     {
@@ -3120,7 +3120,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--source\"]}"
     },
     {
@@ -3129,7 +3129,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--source-packet\"]}"
     },
     {
@@ -3138,7 +3138,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--start\"]}"
     },
     {
@@ -3147,7 +3147,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"create\",\"--symbols\"]}"
     },
     {
@@ -3156,7 +3156,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"run\",\"--continue-after-partial\"]}"
     },
     {
@@ -3165,7 +3165,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"run\",\"--steps\"]}"
     },
     {
@@ -3174,7 +3174,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"run\",\"--stream\"]}"
     },
     {
@@ -3183,7 +3183,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"run\",\"<id>\"]}"
     },
     {
@@ -3192,7 +3192,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"episode\",\"<id>\"]}"
     },
     {
@@ -3201,7 +3201,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"memory\",\"add\",\"--category\"]}"
     },
     {
@@ -3210,7 +3210,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"memory\",\"add\",\"<text>\"]}"
     },
     {
@@ -3219,7 +3219,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"memory\",\"edit\",\"<id>\"]}"
     },
     {
@@ -3228,7 +3228,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"memory\",\"edit\",\"<text>\"]}"
     },
     {
@@ -3237,7 +3237,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"memory\",\"<id>\"]}"
     },
     {
@@ -3246,7 +3246,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"create\",\"--end\"]}"
     },
     {
@@ -3255,7 +3255,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"create\",\"--initial-cash\"]}"
     },
     {
@@ -3264,7 +3264,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"create\",\"--source\"]}"
     },
     {
@@ -3273,7 +3273,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"create\",\"--start\"]}"
     },
     {
@@ -3282,7 +3282,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"export\",\"--limit\"]}"
     },
     {
@@ -3291,7 +3291,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"export\",\"<id>\"]}"
     },
     {
@@ -3300,7 +3300,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"run\",\"--steps\"]}"
     },
     {
@@ -3309,7 +3309,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"run\",\"<id>\"]}"
     },
     {
@@ -3318,7 +3318,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"status\",\"<id>\"]}"
     },
     {
@@ -3327,7 +3327,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"step\",\"--action\"]}"
     },
     {
@@ -3336,7 +3336,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"step\",\"--summary\"]}"
     },
     {
@@ -3345,7 +3345,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"paper\",\"step\",\"<id>\"]}"
     },
     {
@@ -3354,7 +3354,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"plan\",\"--cash\"]}"
     },
     {
@@ -3363,7 +3363,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"plan\",\"--fee-bps\"]}"
     },
     {
@@ -3372,7 +3372,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"plan\",\"--min-fee\"]}"
     },
     {
@@ -3381,7 +3381,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"plan\",\"--position\"]}"
     },
     {
@@ -3390,7 +3390,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"review\",\"<id>\"]}"
     },
     {
@@ -3399,7 +3399,7 @@
       "state": "uncovered",
       "cases": [],
       "case_count": 0,
-      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 13 more): what an argument means on this command line is not known: bind a case",
+      "note": "a flag declaration is not read (`bin/bootstrap.cjs:1`: 4 TypeScript/JavaScript files are not read by the Python scan (bin/bootstrap.cjs, bin/qagent.cjs, tests/npm-bootstrap.test.cjs, and 1 more)) (and 14 more): what an argument means on this command line is not known: bind a case",
       "candidate": "{\"args\":[\"runs\",\"show\",\"<id>\"]}"
     },
     {
@@ -3475,7 +3475,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 36
+      "case_count": 38
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3489,7 +3489,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 59
+      "case_count": 61
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3512,7 +3512,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 59
+      "case_count": 61
     },
     {
       "id": "env:QAGENT_KNOWLEDGE_DIR",

@@ -1918,3 +1918,24 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 最终 A/B/C：**142 = A0 + B116（B1 18、B2 11、B3 9、B4 8、B5 6、B6 12、B7 13、B8 10、B9 13、B10 16）+ C26（C1 6、C2 2、C3 2、C5 1、C9 6、C10 9）**；A1/A2/A3 归零；C4/C6/C7/C8 已关闭；Too many redirects 在 B10。
 - 第 16 批：无低成本可达项；B116 批量 waive 审批 + C26 决策/豁免（C10 app 级 fetch seam 9、C9 wrapper 6、C1 overflow 6、C2 import 2、C3 无调用者 2、C5 env 1）；地板：B 全 waive → C26；推荐下界≈116；保守 116–142（C9+C10 暂缓 15 → 131–142）。
 - 风险：270 cases Python/Rust replay 收尾；Rust 工作树改动（fixture/data client/data test）未提交；C10 模块级覆盖但 app 级需夹具/豁免；C9 三处覆盖缺口；C1 摘要为空可达但无场景、apply_summary 字符数 error 仅直接 API；B116 人工 waive；attest 指纹；真实仓库无 active decisions。
+
+
+## 第十五次全批准模拟（2026-12-24；348 cases；297 bindings；第十八批 C10 后）
+
+在 `%TEMP%` 副本（`oblig-full-sim20` / verify19 同源）执行 297 bindings + 248 waive + 6 attest。唯一账本：**evidence cli_cases=348、entries=744**。
+
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，348 证据，未激活） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（297 bindings，未 waive） | **381** | 6 | **387** | 0 | 0 | error 191 + export 165 + flag 16 + env 9；较 sim14 −9 |
+| ① 248 条 waive 后 | **133** | 6 | **139** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **133** | **0** | **133** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 133（error-path 125 + export 7 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 133 block app lift`。
+- 账目：**744 = matched 66 + bound 297 + waived 248 + uncovered 133**；较 sim14（142）**−9**（C10 9 条关闭）；env waiver → **132**；worker 边界剔除 → **134**；allocation 严格剔除 → **135**；import2 绑定 → **131**。
+- 残余 **133 = A0 + B116 + C17**：B116 = B1 18、B2 11、B3 9、B4 8、B5 6、B6 12、B7 13、B8 10、B9 13、B10 16；C17 = C1 6、C2 2、C3 2、C5 1、C9 6（C4/C6/C7/C8/C10 已关闭；`Too many redirects`/`Invalid material location`/`Material worker failed` 在 B10）。error 125 分模块：episode 46、agent 14、store 13、data 12、paper 10、paper_data 7、episode_runtime 6、strategy 6、planning 4、materials 3（C10 9 关闭后由 12 减至 3）、memory 2、backtest 1、cli 1；export 7 = agent 3（compress_memory/definition/text_schema）+ memory 2（apply_summary/fallback_summary）+ episode 1（set_episode_opportunity）+ store 1（Store.get_snapshot）；env 1=`QAGENT_KNOWLEDGE_DIR`。
+- **C10 0**：9 条 C10 由 9 个新 material case 关闭（映射见 §26）；`ask-material-remote-text-ok`/`html-ok` exit0 成功路径无 C10 error 行。
+- **verify 差集**：390 → 381，closed=9 C10；new-only=0；无 validation error、exit 1。297 bindings 中前 288 条逐条一致。
+- **337/348 复核**：337-case 时 288/390/396/142 不变（§25）；348-case + 9 C10 → 297/381/387/133。
+- **Replay**：`final-replay-348a/b.log`（重构前）均 Python 348/348、Rust 348/348、fallback 0.0%（0/348）；最终树 `348c` 由 case-recorder 重跑（报告恢复 348/348）。
+- **实现备注**：材料 fixture 辅助最初在 `scripts/record_original.py` 曾产生 30 条 recorder-harness 扫描项，已移至 `rust/app/tests/material_fixture_recorder.py`（tests 不扫描），账本恢复 744；以上均为唯一 744 账本口径。

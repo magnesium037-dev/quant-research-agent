@@ -406,6 +406,17 @@
   - **cutover 副本复验**：`qagent-lift-proto` 同步最新修复+337 case 后（无 `original.rs`/无 Python 回退）`app replay --build` **337/337 passed、fallback:null**；app 测试 71+11 通过；`rust/LIFT-CUTOVER.patch` 在真实仓库 `git apply --check` 仍 exit 0（**未应用**）。
   - 剩余回退/差异：非 UTF-8 argv（Windows 不成对 surrogate）、非默认 `PYTHONINTMAXSTRDIGITS`；`COLUMNS≠80` 时 help 不重排（known-diff）；`memory add` 成功形态随机 id（仅 fixture case）；`app lift` 工具不适用；obligations 账本清零/是否应用 cutover 仍等用户决定。
 
+## 更新（2026-12-24 01:35）
+
+- **第 18 批：C10 远程材料 app 级 fixture 接缝 + 11 条新 case（337 → 348）**（未做需批准操作；未应用 cutover）：
+  - Rust：新增 `rust/app/src/units/material_fixture.rs`（fixture `materials` 块校验 + 127.0.0.1 HTTP fixture 服务器 + `MaterialFixtureReader`，经 `Materials::with_options(loopback policy/StaticResolver)` 走真实 `qagent-materials` `_fetch`/`_parse`）；`fixture.rs` 解析 `materials`；`ask.rs::build_dispatcher` 注入 reader；`qagent-agent` 新增 `MaterialReader` trait + `BuiltinDispatcher::with_material_reader`（默认 `None` = 生产 `qagent_materials::read_material` 不变）；`qagent-materials` 新增 `read_material_blocking`；`tests/material_fixture.rs` 12 集成测试 + `tests/fixtures/materials/` 12 fixture；`PORT-NOTES.md` schema/边界。
+  - Python：`scripts/record_original.py` 仅 +15 行 hook；材料 fixture 逻辑在 `rust/app/tests/material_fixture_recorder.py`（441 行：loopback HTTP 服务器 + `_FAKE_MATERIAL_WORKER` 用 venv python 真实跑 `materials._fetch`/`_parse`，只替换 `_addresses` DNS→127.0.0.1）；无 `materials` 块时零影响。helper 在 `tests/` 故 obligations 不扫描（曾放 `record_original.py` 产生 30 条 recorder-harness 扫描项，迁出后账本恢复 744）。
+  - 测试：app **75 unit + 13 integration**、qagent-agent **48 unit + integration**、qagent-materials **12 unit + 1 golden + 6 http_local**；clippy/fmt 干净；`py_compile`；探针 12/12 主 + 11/11 边界（Python vs Rust 字节一致、fetched_at 归一）；既有 337 case 抽查通过。
+  - **新 11 条 case → 348**：`ask-material-remote-{gzip,size-header,size-stream,redirect-missing,http-404,pdf-text-limit,html-no-paragraphs,unsupported}`（C10 错误）+ `ask-material-remote-{text-ok,html-ok}`（exit0 成功）+ `ask-material-local-size-limit`（`.in/huge.txt` 10,485,761B，`_parse: Document exceeds 10 MB limit`）。`final-replay-348a/b.log`（重构前）与 `348c.log`（最终树）均 **Python 348/348、Rust 348/348、fallback 0/348、exit 0**；旧 337 哈希 **0 changed**；`replay-report.md` 348/348。
+  - **obligations（单一 744 口径；port-trajectory 复核）**：proposed **288 → 297**（+9 C10 绑定；前 288 原样）；348-case verify：288 baseline 390/396 → **297：381 uncovered / 387 block**（差集恰 9 C10，new-only 0）；sim 第十五次（297 bind + 248 waive + 6 attest）→ **残余 133 = A0+B116+C17**（C10→0；C1 6、C2 2、C3 2、C5 1、C9 6；error 125 + export 7 + env 1）；账目 **744 = 66 + 297 + 248 + 133**；边界 env→132、worker→134、allocation 严格→135、import2→131；真实 `--check` 仍 **678 uncovered + 6 family（684 block）**（未激活/未 waive/未 attest）；evidence `cli_cases=348`、entries 744。文档：`OBLIGATIONS-PROPOSAL.md` §26、`OBLIGATIONS-APPROVAL-SIMULATION.md` 第十五次、`OBLIGATIONS-RESIDUAL-DRAFT.md` §7.7/§7.3、`OBLIGATIONS-REACHABILITY.md`、`OBLIGATIONS-BY-USER-IMPACT.md`（**0 必须修 / 133 可安全豁免 / 0 待定**）、`obligations-bindings.proposed.toml` 297。
+  - 安装包 01:10 重建（当前未 cutover 源码）：7 文件 18,232,848 B、`qagent.exe` 17,881,088 B（sha256 `c70885fb…`）、45 PASS/0 FAIL（`PACKAGING.md`）。`LIFT-CUTOVER.patch` 仍 `git apply --check` exit 0（未应用）。
+  - 剩余回退仍仅非 UTF-8 argv、非默认 `PYTHONINTMAXSTRDIGITS`；`COLUMNS≠80` known-diff；`app lift` 不适用；待用户决定：**133 条类别 2 整批豁免 + 297 bindings/248 waive/6 attest**、是否应用 cutover、bridge 归档/主线。
+
 ## InfoHub/rss 与 etflab
 
 用户确认一并 Rust 化，但当前不先动它们的目录。InfoHub 以 Rust 后端 + `info_core`/信息技能包为目标，React 桌面保留，FastAPI 后端由 Rust 服务替换；etflab 以 Rust 库/CLI 为目标，保留标准库时期的快照与回放语义。它们的单元表在各自 `rust/MAP.md` 建立后再并入同一工作区。

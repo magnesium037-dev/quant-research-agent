@@ -2217,3 +2217,36 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
   - **2 条 exit1 ENOENT 文案**（无 obligation 行）：`paper-step-missing-session`、`paper-step-dashed-missing-session` → stderr `错误: [Errno 2] No such file or directory: '[CWD]\rust\qa-seed\paper\0b…002.lock'`，来自 qagent-paper `persist.rs` 的 `io_error`（FileNotFoundError 的 OSError 处理，非 Python `raise ValueError` obligation 行）。
 - **全量 replay（lead 提供，未由本回复重跑）**：两次全量 `final-replay-337a/b.log` 均 **Python 337/337、Rust 337/337、fallback 0**。
 - **结论**：337-case 快照下数字与分类**完全不变**：288 bindings、390 uncovered、396 block、sim 残余 142 = A0+B116+C26；不产生新绑定、不覆盖此前 678 uncovered（新错误仅落已绑定行/argparse/ENOENT/无 obligation 路径）。文档同步：本 §25、`OBLIGATIONS-RESIDUAL-DRAFT.md` 顶部/§7.6、`OBLIGATIONS-REACHABILITY.md` 顶部；未改 bindings/源码/case/其他文档；未 commit/waive/attest。
+
+
+
+## 26. 第 18 批 C10 绑定（348-case）：297 bindings / 残余 133（唯一 744 账本）
+
+**状态**：真实仓库 348 cases（337 + 11 条 C10 app 级远程/本地材料用例；含 2 条 exit0 成功远端 TXT/HTML）；`scripts/record_original.py` 仅保留材料 fixture hook（helper 移至 `rust/app/tests/material_fixture_recorder.py`，tests 不计入 obligations）；`rust/OBLIGATIONS.evidence.json` 已刷新：**entries=744、cli_cases=348**（66 matched + 678 uncovered）；真实 `--check` = **678 uncovered / 684 block**（与 337 时相同）。`obligations-bindings.proposed.toml` 由 288 → **297 条**（288 原样 + 9 C10）；本回复在 `%TEMP%` 副本核对，未改源码/case/bindings 以外文档、未 commit/waive/attest/activate。
+
+**C10 9 条绑定（288 → 297；现有 288 条原样保留）**：
+
+| # | obligation（evidence 精确 id 前缀） | 新 case | 实测证据 |
+|---:|---|---|---|
+| 1 | `materials.py#_fetch:raise ValueError("Compressed transfer unsupported; request a` | `ask-material-remote-gzip` | exit1；stderr 空；stdout `- read_material: Compressed transfer unsupported; request an uncompressed document`；effects result.error 同文案 |
+| 2 | `materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")` | `ask-material-remote-size-header` | exit1；Content-Length >10MB；stdout/effects `Document exceeds 10 MB limit` |
+| 3 | `materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")~2` | `ask-material-remote-size-stream` | exit1；流式计数 >10MB；stdout/effects `Document exceeds 10 MB limit` |
+| 4 | `materials.py#_fetch:raise ValueError("Missing redirect target or too many redire` | `ask-material-remote-redirect-missing` | exit1；302 无 Location；`Missing redirect target or too many redirects` |
+| 5 | `materials.py#_fetch:raise ValueError(f"Document unavailable: HTTP {response.stat` | `ask-material-remote-http-404` | exit1；HTTP 404；`Document unavailable: HTTP 404` |
+| 6 | `materials.py#_parse:raise ValueError("Document exceeds 10 MB limit")` | `ask-material-local-size-limit` | exit1；本地 `huge.txt` 10,485,761 字节；`Document exceeds 10 MB limit` |
+| 7 | `materials.py#_parse:raise ValueError("Extracted PDF exceeds text limit")` | `ask-material-remote-pdf-text-limit` | exit1；PDF 文本超限；`Extracted PDF exceeds text limit` |
+| 8 | `materials.py#_parse:raise ValueError("No readable HTML paragraphs; page may requ` | `ask-material-remote-html-no-paragraphs` | exit1；`No readable HTML paragraphs; page may require login or JavaScript` |
+| 9 | `materials.py#_parse:raise ValueError("Unsupported document type; use HTML, TXT, ` | `ask-material-remote-unsupported` | exit1；`Unsupported document type; use HTML, TXT, Markdown or text PDF` |
+
+- 9 条均 exit1、stderr 空、stdout `未完成事项：` bullet `- read_material: <msg>`、effects tool event（read_material）result.error 同文案；由真实 Python `materials._fetch`/`_parse` 经 fixture loopback 触发（非伪造），Rust app 走真实 qagent-materials fetch/parse。
+- 2 条 exit0：`ask-material-remote-text-ok`、`ask-material-remote-html-ok` 为远端 TXT/HTML 成功路径，无 C10 error 行；`export:materials.read_material` 已 bound（batch6），不新增/不强化。
+- **C10 → 0**；`Too many redirects`（死代码，B10）、`Invalid material location`（B10）、`Material worker failed`（B10）不在 C10。
+
+**验证（348 cases / 744 ledger / 297 binds，`%TEMP%\oblig-bind-verify19`）**：
+- 旧 288 baseline：**390 uncovered / 396 block**（error 200 + export 165 + flag 16 + env 9）；297 后：**381 uncovered / 387 block**（error 191 + export 165 + flag 16 + env 9）；差集恰为 **9 个 C10 id**（missing/closed=9、new-only=0）；无 validation error、exit 1；297 条全部被接受（前 288 条逐条比对完全一致）。
+- **第十五次全批准模拟**（348 cases、297 binds）：baseline 381+6=387 → 248 waive（39 组，skip 0/refuse 0；探针 exit2）→ 133+6=139，waived 248 → 6 attest（ADRs 009–053）→ **最终 133 uncovered = error 125 + export 7 + env 1；family 0、waived 248、attested 6、block 133**；exit 1；账目 **744 = 66 + 297 + 248 + 133**；残余 **133 = A0 + B116 + C17**（C1 6、C2 2、C3 2、C5 1、C9 6；C4/C6/C7/C8/C10 已关闭）；较 sim14（142）**−9**（C10 9 条关闭）。边界：env waiver→**132**；worker 剔除→**134**；allocation 严格→**135**；import2 绑定→**131**。
+- 地板：B 全 waive → **C17**；C 按推荐（C1 overflow case −6、C2 import −2、C3/C5 waive −3、C9 宽口径/wrapper 或 waive −6）→ 下界≈**116**（仅 B116）；保守 **116–133**；C9 暂缓（6）→ **122–133**。
+
+**实现备注**：材料 fixture 辅助最初落在 `scripts/record_original.py`，曾产生 30 条 recorder-harness 扫描项（`_material_response`/`_material_body`/`_parse_material_fixture`/`_material_route` 等，非 qagent app obligations）；已移至 `rust/app/tests/material_fixture_recorder.py`（tests 不扫描），账本恢复 744；**以本节 744/381/387/133 口径为准**，无需 waive 任何 recorder-harness 项。
+
+**Replay 与复核**：`%TEMP%\final-replay-348a/b.log`（重构前）均 **Python 348/348、Rust 348/348、fallback 0.0%（0/348）**；最终树完整全量 `348c` 由 case-recorder 重跑（报告恢复 348/348；本回复写时以 lead/case-recorder 结果为准）。337-case 复核（§25）：288/390/396/142 不变。文档同步：本 §26、`OBLIGATIONS-RESIDUAL-DRAFT.md` §7.7/顶部、`OBLIGATIONS-REACHABILITY.md` 顶部、`OBLIGATIONS-APPROVAL-SIMULATION.md` 第十五次模拟、`OBLIGATIONS-BY-USER-IMPACT.md`（0/133/0）、`obligations-bindings.proposed.toml`（297 条）。

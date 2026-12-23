@@ -1,1753 +1,1509 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Fifteenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify15\repo against the 270-case snapshot:
-# with the first 286 bindings baseline was 392 uncovered / 398 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 2 error bindings of section 23 gives 390 uncovered / 396 block
-# (2/2 removed: 2 error, 0 new, no validation error). Total binds = 288.
-# Fourteenth full approval simulation (270 cases, 288 binds, 248 waive, 6 attest): final 142 uncovered = error 134 + export 7 + env 1
-# (waived 248, attested 6, block 142; 744 = 66 matched + 288 bound + 248 waived + 142 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 141.
-# Fifteenth batch closed A1 1 (run_research experiment budget, low-cost 13 run_backtest single msg) + C8 1 (paper invalid calendar params, Rust fixture/data TypeError alignment); residual 144 -> 142 = A0 + B116 + C26.
-# Sixteenth batch (302-case snapshot, 2026-12-23): +32 non-obligations acceptance cases (paper -- forms/negative ids/>i64/non-Nd/repr error/Unicode Nd/episode run --); no new/changed obligation lines -> 288 bindings unchanged; verify 390 uncovered / 396 block (same 390 ids); sim14 final 142 unchanged; evidence cli_cases=302.
-# Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
+# Eighteenth batch (C10 closure) — 348-case snapshot (2026-12-24): +9 C10 binds -> 297 total (existing 288 untouched).
+# C10 9 binds = materials `_fetch` 5 (compressed, 10MB header, 10MB stream, missing redirect, HTTP 404) + `_parse` 4 (10MB local, extracted PDF, HTML no paragraphs, unsupported) mapped to ask-material-remote-*/local-size-limit cases.
+# Single authoritative ledger: evidence cli_cases=348, entries=744; baseline 288 = 390 uncovered / 396 block; +9 C10 = 381 uncovered / 387 block (removed exactly 9 C10, new-only 0).
+# Fifteenth full approval simulation: 297 binds + 248 waive + 6 attest -> final 133 uncovered = error 125 + export 7 + env 1 (A0 + B116 + C17; C10 0); 744 = 66 + 297 + 248 + 133.
+# Implementation note: the material fixture helpers initially landed in scripts/record_original.py and produced 30 recorder-harness scan items (not qagent app obligations); they were moved to rust/app/tests/material_fixture_recorder.py (tests are not scanned), so the ledger is back to 744 entries. All numbers here are the single 744/133 ledger.
+# Replay: final-replay-348a/b logs both Python 348/348 and Rust 348/348, fallback 0/348; final-tree full replay 348c is being rerun by case-recorder (report restored 348/348).
+# Real check (not activated): 678 uncovered / 684 block; entries=744. Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#--no-thinking"
 cases = ["cli:chat-file-fixture"]
 reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --no-thinking。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#--portfolio"
 cases = ["cli:ask-invalid-portfolio-cash"]
 reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，实参包含 --portfolio；stderr 末行 `错误: cash 必须是有限的非负数，且不超过 1e+10`。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#ask/--file"
 cases = ["cli:argparse-missing-option-value"]
 reason = "argv=['ask', '--file']，exit 2，实参包含 --file；stderr 末行 `qagent ask: error: argument --file: expected one argument`。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#ask/<question>"
 cases = ["cli:ask-fixture"]
 reason = "argv=['ask', '你可以做什么']，exit 0；命令实际行使位置参数 <question>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--end"
 cases = ["cli:backtest-default-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --end。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--initial-cash"
 cases = ["cli:backtest-options-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --initial-cash。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--lookback"
 cases = ["cli:argparse-invalid-choice"]
 reason = "argv=['backtest', '--symbols', '510300', '--start', '2026-01-01', '--end', '2026-02-01', '--lookback', '30']，exit 2，实参包含 --lookback；stderr 末行 `qagent backtest: error: argument --lookback: invalid choice: '30' (choose from 20, 60, 120)`。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--rebalance"
 cases = ["cli:backtest-options-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --rebalance。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--start"
 cases = ["cli:backtest-default-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --start。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--symbols"
 cases = ["cli:backtest-default-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 0，实参包含 --symbols。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#backtest/--top-k"
 cases = ["cli:backtest-options-fixture"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '100000', '--rebalance', 'weekly', '--top-k', '2']，exit 0，实参包含 --top-k。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#chat/--file"
 cases = ["cli:chat-file-fixture"]
 reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --file。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#chat/--plain"
 cases = ["cli:chat-file-fixture"]
 reason = "argv=['chat', '--plain', '--file', 'evidence.md', '--no-thinking']，exit 0，实参包含 --plain。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#doctor/--online"
 cases = ["cli:doctor-online-fixture"]
 reason = "argv=['doctor', '--online']，exit 0，实参包含 --online。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--end"
 cases = ["cli:episode-create-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --end。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--event"
 cases = ["cli:episode-create-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --event。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--hypothesis"
 cases = ["cli:episode-create-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --hypothesis。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--initial-cash"
 cases = ["cli:episode-create-invalid-cash"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--initial-cash', '0', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，实参包含 --initial-cash；stderr 末行 `错误: initial_cash must be positive and at most 1000000000`。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--source"
 cases = ["cli:episode-create-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --source。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--source-packet"
 cases = ["cli:episode-create-options-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 0，实参包含 --source-packet。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--start"
 cases = ["cli:episode-create-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 0，实参包含 --start。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode create/--symbols"
 cases = ["cli:episode-create-options-fixture"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 0，实参包含 --symbols。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode run/--continue-after-partial"
 cases = ["cli:episode-run-continue-after-partial"]
 reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '2', '--continue-after-partial']，exit 1，实参包含 --continue-after-partial。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode run/--steps"
 cases = ["cli:episode-run-fixture"]
 reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 0，实参包含 --steps。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode run/--stream"
 cases = ["cli:episode-run-stream-fixture"]
 reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 0，实参包含 --stream。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode run/<id>"
 cases = ["cli:episode-run-fixture"]
 reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#episode/<id>"
 cases = ["cli:episode-assess-active"]
 reason = "argv=['episode', 'assess', 'a1000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#memory add/--category"
 cases = ["cli:memory-add-fixture"]
 reason = "argv=['memory', 'add', '长期偏好：关注 510300', '--category', 'preference']，exit 0，实参包含 --category。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#memory add/<text>"
 cases = ["cli:memory-add-fixture"]
 reason = "argv=['memory', 'add', '长期偏好：关注 510300', '--category', 'preference']，exit 0；命令实际行使位置参数 <text>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#memory edit/<id>"
 cases = ["cli:memory-edit-fixture"]
 reason = "argv=['memory', 'edit', 'mem-02', '更新后的项目约定：每周复盘 510300']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#memory edit/<text>"
 cases = ["cli:memory-edit-fixture"]
 reason = "argv=['memory', 'edit', 'mem-02', '更新后的项目约定：每周复盘 510300']，exit 0；命令实际行使位置参数 <text>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#memory/<id>"
 cases = ["cli:memory-delete-seeded-fixture"]
 reason = "argv=['memory', 'delete', 'mem-02']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper create/--end"
 cases = ["cli:paper-create-default-fixture"]
 reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24']，exit 0，实参包含 --end。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper create/--initial-cash"
 cases = ["cli:paper-create-options-fixture"]
 reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '100000', '--source', 'tencent']，exit 0，实参包含 --initial-cash。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper create/--source"
 cases = ["cli:paper-create-options-fixture"]
 reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '100000', '--source', 'tencent']，exit 0，实参包含 --source。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper create/--start"
 cases = ["cli:paper-create-default-fixture"]
 reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24']，exit 0，实参包含 --start。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper export/--limit"
 cases = ["cli:paper-export-progress-limit-one"]
 reason = "argv=['paper', 'export', '0b000000000000000000000000000002', '--limit', '1']，exit 0，实参包含 --limit。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper export/<id>"
 cases = ["cli:paper-export-active"]
 reason = "argv=['paper', 'export', '0a000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper run/--steps"
 cases = ["cli:paper-run-fixture"]
 reason = "argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 0，实参包含 --steps。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper run/<id>"
 cases = ["cli:paper-run-fixture"]
 reason = "argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper status/<id>"
 cases = ["cli:paper-status-active"]
 reason = "argv=['paper', 'status', '0a000000000000000000000000000001']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper step/--action"
 cases = ["cli:paper-step-completed"]
 reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0，实参包含 --action。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper step/--summary"
 cases = ["cli:paper-step-completed"]
 reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0，实参包含 --summary。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#paper step/<id>"
 cases = ["cli:paper-step-completed"]
 reason = "argv=['paper', 'step', '0c000000000000000000000000000003', '--action', 'hold', '--summary', '完成']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#plan/--cash"
 cases = ["cli:plan-fees-fixture"]
 reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --cash。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#plan/--fee-bps"
 cases = ["cli:plan-fees-fixture"]
 reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --fee-bps。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#plan/--min-fee"
 cases = ["cli:plan-fees-fixture"]
 reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --min-fee。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#plan/--position"
 cases = ["cli:plan-fees-fixture"]
 reason = "argv=['plan', '--cash', '10000', '--position', '510300:200:200', '--fee-bps', '5', '--min-fee', '5']，exit 0，实参包含 --position。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#review/<id>"
 cases = ["cli:review-success-fixture"]
 reason = "argv=['review', 'arch-rebalance']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: flag
 [[bind]]
 obligation = "flag:src/qagent/cli.py#runs show/<id>"
 cases = ["cli:runs-show-seeded-fixture"]
 reason = "argv=['runs', 'show', 'run-mem-valid']，exit 0；命令实际行使位置参数 <id>。"
 
-# kind: command
 [[bind]]
 obligation = "command:src/qagent/cli.py#episode"
 cases = ["cli:episode-status-active"]
 reason = "argv=['episode','status','a1000000000000000000000000000001']，exit 0；执行 episode 命令（status 是 cli.py:68 循环声明子命令，ledger 未把 loop 子命令作为 parent 自动匹配证据）。"
 
-# kind: command
 [[bind]]
 obligation = "command:src/qagent/cli.py#memory"
 cases = ["cli:memory-list-empty"]
 reason = "argv=['memory','list']，exit 0；执行 memory 命令（list 是 cli.py:81 循环声明子命令，未进 ledger 自动匹配）。"
 
-# kind: command
 [[bind]]
 obligation = "command:src/qagent/cli.py#paper"
 cases = ["cli:paper-list-empty"]
 reason = "argv=['paper','list']，exit 0；执行 paper 命令（list 子命令已声明；parent 只因仅有 exit 2 help case 未被自动读）。"
 
-# kind: command
 [[bind]]
 obligation = "command:src/qagent/cli.py#runs"
 cases = ["cli:runs-list-empty"]
 reason = "argv=['runs','list']，exit 0；执行 runs 命令（list 子命令已声明；parent 未被自动读）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"问题须为 1–12000 字符\")"
 cases = ["cli:ask-empty-question"]
 reason = "argv=['ask', '']，exit 1，stderr=`错误: 问题须为 1–12000 字符`；确证到达该 raise。cli.py:324 ask 调 run_research，agent.py:662 raise。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP "
 cases = ["cli:doctor-online-bad-url", "cli:ask-bad-base-url"]
 reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；确证到达该 raise。cli.py:121 doctor online 调 client_from_env；agent.py:86 起校验。；补充新 case cli:ask-bad-base-url：argv=[ask, 你好]，exit 1；env `LLM_BASE_URL=http://example.test/v1`（非 https 且非 127.0.0.1/::1 回环）；stdout `## 未知项 - LLM_BASE_URL 须为无内嵌凭据的 HTTPS 或字面回环 IP HTTP 地址`；agent.py:95-98 scheme/local_http/credentials 校验 → 该 raise；无 stderr/effects。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#probe_tools:raise ValueError(\"模型未通过工具调用能力检查\")"
 cases = ["cli:doctor-online-probe-fail-fixture"]
 reason = "argv=['doctor', '--online']，exit 1，stderr=`错误: 模型未通过工具调用能力检查`；确证到达该 raise。cli.py:124 doctor online 调 probe_tools。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Invalid rebalance or initial cash\")"
 cases = ["cli:backtest-invalid-cash-zero"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30', '--initial-cash', '0']，exit 1，stderr=`错误: Invalid rebalance or initial cash`；确证到达该 raise。cli.py:426-430 backtest 调 run_backtest。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Need at least four completed evaluation se"
 cases = ["cli:backtest-short-evaluation"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-28', '--end', '2026-09-30']，exit 1，stderr=`错误: Need at least four completed evaluation sessions`；确证到达该 raise。cli.py:430。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Specify 2..20 distinct six-digit ETF codes"
 cases = ["cli:backtest-invalid-symbols-duplicate"]
 reason = "argv=['backtest', '--symbols', '510300', '510300', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1，stderr=`错误: Specify 2..20 distinct six-digit ETF codes`；确证到达该 raise。cli.py:430。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Trading calendar has insufficient warmup\")"
 cases = ["cli:backtest-insufficient-warmup"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2025-06-02', '--end', '2025-06-30', '--lookback', '120']，exit 1，stderr=`错误: Trading calendar has insufficient warmup`；确证到达该 raise。cli.py:430。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"start must not exceed end\")"
 cases = ["cli:backtest-start-after-end"]
 reason = "argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-30', '--end', '2026-07-01']，exit 1，stderr=`错误: start must not exceed end`；确证到达该 raise。cli.py:430（同文案 data.get_disclosures 未被该 case 调用，未绑）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence must be a bounded source list\")"
 cases = ["cli:episode-create-bad-source-packet"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'bad-source-packet.json']，exit 1，stderr=`错误: Evidence must be a bounded source list`；确证到达该 raise。episode.create_episode 读取 --source-packet → _source_snapshot。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Dates must use YYYY-MM-DD\") from None"
 cases = ["cli:episode-create-bad-dates"]
 reason = "argv=['episode', 'create', '--start', 'bad-date', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: Dates must use YYYY-MM-DD`；确证到达该 raise。cli.py:242 episode create 调 create_episode。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require 1..5 unique explicit ETF symbols\")"
 cases = ["cli:episode-create-bad-symbols"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: Require 1..5 unique explicit ETF symbols`；确证到达该 raise。cli.py:242。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"initial_cash must be positive and at most "
 cases = ["cli:episode-create-invalid-cash"]
 reason = "argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--initial-cash', '0', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1，stderr=`错误: initial_cash must be positive and at most 1000000000`；确证到达该 raise。cli.py:242。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_load:raise ValueError(\"Episode unavailable or invalid\") from None"
 cases = ["cli:episode-assess-valid-missing"]
 reason = "argv=['episode', 'assess', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']，exit 1，stderr=`错误: Episode unavailable or invalid`；确证到达该 raise。cli.py:258 assess 调 episode_trajectory→_load。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_path:raise ValueError(\"Invalid episode ID\")"
 cases = ["cli:episode-status-missing"]
 reason = "argv=['episode', 'status', 'nonexistent']，exit 1，stderr=`错误: Invalid episode ID`；episode._path 对非法 ID 抛此消息。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runner.py#run_episode:raise ValueError(\"steps must be an integer in 1..150\")"
 cases = ["cli:episode-run-steps-too-many"]
 reason = "argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '151']，exit 1，stderr=`错误: steps must be an integer in 1..150`；确证到达该 raise。cli.py:260 episode run 调 run_episode。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/memory.py#export_memory:raise ValueError(\"无效的运行 ID\")"
 cases = ["cli:memory-export-empty-id"]
 reason = "argv=['memory', 'export', '']，exit 1，stderr=`错误: 无效的运行 ID`；确证到达该 raise。cli.py:418-419 memory export 调 export_memory（同文案 cli.write_report 未被该失败 case 调用，未绑）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/memory.py#export_memory:raise ValueError(\"这条旧记录没有会话状态\")"
 cases = ["cli:memory-export-legacy-no-state"]
 reason = "argv=['memory', 'export', 'run-mem-legacy']，exit 1，stderr=`错误: 这条旧记录没有会话状态`；确证到达该 raise。cli.py:419。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/memory.py#_snapshot:raise ValueError(\"会话状态格式无效，已从运行原文恢复\")"
 cases = ["cli:memory-export-bad-snapshot"]
 reason = "argv=['memory', 'export', 'run-mem-bad-snapshot']，exit 1，stderr=`错误: 会话状态格式无效，已从运行原文恢复`；确证到达该 raise。export_memory 解析 working_memory 调 _snapshot。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#_path:raise ValueError(\"Invalid paper session ID\")"
 cases = ["cli:paper-status-missing"]
 reason = "argv=['paper', 'status', 'nonexistent']，exit 1，stderr=`错误: Invalid paper session ID`；确证到达该 raise。cli.py:280 paper status 调 status_session→_path。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#_load:raise ValueError(\"Paper session unavailable or invalid\") fro"
 cases = ["cli:paper-status-valid-missing"]
 reason = "argv=['paper', 'status', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']，exit 1，stderr=`错误: Paper session unavailable or invalid`；确证到达该 raise。cli.py:280 status_session→_load。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#get_trajectory:raise ValueError(\"trajectory limit must be 1..2000\")"
 cases = ["cli:paper-export-limit-zero"]
 reason = "argv=['paper', 'export', 'nonexistent', '--limit', '0']，exit 1，stderr=`错误: trajectory limit must be 1..2000`；确证到达该 raise。cli.py:284 paper export 调 get_trajectory。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(f\"{symbol}: paper history unavailable, inco"
 cases = ["cli:paper-create-tencent-error"]
 reason = "argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--source', 'tencent']，exit 1，stderr=`错误: 159915: paper history unavailable, incomplete, or invalid; no session created`；确证到达该 raise。paper.py:212-213 create_session 选 --source tencent → get_tencent_history 失败。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/planning.py#_number:raise ValueError(f\"{label} 必须是有限的非负数，且不超过 {maximum:g}\")"
 cases = ["cli:ask-invalid-portfolio-cash", "cli:ask-invalid-portfolio-fee-bps"]
 reason = "argv=['ask', 'hello', '--portfolio', '{\"cash\": -1, \"positions\": []}']，exit 1，stderr=`错误: cash 必须是有限的非负数，且不超过 1e+10`；确证到达该 raise。cli.py:300 ask --portfolio → parse_portfolio 校验 cash。；补充新 case cli:ask-invalid-portfolio-fee-bps：argv=`ask 调仓 --portfolio {\"cash\":10000,\"positions\":[],\"fee_bps\":1001}`，exit 1，stderr=`错误: fee_bps 必须是有限的非负数，且不超过 1000`；planning._number(label='fee_bps', maximum=1000) 同一 raise 模板，cli.py:300→planning.py:17/validate_portfolio。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/planning.py#parse_portfolio:raise ValueError('请输入 JSON，例如 {\"cash\":10000,\"positions\":[]}'"
 cases = ["cli:ask-invalid-portfolio-json"]
 reason = "argv=['ask', 'hello', '--portfolio', '{']，exit 1，stderr=`错误: 请输入 JSON，例如 {\"cash\":10000,\"positions\":[]}`；确证到达该 raise。cli.py:300 parse_portfolio。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#Store._memory:raise ValueError(\"记忆不存在\")"
 cases = ["cli:memory-approve-missing"]
 reason = "argv=['memory', 'approve', 'missing']，exit 1，stderr=`错误: 记忆不存在`；cli memory approve 分支调 store.memory_approve→_memory 抛此消息。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#Store.memory_edit:raise ValueError(\"记忆不存在\")"
 cases = ["cli:memory-edit-missing"]
 reason = "argv=['memory', 'edit', 'nonexistent', 'text']，exit 1，stderr=`错误: 记忆不存在`；确证到达该 raise。cli.py:413 memory edit 调 memory_edit。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#Store.get_run:raise ValueError(\"运行不存在\")"
 cases = ["cli:runs-show-missing"]
 reason = "argv=['runs', 'show', 'nonexistent']，exit 1，stderr=`错误: 运行不存在`；确证到达该 raise。cli.py:424 runs show 调 store.get_run；同文案 finish_run 未被该 case 调用，未绑。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/planning.py#validate_portfolio:raise ValueError(\"as_of 须为带时区的 ISO 时间\") from None"
 cases = ["unit:rust/planning:254", "cli:ask-invalid-portfolio-asof-naive"]
 reason = "`rust/planning/cases.jsonl` 共 447 行；第 254 行 fn=validate_portfolio，error=`ValueError: as_of 须为带时区的 ISO 时间`；消息匹配 obligations 的 raise 文本（validate_portfolio:raise ValueError(\"as_of），行号/内容均为当前录制。；补充新 case cli:ask-invalid-portfolio-asof-naive：argv=`ask 调仓 --portfolio {\"cash\":10000,...,\"as_of\":\"2026-04-27T10:00:00\"}`，exit 1，stderr=`错误: as_of 须为带时区的 ISO 时间`；cli.py:300 parse_portfolio→planning.validate_portfolio，planning.py:48 raise。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/strategy.py#validate_frame:raise ValueError(f\"{symbol}: invalid daily history\")"
 cases = ["unit:rust/strategy:172"]
 reason = "`rust/strategy/cases.jsonl` 共 354 行；第 172 行 fn=validate_frame，error=`ValueError: x: invalid daily history`；消息匹配 obligations 的 raise 文本（validate_frame:raise ValueError(f\"{symbol}: invalid daily history），行号/内容均为当前录制。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_number:raise ValueError(f\"{label}: expected finite number in {low}."
 cases = ["unit:rust/trajectory:150"]
 reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 150 行 fn=validate_decision，error=`ValueError: risk_plan.max_loss_pct: expected finite number in 0..100`；消息匹配 obligations 的 raise 文本（_number:raise ValueError(f\"{label}: expected finite number），行号/内容均为当前录制。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_object:raise ValueError(f\"{label}: unknown or missing fields\")"
 cases = ["unit:rust/trajectory:1"]
 reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 1 行 fn=validate_decision，error=`ValueError: decision: unknown or missing fields`；消息匹配 obligations 的 raise 文本（_object:raise ValueError(f\"{label}: unknown or missing fields），行号/内容均为当前录制。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_refs:raise ValueError(f\"{label}: duplicated or unobserved referen"
 cases = ["unit:rust/trajectory:171"]
 reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 171 行 fn=validate_decision，error=`ValueError: evidence_ids: duplicated or unobserved reference`；消息匹配 obligations 的 raise 文本（_refs:raise ValueError(f\"{label}: duplicated），行号/内容均为当前录制。"
 
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_texts:raise ValueError(f\"{label}: invalid list length\")"
 cases = ["unit:rust/trajectory:143"]
 reason = "`rust/trajectory/cases.jsonl` 共 338 行；第 143 行 fn=validate_decision，error=`ValueError: evidence_ids: invalid list length`；消息匹配 obligations 的 raise 文本（_texts:raise ValueError(f\"{label}: invalid list length），行号/内容均为当前录制。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/backtest.py#run_backtest"
 cases = ["cli:backtest-default-fixture"]
 reason = "export cli.py:426-430 backtest 分支 import 并调用 run_backtest；case argv=['backtest','--symbols',...]，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/backtest.py#simulate"
 cases = ["cli:backtest-default-fixture"]
 reason = "export backtest.py:129 run_backtest 内调用 simulate(prices, opens, allocation, initial_cash, bps/10000)；由 backtest-default-fixture 的 backtest 调用链行使。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#create_session"
 cases = ["cli:paper-create-default-fixture"]
 reason = "export cli.py:269 paper create 调 paper.create_session(...)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#list_sessions"
 cases = ["cli:paper-list-seeded"]
 reason = "export cli.py:278 paper list 调 paper.list_sessions(home)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#status_session"
 cases = ["cli:paper-status-active", "cli:paper-run-completed"]
 reason = "export cli.py:280 paper status 调 paper.status_session(home, args.id)；exit 0。；补充新 case cli:paper-run-completed（第 9 批；runner 首先调用 status_session(home, session_id) 返回 completed 状态；exit 0、无 error/effects；与 cli:paper-status-active 的 active 分支互补，覆盖 completed 分支）。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#step_session"
 cases = ["cli:paper-step-execute"]
 reason = "export cli.py:282 paper step 调 paper.step_session(home, args.id, action, summary)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper.py#get_trajectory"
 cases = ["cli:paper-export-active"]
 reason = "export cli.py:284 paper export 调 paper.get_trajectory(home, args.id, limit=args.limit)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#create_episode"
 cases = ["cli:episode-create-fixture"]
 reason = "export cli.py:242 episode create 调 episode.create_episode(...)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#episode_trajectory"
 cases = ["cli:episode-assess-active"]
 reason = "export cli.py:258 episode assess 调 episode.episode_trajectory(home, args.id)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runner.py#run_episode"
 cases = ["cli:episode-run-fixture"]
 reason = "export cli.py:260 episode run import 并调用 episode_runner.run_episode(store, args.id, steps=...）；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runner.py#export_episode"
 cases = ["cli:episode-export-active"]
 reason = "export cli.py:256 episode export 调 episode_runner.export_episode(home, args.id)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_add"
 cases = ["cli:memory-add-fixture"]
 reason = "export cli.py:411 store.memory_add(clean(args.text), category=args.category)；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_edit"
 cases = ["cli:memory-edit-fixture"]
 reason = "export cli.py:413 store.memory_edit(args.id, clean(args.text))；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#model_config"
 cases = ["cli:doctor-env-complete"]
 reason = "export cli.py:114 doctor() 调 model_config()；doctor-env-complete exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#run_research"
 cases = ["cli:ask-fixture"]
 reason = "export cli.py:324 ask 分支调 run_research(args.question, store, ...)；ask-fixture exit 0。"
 
 # ===== second batch (137-case snapshot; +62 = unit 1 + export 61; 575 -> 513) =====
-# kind: unit
 [[bind]]
 obligation = "error:src/qagent/trajectory.py#_text:raise ValueError(f\"{label}: expected nonempty text up to {li"
 cases = ["unit:rust/trajectory:173", "unit:rust/trajectory:174", "unit:rust/trajectory:178", "unit:rust/trajectory:338"]
 reason = "trajectory.py `_text` 的 raise 文案 `{label}: expected nonempty text up to {limit} characters`；4 条录制行均为 fn=validate_decision、error 文本完全匹配：L173=ValueError: hypothesis: expected nonempty text up to 1000 characters；L174=ValueError: management.what_changed: expected nonempty text up to 1500 characters；L178=ValueError: risk_plan.invalidation: expected nonempty text up to 1000 characters；L338=ValueError: metric_refs: expected nonempty text up to 160 characters。validate_decision 在 trajectory.py 内调用 _text（同模块调用链），逐行核对通过。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/cli.py#doctor"
 cases = ["cli:doctor-env-complete"]
 reason = "export 由 CLI 调用链行使：cli.py:212 `if args.command == 'doctor': return doctor(args.online)`；doctor-env-complete exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/cli.py#main"
 cases = ["cli:doctor-env-complete"]
 reason = "export 由 CLI 调用链行使：cli.py:199 `def main(argv=None)` 为 CLI 入口（__main__.py 调 main()）；doctor-env-complete 正常执行 main→doctor，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/cli.py#parser"
 cases = ["cli:doctor-env-complete"]
 reason = "export 由 CLI 调用链行使：cli.py:221 `args = parser().parse_args(argv)`；doctor-env-complete 经 parser() 解析 `doctor`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/cli.py#output"
 cases = ["cli:doctor-env-complete"]
 reason = "export 由 CLI 调用链行使：cli.py:116/126 doctor() 调 output(...) 打印配置与在线探测结果；doctor-env-complete exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/cli.py#write_report"
 cases = ["cli:plan-rebalance-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:193 `_direct_plan` 调 write_report(home, result)；plan-rebalance-fixture 走 allocation/plan/review 分支，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#clean"
 cases = ["cli:plan-rebalance-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:192 `store.finish_run(run_id, clean(result), status=status)`；plan-rebalance-fixture 经 _direct_plan，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#backtest_report"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:432 `write_report(home, {... 'report': backtest_report(result)})`；backtest-default-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#client_from_env"
 cases = ["cli:doctor-online-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:121 doctor(online=True) 调 `client_from_env()`；doctor-online-fixture 为 `doctor --online`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#probe_tools"
 cases = ["cli:doctor-online-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:124 doctor(online=True) 调 `probe_tools(client, config['model'])`；doctor-online-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#dispatch"
 cases = ["cli:paper-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:908 run_research 在 paper_mode 工具调用时 `payload = dispatch(name, arguments, store, run_id, ..., paper_context=paper_context)`；paper-run-fixture 模型调 paper_observe/paper_step，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#validate"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:902 episode 工具分支对每组参数 `validate(arguments, schema)`；episode-run-fixture 模型调 episode_observe/search/analyze/decide，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#add_sources"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:913-915 `if name in (..., 'episode_search'): payload = add_sources(...)`；episode-run-fixture 模型调 episode_search，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#model_tool_payload"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:946 每个工具结果 `summary = encoded(model_tool_payload(name, payload))`；episode-run-fixture 有工具结果，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#render_paper_report"
 cases = ["cli:paper-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:981-982 `elif paper_mode: report = render_paper_report(answer, paper_steps, sources, failures)`；paper-run-fixture paper_mode 且有 paper_observe/paper_step 步骤，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#streamed_message"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:848 每轮 `message = streamed_message(client, model, messages, emit, cancelled, tools=available_tools)`；ask-fixture 输出 `[请求 1]`/模型推理，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#stream_preview"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:416/426 streamed_message 对内容/推理调 `stream_preview(...)`（含末尾无条件 emit）；ask-fixture 显示模型推理片段，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#render_report"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:985 `... if action_mode else render_report(question, answer, sources, failures, experiments, pending_memories)`；ask-fixture 问题为能力询问，route_intent 返回 general（agent.py:379-380），action_mode=False → render_report；exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#parse_sections"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：render_report 内 agent.py:485 `answer = json.dumps(parse_sections(answer, failures) or {}, ...)`；ask-fixture 走 render_report，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#framework_core"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:771 `business_core = '' if simulation_mode else framework_core()`；ask-fixture 非 simulation_mode，输出 `商业方法 1068 字符`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#encoded"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:761 `emit('request', {... len(encoded(compact_input(working, overflow))) ...})`；ask-fixture 输出 `[请求 1]`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#route_intent"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:677 `intent = route_intent(question)`（run_research 入口无条件调用）；ask-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.close"
 cases = ["cli:runs-list-empty"]
 reason = "export 由 CLI 调用链行使：cli.py:445-446 `finally: if store is not None: store.close()`；runs-list-empty 创建 store 并正常退出，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.create_run"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:427 `run_id = store.create_run('momentum_rotation', kind='backtest')`；backtest-default-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.finish_run"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:431 `store.finish_run(run_id, clean(result), status='completed')`；backtest-default-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.get_run"
 cases = ["cli:runs-show-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:424 `output(... else store.get_run(args.id))`；runs-show-seeded-fixture 为 `runs show run-mem-valid`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.list_runs"
 cases = ["cli:runs-list-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:424 `store.list_runs()` for runs list；runs-list-seeded-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.event"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:944 每个模型工具调用后 `store.event(run_id, 'tool', clean({...}))`；episode-run-fixture 有工具调用，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_approve"
 cases = ["cli:memory-approve-missing"]
 reason = "export 由 CLI 调用链行使：cli.py:422 `result = getattr(store, f'memory_{action}')(args.id)`（approve）；memory-approve-missing exit 1 且 stderr=`错误: 记忆不存在`，证明到达 memory_approve。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_delete"
 cases = ["cli:memory-delete-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:422 `getattr(store, 'memory_delete')(args.id)`；memory-delete-seeded-fixture 为 `memory delete mem-02`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_list"
 cases = ["cli:memory-list-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:407 `result = store.memory_list(status=...)`；memory-list-seeded-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.save_snapshot"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：backtest.py:111 `snapshot_id = store.save_snapshot(payload)`；backtest-default-fixture 跑 run_backtest 成功，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.record_experiment"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：backtest.py:144/148 `store.record_experiment(run_id, params, snapshot_id, result)`；backtest-default-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_calendar"
 cases = ["cli:episode-create-fixture"]
 reason = "export 由 CLI 调用链行使：episode.py:220 `days = validate_calendar(get_calendar() if calendar is None else calendar)`；cli.py:242 episode create 调 create_episode，episode-create-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_history"
 cases = ["cli:episode-create-fixture"]
 reason = "export 由 CLI 调用链行使：episode.py:232 `provider = get_history` 且后续按 source=fetch 取行情；episode-create-fixture（--source akshare）exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_etf_allocation"
 cases = ["cli:plan-rebalance-fixture"]
 reason = "export 由 CLI 调用链行使：planning.py:214 `allocation = data.get_etf_allocation(now=now)`（plan_rebalance）；cli.py:296/189 allocation/plan 调 plan_rebalance，plan-rebalance-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_quotes"
 cases = ["cli:plan-rebalance-fixture"]
 reason = "export 由 CLI 调用链行使：planning.py:224 `quotes = data.get_quotes(symbols)`（plan_rebalance 内，portfolio 有持仓时）；plan-rebalance-fixture 带 --position 且 exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#format_quotes_for_llm"
 cases = ["cli:plan-rebalance-fixture"]
 reason = "export 由 CLI 调用链行使：data.py:239 get_quotes 成功返回 `format_quotes_for_llm(...)`；plan-rebalance-fixture 读取持仓报价并 exit 0（若取价失败状态会 partial/exit1）。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#observe_episode"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：episode_runner.py:32/52 `observe_episode(store.home, episode_id)`；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#search_episode_evidence"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:143 dispatch_episode 处理 episode_search 调 `episode.search_episode_evidence`；episode-run-fixture 模型调用 episode_search，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#analyze_episode"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:149 dispatch_episode 处理 episode_analyze 调 `episode.analyze_episode`；episode-run-fixture 模型调用 episode_analyze，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#decide_episode"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:178 dispatch_episode 处理 episode_decide 调 `episode.decide_episode`；episode-run-fixture 模型调用 episode_decide，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#review_episode"
 cases = ["cli:episode-run-review-success"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:187 处理 episode_submit_review 调 `episode.review_episode(home, episode_id)`；episode-run-review-success 模型调用 episode_submit_review，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#save_episode_review"
 cases = ["cli:episode-run-review-success"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:195 `episode.save_episode_review(...)`；episode-run-review-success 有 episode_submit_review，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode.py#attach_episode_audit"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:244-248 finalize_context 对每步 `attach_episode_audit(...)`；agent.py:970-971 episode_context 收尾调 finalize_context；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#make_context"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:700-701 `from .episode_runtime import make_context; episode_context = make_context(store, episode_session_id)`；episode-run-fixture 传 episode_session_id，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#episode_tools"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:689-690 `available_tools = episode_tools(definition)`（episode_mode）；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#initial_messages"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:814-815 `messages = initial_messages(episode_context, question, encoded)`；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#dispatch_episode"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:905-906 episode 工具分支 `payload = dispatch_episode(episode_context, name, arguments)`；episode-run-fixture 有工具调用，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#record_tool"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:940-941 `record_tool(episode_context, tool.id, name, ...)` 每个工具调用；episode-run-fixture 有工具调用，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#finalize_context"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:970-971 `if episode_context is not None: finalize_context(episode_context)`；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#render_run"
 cases = ["cli:episode-run-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:979-980 `if episode_mode: report = render_run(episode_context, answer, failures)`；episode-run-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/episode_runtime.py#review_projection"
 cases = ["cli:episode-run-review-success"]
 reason = "export 由 CLI 调用链行使：episode_runtime.py:188 `projected = review_projection(episode.episode_trajectory(...), payload)`；episode-run-review-success 调 episode_submit_review，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#export_memory"
 cases = ["cli:memory-export-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：cli.py:418-419 `from .memory import export_memory; result = export_memory(store, args.id)`；memory-export-seeded-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#render_memory"
 cases = ["cli:memory-export-seeded-fixture"]
 reason = "export 由 CLI 调用链行使：memory.py:259 export_memory 内 `_atomic_write(paths['text'], render_memory(working))`；memory-export-seeded-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#empty_memory"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:683 run_research 入口 `working = empty_memory(run_id, parent_run_id)`；ask-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#prepare_memory"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:736 `working, overflow = prepare_memory(...)`；ask-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#compact_input"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:761 emit request 时 `compact_input(working, overflow)`；ask-fixture 输出 `[请求 1]`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/memory.py#finalize_memory"
 cases = ["cli:ask-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:988 `working = finalize_memory(working, run_id, question, report, status)`；ask-fixture exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper_runner.py#run_session"
 cases = ["cli:paper-run-fixture", "cli:paper-run-completed"]
 reason = "export 由 CLI 调用链行使：cli.py:292-293 `from .paper_runner import run_session; result = run_session(store, args.id, steps=args.steps)`；paper-run-fixture exit 0。；补充新 case cli:paper-run-completed（第 9 批；argv=[paper, run, 0a000000000000000000000000000001, --steps, 1]，exit 0；stdout JSON `status=completed, requested_steps=1, generated_steps=0, runs=[]`；paper_runner.py:12-14 每轮先 status_session，completed 即 break，不调用 run_research；run_session 被调用并正常返回 no-op；无 error/effects）。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/paper_data.py#get_tencent_history"
 cases = ["cli:paper-create-options-fixture"]
 reason = "export 由 CLI 调用链行使：paper.py:212-213 `from .paper_data import get_tencent_history; provider = get_tencent_history`（--source tencent）；paper-create-options-fixture 为 `paper create ... --source tencent`，exit 0。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#experiment_summary"
 cases = ["cli:backtest-default-fixture"]
 reason = "export 由 CLI 调用链行使：agent.py:361-364 backtest_report() 内 \u001bxperiment_summary(result)；cli.py:432 backtest-default-fixture 调 backtest_report(result)，exit 0。"
 
 # ===== third batch (146-case snapshot; +7 error bindings; 513 -> 506) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"首次买入须交叉核查至少两个已实际读取的来源\")"
 cases = ["cli:episode-run-first-buy-single-source"]
 reason = "cli:episode-run-first-buy-single-source（exit 1）effects/DB events 含 `首次买入须交叉核查至少两个已实际读取的来源`；episode_runtime.py:175 `raise ValueError(\"首次买入须交叉核查至少两个已实际读取的来源\")`（dispatch_episode 的 episode_decide 分支；该 case 的 `.effects` DB events `tool` 行 name=episode_decide/call_id=decide-0，result.error 正是该文案，stdout 显示 status=partial/generated_steps=0）；工具 error 由 agent.py 工具循环捕获 ValueError 后写入事件（与 Python raise 路径对齐），故用 effects 而非空 stderr。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: number out of range\")"
 cases = ["cli:episode-run-bad-decision-shape", "cli:ask-tool-number-range"]
 reason = "cli:episode-run-bad-decision-shape（exit 1）effects/DB events 含 `arguments.decision.target_weight: number out of range`；agent.py:201 `raise ValueError(f\"{path}: number out of range\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`，path=`arguments.decision.target_weight`（effects/DB events name=episode_decide/call_id=decide-bad-shape-0，result.error 为该文案）；验证发生在 dispatch_episode 之前，工具 error 由工具循环捕获。；补充新 case cli:ask-tool-number-range：argv=[ask, 测试工具参数]，exit 1；scripted tool_call screen_etfs `{\"limit\":99}` → stdout `未完成事项：- screen_etfs: arguments.limit: number out of range`；agent.py:199-201 number 分支 `not schema.get('minimum',…)<=value<=schema.get('maximum',…)` → 该 raise（同模板，path=arguments.limit）；effects 同文案。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"本轮决策已执行，新的研究在下一轮进行\")"
 cases = ["cli:episode-run-research-after-decision"]
 reason = "cli:episode-run-research-after-decision（exit 1）effects/DB events 含 `本轮决策已执行，新的研究在下一轮进行`；episode_runtime.py:141 在该轮已决策后拒绝新研究；该 case 在 episode_search（call_id=search-after-0）收到同一 result.error；stdout errors=`决策已执行并保存…`、generated_steps=1；工具 error 在 effects/DB events，非 stderr。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"先在回放结束后读取程序结果，再提交复盘\")"
 cases = ["cli:episode-run-review-before-result"]
 reason = "cli:episode-run-review-before-result（exit 1）effects/DB events 含 `先在回放结束后读取程序结果，再提交复盘`；episode_runtime.py:193；episode_submit_review（call_id=submit-review-0）在未先调用 episode_outcome 时收到该 result.error；stdout errors=`结果与反事实复盘尚未完整保存。`；工具 error 在 effects/DB events。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#save_episode_review:raise ValueError(\"Saved public review is immutable\")"
 cases = ["cli:episode-run-review-immutable"]
 reason = "cli:episode-run-review-immutable（exit 1）effects/DB events 含 `Saved public review is immutable`；episode.py:704；episode_runtime.py:195 调 save_episode_review，对已存在 review 再次提交触发；该 case episode_submit_review（call_id=submit-review-0）result.error 为同一文案；工具 error 在 effects/DB events。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Insufficient 66-session warmup\")"
 cases = ["cli:episode-create-insufficient-warmup"]
 reason = "cli:episode-create-insufficient-warmup（exit 1）stderr 含 `Insufficient 66-session warmup`；episode.py:228；cli.py:242 episode create 调 episode.create_episode；该 case argv=`episode create --start 2025-09-01 --end 2025-09-05 --source akshare --symbols 510300 …`，stderr=`错误: Insufficient 66-session warmup`；CLI 错误路径直接到 raise，exit 1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#_call:raise ValueError(f\"AKShare {name} failed ({detail}); no data"
 cases = ["cli:paper-create-calendar-error"]
 reason = "cli:paper-create-calendar-error（exit 1）stderr 含 `AKShare tool_trade_date_hist_sina failed (ConnectionError); no data available`；data.py:55 `_call` 在提供方抛 ConnectionError 时 `raise ValueError(f\"AKShare {name} failed ({detail}); no data available\")`；调用链 paper.py:191 `validate_calendar(get_calendar())` → data.py:416 get_calendar → data.py:31 `_call('tool_trade_date_hist_sina')`；该 case stderr 完全匹配；exit 1，CLI 直接呈现。"
 
 # ===== fourth batch (158-case snapshot; +5 error bindings; 506 -> 501; 2 existing bindings strengthened) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Invalid OHLC range\")"
 cases = ["cli:backtest-history-illegal-ohlc"]
 reason = "第三批后新增负向 case：cli:backtest-history-illegal-ohlc（exit 1，stderr 含 `Invalid OHLC range`）；data.py:408 `raise ValueError(\"Invalid OHLC range\")`；backtest.py:102 `get_history(...)` 读取行情→data.py validate（该 case stderr=`错误: Invalid OHLC range`，.effects 也有同文案）；未绑 strategy.validate_frame（本 case 并未到 `validate_frame`，lead 已指出该错误分支实际属于 data.get_history）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/strategy.py#validate_frame:raise ValueError(f\"{symbol}: missing or unexpected trading d"
 cases = ["cli:backtest-history-missing"]
 reason = "第三批后新增负向 case：cli:backtest-history-missing（exit 1，stderr 含 `missing or unexpected trading dates / insufficient warmup`）；strategy.py:77 `raise ValueError(f\"{symbol}: missing or unexpected trading dates / insufficient warmup\")`；backtest.py:102 get_history→:104 `_validate_frame(frame, expected, symbol)`（import 自 strategy.validate_frame）；该 case stderr=`错误: 510300: missing or unexpected trading dates / insufficient warmup`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Provider returned dates outside requested "
 cases = ["cli:backtest-history-out-of-range"]
 reason = "第三批后新增负向 case：cli:backtest-history-out-of-range（exit 1，stderr 含 `Provider returned dates outside requested range`）；data.py:410 `raise ValueError(\"Provider returned dates outside requested range\")`；backtest.py:102 get_history→data.py（该 case stderr 完全匹配；.effects 同文案）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Nonpositive, zero-volume, or nonfinite his"
 cases = ["cli:backtest-history-zero-volume"]
 reason = "第三批后新增负向 case：cli:backtest-history-zero-volume（exit 1，stderr 含 `Nonpositive, zero-volume, or nonfinite history`）；data.py:405 `raise ValueError(\"Nonpositive, zero-volume, or nonfinite history\")`；backtest.py:102 get_history→data.py（该 case stderr 完全匹配）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: unknown or missing properties\")"
 cases = ["cli:episode-run-missing-decision-fields", "cli:episode-run-review-missing-fields"]
 reason = "第三批后新增负向 case：cli:episode-run-missing-decision-fields / episode-run-review-missing-fields（exit 1，effects/DB events 含 `unknown or missing properties`）；agent.py:181 `raise ValueError(f\"{path}: unknown or missing properties\")`；agent.py:902 episode 工具分支先 `validate(arguments, schema)`；两个 case 的 .effects DB events（episode_decide / episode_submit_review）result.error 分别为 `arguments.decision: unknown or missing properties`、`arguments.review: unknown or missing properties`，path 由 validate 拼接；工具 error 非 stderr；未误配 trajectory.validate_decision（带 `arguments.` 前缀即 agent JSON-schema 校验层，§9.2.3 同类排除规则）"
 
 # ===== fifth batch (170-case snapshot; +12 expert error bindings; 502 -> 490) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料不是有效 UTF-8 JSON\") from exc"
 cases = ["cli:ask-knowledge-bad-json"]
 reason = "cli:ask-knowledge-bad-json（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料不是有效 UTF-8 JSON`；.effects tool event 含 `研究资料不是有效 UTF-8 JSON`）；触发输入：historical_cases.json 仅 41 字节、是截断 JSON（`{\"schema_version\": 1, \"source_records\": [`），JSON/UTF-8 解析失败；expert.py:25 `raise ValueError(\"研究资料不是有效 UTF-8 JSON\") from exc`（`_read_json` 读取 CASES_PATH；QAGENT_KNOWLEDGE_DIR seam 将 CASES_PATH 指向 .in/knowledge/historical_cases.json）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料版本无效\")"
 cases = ["cli:ask-knowledge-bad-version"]
 reason = "cli:ask-knowledge-bad-version（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料版本无效`；.effects tool event 含 `研究资料版本无效`）；触发输入：historical_cases.json 的 `schema_version=2`（期望 1）；expert.py:27 `raise ValueError(\"研究资料版本无效\")`（schema_version 校验，`_read_json`）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_read_json:raise ValueError(\"研究资料超过大小上限\")"
 cases = ["cli:ask-knowledge-too-large"]
 reason = "cli:ask-knowledge-too-large（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料超过大小上限`；.effects tool event 含 `研究资料超过大小上限`）；触发输入：historical_cases.json 为 2,000,001 字节（全 `a`，> MAX_FILE_BYTES）；因大小检查先于 JSON 解析，仅触发本 raise，不绑 bad-json；expert.py:21 `raise ValueError(\"研究资料超过大小上限\")`（`_read_json` 在解码/解析前先查文件大小）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源 ID 重复\")"
 cases = ["cli:ask-knowledge-duplicate-source-id"]
 reason = "cli:ask-knowledge-duplicate-source-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 来源 ID 重复`；.effects tool event 含 `来源 ID 重复`）；触发输入：source_records=[S1,S1]（重复 id）；expert.py:96 `raise ValueError(\"来源 ID 重复\")`（`_sources` 遍历 source_records，重复 id 即抛）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_url:raise ValueError(\"研究资料 URL 无效\")~2"
 cases = ["cli:ask-knowledge-source-url-invalid"]
 reason = "cli:ask-knowledge-source-url-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料 URL 无效`；.effects tool event 含 `研究资料 URL 无效`）；触发输入：source_records[0].url=`ftp://example.test/s1`（字符串且 ≤2000，但 scheme=ftp 非 http/https，命中第二分支）；expert.py:68 的第二个 `raise ValueError(\"研究资料 URL 无效\")`（obligation 后缀 `~2`）：`_sources` 第 97 行 `_url(row.get(\"url\"))`；`_url` 第 64 行先过 `isinstance/len<=2000`，随后第 66-68 行校验 scheme/hostname/凭据；未绑第 65 行第一个同名 raise"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例 ID 重复\")"
 cases = ["cli:ask-knowledge-duplicate-case-id"]
 reason = "cli:ask-knowledge-duplicate-case-id（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 ID 重复`；.effects tool event 含 `案例 ID 重复`）；触发输入：cases=[CASE-1, CASE-1]（重复 id）；expert.py:176 `raise ValueError(\"案例 ID 重复\")`（get_historical_cases 遍历 cases 去重）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例 provenance 无效\")"
 cases = ["cli:ask-knowledge-provenance-invalid"]
 reason = "cli:ask-knowledge-provenance-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例 provenance 无效`；.effects tool event 含 `案例 provenance 无效`）；触发输入：cases[0].provenance=`bad`（字符串而非对象）；expert.py:181 `raise ValueError(\"案例 provenance 无效\")`（get_historical_cases 校验 provenance 须为对象）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例证据数量无效\")"
 cases = ["cli:ask-knowledge-evidence-count-invalid"]
 reason = "cli:ask-knowledge-evidence-count-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例证据数量无效`；.effects tool event 含 `案例证据数量无效`）；触发输入：cases[0].evidence=[]（长度 0，不在 1..20）；expert.py:190-191 `if not isinstance(raw_evidence, list) or not 1 <= len(raw_evidence) <= 20: raise ValueError(\"案例证据数量无效\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"案例引用了未登记来源\")"
 cases = ["cli:ask-knowledge-unregistered-source"]
 reason = "cli:ask-knowledge-unregistered-source（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例引用了未登记来源`；.effects tool event 含 `案例引用了未登记来源`）；触发输入：evidence[0].source_id=`S2`，但 source_records 只有 `S1`；expert.py:107 `raise ValueError(\"案例引用了未登记来源\")`（`_evidence` 校验 source_id 必须在 source_records）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据时间精度无效\")"
 cases = ["cli:ask-knowledge-evidence-precision-invalid"]
 reason = "cli:ask-knowledge-evidence-precision-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 证据时间精度无效`；.effects tool event 含 `证据时间精度无效`）；触发输入：evidence[0].published_at_precision=`hour`（不在允许精度集合）；expert.py:115 `raise ValueError(\"证据时间精度无效\")`（`_evidence` 校验 published_at_precision）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"须含时区\")"
 cases = ["cli:ask-knowledge-decision-time-naive"]
 reason = "cli:ask-knowledge-decision-time-naive（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间须含时区`；.effects tool event 含 `案例决策时间须含时区`）；触发输入：cases[0].decision_at=`2026-04-24T00:00:00`（无时区偏移）；不绑两条 `_time:...无效`（未触发）；expert.py:178 `decision_at = _time(row.get(\"decision_at\"), \"案例决策时间\")`，`_time` 第 41 行对 naive 时间 `raise ValueError(label + \"须含时区\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例标的无效\")"
 cases = ["cli:ask-knowledge-symbols-invalid"]
 reason = "cli:ask-knowledge-symbols-invalid（argv=['ask', '看看历史案例']，exit 1，stderr 空；stdout `未完成事项：- get_historical_cases: 案例标的无效`；.effects tool event 含 `案例标的无效`）；触发输入：cases[0].symbols=`510300`（字符串而非列表）；expert.py:198 `raise ValueError(\"案例标的无效\")`（get_historical_cases 校验 symbols 须为非空列表/合法代码）"
 
 # ===== sixth batch (184-case snapshot; +19 = 14 expert + 2 materials + paper + agent + export read_material; 490 -> 471) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源 URL 不一致\")"
 cases = ["cli:ask-knowledge-evidence-url-mismatch"]
 reason = "cli:ask-knowledge-evidence-url-mismatch（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据与来源 URL 不一致`；.effects tool event（get_historical_cases）result.error=`证据与来源 URL 不一致`）；触发输入：source_records[0].url=`https://example.test/s1`，evidence[0].url=`https://example.test/s2`；expert.py:109-111 `_evidence` 校验 url 与登记来源一致，`另一方面 url != record.get(\"url\")` 即抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据与来源发布时间不一致\")"
 cases = ["cli:ask-knowledge-evidence-time-mismatch"]
 reason = "cli:ask-knowledge-evidence-time-mismatch（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据与来源发布时间不一致`；.effects tool event（get_historical_cases）result.error=`证据与来源发布时间不一致`）；触发输入：source_records[0].published_at=`2026-04-20T00:00:00+00:00`，evidence[0].published_at=`2026-04-21T00:00:00+00:00`；expert.py:112-119 `_evidence` 解析 published 后与来源发布时间比对，不等即抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_evidence:raise ValueError(\"证据记录无效\")"
 cases = ["cli:ask-knowledge-evidence-record-invalid"]
 reason = "cli:ask-knowledge-evidence-record-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 证据记录无效`；.effects tool event（get_historical_cases）result.error=`证据记录无效`）；触发输入：cases[0].evidence=[`S1`]（字符串而非对象）；expert.py:104 `if not isinstance(row, dict): raise ValueError(\"证据记录无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_identifier:raise ValueError(\"案例或来源 ID 无效\")"
 cases = ["cli:ask-knowledge-identifier-invalid"]
 reason = "cli:ask-knowledge-identifier-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例或来源 ID 无效`；.effects tool event（get_historical_cases）result.error=`案例或来源 ID 无效`）；触发输入：cases[0].id=`bad id`（不匹配 IDENTIFIER 正则）；expert.py:174 `_identifier(row.get(\"id\"))` → :45-47 抛；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录数量无效\")"
 cases = ["cli:ask-knowledge-source-count-invalid"]
 reason = "cli:ask-knowledge-source-count-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录数量无效`；.effects tool event（get_historical_cases）result.error=`来源记录数量无效`）；触发输入：source_records=`S1`（字符串，既非 list 也非 dict，`_sources` 第 89 行 `not isinstance(rows, list)`）；expert.py:82-89 `_sources` 数量校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录无效\")"
 cases = ["cli:ask-knowledge-source-record-invalid-dict"]
 reason = "cli:ask-knowledge-source-record-invalid-dict（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录无效`；.effects tool event（get_historical_cases）result.error=`来源记录无效`）；触发输入：source_records={`S1`: `x`}（dict 且 value 非 dict，命中 :86 的 dict-values 分支）；expert.py:85-86 `if isinstance(rows, dict): if any(not isinstance(row, dict) ...): raise ValueError(\"来源记录无效\")`（**第一个** 来源记录无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_sources:raise ValueError(\"来源记录无效\")~2"
 cases = ["cli:ask-knowledge-source-record-invalid-list"]
 reason = "cli:ask-knowledge-source-record-invalid-list（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 来源记录无效`；.effects tool event（get_historical_cases）result.error=`来源记录无效`）；触发输入：source_records=[`S1`]（list 且元素为字符串，命中 :93 的逐行类型分支）；expert.py:92-93 `for row in rows: if not isinstance(row, dict): raise ValueError(\"来源记录无效\")`（**第二个** 来源记录无效 raise，后缀 `~2`）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_text:raise ValueError(\"研究资料文本无效\")"
 cases = ["cli:ask-knowledge-text-invalid"]
 reason = "cli:ask-knowledge-text-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料文本无效`；.effects tool event（get_historical_cases）result.error=`研究资料文本无效`）；触发输入：cases[0].evidence[0].summary=123（非字符串；_evidence:138 `_text(row.get(\"summary\"))`）；expert.py:138 → `_text` :51-53 `if not isinstance(value, str) or ...: raise ValueError(\"研究资料文本无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_texts:raise ValueError(\"研究资料列表无效\")"
 cases = ["cli:ask-knowledge-texts-invalid"]
 reason = "cli:ask-knowledge-texts-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料列表无效`；.effects tool event（get_historical_cases）result.error=`研究资料列表无效`）；触发输入：cases[0].alternatives=`x`（非字符串列表；get_historical_cases 后续 view :202 `_texts(row.get(\"alternatives\", []), 3)`）；expert.py:57-59 `_texts` 类型/长度校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"无效\")"
 cases = ["cli:ask-knowledge-time-nonstring"]
 reason = "cli:ask-knowledge-time-nonstring（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间无效`；.effects tool event（get_historical_cases）result.error=`案例决策时间无效`）；触发输入：cases[0].decision_at=20260424（JSON number，非字符串）；expert.py:178 `_time(row.get(\"decision_at\"), \"案例决策时间\")`；`_time` :32-33 `if not isinstance(value, str) ...: raise ValueError(label + \"无效\")`（**第一个** label+无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_time:raise ValueError(label + \"无效\") from exc"
 cases = ["cli:ask-knowledge-time-unparseable"]
 reason = "cli:ask-knowledge-time-unparseable（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例决策时间无效`；.effects tool event（get_historical_cases）result.error=`案例决策时间无效`）；触发输入：cases[0].decision_at=`not-a-timestamp`（字符串但 datetime.fromisoformat 抛 ValueError）；expert.py:178 → `_time` :34-37 `except ValueError as exc: raise ValueError(label + \"无效\") from exc`（**第二个** label+无效 raise）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#_url:raise ValueError(\"研究资料 URL 无效\")"
 cases = ["cli:ask-knowledge-url-nonstring"]
 reason = "cli:ask-knowledge-url-nonstring（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 研究资料 URL 无效`；.effects tool event（get_historical_cases）result.error=`研究资料 URL 无效`）；触发输入：source_records[0].url=123（非字符串；_sources:97 `_url(row.get(\"url\"))`）；expert.py:63-65 `_url`: `if not isinstance(value, str) or len(value) > 2000: raise ValueError(\"研究资料 URL 无效\")`（**第一个** _url raise；未绑 scheme 分支 `~2`）；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例数量无效\")"
 cases = ["cli:ask-knowledge-cases-count-invalid"]
 reason = "cli:ask-knowledge-cases-count-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例数量无效`；.effects tool event（get_historical_cases）result.error=`案例数量无效`）；触发输入：cases=`CASE`（字符串而非 list）；expert.py:165-168 `_sources` 之后 `if not isinstance(rows, list) or ...` 案例数量校验；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/expert.py#get_historical_cases:raise ValueError(\"案例记录无效\")"
 cases = ["cli:ask-knowledge-case-record-invalid"]
 reason = "cli:ask-knowledge-case-record-invalid（argv=['ask', '看看历史案例']，exit 1；stderr 空；stdout `未完成事项：- get_historical_cases: 案例记录无效`；.effects tool event（get_historical_cases）result.error=`案例记录无效`）；触发输入：cases=[`CASE-1`]（list 元素为字符串而非对象）；expert.py:172-173 `for row in cases: if not isinstance(row, dict): raise ValueError(\"案例记录无效\")`；ask flow：scripted model 在 app-fixture.json tool_calls 调 get_historical_cases；QAGENT_KNOWLEDGE_DIR=knowledge 经 scripts/record_original.py:191-202 seam patch expert.CASES_PATH 指向 .in/knowledge/historical_cases.json。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#read_material:raise ValueError(\"Local file was not explicitly authorized w"
 cases = ["cli:ask-file-unauthorized"]
 reason = "cli:ask-file-unauthorized（argv=['ask', '看看材料', '--file', 'evidence.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Local file was not explicitly authorized with --file`；.effects tool event（read_material）result.error=`Local file was not explicitly authorized with --file`）；触发输入：argv=[ask, 看看材料, --file, evidence.md]（仅 evidence.md 授权；.in/secret.md 存在但不在列表）；scripted model tool_call read_material location=`{WORKDIR}/secret.md`（call_id=read-secret-0）；materials.py:174-177 `read_material` 对已存在本地文件校验 `path not in allowed_files` → raise；stdout `未完成事项：- read_material: Local file was not explicitly authorized with --file`；exit 1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#read_material:raise ValueError(\"Only authorized TXT, Markdown and PDF file"
 cases = ["cli:ask-file-unsupported-type"]
 reason = "cli:ask-file-unsupported-type（argv=['ask', '看看材料', '--file', 'data.csv']，exit 1；stderr 空；stdout `未完成事项：- read_material: Only authorized TXT, Markdown and PDF files are supported`；.effects tool event（read_material）result.error=`Only authorized TXT, Markdown and PDF files are supported`）；触发输入：argv=[ask, 看看材料, --file, data.csv]；数据文件 data.csv 已在 --file 列表但后缀 .csv 不在允许集合；scripted model tool_call read_material location=`{WORKDIR}/data.csv`（call_id=read-csv-0）；materials.py:178-180 `if path.suffix.lower() not in (\".txt\", \".md\", \".pdf\") or not path.is_file(): raise`；stdout `未完成事项：- read_material: Only authorized TXT, Markdown and PDF files are supported`；exit 1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"initial_cash must be positive and at most "
 cases = ["cli:paper-create-bad-cash"]
 reason = "cli:paper-create-bad-cash（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', '0']，exit 1；stderr=`错误: initial_cash must be positive and at most 1000000000`；.effects 仅记录 ValueError 类）；触发输入：argv=[paper, create, --start, 2026-04-20, --end, 2026-04-24, --initial-cash, 0]；argparse float 放行 0；cli.py:269 paper.create_session → paper.py:189-190 `cash=_decimal(initial_cash); if not 0 < cash <= 1_000_000_000: raise ValueError(\"initial_cash must be positive and at most 1000000000\")`；stderr=`错误: initial_cash must be positive and at most 1000000000`（effects 仅 ValueError 类），exit 1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"工具不在本轮白名单中\")"
 cases = ["cli:episode-run-continue-after-partial", "cli:episode-run-early-outcome"]
 reason = "cli:episode-run-continue-after-partial / episode-run-early-outcome（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '2', '--continue-after-partial']，exit 1；stderr 空；stdout 为 partial 结果（errors 汇总）；.effects tool event result.error=`工具不在本轮白名单中`）；触发输入：continue：scripted tool_call `episode_bogus`（call_id=bogus-0）；early-outcome：scripted tool_call `episode_outcome`（call_id=outcome-0，决策阶段不在 available episode tools 集合）；两者 argv=`episode run … --steps …`，exit 1，stderr 空；agent.py:884-889 run_research 解析 tool 后 `if name not in {item[\"function\"][\"name\"] for item in available_tools}: raise ValueError(\"工具不在本轮白名单中\")`；工具循环捕获写入 .effects tool event result.error；stdout 为 partial 结果（含 errors 汇总），effects 双 case 均有 exact 文案；同一 obligation 绑定两 case refs。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/materials.py#read_material"
 cases = ["cli:ask-file-read-material"]
 reason = "export 由 CLI 调用链行使：cli:ask-file-read-material（argv=[ask, 看看材料, --file, evidence.md]，exit 0）；scripted model tool_call read_material location=`{WORKDIR}/evidence.md`（call_id=read-material-0）；stdout `[调用工具] read_material`、`已通过 read_material 读取授权文件 [S1]：合成授权材料，仅用于离线验证。`；.effects 含 read_material tool event；路径 cli.py ask/chat → agent.run_research → agent.py:270-272 `from .materials import read_material; return read_material(**arguments, allowed_files=...)` → materials.read_material（materials.py:158-171）。"
 
 # ===== seventh batch (203-case snapshot; +20 = materials 7 + episode 7 + paper 2 + memory/review 4; 471 -> 451) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Document contains no readable text\")"
 cases = ["cli:ask-material-empty-md"]
 reason = "cli:ask-material-empty-md（argv=['ask', '看看材料', '--file', 'empty.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Document contains no readable text`；.effects tool event（read_material）result.error=`Document contains no readable text`）；触发输入：argv=[ask, 看看材料, --file, empty.md]；.in/empty.md 为空/空白内容（授权列表含 empty.md）；scripted model tool_call read_material location=`{WORKDIR}/empty.md`（call_id=read-material-0）；materials.py:145-152 `_parse` 文本分支按 `\\n\\n` 分段，过滤空白后 items 为空 → `raise ValueError(\"Document contains no readable text\")`（:152）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Extracted document exceeds text limit\")"
 cases = ["cli:ask-material-large-md"]
 reason = "cli:ask-material-large-md（argv=['ask', '看看材料', '--file', 'big.md']，exit 1；stderr 空；stdout `未完成事项：- read_material: Extracted document exceeds text limit`；.effects tool event（read_material）result.error=`Extracted document exceeds text limit`）；触发输入：argv=[ask, 看看材料, --file, big.md]；.in/big.md 内容 > 1,000,000 字符（MAX_TEXT）；scripted tool_call read_material location=`{WORKDIR}/big.md`；materials.py:98-154 `_parse` 文本累加 `sum(len(i[\"content\"])) > MAX_TEXT` → :154；MAX_BYTES 检查通过（<10MB）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Encrypted PDF cannot be read\")"
 cases = ["cli:ask-material-encrypted-pdf"]
 reason = "cli:ask-material-encrypted-pdf（argv=['ask', '看看材料', '--file', 'secret.pdf']，exit 1；stderr 空；stdout `未完成事项：- read_material: Encrypted PDF cannot be read`；.effects tool event（read_material）result.error=`Encrypted PDF cannot be read`）；触发输入：argv=[ask, 看看材料, --file, secret.pdf]；.in/secret.pdf 为 pypdf PdfWriter.encrypt 生成的加密 PDF；scripted tool_call read_material location=`{WORKDIR}/secret.pdf`；materials.py:116-120 `_parse` PDF 分支 `PdfReader(...)`；`reader.is_encrypted` → `raise ValueError(\"Encrypted PDF cannot be read\")`（:120）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"PDF has no extractable text; scanned PDFs "
 cases = ["cli:ask-material-scanned-pdf"]
 reason = "cli:ask-material-scanned-pdf（argv=['ask', '看看材料', '--file', 'blank.pdf']，exit 1；stderr 空；stdout `未完成事项：- read_material: PDF has no extractable text; scanned PDFs require OCR, which is not supported`；.effects tool event（read_material）result.error=`PDF has no extractable text; scanned PDFs require OCR, which is not supported`）；触发输入：argv=[ask, 看看材料, --file, blank.pdf]；.in/blank.pdf 为空白页 PDF（无可提取文字）；scripted tool_call read_material location=`{WORKDIR}/blank.pdf`；materials.py:116-131 `_parse` PDF 分支逐页 `extract_text()`，全部页空白 → items 为空 → :131 全文（无 OCR）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_addresses:raise ValueError(\"Private, reserved, loopback, or mixed-publ"
 cases = ["cli:ask-material-private-url"]
 reason = "cli:ask-material-private-url（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：- read_material: Private, reserved, loopback, or mixed-public DNS addresses are blocked`；.effects tool event（read_material）result.error=`Private, reserved, loopback, or mixed-public DNS addresses are blocked`）；触发输入：argv=[ask, 看看材料]（无 --file）；scripted tool_call read_material location=`http://127.0.0.1:9/x`（call_id=read-material-0）；远端 URL 走 `python -m qagent.materials <URL>` worker（scripts/record_original.py:191-220 的 materials worker seam 用 .venv Python+PYTHONPATH）；worker `_fetch`→`_addresses` 校验 loopback/私有地址，materials.py:26-29 `raise ValueError(\"Private, reserved, loopback, or mixed-public DNS addresses are blocked\")`（:29）；worker 序列化 `{\"error\":...}` 返回父进程（见 results 条）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#_addresses:raise ValueError(\"Only public HTTP(S) URLs without credentia"
 cases = ["cli:ask-material-credentials-url"]
 reason = "cli:ask-material-credentials-url（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：- read_material: Only public HTTP(S) URLs without credentials are allowed`；.effects tool event（read_material）result.error=`Only public HTTP(S) URLs without credentials are allowed`）；触发输入：argv=[ask, 看看材料]；scripted tool_call read_material location=`http://user:pass@example.test/x`；同上 worker 路径；`_addresses` 检测内嵌凭据 → materials.py:24 `raise ValueError(\"Only public HTTP(S) URLs without credentials are allowed\")`（:24）；worker 序列化 error 返回父进程。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/materials.py#read_material:raise ValueError(result[\"error\"])"
 cases = ["cli:ask-material-private-url", "cli:ask-material-credentials-url"]
 reason = "cli:ask-material-private-url / cli:ask-material-credentials-url（argv=[ask, 看看材料]，exit 1，stderr 空；stdout `未完成事项：- read_material: <文案>`；.effects read_material tool event result.error=<同文案>）；两条 URL case 的 worker 均返回 `{\"error\": \"<_addresses 文案>\"}`，父进程 `result=json.loads(proc.stdout)` 后 `if \"error\" in result: raise ValueError(result[\"error\"])` 确实执行；materials.py:158-171 远端分支 `proc=subprocess.run([sys.executable, \"-m\", \"qagent.materials\", location], ...)`（scripts/record_original.py:191-220 materials worker seam 用 .venv Python+PYTHONPATH）→ :171。**边界口径**：这是 Python 子进程 worker 包装层（Rust 进程内实现无该层，只复现最终错误文案）；按“源码 raise 被执行”口径并入；若审阅只认业务语义 raise，可剔除本 1 条（两 case refs），其余 19 条不受影响。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Invalid evidence source\")"
 cases = ["cli:episode-create-source-not-object"]
 reason = "cli:episode-create-source-not-object（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Invalid evidence source`；.effects 仅 ValueError 类）；触发输入：argv=[episode create --start 2026-04-13 --end 2026-04-17 --source akshare --symbols 510300 --event … --hypothesis … --source-packet episode-source-packet.json]；.in/episode-source-packet.json = `{\"sources\": [\"x\"]}`（sources 元素非对象）；cli.py:242 create_episode 读取 --source-packet；episode.py:136-151 `_source_snapshot` 校验每个 source 必须为 dict → :151 `raise ValueError(\"Invalid evidence source\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence needs unique IDs and titles\")"
 cases = ["cli:episode-create-source-duplicate-id"]
 reason = "cli:episode-create-source-duplicate-id（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence needs unique IDs and titles`；.effects 仅 ValueError 类）；触发输入：source-packet 两个 source 同为 id=`policy`、title=`来源A/B`（id 重复）；episode.py:152-156 `_source_snapshot` 对 id/title 去重；重复 → :156 `raise ValueError(\"Evidence needs unique IDs and titles\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_timestamp:raise ValueError(\"Evidence requires an available_at timestam"
 cases = ["cli:episode-create-source-time-missing"]
 reason = "cli:episode-create-source-time-missing（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence requires an available_at timestamp`；.effects 仅 ValueError 类）；触发输入：source-packet source 为 `{id:policy,title:来源A,content:a}`（无 `available_at`）；episode.py:122-124 `_timestamp(value)`：`if not isinstance(value, str) or not value: raise ValueError(\"Evidence requires an available_at timestamp\")`（:124）；由 `_source_snapshot` 校验 source.available_at 调用"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_timestamp:raise ValueError(\"Evidence requires an ISO date or timezone-"
 cases = ["cli:episode-create-source-time-bad"]
 reason = "cli:episode-create-source-time-bad（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence requires an ISO date or timezone-aware timestamp`；.effects 仅 ValueError 类）；触发输入：source-packet `available_at=\"not-a-date\"`；episode.py:125-133 `_timestamp` 解析失败 → :133 `raise ValueError(\"Evidence requires an ISO date or timezone-aware timestamp\") from None`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Invalid evidence facts\")"
 cases = ["cli:episode-create-source-bad-facts"]
 reason = "cli:episode-create-source-bad-facts（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Invalid evidence facts`；.effects 仅 ValueError 类）；触发输入：source-packet source `facts=\"bad\"`（非对象/非列表结构）；episode.py:157-162 `_source_snapshot` 校验 facts → :162 `raise ValueError(\"Invalid evidence facts\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_source_snapshot:raise ValueError(\"Evidence content exceeds limit\")"
 cases = ["cli:episode-create-source-long-content"]
 reason = "cli:episode-create-source-long-content（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Evidence content exceeds limit`；.effects 仅 ValueError 类）；触发输入：source-packet source.content 为约 50,000 字符（> 单条 content 上限）；episode.py:163-165 `_source_snapshot` 校验 content 长度 → :165 `raise ValueError(\"Evidence content exceeds limit\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require ordered completed historical dates"
 cases = ["cli:episode-create-reversed-dates"]
 reason = "cli:episode-create-reversed-dates（argv=['episode', 'create', '--start', '2026-04-17', '--end', '2026-04-13', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'episode-source-packet.json']，exit 1；stderr=`错误: Require ordered completed historical dates, at most six years; today is excluded`；.effects 仅 ValueError 类）；触发输入：argv=[episode create --start 2026-04-17 --end 2026-04-13 --source akshare --symbols 510300 --event … --hypothesis … --source-packet episode-source-packet.json]（start>end；source packet 本身合法）；episode.py:197-214 create_episode 解析 start/end 后 `if first > last ...: raise ValueError(\"Require ordered completed historical dates, at most six years; today is excluded\")`（:214）；cli.py:242；source packet 合法，未触发 `_source_snapshot`/`_timestamp`（仅命中本条）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Dates must use YYYY-MM-DD\")~2"
 cases = ["cli:paper-create-basic-date"]
 reason = "cli:paper-create-basic-date（argv=['paper', 'create', '--start', '20261020', '--end', '20261024']，exit 1；stderr=`错误: Dates must use YYYY-MM-DD`；.effects 仅 ValueError 类）；触发输入：argv=[paper create --start 20261020 --end 20261024]（ISO basic 格式 8 位数字，`date.fromisoformat` 可解析，但 `isoformat()` 得 `2026-10-20` ≠ 输入）；paper.py:165-182 create_session：:177 为“非字符串”分支，:182 为 `if first.isoformat() != start or requested_last.isoformat() != end: raise ValueError(\"Dates must use YYYY-MM-DD\")`（**第二个** 同文案 raise，后缀 `~2`）；cli.py:269；未绑 :177 非字符串分支（CLI argv 恒字符串）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper_runner.py#run_session:raise ValueError(\"steps must be an integer in 1..150\")"
 cases = ["cli:paper-run-steps-zero"]
 reason = "cli:paper-run-steps-zero（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '0']，exit 1；stderr=`错误: steps must be an integer in 1..150`；.effects 仅 ValueError 类）；触发输入：argv=[paper run, 0a000000000000000000000000000001, --steps, 0]；argparse int 接受 0；cli.py:291-293 paper run 分支 `run_session(store, args.id, steps=args.steps)`；paper_runner.py:7-9 `if type(steps) is not int or not 1 <= steps <= 150: raise ValueError(\"steps must be an integer in 1..150\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#Store._decide_memory:raise ValueError(\"仅待确认记忆可以批准或拒绝\")"
 cases = ["cli:memory-reject-approved"]
 reason = "cli:memory-reject-approved（argv=['memory', 'reject', 'mem-02']，exit 1；stderr=`错误: 仅待确认记忆可以批准或拒绝`；.effects 仅 ValueError 类）；触发输入：argv=[memory, reject, mem-02]；seed mem-02 为已批准（approved）记忆；memory reject 目标 status=rejected；cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)`；store.py:126-141 `_decide_memory` 读到 status=approved，`if memory[\"status\"] != \"pending\": raise ValueError(\"仅待确认记忆可以批准或拒绝\")`（:133）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/store.py#_text:raise ValueError(\"文本须为 1–12000 字符\")"
 cases = ["cli:memory-add-empty-text"]
 reason = "cli:memory-add-empty-text（argv=['memory', 'add', '']，exit 1；stderr=`错误: 文本须为 1–12000 字符`；.effects 仅 ValueError 类）；触发输入：argv=[memory, add, \"\"]（空字符串；CLI memory add 位置参数允许空串）；cli.py:411 `store.memory_add(clean(args.text), category=args.category)` → store.py:94 `_text(text)`；store.py:21-24 `if not isinstance(value,str) or not value.strip() or len(value)>12000: raise ValueError(\"文本须为 1–12000 字符\")`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/planning.py#review_plan:raise ValueError(\"该运行没有已留档的行动方案\")"
 cases = ["cli:review-no-plan-fixture"]
 reason = "cli:review-no-plan-fixture（argv=['review', 'arch-no-plans']，exit 1；stderr=`错误: 该运行没有已留档的行动方案`；.effects 仅 ValueError 类）；触发输入：argv=[review, arch-no-plans]；fixture seed 的 run `arch-no-plans` 无 action_plans；exit 1；cli.py:174 `reviewed = review_plan(store, args.id)`（review 分支）；planning.py:269-277 `review_plan` 从 run 取 action_plans 为空 → `raise ValueError(\"该运行没有已留档的行动方案\")`（:277）"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/store.py#Store.memory_reject"
 cases = ["cli:memory-reject-pending"]
 reason = "export 由 CLI 调用链行使：cli:memory-reject-pending（argv=[memory, reject, mem-p1]，exit 0）；stdout=`{\"status\": \"rejected\", ...}`；.effects DB dump 的 memories 行显示 `[\"mem-p1\", \"待确认：把回撤阈值调到 8%\", \"agent\", \"decision\", \"rejected\", …]`（由 pending 变 rejected，updated_at 变更）；路径 cli.py:421-422 `getattr(store, \"memory_reject\")(args.id)` → store.py:141 `memory_reject` → :126-134 `_decide_memory` → 返回 rejected 行。"
 
-# ===== eighth batch (220-case snapshot; +13 = 7 agent.validate + 2 client_from_env + data.get_disclosures error + episode hold/wait + exports render_action_report/framework_section; 451 -> 438; 2 existing bindings strengthened) =====
-# kind: error
+# ===== eighth batch (220-case snapshot; +13; 451 -> 438; 2 existing bindings strengthened) =====
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: array length out of range\")"
 cases = ["cli:ask-tool-array-length"]
 reason = "cli:ask-tool-array-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: array length out of range`；.effects tool event result.error=`arguments.symbols: array length out of range`）；触发输入：tool_call run_backtest arguments `{\"symbols\":[\"510300\"],\"start\":\"2026-07-01\",\"end\":\"2026-09-30\"}`（symbols 长度 1 < SYMBOLS.minItems=2）；agent.py:170-187 `validate`：array 分支 `if not schema.get('minItems',0) <= len(value) <= schema.get('maxItems',50): raise ValueError(f\"{path}: array length out of range\")`（:185）；agent.py:901/889 工具调用前 validate；path=arguments.symbols"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: duplicate items\")"
 cases = ["cli:ask-tool-duplicate-items"]
 reason = "cli:ask-tool-duplicate-items（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: duplicate items`；.effects tool event result.error=`arguments.symbols: duplicate items`）；触发输入：tool_call run_backtest arguments symbols=`[\"510300\",\"510300\"]`（长度合法但重复；SYMBOLS uniqueItems）；agent.py:187-189 array 分支 `if schema.get('uniqueItems') and len(set(value)) != len(value): raise ValueError(f\"{path}: duplicate items\")`（:188-189）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: expected YYYY-MM-DD\")"
 cases = ["cli:ask-tool-bad-date"]
 reason = "cli:ask-tool-bad-date（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.start: expected YYYY-MM-DD`；.effects tool event result.error=`arguments.start: expected YYYY-MM-DD`）；触发输入：tool_call run_backtest arguments start=`2026/01/01`（不合 YYYY-MM-DD 正则；DATE schema format=date）；agent.py:196-198 string 分支 `if schema.get('format')=='date': if not re.fullmatch(...): raise ValueError(f\"{path}: expected YYYY-MM-DD\")`（:197-198）；path=arguments.start"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: expected {kind}\")"
 cases = ["cli:ask-tool-bad-kind"]
 reason = "cli:ask-tool-bad-kind（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: expected array`；.effects tool event result.error=`arguments.symbols: expected array`）；触发输入：tool_call get_quotes arguments `{\"symbols\":\"510300\"}`（symbols 期望 array，传字符串）；agent.py:172-175 `kind=schema['type']`；`valid=...` 判定失败 → `raise ValueError(f\"{path}: expected {kind}\")`（:174-175）；kind=array、path=arguments.symbols"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: invalid choice\")"
 cases = ["cli:ask-tool-invalid-choice"]
 reason = "cli:ask-tool-invalid-choice（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.kind: invalid choice`；.effects tool event result.error=`arguments.kind: invalid choice`）；触发输入：tool_call get_disclosures arguments `{\"symbol\":\"510300\",\"kind\":\"bogus\",\"start\":\"2026-04-20\",\"end\":\"2026-04-10\"}`（kind 不在 schema.enum；先于 start>end 与 dispatch 校验）；agent.py:176-177 `if 'enum' in schema and value not in schema['enum']: raise ValueError(f\"{path}: invalid choice\")`（:177）；path=arguments.kind；未触发 data.get_disclosures start>end（validate 先抛）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: invalid symbol\")"
 cases = ["cli:ask-tool-invalid-symbol"]
 reason = "cli:ask-tool-invalid-symbol（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.symbols: invalid symbol`；.effects tool event result.error=`arguments.symbols: invalid symbol`）；触发输入：tool_call get_quotes arguments symbols=`[\"51030\",\"513100\"]`（`51030` 不匹配 SYMBOL.pattern 六位数字）；agent.py:192-195 string 分支 `if 'pattern' in schema and not re.fullmatch(...): raise ValueError(f\"{path}: invalid symbol\")`（:194-195）；item 校验 path=arguments.symbols"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#validate:raise ValueError(f\"{path}: text length out of range\")"
 cases = ["cli:ask-tool-text-length"]
 reason = "cli:ask-tool-text-length（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: arguments.text: text length out of range`；.effects tool event result.error=`arguments.text: text length out of range`）；触发输入：tool_call propose_memory arguments `{\"text\":\"\"}`（空串 < text_schema minLength=1）；agent.py:190-192 string 分支 `if not schema.get('minLength',0) <= len(value) <= schema.get('maxLength',2000): raise ValueError(f\"{path}: text length out of range\")`（:191）；path=arguments.text"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"缺少模型配置: \" + \", \".join(labels[key] for key "
 cases = ["cli:ask-missing-model"]
 reason = "cli:ask-missing-model（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- 缺少模型配置: LLM_API_KEY`；.effects 空（未进入模型/工具循环））；触发输入：env 显式 `LLM_API_KEY=\"\"`、`LLM_BASE_URL=\"\"`、`LLM_MODEL=\"\"`（均空）；fixture model_responses=[] 不提供 fake client，run_research 调 `client_from_env()`（agent.py:744-746）；agent.py:86-91 `client_from_env`：`missing=[key for key in ('base_url','model','api_key') if not config.get(key)]`；`if missing: labels=...; raise ValueError(\"缺少模型配置: \" + \", \".join(labels[key] for key in missing))`（:89-91）；本 case 只缺 api_key → 文案 `缺少模型配置: LLM_API_KEY`"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#client_from_env:raise ValueError(\"LLM_BASE_URL 端口无效\") from exc"
 cases = ["cli:ask-bad-port"]
 reason = "cli:ask-bad-port（argv=['ask', '你好']，exit 1，stderr 空；stdout `## 未知项` 下 bullet `- LLM_BASE_URL 端口无效`；.effects 空（未进入模型/工具循环））；触发输入：env `LLM_BASE_URL=\"https://example.test:99999/v1\"`（scheme/host 合法，但 urlsplit().port 越界抛 ValueError）；agent.py:95-102：先通过 scheme/credentials 校验，随后 `try: url.port except ValueError as exc: raise ValueError(\"LLM_BASE_URL 端口无效\") from exc`（:100-102）"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_disclosures:raise ValueError(\"start must not exceed end\")"
 cases = ["cli:ask-get-disclosures-range"]
 reason = "cli:ask-get-disclosures-range（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `<tool>: start must not exceed end`；.effects tool event result.error=`start must not exceed end`）；触发输入：tool_call get_disclosures arguments `{\"symbol\":\"510300\",\"kind\":\"company\",\"start\":\"2026-04-20\",\"end\":\"2026-04-10\"}`（start>end，通过 schema 类型/日期/枚举校验后进入 dispatch）；agent.py:901/887 dispatch → data.get_disclosures（data.py:354-359）；`if start > end: raise ValueError(\"start must not exceed end\")`（:358-359）；早于 `_call` 数据取数；**export `data.get_disclosures` 不绑**：该 case 只执行到校验即 raise（未走 `_call`/返回完整 disclosure 数据），且 record_original `fake_call` 尚无公告 API 分支；见 §16.4 边界说明。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_validate_decision:raise ValueError(\"hold/wait must use target_weight=null\")"
 cases = ["cli:episode-run-wait-with-zero-weight"]
 reason = "cli:episode-run-wait-with-zero-weight（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout 为 partial 结果；.effects tool event result.error=`hold/wait must use target_weight=null`）；触发输入：tool_call episode_decide 的 decision：`action=\"wait\", target_weight=0.0`（wait 必须 null）；fixture 先 observe/search/analyze；episode_runtime.py dispatch episode_decide → episode._validate_decision（episode.py:443）；`raise ValueError(\"hold/wait must use target_weight=null\")`（:483）；agent 工具循环捕获 → .effects tool event result.error"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#render_action_report"
 cases = ["cli:ask-action-report", "cli:ask-action-report-plan"]
 reason = "export 由 CLI 调用链行使：cli:ask-action-report（argv=[ask, 今天看什么]，exit 1=partial；无 tool_calls）；route_intent 命中 momentum_selection（agent.py:977 action_mode=True）→ agent.py:984 `report = render_action_report(answer, action_plans, [], ...)`；函数在 agent.py:534-545 完整执行并返回报告：因无程序方案，:539 生成 `本轮未形成行动方案，请查看未完成事项。`，:540 追加 failures `未取得程序计算的方案，模型自行给出的行动未发布。`；stdout 两者均出现（report 被写入）。**exit1 来自 run_research partial/failures，不是 render_action_report 抛错**；函数调用/返回路径真实行使（对比 §16.4 的 get_disclosures 仅 raise）。；补充新 case cli:ask-action-report-plan（第 9 批；argv=[ask, 我的持仓怎么调仓, --portfolio …]，exit 0；scripted tool_call `plan_rebalance {}` → effects 含 plan_rebalance；stdout `## 建议：按策略调仓`、`状态：plan_ready · 策略：etf_momentum_60_2_weekly v1 · 未执行`、`- [S1] plan_rebalance …`；plan 由程序计算 → render_action_report 在 agent.py:984 走 plans 分支返回报告，不追加 :540 failure；验证 `45f531e` 的 plan_rebalance fixture now 注入；原有 ask-action-report 为 no-plan partial 路径）。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/agent.py#framework_section"
 cases = ["cli:ask-framework-section"]
 reason = "export 由 CLI 调用链行使：cli:ask-framework-section（argv=[ask, 测试工具参数]，exit 0）；scripted model tool_call `get_opportunity_framework {\"section\":\"需求\"}`（call_id=call-0）；agent.py:254 dispatch `get_opportunity_framework` 分支 `return framework_section(**arguments)`；agent.py:46 `def framework_section` 读取 FRAMEWORK_PATH 对应章节并返回；stdout `[调用工具] get_opportunity_framework`、`已读取方法库需求章节。`、运行 completed。"
 
-# ===== ninth batch (238-case snapshot; +16 error = run_research 工具参数过长 + 4 dispatch + 6 paper create + 1 backtest calendar + 3 episode create + 1 episode analyze; 438 -> 422; 3 existing exports strengthened) =====
-# kind: error
+# ===== ninth batch (238-case snapshot; +16 error; 438 -> 422; 3 existing exports strengthened) =====
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"工具参数过长\")"
 cases = ["cli:ask-tool-args-too-long"]
 reason = "cli:ask-tool-args-too-long（argv=['ask', '测试工具参数']，exit 1，stderr 空；stdout `未完成事项` bullet `- get_news: 工具参数过长`；.effects tool event result.error=`工具参数过长`）；触发输入：非流式 `ask 测试工具参数`；scripted model tool_call `get_news` 的 arguments 字符串长度 >16000（fixture 模型响应）；agent.py:885-886 `if len(tool.function.arguments) > 16000: raise ValueError(\"工具参数过长\")`；agent.py:891-892 捕获后记入 failures；本 case **非流式**（streamed_message 的 :411 `模型工具请求超过预算` 只在 stream 分支，不触发）；**A1 复核更正**：non-stream ask 可达，故不归 B6，已由第 9 批关闭。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"缺少当前会话状态或更新字段\")"
 cases = ["cli:ask-working-state-empty"]
 reason = "cli:ask-working-state-empty（argv=['ask', '更新工作状态']，exit 1，stderr 空；stdout `未完成事项` bullet 含 `缺少当前会话状态或更新字段`；.effects tool event result.error=`缺少当前会话状态或更新字段`）；触发输入：scripted tool_call `update_working_state {}`（空对象；schema 无 required，agent.validate({}) 通过）；agent.py:249-250 dispatch `if working_memory is None or not arguments: raise ValueError(\"缺少当前会话状态或更新字段\")`；working_memory 在本地会话上下文存在，但 arguments 空；stdout `- update_working_state: 缺少当前会话状态或更新字段`。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"虚拟盘决策摘要不可为空\")"
 cases = ["cli:paper-run-step-empty-summary"]
 reason = "cli:paper-run-step-empty-summary（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`虚拟盘决策摘要不可为空`）；触发输入：`paper run 0a…001 --steps 1`；scripted tool_call `paper_step {\"action\":\"execute\",\"decision_summary\":\"   \"}`（纯空白，长度≥1 过 schema minLength=1，strip 后为空）；agent.py:231 dispatch paper_step 分支 `if not str(arguments.get('decision_summary','')).strip(): raise ValueError(\"虚拟盘决策摘要不可为空\")`；schema paper_step decision_summary minLength=1 → 空串被 validate 拦，纯空白可达；run_research 捕获记 failures → runner partial（exit1）；无 stderr。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"只可引用本轮按时间屏障检索到的案例 ID\")"
 cases = ["cli:paper-run-step-bad-case-ids"]
 reason = "cli:paper-run-step-bad-case-ids（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`只可引用本轮按时间屏障检索到的案例 ID`）；触发输入：`paper run --steps 1`；scripted tool_call `paper_step {\"action\":\"execute\",\"decision_summary\":\"合成调仓。\",\"case_ids\":[\"CASE-1\"]}`（未在本轮检索到的 case id）；agent.py:234-236 dispatch paper_step 分支检查 case_ids ⊆ 本轮按时间屏障检索到的集合 → :236 `raise ValueError(\"只可引用本轮按时间屏障检索到的案例 ID\")`；case_ids 数组 schema 合法但 CASE-1 未检索；run_research 捕获 → partial exit1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#dispatch:raise ValueError(\"案例查询不得越过本轮初始观察时间\")"
 cases = ["cli:paper-run-historical-future"]
 reason = "cli:paper-run-historical-future（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`案例查询不得越过本轮初始观察时间`）；触发输入：`paper run --steps 1`；scripted tool_call `get_historical_cases {\"as_of\":\"2099-01-01\"}`（晚于本轮初始观察时间 2026-09-18）；agent.py:215-220 dispatch get_historical_cases 分支检查 as_of ≤ 本轮初始观察（paper initial as_of）→ :220 `raise ValueError(\"案例查询不得越过本轮初始观察时间\")`；schema as_of 为 date 字符串，合法；run_research 捕获 → partial exit1。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper date range must be ordered and at mo"
 cases = ["cli:paper-create-reversed-dates"]
 reason = "cli:paper-create-reversed-dates（argv=['paper', 'create', '--start', '2026-04-24', '--end', '2026-04-20']，exit 1；stderr=`错误: Paper date range must be ordered and at most six years`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create（start>end；正常 YYYY-MM-DD 字符串，通过日期格式/顺序之前检查）；paper.py:182-184：date.fromisoformat 通过后 `if first > requested_last or (requested_last - first).days > 366*6: raise ValueError(\"Paper date range must be ordered and at most six years\")`（:184）；cli.py paper create 分支捕获 ValueError → stderr `错误:`。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper sessions require completed historica"
 cases = ["cli:paper-create-today"]
 reason = "cli:paper-create-today（argv=['paper', 'create', '--start', '2026-04-27', '--end', '2026-04-27']，exit 1；stderr=`错误: Paper sessions require completed historical days; today is excluded`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create，end 含今天（today 2026-12-23；`last = min(requested_last, _today()-timedelta(days=1))`）；paper.py:185-187 `last=min(requested_last, _today()-timedelta(days=1)); if last < first: raise ValueError(\"Paper sessions require completed historical days; today is excluded\")`（:187）；要求 start/end 合法、ordered、≤6y，仅剩 today 分支触发。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Trading calendar must cover the requested "
 cases = ["cli:paper-create-short-calendar"]
 reason = "cli:paper-create-short-calendar（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-22']，exit 1；stderr=`错误: Trading calendar must cover the requested range and its next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 只覆盖较短范围（不含请求 end 的下一交易日）；paper.py:191-193 `days=validate_calendar(...)`；`if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Trading calendar must cover the requested range and its next session\")`（:193）；calendar fixture 缺 next session/范围。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Paper date range must contain 1..1250 trad"
 cases = ["cli:paper-create-no-sessions"]
 reason = "cli:paper-create-no-sessions（argv=['paper', 'create', '--start', '2026-04-25', '--end', '2026-04-26']，exit 1；stderr=`错误: Paper date range must contain 1..1250 trading sessions`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 在 [start,end] 无交易日（evaluation.empty）；paper.py:194-196 `evaluation=days[(days>=first)&(days<=last)]; if evaluation.empty or len(evaluation)>MAX_SESSIONS: raise ValueError(\"Paper date range must contain 1..1250 trading sessions\")`（:196）；fixture calendar 与请求区间无交集。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Insufficient weekly signal warmup\")"
 cases = ["cli:paper-create-weekly-warmup"]
 reason = "cli:paper-create-weekly-warmup（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-22']，exit 1；stderr=`错误: Insufficient weekly signal warmup`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 使 evaluation[0] 之前无完整周信号（prior_schedule 空或 first_pos<1）；paper.py:197-200 `prior_schedule=[(s,e) for s,e in weekly_schedule(days) if e<=evaluation[0]]; if first_pos<1 or not prior_schedule: raise ValueError(\"Insufficient weekly signal warmup\")`（:200）；calendar 从 evaluation 首日附近开始。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Insufficient 60-session weekly signal warm"
 cases = ["cli:paper-create-60-warmup"]
 reason = "cli:paper-create-60-warmup（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-21']，exit 1；stderr=`错误: Insufficient 60-session weekly signal warmup`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create；fixture calendar 有 prior_schedule 但 `warmup_pos = get_loc(prior_schedule[-1][0]) - LOOKBACK < 0`（前序不足 60）；paper.py:201-203 `warmup_pos=days.get_loc(prior_schedule[-1][0])-LOOKBACK; if warmup_pos<0: raise ValueError(\"Insufficient 60-session weekly signal warmup\")`（:203；LOOKBACK=60）；calendar 足够 weekly 但不足 60 个前置交易日。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/backtest.py#run_backtest:raise ValueError(\"Trading calendar does not cover requested "
 cases = ["cli:backtest-calendar-uncovered"]
 reason = "cli:backtest-calendar-uncovered（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-09-28', '--end', '2026-10-02']，exit 1；stderr=`错误: Trading calendar does not cover requested range and next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest --symbols 510300 --start … --end …；fixture calendar 不含请求 end 的下一交易日（end=calendar 最后一天）；backtest.py:90-92 `if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Trading calendar does not cover requested range and next session\")`（:92）；failed run（stderr `错误:`，effects ValueError + f-string）；CLI 直接输出，不走 wrapper。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Calendar must cover range, warmup, and nex"
 cases = ["cli:episode-create-calendar-short"]
 reason = "cli:episode-create-calendar-short（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: Calendar must cover range, warmup, and next session`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --start … --end … --source … --symbols 510300 --event … --hypothesis …；fixture calendar 不含 next session（end=calendar 最后一天）；episode.py:219-222 `if days[0] > pd.Timestamp(first) or days[-1] <= pd.Timestamp(last): raise ValueError(\"Calendar must cover range, warmup, and next session\")`（:222）；failed run；source packet 合法，仅命中本条。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(\"Require 1..1250 execution sessions\")"
 cases = ["cli:episode-create-no-sessions"]
 reason = "cli:episode-create-no-sessions（argv=['episode', 'create', '--start', '2026-04-25', '--end', '2026-04-26', '--source', 'akshare', '--symbols', '510300', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: Require 1..1250 execution sessions`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create；fixture calendar 与 [start,end] 无交集（evaluation.empty）；episode.py:223-225 `evaluation=days[(days>=first)&(days<=last)]; if evaluation.empty or len(evaluation)>1250: raise ValueError(\"Require 1..1250 execution sessions\")`（:225）；calendar 区间无 session。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#create_episode:raise ValueError(f\"{symbol}: episode hfq history unavailable"
 cases = ["cli:episode-create-hfq-history"]
 reason = "cli:episode-create-hfq-history（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: 510300: episode hfq history unavailable, incomplete, or invalid; no episode created`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create；fixture history 不完整/非法（或缺失），create_episode 的 history provider try/except 捕获后包装；episode.py:246-252 provider 调用/validate_frame 在 try 内；异常被 `except Exception: raise ValueError(f\"{symbol}: episode hfq history unavailable, incomplete, or invalid; no episode created\") from None`（:252）；failed run；内部 get_history/validate_frame 具体错误被此 wrapper 吞掉（不另绑）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#analyze_episode:raise ValueError(\"Symbol is outside the explicit episode uni"
 cases = ["cli:episode-run-analyze-bad-symbol"]
 reason = "cli:episode-run-analyze-bad-symbol（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Symbol is outside the explicit episode universe`）；触发输入：`episode run e2…002 --steps 1`；scripted tool_call `episode_analyze` 传合法六位码但不在该 episode 显式 universe（如 513100 vs episode symbols 510300）；episode.py:411-415 analyze_episode `if symbol not in state['snapshot']['symbols']: raise ValueError(\"Symbol is outside the explicit episode universe\")`（:415）；schema 只校验六位 pattern，unit 成员检查在此；episode_runtime dispatch 捕获 → .effects tool event result.error；run partial exit1；stderr 空。"
 
 # ===== tenth batch (253-case snapshot; +15 = 4 data exports + 11 error; 422 -> 407) =====
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#_fetch_tencent_quotes:raise ValueError(f\"Tencent realtime quotes failed ({type(exc"
 cases = ["cli:ask-get-quotes-transport-error"]
 reason = "cli:ask-get-quotes-transport-error（argv=['ask', '看看行情']，exit 1，stderr 空；stdout partial JSON；.effects tool event result.error=`Tencent realtime quotes failed (URLError)`）；触发输入：scripted tool_call `get_quotes {\"symbols\":[\"510300\"]}`；quotes fixture 设为 transport_error（URLError）；data.py:153-160 `_fetch_tencent_quotes` 取腾讯实时报价；`except (OSError, ValueError) as exc` → `raise ValueError(f\"Tencent realtime quotes failed ({type(exc).__name__})\")`（:160；URLError→`Tencent realtime quotes failed (URLError)`）；agent 工具循环捕获记 failures；exit1 partial、stderr 空；agent 工具循环捕获 → effects tool event result.error 同文案，stdout `未完成事项`。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/cli.py#_position:raise ValueError(\"--position 格式为 CODE:QUANTITY:AVAILABLE，例如 "
 cases = ["cli:plan-position-bad"]
 reason = "cli:plan-position-bad（argv=['plan', '--cash', '10000', '--position', 'bad']，exit 1；stderr=`错误: --position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000`；stdout 空；.effects 仅 ValueError）；触发输入：argv=`plan --position bad …`（不合 CODE:QUANTITY:AVAILABLE）；cli.py `_position`（plan 参数解析）校验三段格式 → `raise ValueError(\"--position 格式为 CODE:QUANTITY:AVAILABLE，例如 510300:1000:1000\")`；cli main 捕获 → stderr `错误:`；failed plan run。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_opportunity:raise ValueError(\"Opportunity requires an event, trigger or "
 cases = ["cli:episode-create-empty-event"]
 reason = "cli:episode-create-empty-event（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '', '--hypothesis', '合成假设']，exit 1；stderr=`错误: Opportunity requires an event, trigger or observation`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --event \"\"（空字符串；--event 为必填但 argparse 允许空串）；episode.py:188-190 `_opportunity`：`if not any(isinstance(value.get(key),str) and value[key].strip() for key in ('event','trigger','observation')): raise ValueError(\"Opportunity requires an event, trigger or observation\")`；create 传入 `{'event': args.event, ...}`；其它字段合法。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_opportunity:raise ValueError(\"Opportunity requires a hypothesis or thesi"
 cases = ["cli:episode-create-empty-hypothesis"]
 reason = "cli:episode-create-empty-hypothesis（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成线索', '--hypothesis', '']，exit 1；stderr=`错误: Opportunity requires a hypothesis or thesis`；stdout 空；.effects 仅 ValueError）；触发输入：argv=episode create --hypothesis \"\"（空字符串；event 合法）；episode.py:191-193 `_opportunity`：`if not (isinstance(value.get('hypothesis'),str) and value['hypothesis'].strip()) and not ...thesis...: raise ValueError(\"Opportunity requires a hypothesis or thesis\")`；其它字段合法。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"ETF history is empty or missing required c"
 cases = ["cli:backtest-history-empty"]
 reason = "cli:backtest-history-empty（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: ETF history is empty or missing required columns`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest --symbols 510300 …；fixture history 为空/缺少必需列；data.py:386-390 `get_history`：`if frame.empty or not {'日期', *names}.issubset(frame.columns): raise ValueError(\"ETF history is empty or missing required columns\")`；backtest 调 get_history → CLI stderr；failed run；stderr 外 effects 含 ValueError。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_history:raise ValueError(\"Invalid or duplicate daily dates\")"
 cases = ["cli:backtest-history-duplicate-dates"]
 reason = "cli:backtest-history-duplicate-dates（argv=['backtest', '--symbols', '510300', '513100', '512480', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Invalid or duplicate daily dates`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture history 含重复日期；data.py:392-395 `result.index = pd.DatetimeIndex(pd.to_datetime(...))`; `if has_duplicates or hasnans or not normalize: raise ValueError(\"Invalid or duplicate daily dates\")`（:394-395）；backtest 调 get_history → stderr；failed run。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_calendar:raise ValueError(\"Trading calendar unavailable\")"
 cases = ["cli:backtest-calendar-empty"]
 reason = "cli:backtest-calendar-empty（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Trading calendar unavailable`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture calendar 为空列表（get_calendar 的 provider 返回空）；data.py get_calendar（约 :411-425）：`if frame.empty: raise ValueError(\"Trading calendar unavailable\")`（get_calendar 内，non-empty 校验）；backtest → stderr。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_calendar:raise ValueError(\"Invalid trading calendar\")"
 cases = ["cli:backtest-calendar-duplicate"]
 reason = "cli:backtest-calendar-duplicate（argv=['backtest', '--symbols', '510300', '513100', '--start', '2026-07-01', '--end', '2026-09-30']，exit 1；stderr=`错误: Invalid trading calendar`；stdout 空；.effects 仅 ValueError）；触发输入：argv=backtest …；fixture calendar 含重复日期；data.py:415-425 `get_calendar`：`result = pd.DatetimeIndex(pd.to_datetime(frame['trade_date'], errors='raise'))`；`if result.has_duplicates or result.hasnans: raise ValueError(\"Invalid trading calendar\")`（:423-425）；backtest 调 get_calendar → stderr；backtest → stderr。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_etf_allocation:raise ValueError(\"Trading calendar must cover the previous a"
 cases = ["cli:allocation-calendar-short"]
 reason = "cli:allocation-calendar-short（argv=['allocation']，exit 1（partial，`## 建议：数据受阻`；stderr 空，.effects 无 error）；stdout warnings bullet `- Trading calendar must cover the previous and next weekly execution dates`）；触发输入：argv=`ask 我的持仓怎么调仓 --portfolio …`（allocation 路径）；fixture calendar 无 previous/upcoming 周执行日（execution ≤ today 或 > today 缺失）；data.py:259-266 `get_etf_allocation` try 内：`if not previous or not upcoming: raise ValueError(\"Trading calendar must cover the previous and next weekly execution dates\")`（:265）**被 try/except 捕获并写入 warnings**（不是异常上抛；effects 无 error；exit1 partial）；stdout report `## 建议：数据受阻` warnings 含 `- Trading calendar must cover the previous and next weekly execution dates`；**边界口径**：raise 行确实执行且文案在 stdout warnings 可见（exit1 partial）；若审阅只认异常上抛/非 warnings 路径，可剔除本 1 条（N−1，sim9 160）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/data.py#get_etf_allocation:raise ValueError(\"Trading calendar has insufficient 60-sessi"
 cases = ["cli:allocation-warmup-short"]
 reason = "cli:allocation-warmup-short（argv=['allocation']，exit 1（partial，`## 建议：数据受阻`；stderr 空，.effects 无 error）；stdout warnings bullet `- Trading calendar has insufficient 60-session warmup`）；触发输入：argv=`ask 我的持仓怎么调仓 --portfolio …`；fixture calendar 有周执行日但 `position < LOOKBACK`（60）或 completed 为空；data.py:267-273 `get_etf_allocation` try 内：`if position < LOOKBACK or completed.empty: raise ValueError(\"Trading calendar has insufficient 60-session warmup\")`（:272）**被 try/except 捕获写入 warnings**；stdout `## 建议：数据受阻` warnings 含该 bullet；exit1 partial；effects 无 error；**边界口径**同 allocation-calendar-short（可见 warnings + 行执行；可剔除 1 条）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#_decimal:raise ValueError(\"Expected a finite number\")~2"
 cases = ["cli:paper-create-nan-cash"]
 reason = "cli:paper-create-nan-cash（argv=['paper', 'create', '--start', '2026-04-20', '--end', '2026-04-24', '--initial-cash', 'nan']，exit 1；stderr=`错误: Expected a finite number`；stdout 空；.effects 仅 ValueError）；触发输入：argv=paper create … --initial-cash nan（argparse float 接受 nan；`Decimal(str(nan))`=Decimal('NaN')，is_finite False）；paper.py:58-68 `_decimal`：`:60` bool 分支、`:64` Decimal 异常 from None、`:66` `if not result.is_finite(): raise ValueError(\"Expected a finite number\")`（第三个同名 raise → evidence 后缀 `~2`；nan 命中此条）；create_session 的 cash 校验调用；CLI stderr `错误: Expected a finite number`；其余两条（bool/转换异常）CLI float 不可达，已归 B8。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_news"
 cases = ["cli:ask-news"]
 reason = "cli:ask-news（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_news` 调用/结果）；触发输入：scripted tool_call `get_news {\"keyword\":\"510300\",\"days\":7,\"limit\":5}` 与 `get_news {}`（keyword+global 两次）；fixture news 4 行（含 future warning）；agent.py:255 dispatch `get_news` 分支 → data.get_news（data.py:201-227）；exit0；tool results 入上下文，stdout 报告完成；effects 记录两次工具调用与结果。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_disclosures"
 cases = ["cli:ask-disclosures"]
 reason = "cli:ask-disclosures（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_disclosures` 调用/结果）；触发输入：scripted tool_call `get_disclosures {\"symbol\":\"510300\",\"kind\":\"company\",\"start\":\"2026-09-01\",\"end\":\"2026-09-21\",\"limit\":5}` 与 `kind=\"fund\"`；fixture disclosures/fund_disclosures；agent.py:255 dispatch → data.get_disclosures（data.py:354-376）；company+fund 两分支均执行并返回；exit0。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#get_research_reports"
 cases = ["cli:ask-reports"]
 reason = "cli:ask-reports（exit0，stderr 空；stdout 报告成功；.effects 含工具 `get_research_reports` 调用/结果）；触发输入：scripted tool_call `get_research_reports {\"symbol\":\"510300\",\"limit\":5}`；fixture reports；agent.py:255 dispatch → data.get_research_reports（data.py:~378-383）；exit0。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
 
-# kind: export
 [[bind]]
 obligation = "export:src/qagent/data.py#screen_etfs"
 cases = ["cli:ask-screen-etfs"]
 reason = "cli:ask-screen-etfs（exit0，stderr 空；stdout 报告成功；.effects 含工具 `screen_etfs` 调用/结果）；触发输入：scripted tool_call `screen_etfs {\"limit\":3}`；fixture calendar/history/quotes（固定 10 ETF 池 60 日周轮动）；agent.py:255 dispatch → data.screen_etfs（data.py:319-352）→ get_etf_allocation 共用策略；exit0；stdout 报告。其它被触达的 export（get_quotes/get_etf_allocation/get_history/get_calendar/render_report 等）已 bound/matched，不重复绑/不新增 id。"
 
-# ===== eleventh batch (260-case snapshot; +7 error = memory summary + 2 dispatch_episode + 4 streamed_message; 407 -> 400) =====
-# kind: error
+# ===== eleventh batch (260-case snapshot; +7 error; 407 -> 400) =====
 [[bind]]
 obligation = "error:src/qagent/memory.py#_snapshot:raise ValueError(\"会话摘要格式无效，已从运行原文恢复\")"
 cases = ["cli:memory-export-bad-summary"]
 reason = "cli:memory-export-bad-summary（argv=['memory', 'export', 'run-mem-bad-summary']，exit 1；stderr=`错误: 会话摘要格式无效，已从运行原文恢复`；stdout 空；.effects 无 error 项（seed 已有数据））；触发输入：argv=`memory export run-mem-bad-summary`；共享 qhome seed `run-mem-bad-summary`（make_memory_fixtures.py:222-226：state 合法，`summary.compacted_turns=True` bool 非 int；seed 已有，无需新 fixture）；memory.py:85-97 `_snapshot`：state 校验（schema_version=1/session_id/state._valid_state/recent_turns list）通过后，summary 校验 `not isinstance(summary,dict) or not isinstance(summary.get('text'),str) or len(text)>SUMMARY_LIMIT or type(summary.get('compacted_turns')) is not int or compacted_turns<0` → :95 `raise ValueError(\"会话摘要格式无效，已从运行原文恢复\")`；memory export → export_memory → _snapshot；CLI stderr；**对应复核 A2 计划**：现有 seed 直接触发，无需新增 seed/改 fixture。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"先实际调查材料并取得当时指标，再提交决策\")"
 cases = ["cli:episode-run-decide-without-research"]
 reason = "cli:episode-run-decide-without-research（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`先实际调查材料并取得当时指标，再提交决策`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；fresh episode 首个 tool_call `episode_decide`（schema 合法 decision；evidence_ids/metric_refs 允许空数组）；episode_runtime.py:166-168 `dispatch_episode`：`if not context['analysis_seen'] or not context['search_seen']: raise ValueError(\"先实际调查材料并取得当时指标，再提交决策\")`（:168）；检查在 `trajectory.validate_decision`（:171）之前，schema 已先通过；run_research 捕获 → failures + partial；effects tool event result.error 同文案；stdout `本轮未执行新决策…`。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#dispatch_episode:raise ValueError(\"交易须引用实际取得的行情指标\")"
 cases = ["cli:episode-run-trade-without-metrics"]
 reason = "cli:episode-run-trade-without-metrics（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`交易须引用实际取得的行情指标`（运行缺口亦见））；触发输入：`episode run e7…007 --steps 1`；tool_calls 顺序 `episode_observe`→`episode_search`→`episode_analyze`→`episode_decide`（buy、target_weight>0、evidence_ids 取 2 个本轮有效 source、metric_refs=[]）；episode_runtime.py:176-177 `dispatch_episode`：search/analyze 使 search_seen/analysis_seen；schema→trajectory.validate_decision（metric_refs=[] 允许；evidence_ids ⊆ 已读来源）→ :175 首次买入 evidence_ids≥2 → :177 `if decision['action'] in ('buy','increase','reduce','sell') and not decision['metric_refs']: raise ValueError(\"交易须引用实际取得的行情指标\")`；episode._validate_decision 在 decide_episode 内（更晚）；run_research 捕获 → partial exit1；effects result.error 同文案。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型输出未完整结束（截断或连接中断），草稿未发布\")"
 cases = ["cli:episode-run-stream-truncated"]
 reason = "cli:episode-run-stream-truncated（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出未完整结束（截断或连接中断），草稿未发布`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only model_responses：content chunks `第 1 个时点`+`的研究与决策`，`finish_reason` 始终 null（无 usage chunk）→ 流结束 finish=None；agent.py:395-425 `streamed_message`：循环消费 chunks 后 `finish = choice.finish_reason or finish` 仍 None；`if finish not in ('stop','tool_calls'): raise ValueError(\"模型输出未完整结束（截断或连接中断），草稿未发布\")`（:425）；run_research 捕获 → failures；run partial；无 tool_calls；**证据位置**：不是 tool event，而是 effects DB run row 的 `report` `## 运行缺口` bullet（effects 转储出现 2 次）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型工具调用缺少 ID 或名称\")"
 cases = ["cli:episode-run-stream-missing-tool-id"]
 reason = "cli:episode-run-stream-missing-tool-id（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具调用缺少 ID 或名称`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：tool_call chunk `index=0, id=\"\", function.name=\"episode_observe\"`（缺 id；name 有）；finish_reason=tool_calls；agent.py:429-432：流完整结束后逐个 tool `if not tool['id'] or not tool['name']: raise ValueError(\"模型工具调用缺少 ID 或名称\")`（:432）；Run partial；无 tool 真正执行；证据在 effects run row report `## 运行缺口` bullet。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型工具请求超过预算\")"
 cases = ["cli:episode-run-stream-tool-budget"]
 reason = "cli:episode-run-stream-tool-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型工具请求超过预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：单次流式 tool_call 的 arguments 累积超过 16000 字符（或 tool 数超过 MAX_TOOL_CALLS；本 fixture 为超长 arguments）；agent.py:407-412：`if len(target['arguments']) > 16000 or len(tools) > MAX_TOOL_CALLS: raise ValueError(\"模型工具请求超过预算\")`（:412）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/agent.py#streamed_message:raise ValueError(\"模型输出超过上下文预算\")"
 cases = ["cli:episode-run-stream-context-budget"]
 reason = "cli:episode-run-stream-context-budget（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1', '--stream']，exit 1（partial）；stderr 空；stdout `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects 无 tool error/`\"error\"` 字段；DB run row 的 `result.report` 含 `## 运行缺口` bullet `- 模型输出超过上下文预算`（effects 转储中出现 2 次），`status=partial`、`token_usage=[]`（chunks-only fixture、无 usage））；触发输入：chunks-only fixture：content 累积大量 `字` 字符，`len(content)+len(reasoning) > MAX_CONTEXT`；agent.py:413-414：`if len(content)+len(reasoning) > MAX_CONTEXT: raise ValueError(\"模型输出超过上下文预算\")`（:414）；Run partial；无 tool 执行；证据在 effects run row report `## 运行缺口` bullet。"
 
-# ===== twelfth batch (264-case snapshot; +4 error = cli.main source packet + episode._opportunity bounded JSON + paper.step_session attempt limit + paper._target no weekly signal; 400 -> 396) =====
-# kind: error
+# ===== twelfth batch (264-case snapshot; +4 error; 400 -> 396) =====
 [[bind]]
 obligation = "error:src/qagent/cli.py#main:raise ValueError(\"来源包超过大小上限\")"
 cases = ["cli:episode-create-packet-too-large"]
 reason = "cli:episode-create-packet-too-large（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', '合成事件线索', '--hypothesis', '合成待验证假设', '--source-packet', 'big-packet.json']，exit 1；stderr=`错误: 来源包超过大小上限`；stdout 空；.effects 无 error（未创建 run / effects 仅 DB 元信息））；触发输入：argv=episode create … --source-packet <file>；packet 文件 2,000,001 字节（>2,000,000 上限）；cli.py:238 `if packet.stat().st_size > 2_000_000: raise ValueError(\"来源包超过大小上限\")`（在 store.create_run 之前；无 run 创建、effects 仅 DB 元信息）；CLI stderr `错误:`；对应复核 A3 项 `cli.main 来源包`（已关）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#_opportunity:raise ValueError(\"Opportunity must be bounded finite JSON\") "
 cases = ["cli:episode-create-opportunity-too-large"]
 reason = "cli:episode-create-opportunity-too-large（argv=['episode', 'create', '--start', '2026-04-13', '--end', '2026-04-17', '--source', 'akshare', '--event', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '--hypothesis', '合成待验证假设']，exit 1；stderr=`错误: Opportunity must be bounded finite JSON`；stdout 空；.effects ValueError（failed `episode_create` run））；触发输入：argv=episode create ... --event <29,899 字符> --hypothesis …；创建 opportunity 后 `json.dumps` 约 30,001 字节（>30000）；episode.py:178-193 `_opportunity`：event/hypothesis 非空后 `try: if len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode(\"utf-8\")) > 30000: raise ValueError` / `except (TypeError, ValueError): raise ValueError(\"Opportunity must be bounded finite JSON\") from None`（:193）；create_episode 调 `_opportunity`；CLI stderr；failed `episode_create` run；对应复核 A3 项 opportunity 大 JSON（已关）；**说明**：`--event` ~30k 字符在 Windows argv 下本 case 已成功录制/执行（真实 fixture 参数文件驱动），故复核时的 argv 顾虑已由实测消除。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#step_session:raise ValueError(\"Paper session audit attempt limit reached\""
 cases = ["cli:paper-run-attempt-limit"]
 reason = "cli:paper-run-attempt-limit（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1（partial）；stderr 空；stdout partial JSON（`errors`: `Agent did not advance the paper account; stopped without inventing a decision.`、`attempt_count: 2500`）；.effects tool event（paper_step）result.error=`Paper session audit attempt limit reached`）；触发输入：`paper run 0a…001 --steps 1`；seed `trajectory`=2500 个 `{}`（MAX_ATTEMPTS=2500）；scripted paper_step；`_load` 允许 len(trajectory)==2500；paper.py:438-443 `step_session`：加锁加载 state 后 `if len(state[\"trajectory\"]) >= MAX_ATTEMPTS: raise ValueError(\"Paper session audit attempt limit reached\")`（:443）；dispatch/agent 捕获 → failures；run partial；无 attempt 追加；stdout errors `Agent did not advance the paper account; stopped without inventing a decision.`；effects tool event paper_step result.error 同文案 + paper_observe 调用。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#_target:raise ValueError(\"Paper session has no observable weekly sig"
 cases = ["cli:paper-run-no-weekly-signal"]
 reason = "cli:paper-run-no-weekly-signal（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1；stderr=`错误: Paper session has no observable weekly signal`；stdout 空；.effects 无 error（未创建 run / effects 仅 DB 元信息））；触发输入：`paper run 0a…001 --steps 1`；seed calendar 同周仅 3 天并重算 snapshot_id（无 prior/可观测 weekly signal）；paper.py:269-276 `_target(state, observed, execution)`：`if not prior ...: raise ValueError(\"Paper session has no observable weekly signal\")`（:276）；paper run 路径在状态观察/目标计算阶段抛出（失败于创建 run 前；effects 仅 DB 元信息）；CLI stderr `错误:`；对应复核 A3 项 `paper._target`（已关）。"
 
-# ===== thirteenth batch (266-case snapshot; +2 error = episode.decide_episode attempt limit + episode_runtime.review_projection context budget; 396 -> 394) =====
-# kind: error
+# ===== thirteenth batch (266-case snapshot; +2 error; 396 -> 394) =====
 [[bind]]
 obligation = "error:src/qagent/episode.py#decide_episode:raise ValueError(\"Episode attempt limit reached\")"
 cases = ["cli:episode-run-attempt-limit"]
 reason = "cli:episode-run-attempt-limit（argv=['episode', 'run', 'e2000000000000000000000000000002', '--steps', '1']，exit 1（partial）；stderr 空；stdout 含 `本轮未执行新决策，保留调查和失败，停止自动推进。`；.effects tool event result.error=`Episode attempt limit reached`）；触发输入：`episode run e7…007 --steps 1`；seed `attempts`=2500 个 `{}`（episode-seed.json；`_load` 仅拒 `len(attempts)>2500`，episode.py:108，2500 通过），cursor=0、steps=0、execution_dates=5；tool_calls 顺序 episode_observe→episode_search→episode_analyze→episode_decide（合法 schema decision）；episode.py:573-578 `decide_episode`：`state=_load(...)` 后 `if len(state[\"attempts\"]) >= 2500: raise ValueError(\"Episode attempt limit reached\")`（:577-578；在 expected_as_of 检查 :579 之前）；episode_runtime dispatch 经 schema→trajectory.validate_decision→首次买入证据/交易 metrics 检查后进入 decide_episode；agent 工具循环捕获记 failures → run partial；effects episode_decide result.error 同文案；无 attempt 追加；**对应 A2 第 13 批计划**（复核确认可达）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/episode_runtime.py#review_projection:raise ValueError(\"完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘\")"
 cases = ["cli:episode-run-review-projection-over-budget"]
 reason = "cli:episode-run-review-projection-over-budget（argv=['episode', 'run', 'e4000000000000000000000000000004', '--steps', '1']，exit 1（partial）；stderr 空；stdout 含 `结果与反事实复盘尚未完整保存。`；.effects tool event result.error=`完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘`）；触发输入：`episode run e7…007 --steps 1`；completed review seed（version=1、cursor=1=steps 长度=execution_dates 长度、snapshot_id 校验通过）；`steps[0].evidence` 含 `source_id=\"big-ev\"`、`content=\"b\"*110000`（无 facts）、`decision.evidence_ids=[\"big-ev\"]`；脚本 episode_outcome；base projection 6,744 字节 → 116,987 字节；episode_runtime.py:185-188 dispatch `episode_outcome`（review phase）→ `episode.review_episode` + `episode.episode_trajectory` → `review_projection(trajectory, payload)`（:201-235）；`cited_sources` 收录被引用的 big-ev 且无 facts 时带完整 content（:217-218）；`if len(json.dumps(projected, ensure_ascii=False)) > 110_000: raise ValueError(\"完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘\")`（:232-233）；agent 工具循环捕获 → failures；run partial；effects episode_outcome result.error 同文案；**对应 A3 第 13 批可选计划**（seed 膨胀可行；复核确认）。"
 
-# ===== fourteenth batch (268-case snapshot; +2 error = cli._chat_run missing session + cli.main missing pending memory (C6 chat stdin); 394 -> 392) =====
-# kind: error
+# ===== fourteenth batch (268-case snapshot; +2 error; 394 -> 392) =====
 [[bind]]
 obligation = "error:src/qagent/cli.py#_chat_run:raise ValueError(\"会话 ID 不唯一或不存在\")"
 cases = ["cli:chat-open-missing-session"]
 reason = "cli:chat-open-missing-session（argv=['chat', '--plain']（`chat --plain`，.stdin=`/open zzz-missing / /exit`），exit 1；stderr=`错误: 会话 ID 不唯一或不存在`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（无历史 run）；stdin `/open zzz-missing` → 命令解析 `/open <prefix>` → `_chat_open` → `_chat_run(store, 'zzz-missing')`；`matches=[run for run in store.list_runs() if run['id'].startswith(prefix)]` 为 0 个；cli.py:146-150 `_chat_run`：`if len(matches) != 1: raise ValueError(\"会话 ID 不唯一或不存在\")`（:149）；`_chat_open` 调用；chat 主循环捕获 → stderr `错误:`；LLM env 全空且未触发模型请求；**对应 C6 交互 chat 项**（第 14 批关闭）。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/cli.py#main:raise ValueError(\"待确认记忆 ID 不存在或不唯一\")"
 cases = ["cli:chat-approve-missing-memory"]
 reason = "cli:chat-approve-missing-memory（argv=['chat', '--plain']（`chat --plain`，.stdin=`/approve zzz-no-such / /exit`），exit 1；stderr=`错误: 待确认记忆 ID 不存在或不唯一`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（pending 无匹配）；stdin `/approve zzz-no-such` → chat 主循环 `question.startswith(('/approve ', '/reject '))` → `matches=[item for item in store.memory_list('pending') if item['id'].startswith('zzz-no-such')]` 为 0 个；cli.py:375-382 chat 主循环：`if len(matches) != 1: raise ValueError(\"待确认记忆 ID 不存在或不唯一\")`（:380）；main 捕获 → stderr `错误:`；未进入 memory_approve/reject；**对应 C6 交互 chat 项**（第 14 批关闭）。"
 
-# ===== fifteenth batch (270-case snapshot; +2 error = run_research 实验预算耗尽 (13 run_backtest single message) + paper.create_session Invalid paper session parameters (non-string calendar fixture); 392 -> 390; A1/C8 closed) =====
-# kind: error
+# ===== fifteenth batch (270-case snapshot; +2 error; 392 -> 390) =====
 [[bind]]
 obligation = "error:src/qagent/agent.py#run_research:raise ValueError(\"实验预算耗尽\")"
 cases = ["cli:ask-experiment-budget"]
 reason = "cli:ask-experiment-budget（argv=[ask, 帮我批量回测多个参数]，exit 1 partial；stderr 空；stdout 含 `- run_backtest: 实验预算耗尽`、`- 工具或实验预算达到上限。`（failure bullet，非 stderr）、12 个 `arguments.start: expected YYYY-MM-DD` 工具错误；.effects `events` 13 条（call-0..call-12：12 条 `arguments.start: expected YYYY-MM-DD`，call-12 result.error=`实验预算耗尽`；TABLE experiments 空/0 条实验落库；runs 1 行 partial；usage/计数中 experiments=13（尝试计数）））；触发输入：单条 assistant 消息 13 个 `run_backtest` tool_call（前 12 个参数校验失败；第 13 个 `experiments_used` 增至 13 > MAX_EXPERIMENTS=12）；agent.py:875-884：`if name == 'run_backtest': experiments_used += 1; if experiments_used > MAX_EXPERIMENTS: raise ValueError('实验预算耗尽')`（:881-884），先于 `len(arguments)>16000`/json/白名单/dispatcher 与参数校验；:951-952 预算达上限追加 failure `工具或实验预算达到上限。` 并 break；run_research 捕获 → run partial；无 tool 参数校验/实验执行，故 TABLE experiments 为空。**A1 复核更正**：该条为低成本（单条消息 13 个 run_backtest 即可），已由第 15 批 case 关闭，不再高成本。"
 
-# kind: error
 [[bind]]
 obligation = "error:src/qagent/paper.py#create_session:raise ValueError(\"Invalid paper session parameters\") from No"
 cases = ["cli:paper-create-invalid-calendar-params"]
 reason = "cli:paper-create-invalid-calendar-params（argv=[paper, create, --start, 2026-04-20, --end, 2026-04-22]，exit 1；stderr=`错误: Invalid paper session parameters`；stdout 空；.effects runs 1 行 failed（error=`ValueError`，run-paper-create-invalid-calendar-params））；触发输入：fixture `calendar: [{\"x\":1}]`（非字符串 JSON 值）；Python 路径：paper.create_session 的 try（paper.py:174-209）调 `get_calendar()` → `pd.to_datetime` 对 dict 抛 `TypeError: <class 'dict'> is not convertible to datetime, at position 0` → `except (TypeError, OverflowError): raise ValueError(\"Invalid paper session parameters\") from None`（:208-209）；Rust 侧：`rust/app/src/units/fixture.rs` calendar 允许非字符串 JSON 直通 → `rust/qagent-data/src/client.rs` 非可转换值按 pandas 抛同型 TypeError（dict/list/bool；全 bool 列 `dtype bool cannot be converted...`）→ paper provider 映射对齐 → 同一 stderr wrapper；**C8 复核关闭**（源码/fixture 支持已补齐）。"
+
+# ===== eighteenth batch (348-case snapshot; +9 C10 binds = materials remote/local fetch+parse error case; 390 -> 381 under 744-ledger/app-obligations scope; 297 total; C10 -> 0) =====
+[[bind]]
+obligation = "error:src/qagent/materials.py#_fetch:raise ValueError(\"Compressed transfer unsupported; request a"
+cases = ["cli:ask-material-remote-gzip"]
+reason = "cli:ask-material-remote-gzip（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Compressed transfer unsupported; request an uncompressed document`；.effects tool event（read_material）result.error=`Compressed transfer unsupported; request an uncompressed document`）；触发输入：fixture loopback 返回 gzip `Content-Encoding: gzip`；scripted read_material 远端 URL → `materials._fetch`（materials.py:71-72）`if Content-Encoding != 'identity': raise ValueError(\"Compressed transfer unsupported; request an uncompressed document\")`；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_fetch:raise ValueError(\"Document exceeds 10 MB limit\")"
+cases = ["cli:ask-material-remote-size-header"]
+reason = "cli:ask-material-remote-size-header（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Document exceeds 10 MB limit`；.effects tool event（read_material）result.error=`Document exceeds 10 MB limit`）；触发输入：fixture loopback 响应带 `Content-Length` > MAX_BYTES（10MB）；`_fetch`（materials.py:74-75）`if length is not None and (int(length) < 0 or int(length) > MAX_BYTES): raise ValueError(\"Document exceeds 10 MB limit\")`（Content-Length 分支；evidence 无后缀第一条）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_fetch:raise ValueError(\"Document exceeds 10 MB limit\")~2"
+cases = ["cli:ask-material-remote-size-stream"]
+reason = "cli:ask-material-remote-size-stream（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Document exceeds 10 MB limit`；.effects tool event（read_material）result.error=`Document exceeds 10 MB limit`）；触发输入：fixture loopback 流式响应超过 MAX_BYTES（无/伪 Content-Length，逐块计数）；`_fetch`（materials.py:86-88）`if count > MAX_BYTES: raise ValueError(\"Document exceeds 10 MB limit\")`（流式分支；evidence 后缀 `~2`）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_fetch:raise ValueError(\"Missing redirect target or too many redire"
+cases = ["cli:ask-material-remote-redirect-missing"]
+reason = "cli:ask-material-remote-redirect-missing（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Missing redirect target or too many redirects`；.effects tool event（read_material）result.error=`Missing redirect target or too many redirects`）；触发输入：fixture loopback 返回 302 但无 `Location`；`_fetch`（materials.py:65-67）`if not location or hop == 3: raise ValueError(\"Missing redirect target or too many redirects\")`（missing target 分支）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_fetch:raise ValueError(f\"Document unavailable: HTTP {response.stat"
+cases = ["cli:ask-material-remote-http-404"]
+reason = "cli:ask-material-remote-http-404（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Document unavailable: HTTP 404`；.effects tool event（read_material）result.error=`Document unavailable: HTTP 404`）；触发输入：fixture loopback 返回 HTTP 404；`_fetch`（materials.py:75-76）`if response.status != 200: raise ValueError(f\"Document unavailable: HTTP {response.status}\")` → `Document unavailable: HTTP 404`；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Document exceeds 10 MB limit\")"
+cases = ["cli:ask-material-local-size-limit"]
+reason = "cli:ask-material-local-size-limit（argv=['ask', '看看材料', '--file', 'huge.txt']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Document exceeds 10 MB limit`；.effects tool event（read_material）result.error=`Document exceeds 10 MB limit`）；触发输入：本地 `--file huge.txt`（10,485,761 字节 = 10MB+1）；`read_material` 本地分支读 `MAX_BYTES+1` 后 `_parse`（materials.py:103-104 附近）`if len(body) > MAX_BYTES: raise ValueError(\"Document exceeds 10 MB limit\")`；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Extracted PDF exceeds text limit\")"
+cases = ["cli:ask-material-remote-pdf-text-limit"]
+reason = "cli:ask-material-remote-pdf-text-limit（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Extracted PDF exceeds text limit`；.effects tool event（read_material）result.error=`Extracted PDF exceeds text limit`）；触发输入：fixture loopback 返回文本量超过文本上限的 PDF；`_parse` PDF 分支 `if total > MAX_TEXT: raise ValueError(\"Extracted PDF exceeds text limit\")`（materials.py:128 附近）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"No readable HTML paragraphs; page may requ"
+cases = ["cli:ask-material-remote-html-no-paragraphs"]
+reason = "cli:ask-material-remote-html-no-paragraphs（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: No readable HTML paragraphs; page may require login or JavaScript`；.effects tool event（read_material）result.error=`No readable HTML paragraphs; page may require login or JavaScript`）；触发输入：fixture loopback 返回无可读段落的 HTML（仅脚本/空页）；`_parse` HTML 分支 `if not items: raise ValueError(\"No readable HTML paragraphs; page may require login or JavaScript\")`（materials.py:136 附近）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"
+
+[[bind]]
+obligation = "error:src/qagent/materials.py#_parse:raise ValueError(\"Unsupported document type; use HTML, TXT, "
+cases = ["cli:ask-material-remote-unsupported"]
+reason = "cli:ask-material-remote-unsupported（argv=['ask', '看看材料']，exit 1；stderr 空；stdout `未完成事项：` bullet `- read_material: Unsupported document type; use HTML, TXT, Markdown or text PDF`；.effects tool event（read_material）result.error=`Unsupported document type; use HTML, TXT, Markdown or text PDF`）；触发输入：fixture loopback 返回不支持的 Content-Type/扩展名；`_parse` `raise ValueError(\"Unsupported document type; use HTML, TXT, Markdown or text PDF\")`（materials.py:110 附近）；真实 Python `materials._fetch`/`_parse` 经 fixture loopback（非伪造）+ Rust app 真实 qagent-materials fetch/parse；**C10 关闭（第 18 批）**"

@@ -1,6 +1,7 @@
 # Obligations 残余 142 处理草案（最终版；2026-12-23；第十四次模拟基线；第 15 批后；只读分析；待用户批准，未执行）
 
 **性质：分析/提案，未执行**。依据 `%TEMP%\oblig-full-sim9\repo`（253-case、active **271 bindings + 248 waive + 6 attest**）的 `obligations --check --json`：**159 blocking id = error-path 151 + export 7 + env 1**（families 0、waived 248、attested 6、block 159；账目 744 = 66 matched + 271 bound + 248 waived + 159 uncovered）。本文件**不修改** bindings/proposal/toml/evidence，不激活/不 waive/不 attest、不 commit；真实仓库仅修改本文件。 **302-case 快照（第 16 批）：无新增/减少，仍 142 = A0 + B116 + C26**；第 16 批仅增 32 条验收 case（argparse 错误 / 已绑定 paper/episode/plan 行 / 已绑 export），无新绑定、无强化，分类/地板/命令不变。 **337-case 复核（2026-12-23 22:40；第 17/18 批）：仍 288 bindings / 390 uncovered / 396 block、sim 残余 142 = A0+B116+C26 不变**；新增 35 条（嵌套 `--`、paper step/run marker、ENOENT 文案、help/list 等）全部落 argparse/已绑定行/无 obligation 行（ENOENT），不产生新绑定、不覆盖此前 678 uncovered；两次全量 `final-replay-337a/b.log` Python 337/337、Rust 337/337、fallback 0（lead 提供）。
+> **第 18 批 C10 关闭（2026-12-24 00:30；348 cases）**：**297 bindings**（288 原样 + 9 C10）；唯一账本 entries=744、cli_cases=348；verify **390→381 uncovered / 396→387 block**（差集恰 9 C10、new-only 0）；sim **133/0 family/waived 248/attested 6/block 133**（error 125 + export 7 + env 1；账目 **744=66+297+248+133**）；残余 **133 = A0 + B116 + C17**（C1 6、C2 2、C3 2、C5 1、C9 6；C4/C6/C7/C8/C10 已关闭；C10 0）；边界 env→132、worker→134、allocation 严格→135、import2→131。实现备注：材料 fixture 辅助最初落在 `scripts/record_original.py` 曾产生 30 条 recorder-harness 扫描项，已移至 `rust/app/tests/material_fixture_recorder.py`（tests 不计入 obligations），账本恢复 744；以本 744/133 口径为准。详见 §7.7。
 
 ## 0. 数字校验与基线
 
@@ -35,8 +36,9 @@
 | 第 14 批后 sim13 | **144** = A1（run_research 实验预算）+ B116 + C27 | 第 14 批关闭 C6 chat 2；Too many redirects C10→B10（死代码）；268-case/286 binds |
 
 | **第 15 批后 sim14（最终版）** | **142** = A0 + B116 + C26 | 第 15 批关闭 A1 **run_research 实验预算耗尽**（`ask-experiment-budget`，低成本：单条消息 13 个 run_backtest）+ C8 **Invalid paper session parameters**（`paper-create-invalid-calendar-params`，Rust fixture/data TypeError 对齐）；A1/C8 归零；0 export/0 强化；270-case/288 binds |
+| **第 18 批后 sim15（本稿）** | **133** = A0 + B116 + C17 | 第 18 批关闭 C10 9（297 binds；348-case；C10 0）；verify 390→381/387；sim 133/0/133；账目 744=66+297+248+133 |
 
-**边界变体**：主口径 **142**；env waiver → **141**；worker 边界剔除 → **143**；allocation 严格剔除 → **144**；import2 绑定 → **140**；第 16 批无低成本可达项（C26 需决策/waive；B116 需 waive 审批；A 归零）。
+**第 15 批口径边界变体**（历史；第 18 批后以顶部/§4/§7.7 的 133 为准）：主口径 **142**；env waiver → **141**；worker 边界剔除 → **143**；allocation 严格剔除 → **144**；import2 绑定 → **140**；第 16 批无低成本可达项（C26 需决策/waive；B116 需 waive 审批；A 归零）。
 
 ## 0.1 本轮只读复核结论（逐条）
 
@@ -290,7 +292,9 @@ Reason 草案：其它内部/被前置拦截/无调用者：planning `_prices`×
 rust-anything obligations waive 'error:src/qagent/backtest.py#run_backtest:raise ValueError("Invalid momentum parameters")' 'error:src/qagent/cli.py#write_report:raise ValueError("无效的运行 ID")' 'error:src/qagent/materials.py#_fetch:raise ValueError("Too many redirects")' 'error:src/qagent/materials.py#read_material:raise ValueError("Invalid material location")' 'error:src/qagent/materials.py#read_material:raise ValueError("Material worker failed; document unavailab' 'error:src/qagent/memory.py#apply_summary:raise ValueError("无效摘要方法")' 'error:src/qagent/planning.py#_prices:raise ValueError()' 'error:src/qagent/planning.py#_prices:raise ValueError()~2' 'error:src/qagent/planning.py#build_plan:raise ArithmeticError("计划违反现金或只做多约束")' 'error:src/qagent/planning.py#validate_portfolio:raise ValueError()' 'error:src/qagent/strategy.py#rotation_targets:raise ValueError("Invalid momentum schedule")' 'error:src/qagent/strategy.py#rotation_targets:raise ValueError("Price dates must follow the trading calend' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: illegal OHLC")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: invalid daily dates")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: missing OHLCV columns")' 'error:src/qagent/strategy.py#validate_frame:raise ValueError(f"{symbol}: nonfinite, nonpositive price or' --reason '其它内部/被前置拦截/无调用者：planning `_prices`×2、`build_plan` ArithmeticError、`validate_portfolio` bare；`run_backtest Invalid momentum parameters`（argparse choices 先拦）；`rotation_targets Invalid momentum schedule`（同上/前置）；`strategy.validate_frame` 4（backtest 先经 data.get_history 同类检查；paper/episode 被 wrapper 吞；injected 仅内部）；`rotation_targets Price dates`（validate_frame.equals(expected) 后恒等）；`memory.apply_summary 无效摘要方法`；`cli.write_report 无效运行 ID`；`materials Material worker failed`（子进程非零退出防御）；**`materials read_material Invalid material location` → B10（本轮复核 A2→B）**：`read_material` tool schema `text_schema(2000)`（agent.py:117-118：string/minLength1/maxLength2000，required location），空串/非字符串/超长均被 agent.validate（text length/expected string）先拦；`read_material` 只在 dispatch 被调用，CLI/tool 不可达；仅 direct Python 调用可触发。 **第 14 批复核新增**：`materials._fetch: Too many redirects`（materials.py:95）为死代码——`for hop in range(4)`，hop==3 的 redirect 已先抛 `Missing redirect target or too many redirects`（:67）；非 redirect 分支只 return/raise；循环不能正常结束到 :95；无 CLI/tool 可达。' --repo '<repo>'
 ```
 
-## 3. C 类：需用户决策/后续（26 条；不能自动 waive；C4/C6/C7/C8 已关闭；Too many redirects 已移 B10）
+## 3. C 类：需用户决策/后续（第 18 批后 **17 条**；C1 6、C2 2、C3 2、C5 1、C9 6；C4/C6/C7/C8/C10 已关闭；Too many redirects 在 B10）
+
+> 第 18 批前为 26 条（含 C10 9）；C10 9 已由 9 个 material case 绑定关闭（见 §7.7），C 组现为 17 条；旧 C10 清单保留在下方“C10 已关闭”块作历史。
 
 ### C1 overflow/压缩高成本（6 条）
 
@@ -394,7 +398,9 @@ error:src/qagent/paper_data.py#get_tencent_history:raise ValueError(f"Tencent hf
 rust-anything obligations waive 'error:src/qagent/paper_data.py#_parse_history:raise ValueError("Invalid Tencent hfq OHLCV or date range")' 'error:src/qagent/paper_data.py#_parse_history:raise ValueError("Invalid Tencent hfq daily row")' 'error:src/qagent/paper_data.py#_parse_history:raise ValueError("Tencent hfq OHLCV unavailable; no other pr' 'error:src/qagent/paper_data.py#get_tencent_history:raise ValueError("Tencent hfq history unavailable or invalid' 'error:src/qagent/paper_data.py#get_tencent_history:raise ValueError("Tencent history response exceeds the size ' 'error:src/qagent/paper_data.py#get_tencent_history:raise ValueError(f"Tencent hfq history failed ({type(exc).__' --reason 'paper.create_session 的 provider try/except 将 `_parse_history`/`get_tencent_history` 异常换成 `{symbol}: paper history unavailable…`；内层文案不出现在 stdout/stderr/effects；按“raise 执行但消息被 wrapper 隐藏”归 C/边界，不硬绑。（用户批准的替代处理）' --repo '<repo>'
 ```
 
-### C10 materials 远端 seam / 大 fixture（9 条；Too many redirects 已移 B10）
+### C10 已关闭（第 18 批；原 9 条 → 0；保留历史 id 清单）
+
+`material` C10 9 条已全部由第 18 批 9 个 case 绑定关闭（288 → 297）；`ask-material-remote-text-ok`/`html-ok` 为 exit0 成功路径（无 C10 error 行；`export:materials.read_material` 已 bound，不强化）。原 9 条 id（均已 closed）：
 
 ```text
 error:src/qagent/materials.py#_fetch:raise ValueError("Compressed transfer unsupported; request a
@@ -408,15 +414,7 @@ error:src/qagent/materials.py#_parse:raise ValueError("No readable HTML paragrap
 error:src/qagent/materials.py#_parse:raise ValueError("Unsupported document type; use HTML, TXT, 
 ```
 
-说明：`_fetch` 6 条（compressed/10MB×2/missing redirect/too many redirects/HTTP status）+ `_parse` 3 条（No readable HTML paragraphs / Unsupported document type / Extracted PDF exceeds text limit）需远端 HTML/PDF fetch seam（当前无）；`_parse: Document exceeds 10 MB limit` 需本地 >10MB 文件（≥10MB fixture 成本高）。当前无 materials urlopen seam；归 C，需 seam/大 fixture 或 waive。。 **verify-impact 覆盖**：9/9 均在 `rust/qagent-materials/tests/` 模块差分覆盖（http 49/parse 73/local 17/140 全过）；“无远端 seam”仅在 app 层成立（app 级关闭需夹具/豁免）。映射：compressed→`content_encoding_gzip_rejected`；10MB→`size_content_length_over`/`size_streamed_over`/`size_chunked_over` + parse `limit_bytes_*`；redirect→`redirect_missing_location`/`redirect_chain_4_too_many`/`redirect_loop_too_many`；HTTP→`status_404/204/201/500`；parse→`limit_text_pdf_page_over`、`html_no_paragraphs` 等、`unsupported_*`；`/bad-cl` 未列入 read_cases、TLS/代理不在其中。
-
-若用户决定 waive（替代：C1 overflow case / C2 import 绑定 / C7 改流式协议（成功后转 A 第 11 批） / C8 改 Rust fixture / C9 宽口径或改 wrapper / C10 fetch seam 或大 fixture）：
-
-```powershell
-rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise ValueError("Compressed transfer unsupported; request a' 'error:src/qagent/materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")' 'error:src/qagent/materials.py#_fetch:raise ValueError("Document exceeds 10 MB limit")~2' 'error:src/qagent/materials.py#_fetch:raise ValueError("Missing redirect target or too many redire' 'error:src/qagent/materials.py#_fetch:raise ValueError(f"Document unavailable: HTTP {response.stat' 'error:src/qagent/materials.py#_parse:raise ValueError("Document exceeds 10 MB limit")' 'error:src/qagent/materials.py#_parse:raise ValueError("Extracted PDF exceeds text limit")' 'error:src/qagent/materials.py#_parse:raise ValueError("No readable HTML paragraphs; page may requ' 'error:src/qagent/materials.py#_parse:raise ValueError("Unsupported document type; use HTML, TXT, ' --reason '`_fetch` 6 条（compressed/10MB×2/missing redirect/too many redirects/HTTP status）+ `_parse` 3 条（No readable HTML paragraphs / Unsupported document type / Extracted PDF exceeds text limit）需远端 HTML/PDF fetch seam（当前无）；`_parse: Document exceeds 10 MB limit` 需本地 >10MB 文件（≥10MB fixture 成本高）。当前无 materials urlopen seam；归 C，需 seam/大 fixture 或 waive。（用户批准的替代处理）' --repo '<repo>'
-```
-
-> C4 已由第 10 批关闭、C6 由第 14 批关闭、C7 由第 11 批关闭、C8 由第 15 批关闭；C 现为 **26 = C1 6/C2 2/C3 2/C5 1/C9 6/C10 9**（Too many redirects 已移 B10）。
+说明：`_fetch` 6 条中 5 条在此关闭（Compressed/10MB header/10MB stream/Missing redirect/HTTP 404），`Too many redirects` 仍 B10（死代码）；`_parse` 4 条关闭（Document 10MB/Extracted PDF/No HTML paragraphs/Unsupported）；`Invalid material location`、`Material worker failed` 仍 B10。`verification`：390→381/387（差集恰 9 C10、new-only 0）；sim 133/0/133；账目 744=66+297+248+133。
 
 ## 4. 分组计数与“地板”估算（最终版）
 
@@ -464,12 +462,20 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 - **与早先 85–95 的差异**：B=116（较初稿 91 +25：第 9 批 A1→B +9、B→A2 −1、工具参数过长 B→A1 −1；第 10 批 Decision +1、decimal2 +2；复核 _validate_decision 7 + clock2 + read_material 1 + data.fetch 1 → 112；第 12 批 _review 1 + decide stale 1 + paper step stale 1 → 115；第 14 批 Too many redirects 死代码 +1 → 116）；C=26（C1 6+C2 2+C3 2+C5 1+C9 6+C10 9；C4/C6/C7/C8 已关闭）。故地板约 **116–142**（推荐下界≈116；C9+C10 暂缓 131–142）。
 - **必须 waive/attest 才能清零的部分**：B116（内部/不可达/遮蔽/远程/TUI/Feishu/存储防御/argparse/schema/并发守卫/死代码）；C 的 C1 overflow6、C2 import2、C3 无调用者2、C5 env1、C9 paper_data6、C10 materials9；A 已归零。
 
+
+### 第 18 批后（C10 关闭；唯一 744 口径）
+- 残余 **133 = A0 + B116 + C17**；**B 全 waive → C17**（C1 6、C2 2、C3 2、C5 1、C9 6；C10 0）；C 按推荐（C1 overflow case −6、C2 import −2、C3/C5 waive −3、C9 宽口径/wrapper 或 waive −6）→ 下界≈**116**（仅 B116）；保守 **116–133**；C9 暂缓（6）→ **122–133**。
+- 边界：env waiver→**132**；worker 剔除→**134**；allocation 严格剔除→**135**；import2 绑定→**131**。
+- 实现备注：材料 fixture 辅助最初落在 `scripts/record_original.py` 曾产生 30 条 recorder-harness 扫描项，已移至 `rust/app/tests/material_fixture_recorder.py`（tests 不扫描），账本恢复 744；不影响 133 残余。
+
 ## 5. 待用户批准的命令草案（汇总）
 
 - B1–B10 各组命令见 §2（共 116 ids；每组独立；**未执行**）。
 - C 组 waive 备用命令见 §3（C1/C2/C3/C5/C9/C10；**未执行**，仅在用户决定 waive 时使用）；C4/C6/C7/C8 已关闭。
 - 执行任一 waive 前：重跑 `obligations --evidence --write` + `--check` 复核 id 仍是 blocking；`attest` 始终在 ledger 稳定后最后执行。
 
+
+> **第 18 批更新**：C10 已关闭，原 C10 waive 命令草案作废（不再需要）；C 组可用命令为 C1/C2/C3/C5/C9（5 组）→ 与 B1–B10（10 组）合计 **15 条**；无需 recorder-harness 命令（已移至 tests、不计入账本）。
 ## 6. 风险
 
 - 本文件为最终版（sim14 基线 142；A 归零、C8 关闭；Too many redirects 死代码判定）；A/B/C 为估算/分组判断，C9/C10 边界可随用户口径/新 fixture/协议调整。
@@ -478,6 +484,11 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 - 第 15 批 2 条已关闭（A1 实验预算低成本 case、C8 invalid calendar params）；A 归零；残余 142 = B116 + C26；地板 116–142（推荐下界≈116；C9+C10 暂缓 131–142）。
 - 第 16 批：无低成本可达项；建议收尾进入 B116 批量 waive + C26 决策/豁免审批。
 - 266→270 case 的 Python/Rust 全量 replay 收尾、新 case 重录/改名、ledger 行号变化均可能影响 id；执行前以最新 `--check` 为准。
+
+### 第 18 批风险更新
+- C10 9 条已由真实 Python `materials._fetch`/`_parse` + fixture loopback 触发（非伪造）并由 Rust 真实 qagent-materials fetch/parse 复核；`ask-material-remote-text-ok`/`html-ok` 为 exit0 成功路径。
+- 材料 fixture 辅助已从 `scripts/record_original.py` 移至 `rust/app/tests/material_fixture_recorder.py`（tests 不扫描）；此前临时产生的 30 条 recorder-harness 扫描项已消除，账本恢复 744，无需 waive。
+- 真实仓库 evidence 已刷新 348/744、真实 `--check` 678/684；`final-replay-348a/b` 均 Python/Rust 348/348、fallback 0；最终树 `348c` 由 case-recorder 重跑（报告恢复 348/348）。
 
 ## 7. 独立复核（verify-impact）更正与收尾清单
 
@@ -493,6 +504,8 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 
 - **C10（9 条）**：9/9 均在 `rust/qagent-materials/tests/` 模块差分覆盖（http 49/parse 73/local 17/140 全过）；“无远端 seam”仅在 **app 层** 成立，app 级关闭仍需夹具或豁免。映射：compressed→`content_encoding_gzip_rejected`；10MB→`size_content_length_over`/`size_streamed_over`/`size_chunked_over` + parse `limit_bytes_*`；redirect→`redirect_missing_location`/`redirect_chain_4_too_many`/`redirect_loop_too_many`；HTTP→`status_404/204/201/500`；parse→`limit_text_pdf_page_over`、`html_no_paragraphs` 等、`unsupported_*`。注意 `/bad-cl` 未列入 read_cases，TLS/代理不在其中。
 - **C9（6 条）**：`Invalid Tencent hfq daily row` **无任何测试覆盖**；`Invalid Tencent hfq OHLCV or date range` 仅断言 class=ValueError；`Tencent history response exceeds the size limit` 在 Python 被立即折叠、两边均不可观测（`http_adapter_test` 以 `unavailable or invalid` 覆盖超限行为）；其余已覆盖。仍是宽口径/wrapper 或豁免项。
+- **第 18 批更新**：C10 9 条已由 9 个 app 级 remote/local material case 绑定关闭（映射见 §7.7；真实 Python `_fetch`/`_parse` + fixture loopback；Rust 真实 qagent-materials）；`ask-material-remote-text-ok`/`html-ok` exit0 成功；C10 → 0。
+
 ### 7.4 未认领回退形态与 known-diff（收尾清单）
 
 - **第 15–17 批收口后（2026-12-23 23:00，337-case）**：此前的 paper `--` 各形态已全部认领并回放（`status/export/step/run` 的 `--`、`paper -- <action>` 前导 `--`、根 `-- paper ...`、`paper step/run -- <任意单 token>`、多 `--` extras 错误等）；`argparse Unmodeled` 原列项均已关闭（>i64 int 选项、非 Nd 数字 `²`、需 Python repr 的错误值、Unicode 数字/全角负号、短选项簇、34 屏 help/usage、raw `--` 缩写）。**仍回退**：仅非 UTF-8 argv（Windows 不成对 surrogate，`to_str()` 拒绝）。**已知差异（非回退，非 obligations）**：`COLUMNS`/TTY 宽度 ≠80 时帮助不重排；运行环境设非默认 `PYTHONINTMAXSTRDIGITS` 时 Rust 仍按 4300 位上限（纯 Rust 运行时无 Python 解释器）；`memory add` 等随机 id/时间形态由 fixture case 覆盖语义。
@@ -503,3 +516,37 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 ### 7.6 第 16 批验收 case（302-case 快照；残余 142 不变）
 - 第 16 批 +32 条非 obligations 口径 case：17 条 exit2 argparse（无 obligation 行）、7 条 exit1 命中已绑定 error 行（episode_runner/paper_runner `steps must be 1..150`、paper.get_trajectory、paper._path）、8 条 exit0 命中已绑定 export/行（paper get_trajectory/run_session/status_session/step_session）；无新增/强化。
 - verify（302-case 副本、288 bindings）：**390/396**，390 id 集合与 sim14 前完全一致（new-only 0/missing 0）；sim14 复核在 302-case 副本重跑得 **142/0/142**（error 134 + export 7 + env 1；账目 744=66+288+248+142）；**残余仍 142 = A0+B116+C26**；分类/地板/命令不变。 **337-case 复核（2026-12-23 22:40；第 17/18 批 +35）**：`%TEMP%\oblig-bind-verify17`（337 cases、schema 337/744、288 active）→ **390/396**，390 id 集合与 302-case 完全一致（new-only 0/missing 0）；`%TEMP%\oblig-full-sim16` 重跑 288→248 waive→6 attest → **142/0/142**（error 134 + export 7 + env 1；账目 744=66+288+248+142）；35 条新 case = 5 argparse + 13 help/list exit0 + 15 已绑定 error 行（episode._path/_load、paper._path/_load、Store.get_run）+ 2 ENOENT 无 obligation 行；`runs-nested-show-abc` 同文案 `运行不存在` 命中已绑 `get_run`，未触发残余 `finish_run`；无新绑定/强化，结果不变。
+
+**第 18 批追加（348-case；C10 关闭）**：+11 material cases（9 error + 2 exit0 ok）；9 C10 绑定（288→297）；verify 390→381/387（差集恰 9 C10、new-only 0）；sim 133/0/133（744=66+297+248+133；C17；C10 0）；348a/b 全量 Python/Rust 348/348、fallback 0，最终树 348c 由 case-recorder 重跑。详见 §7.7。
+
+### 7.7 第 18 批 C10 关闭记录（348-case；2026-12-24 00:30；唯一 744 账本）
+
+**结果（唯一 744 账本；均已实测）**：
+
+| 项目 | 数值 |
+|---|---|
+| 真实仓库（未激活） | 678 uncovered / 684 block；evidence cli_cases=348、entries=744（66 matched + 678 uncovered） |
+| baseline（288 binds，未 waive） | **390 uncovered / 396 block**（error 200 + export 165 + flag 16 + env 9） |
+| **297 binds（+9 C10）** | **381 uncovered / 387 block**（error 191 + export 165 + flag 16 + env 9）；差集恰 9 C10、new-only 0；exit1、无 validation error |
+| sim（297 binds + 248 waive + 6 attest） | **133 / 0 family / waived 248 / attested 6 / block 133**，exit1；error 125 + export 7 + env 1；账目 **744 = 66 + 297 + 248 + 133** |
+| 残余 | **133 = A0 + B116 + C17**（C1 6、C2 2、C3 2、C5 1、C9 6；C10 0；C4/C6/C7/C8 已关闭）；较 sim14 142 差 −9（C10 关闭） |
+| 边界 | env waiver→132；worker 剔除→134；allocation 严格剔除→135；import2 绑定→131 |
+
+**C10 9 条关闭映射**（297 条 binds；现有 288 原样保留；9 条均 exit1、stderr 空、stdout `- read_material: <msg>`、effects tool event read_material result.error 同文案）：
+
+| obligation | 新 case | 分支/触发 |
+|---|---|---|
+| `materials._fetch Compressed transfer unsupported; request a` | ask-material-remote-gzip | gzip Content-Encoding |
+| `materials._fetch Document exceeds 10 MB limit` | ask-material-remote-size-header | Content-Length >10MB |
+| `materials._fetch Document exceeds 10 MB limit~2` | ask-material-remote-size-stream | 流式计数 >10MB |
+| `materials._fetch Missing redirect target or too many redire` | ask-material-remote-redirect-missing | 302 无 Location |
+| `materials._fetch Document unavailable: HTTP {response.stat` | ask-material-remote-http-404 | HTTP 404 |
+| `materials._parse Document exceeds 10 MB limit` | ask-material-local-size-limit | 本地 huge.txt 10,485,761B |
+| `materials._parse Extracted PDF exceeds text limit` | ask-material-remote-pdf-text-limit | PDF 文本超限 |
+| `materials._parse No readable HTML paragraphs; page may requ` | ask-material-remote-html-no-paragraphs | HTML 无可读段落 |
+| `materials._parse Unsupported document type; use HTML, TXT, ` | ask-material-remote-unsupported | 不支持类型 |
+
+- 2 条 exit0 成功路径：`ask-material-remote-text-ok`、`ask-material-remote-html-ok`（无 C10 error 行；`export:materials.read_material` 已 bound，不强化）；`Too many redirects`（死代码，B10）、`Invalid material location`（B10）、`Material worker failed`（B10）不在 C10。
+- **实现备注**：材料 fixture 辅助最初落在 `scripts/record_original.py`，曾产生 30 条 recorder-harness 扫描项（`_MaterialFixture/__init__`、`_material_body`、`_material_bool`、`_material_int`、`_material_response`、`_material_route`、`_parse_material_fixture`、`_run_material_worker`；非 qagent app obligations）；已移至 `rust/app/tests/material_fixture_recorder.py`（tests 目录不扫描），`scripts/record_original.py` 仅余 hook；账本恢复 744 entries，无需 waive 任何 recorder 项。本文件所有数字均为该唯一 744 口径。
+- **Replay**：`%TEMP%\final-replay-348a/b.log`（重构前）均 **Python 348/348、Rust 348/348、fallback 0.0%（0/348）**；最终树完整全量 `348c` 由 case-recorder 重跑（报告恢复 348/348）。337-case 复核（§7.6）：288/390/396/142 不变。
+- **建议**：批准 297 binds + 248 waive + 6 attest → 最终 **133**（B116+C17；C10 0）；第 19 批无低成本可达项（B116 waive 审批；C17 决策/豁免：C1 6、C2 2、C3 2、C5 1、C9 6）；地板 B 全 waive→C17、推荐下界≈116、保守 116–133、C9 暂缓→122–133。

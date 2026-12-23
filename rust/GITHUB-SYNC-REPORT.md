@@ -35,6 +35,11 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-24 01:35）
+
+- `feat/rust-port`：第 18 批 C10 提交 `b893bca`（app 层远程材料 fixture 接缝 + 11 条 case，337→348）已推送；文档/证据/obligations 更新见 `git log -1`；CI 待该提交后确认。
+- 数字：348 cases（三次完整全量 348/348、fallback 0/348）；proposed bindings 297；sim 残余 133=A0+B116+C17（账目 744=66+297+248+133）；真实 `--check` 678 uncovered+6 family；未激活/未 waive/未 attest、未动 `main`；cutover 补丁未应用。
+
 ## 更新（2026-12-23 23:05）
 
 - `feat/rust-port`：`f10d9da`（第 17 批：argparse 嵌套 `--`/paper marker/paper 缺失 session OSError 文案 + 35 条 case → 337）已推送；文档/证据/包记录提交见 `git log -1`；CI 待该文档提交跑完确认。
