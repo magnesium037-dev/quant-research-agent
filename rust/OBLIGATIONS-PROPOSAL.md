@@ -2178,3 +2178,28 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 
 - 270 cases 的 Python/Rust 全量 replay 收尾；Rust 工作树改动（`fixture.rs`/`data_client`/`data_test.rs`）未提交，应用前需确认；`ask-experiment-budget` 依赖单条消息 13 个 run_backtest（effects events13/TABLE experiments 空/runs1 partial）；`paper-create-invalid-calendar-params` 依赖 fixture calendar 非字符串 JSON 与 Rust data TypeError 映射（dict/list/bool/全 bool 列）。
 - C10 模块级已验证但 app 级需夹具/豁免；C9 三处覆盖缺口（daily row 无覆盖、OHLCV/date range 仅 class、size limit 折叠不可观测）；C1 `摘要为空` 可达但无场景、`apply_summary` 字符数 error 仅直接 API；B116 为人工 waive 审批；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。
+## 24. 第 16 批验收 case（302-case 快照；非 obligations 口径变化；288 绑定不变）
+
+**状态**：真实仓库 case 由 270 → **302**（+32 条，来自 `app-fallback-fix` 收口的 CLI 形态：`paper --` 9 形态+变体、负 ID/limit 顺序、>i64 int、非 Nd 数值、Python repr 错误文案、Unicode Nd 负数、`episode run --` 等）；`rust/obligations-bindings.proposed.toml` 仍 **288 条**（0 新增/0 强化）；真实仓库未激活/未 waive/attest、未 `--evidence --write`；Rust 工作树改动（`argparse/pynum/paper/plan/episode.rs`）未提交、未触碰。证据 `cli_cases=302`、entries 744。
+
+### 24.1 32 条新 case 的归属（全部为非 obligations 口径 / 已绑定）
+
+- **17 条 exit2 argparse/usage**（无 obligation 行；stderr 为 usage/argparse 错误、effects 无 error）：`backtest-lookback-{big-choice,long-digits,big-underscores,fullwidth-negative,roman-nondigit}`、`episode-run-id-before-options-trailing-dash`、`episode-run-steps-long-digits`、`help-option-equals-nonascii`、`paper-create-trailing-dash`、`paper-export-limit-{control-char,superscript-nondigit}`、`paper-step-id-before-options-trailing-dash`、`plan-cash-{backslash,control-char,embedded-quote,fullwidth-negative-fee-error,superscript-nondigit}`。
+- **7 条 exit1 → 已绑定 error 行**（不新增/不强化）：`episode-run-options-before-id-steps-zero`、`episode-run-steps-big-choice` → `episode_runner.run_episode: steps must be an integer in 1..150`（已由 `cli:episode-run-steps-too-many` 绑定）；`paper-run-steps-big-choice` → `paper_runner.run_session: steps must be an integer in 1..150`（`cli:paper-run-steps-zero`）；`paper-export-limit-big-choice`、`paper-export-negative-id-limit-zero` → `paper.get_trajectory: trajectory limit must be 1..2000`（`cli:paper-export-limit-zero`）；`paper-status-negative-id`、`paper-status-fullwidth-negative-id` → `paper._path: Invalid paper session ID`（`cli:paper-status-missing`）。
+- **8 条 exit0 → 已绑定 export/行**（不新增/不强化；形态回归 case）：`paper-export-id-trailing-dash`、`paper-export-limit-before-id-trailing-dash` → `export:paper.get_trajectory`（`cli:paper-export-active`）；`paper-run-double-dash-id`、`paper-run-id-trailing-dash`、`paper-run-steps-before-id-trailing-dash` → `export:paper_runner.run_session` / `paper.status_session`（`cli:paper-run-fixture`、`cli:paper-run-completed`）；`paper-status-id-trailing-dash` → `export:paper.status_session`（`cli:paper-status-active`/`paper-run-completed`）；`paper-step-equals-options-double-dash`、`paper-step-options-before-id-trailing-dash` → `export:paper.step_session`（`cli:paper-step-execute`）。
+- **结论**：无新 obligation 行、无新 uncovered、无需新增绑定或强化（32 条全部落在 argparse 错误或已绑定行/导出；其中 `--` 形态等仅作为验收 case 记录）。
+
+### 24.2 验证（`%TEMP%\oblig-bind-verify16\repo`，302 cases，288 bindings）
+
+- 302 cases + 证据 `cli_cases=302`/entries 744 + 288 proposed 作为 active → `obligations --check --json`：**390 uncovered / 396 block**（error 200 + export 165 + flag 16 + env 9）；`--check` exit 1、无 validation error。
+- 与 sim14 前 390 id 集合对比：旧 blocking(142)+waived(248)=390，新 blocking(390)+waived(0)=390；**new-only 0、missing 0**（完全同一组 390 个 id）。无新增/减少/新 uncovered。
+- **sim14 口径不变（已复核）**：在 `%TEMP%\oblig-full-sim15\repo`（302 cases、288 bindings）重跑 288 bindings → 248 waive → 6 attest：baseline 390+6=396 → 142+6=148 → **最终 142 uncovered（error 134 + export 7 + env 1）/0 family/waived 248/attested 6/block 142**；exit 1；账目 **744 = 66 + 288 + 248 + 142**。
+- 最终残余 **142 = A0 + B116 + C26**（C1 6、C2 2、C3 2、C5 1、C9 6、C10 9）；B 全 waive → C26；推荐下界≈116；保守 116–142；C9+C10 暂缓（15）→ 131–142。
+- 文档同步：`obligations-bindings.proposed.toml` 头注释加 302-case 一行（288 绑定不变、390/396、142 不变）；`OBLIGATIONS-RESIDUAL-DRAFT.md` 顶部/§0 加 302-case 说明（142 不变）、§7.6 记录本批映射；`OBLIGATIONS-REACHABILITY.md` 顶部加 302-case 快照说明。其它文档（MAP/HANDOFF/USER-DECISIONS/LIFT-READINESS/BY-USER-IMPACT）由 lead 改；本回复未触碰。
+
+### 24.3 存疑/风险
+
+- 302 cases 的 Python/Rust 全量 replay 收尾中；Rust 工作树改动（`argparse/pynum/paper/plan/episode.rs`）未提交，应用前需确认。
+- 17 条 argparse 退出码/文案属非 obligations 口径（app fallback fix 收口），不在 obligations 账本内；`paper --`/负 ID/limit 等形态已作为验收 case 记录，不改变 142 残余。
+- 8 条 exit0 paper 形态 case 仅作回归；既有 export 绑定仍以原核心 case 为据（可选未来强化，但本轮按“无需强化”处理，不改 bindings）。
+- 无 active bindings/decisions；attest 指纹/waive 未执行；真实 `--check` 仍 684/678。

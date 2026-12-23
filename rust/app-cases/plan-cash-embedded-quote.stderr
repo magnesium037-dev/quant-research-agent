@@ -1,0 +1,3 @@
+usage: qagent plan [-h] --cash CASH [--position CODE:QUANTITY:AVAILABLE]
+                   [--fee-bps FEE_BPS] [--min-fee MIN_FEE]
+qagent plan: error: argument --cash: invalid float value: "a'b"

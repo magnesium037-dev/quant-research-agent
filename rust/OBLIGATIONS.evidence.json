@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 270,
+    "cli_cases": 302,
     "http_cases": 0,
     "units": [
       {
@@ -2699,9 +2699,11 @@
       "cases": [
         "cli:paper-export-active",
         "cli:paper-export-completed",
+        "cli:paper-export-id-trailing-dash",
+        "cli:paper-export-limit-before-id-trailing-dash",
         "cli:paper-export-progress-limit-one"
       ],
-      "case_count": 3
+      "case_count": 5
     },
     {
       "id": "command:src/qagent/cli.py#paper list",
@@ -2721,10 +2723,12 @@
       "rule": "cli-command",
       "cases": [
         "cli:paper-run-completed",
+        "cli:paper-run-double-dash-id",
         "cli:paper-run-fixture",
-        "cli:paper-run-steps2-fixture"
+        "cli:paper-run-id-trailing-dash",
+        "cli:paper-run-steps-before-id-trailing-dash"
       ],
-      "case_count": 3
+      "case_count": 6
     },
     {
       "id": "command:src/qagent/cli.py#paper status",
@@ -2734,9 +2738,10 @@
       "cases": [
         "cli:paper-status-active",
         "cli:paper-status-completed",
+        "cli:paper-status-id-trailing-dash",
         "cli:paper-status-progress"
       ],
-      "case_count": 3
+      "case_count": 4
     },
     {
       "id": "command:src/qagent/cli.py#paper step",
@@ -2745,10 +2750,12 @@
       "rule": "cli-command",
       "cases": [
         "cli:paper-step-completed",
+        "cli:paper-step-equals-options-double-dash",
         "cli:paper-step-execute",
-        "cli:paper-step-hold"
+        "cli:paper-step-hold",
+        "cli:paper-step-options-before-id-trailing-dash"
       ],
-      "case_count": 3
+      "case_count": 5
     },
     {
       "id": "command:src/qagent/cli.py#plan",
@@ -3468,7 +3475,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 33
+      "case_count": 36
     },
     {
       "id": "env:QAGENT_CONFIG",
@@ -3482,7 +3489,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 51
+      "case_count": 59
     },
     {
       "id": "env:QAGENT_GATEWAY_STATE",
@@ -3505,7 +3512,7 @@
         "cli:ask-file-fixture",
         "cli:ask-file-read-material"
       ],
-      "case_count": 51
+      "case_count": 59
     },
     {
       "id": "env:QAGENT_KNOWLEDGE_DIR",

@@ -55,11 +55,15 @@ fn validate(words: &[&str]) -> Option<()> {
             }
         }
         "status" => {
-            // `status -- ID` ends option parsing, so `--help`/`-` after `--` is the literal ID;
-            // a trailing `--` (after the ID) stays on the Python fallback (argparse quirk).
+            // `--` ends option parsing when it precedes the ID. A trailing `--` directly after
+            // the ID is absorbed by argparse's positional match (`(-*A-*)`), while a `--`
+            // after options that follow the ID is reported as an extra (handled by the
+            // argparse prelude / fallback). `--` literal IDs stay accepted: `run` reports
+            // them as `Invalid paper session ID` like the original.
             match rest {
                 ["--", _] => Some(()),
                 [id] if is_positional(id) => Some(()),
+                [id, "--"] if is_positional(id) => Some(()),
                 _ => None,
             }
         }
@@ -71,8 +75,29 @@ fn validate(words: &[&str]) -> Option<()> {
     }
 }
 
-/// `paper run ID [--steps N]` (argparse options in any order; canonical ASCII ints only).
+/// `paper run ID [--steps N]` (argparse options in any order, including a `--` marker directly
+/// before or after the ID; Python `int` spellings and out-of-range integers included).
 fn validate_run(rest: &[&str]) -> Option<()> {
+    if let Some(marker) = rest.iter().position(|word| *word == "--") {
+        // `[options] -- ID` or `[options] ID --`: the marker is absorbed by the positional
+        // match; any other placement leaves it (or following tokens) as argparse extras.
+        if marker + 2 == rest.len() {
+            if !is_positional(rest[marker + 1]) {
+                return None;
+            }
+            scan_run_options(&rest[..marker])?;
+            return Some(());
+        }
+        if marker + 1 == rest.len() {
+            let id = *rest.get(marker.checked_sub(1)?)?;
+            if !is_positional(id) {
+                return None;
+            }
+            scan_run_options(&rest[..marker - 1])?;
+            return Some(());
+        }
+        return None;
+    }
     let mut positionals = Vec::new();
     let mut index = 0usize;
     while index < rest.len() {
@@ -80,7 +105,7 @@ fn validate_run(rest: &[&str]) -> Option<()> {
         if match_option(word, "--steps") {
             let value = take_option(rest, &mut index, "--steps")?;
             int_value(value)?;
-        } else if word.starts_with('-') && word != "-" {
+        } else if !is_positional(word) {
             return None;
         } else {
             positionals.push(word);
@@ -88,6 +113,21 @@ fn validate_run(rest: &[&str]) -> Option<()> {
         }
     }
     (positionals.len() == 1 && is_positional(positionals[0])).then_some(())
+}
+
+/// Options-only prefix for `paper run` (`--steps N`); rejects positionals and other options.
+fn scan_run_options(tokens: &[&str]) -> Option<()> {
+    let mut index = 0usize;
+    while index < tokens.len() {
+        let word = tokens[index];
+        if match_option(word, "--steps") {
+            let value = take_option(tokens, &mut index, "--steps")?;
+            int_value(value)?;
+        } else {
+            return None;
+        }
+    }
+    Some(())
 }
 
 fn parse_run_request(args: &[String]) -> Option<(String, i64)> {
@@ -116,22 +156,22 @@ fn parse_run_request(args: &[String]) -> Option<(String, i64)> {
 }
 
 fn is_positional(word: &str) -> bool {
-    positional(word) && word != "--"
+    // argparse treats a `-`-prefixed token matching its negative-number matcher (including
+    // Unicode `Nd` digits) as a positional value, not an option.
+    positional(word) || negative_number(word)
 }
 
 /// argparse only consumes a `-`-prefixed `--opt value` token as the value when it matches the
 /// negative-number pattern; `--opt=value` accepts anything.
 fn takes_value(word: &str) -> bool {
-    is_positional(word) || negative_number(word)
+    is_positional(word)
 }
 
-/// Python `int(...)` spellings (whitespace, underscores, mapped Unicode digits); larger or
-/// unmodelled values fall back to argparse.
+/// Python `int(...)` spellings (whitespace, underscores, mapped Unicode digits). Integers
+/// beyond `i64` saturate to the bounds, which every `--limit` / `--steps` range check rejects
+/// with the same message the original raises for the Python big integer.
 fn int_value(value: &str) -> Option<i64> {
-    match super::pynum::int(value) {
-        super::pynum::IntResult::Value(parsed) => Some(parsed),
-        _ => None,
-    }
+    super::pynum::int_saturated(value)
 }
 
 fn float_value(value: &str) -> Option<f64> {
@@ -142,10 +182,10 @@ fn float_value(value: &str) -> Option<f64> {
 /// before handing argv to `qagent_paper::cli`, whose own parser accepts underscores/trimming
 /// but not full-width digits.
 fn normalize_numeric_args(args: &[String]) -> Vec<String> {
-    // `--` markers are consumed by `validate_status`/`validate_export`; `qagent_paper::cli`
-    // re-parses argv and has no `--` support, so strip the marker before dispatch. Literal IDs
-    // after `--` that start with `-` are invalid (only 32-hex IDs are valid) and are rejected
-    // in `run` before reaching here, because qagent_paper rejects `-`-prefixed positionals.
+    // `--` markers are consumed by the validators; `qagent_paper::cli` re-parses argv and has
+    // no `--` support, so strip the marker before dispatch. Literal IDs that start with `-`
+    // (including after `--`) are invalid (only 32-hex IDs are valid) and are rejected in `run`
+    // before reaching here, because qagent_paper rejects `-`-prefixed positionals.
     let mut out: Vec<String> = args
         .iter()
         .filter(|arg| arg.as_str() != "--")
@@ -159,10 +199,7 @@ fn normalize_numeric_args(args: &[String]) -> Vec<String> {
                 _ => None,
             }
         } else {
-            match super::pynum::int(raw) {
-                super::pynum::IntResult::Value(value) => Some(value.to_string()),
-                _ => None,
-            }
+            int_value(raw).map(|value| value.to_string())
         }
     };
     let mut index = 0usize;
@@ -213,44 +250,133 @@ fn match_option(word: &str, name: &str) -> bool {
     word == name || word.starts_with(&format!("{name}="))
 }
 
-fn validate_export(rest: &[&str]) -> Option<()> {
-    let mut positionals = Vec::new();
+/// Positional ID of a validated `status`/`export`/`step` request, including literals after
+/// `--`. Scanning raw tokens keeps a literal `--` ID from being stripped by normalization.
+fn positional_id(command: &str, rest: &[String]) -> Option<String> {
+    let option_names: &[&str] = match command {
+        "status" => &[],
+        "export" => &["--limit"],
+        "step" => &["--action", "--summary"],
+        _ => return None,
+    };
     let mut index = 0usize;
-    let mut after_marker = false;
+    let mut id: Option<String> = None;
     while index < rest.len() {
-        let word = rest[index];
-        if !after_marker && word == "--" {
-            after_marker = true;
+        let word = rest[index].as_str();
+        if let Some((name, _)) = word.split_once('=')
+            && option_names.contains(&name)
+        {
             index += 1;
-            // A trailing `--` with no positional after it is an argparse quirk kept on the
-            // Python fallback; only `-- ID` (options before it allowed) is claimed here.
-            if index >= rest.len() {
+            continue;
+        }
+        if option_names.contains(&word) {
+            index += 2;
+            continue;
+        }
+        if id.is_some() {
+            return None;
+        }
+        id = Some(word.to_string());
+        index += 1;
+    }
+    id
+}
+
+/// The positional ID when it starts with `-` (negative-number/literal IDs and `--` literals).
+/// `qagent_paper::cli` rejects `-`-prefixed positionals before its own `Invalid paper session
+/// ID` check; `run` reports the original error directly instead.
+fn dash_positional_id(args: &[String]) -> Option<String> {
+    let command = args.first()?.as_str();
+    if !matches!(command, "status" | "export" | "step") {
+        return None;
+    }
+    let rest = &args[1..];
+    let id = match rest.iter().position(|word| word == "--") {
+        Some(marker) => match rest.get(marker + 1) {
+            Some(literal) => literal.clone(),
+            None => rest.get(marker.checked_sub(1)?)?.clone(),
+        },
+        None => positional_id(command, rest)?,
+    };
+    id.starts_with('-').then_some(id)
+}
+
+/// Effective `--limit` of a validated `export` request (default 150), read from the raw tokens
+/// so the `--limit`-before-ID check matches `paper.get_trajectory`'s validation order.
+fn export_limit(args: &[String]) -> i64 {
+    let mut limit = 150;
+    let rest = args.get(1..).unwrap_or(&[]);
+    let mut index = 0usize;
+    while index < rest.len() {
+        let word = rest[index].as_str();
+        if let Some(raw) = word.strip_prefix("--limit=") {
+            if let Some(value) = int_value(raw) {
+                limit = value;
+            }
+            index += 1;
+        } else if word == "--limit" {
+            if let Some(raw) = rest.get(index + 1)
+                && let Some(value) = int_value(raw)
+            {
+                limit = value;
+            }
+            index += 2;
+        } else {
+            index += 1;
+        }
+    }
+    limit
+}
+
+fn validate_export(rest: &[&str]) -> Option<()> {
+    if let Some(marker) = rest.iter().position(|word| *word == "--") {
+        // `[options] -- ID` (literal ID after the marker) or `[options] ID --` (the marker
+        // immediately follows the ID). A marker after options that follow the ID is an
+        // argparse extra, not a valid end-of-options marker.
+        if marker + 2 == rest.len() {
+            scan_export_options(&rest[..marker])?;
+            return Some(());
+        }
+        if marker + 1 == rest.len() {
+            let id = *rest.get(marker.checked_sub(1)?)?;
+            if !is_positional(id) {
                 return None;
             }
-            continue;
+            scan_export_options(&rest[..marker - 1])?;
+            return Some(());
         }
-        if after_marker {
-            positionals.push(word);
-            index += 1;
-            continue;
-        }
+        return None;
+    }
+    let mut positionals = Vec::new();
+    let mut index = 0usize;
+    while index < rest.len() {
+        let word = rest[index];
         if match_option(word, "--limit") {
             let value = take_option(rest, &mut index, "--limit")?;
             int_value(value)?;
-        } else if word.starts_with('-') && word != "-" {
+        } else if !is_positional(word) {
             return None;
         } else {
             positionals.push(word);
             index += 1;
         }
     }
-    // After `--` any token is a literal positional (including `-`-prefixed ones, which are
-    // invalid IDs handled in `run`); before `--` argparse's positional rule applies.
-    if positionals.len() == 1 && (is_positional(positionals[0]) || after_marker) {
-        Some(())
-    } else {
-        None
+    (positionals.len() == 1 && is_positional(positionals[0])).then_some(())
+}
+
+/// Options-only prefix for `paper export` (`--limit N`).
+fn scan_export_options(tokens: &[&str]) -> Option<()> {
+    let mut index = 0usize;
+    while index < tokens.len() {
+        let word = tokens[index];
+        if match_option(word, "--limit") {
+            let value = take_option(tokens, &mut index, "--limit")?;
+            int_value(value)?;
+        } else {
+            return None;
+        }
     }
+    Some(())
 }
 
 fn validate_create(rest: &[&str]) -> Option<()> {
@@ -282,6 +408,27 @@ fn validate_create(rest: &[&str]) -> Option<()> {
 }
 
 fn validate_step(rest: &[&str]) -> Option<()> {
+    if let Some(marker) = rest.iter().position(|word| *word == "--") {
+        // A marker after the required options (before the ID) or a trailing marker directly
+        // after the ID is absorbed by the positional match. A marker after the ID followed by
+        // `--action`/`--summary` (or a marker with trailing tokens) is an argparse extra.
+        if marker + 2 == rest.len() {
+            if !is_positional(rest[marker + 1]) {
+                return None;
+            }
+            let (action, summary) = scan_step_options(&rest[..marker])?;
+            return (action && summary).then_some(());
+        }
+        if marker + 1 == rest.len() {
+            let id = *rest.get(marker.checked_sub(1)?)?;
+            if !is_positional(id) {
+                return None;
+            }
+            let (action, summary) = scan_step_options(&rest[..marker - 1])?;
+            return (action && summary).then_some(());
+        }
+        return None;
+    }
     let mut positionals = Vec::new();
     let mut action = false;
     let mut summary = false;
@@ -297,7 +444,7 @@ fn validate_step(rest: &[&str]) -> Option<()> {
         } else if match_option(word, "--summary") {
             take_option(rest, &mut index, "--summary")?;
             summary = true;
-        } else if word.starts_with('-') && word != "-" {
+        } else if !is_positional(word) {
             return None;
         } else {
             positionals.push(word);
@@ -305,6 +452,30 @@ fn validate_step(rest: &[&str]) -> Option<()> {
         }
     }
     (positionals.len() == 1 && is_positional(positionals[0]) && action && summary).then_some(())
+}
+
+/// Options-only prefix for `paper step` (`--action CHOICE --summary TEXT`), returning whether
+/// the two required options appeared.
+fn scan_step_options(tokens: &[&str]) -> Option<(bool, bool)> {
+    let mut action = false;
+    let mut summary = false;
+    let mut index = 0usize;
+    while index < tokens.len() {
+        let word = tokens[index];
+        if match_option(word, "--action") {
+            let value = take_option(tokens, &mut index, "--action")?;
+            if value != "execute" && value != "hold" {
+                return None;
+            }
+            action = true;
+        } else if match_option(word, "--summary") {
+            take_option(tokens, &mut index, "--summary")?;
+            summary = true;
+        } else {
+            return None;
+        }
+    }
+    Some((action, summary))
 }
 
 fn fail(error: &StoreError) -> ExitCode {
@@ -407,16 +578,16 @@ impl RunnerBackend for AppPaperBackend {
 /// Runs one claimed paper request against `home`, translating captured output to the
 /// platform's text-mode newlines (`print` / `sys.stderr` behaviour on Windows).
 pub fn run(home: &Path, args: &[String]) -> ExitCode {
-    // argparse: tokens after `--` are positional literals. `qagent_paper::cli` rejects any
-    // `-`-prefixed positional before its own ID validation, so a `--`-literal ID that starts
-    // with `-` is always `Invalid paper session ID` (only 32-hex IDs are valid); report that
-    // error directly with the same `错误:` rendering instead of falling back.
-    if let Some(index) = args.iter().position(|arg| arg == "--")
-        && matches!(args.first().map(String::as_str), Some("status" | "export"))
-        && args
-            .get(index + 1)
-            .is_some_and(|first| first.starts_with('-'))
-    {
+    // argparse accepts `-`-prefixed positional IDs (negative numbers and `--` literals), and
+    // `qagent_paper::cli` rejects those before reaching its own ID validation. The original
+    // reports `Invalid paper session ID` after `get_trajectory`'s `--limit` range check (for
+    // `export`); mirror that error directly with the same `错误:` rendering.
+    if dash_positional_id(args).is_some() {
+        if args.first().map(String::as_str) == Some("export")
+            && !(1..=2000).contains(&export_limit(args))
+        {
+            return fail_paper(&PaperError::value("trajectory limit must be 1..2000"));
+        }
         return fail_paper(&PaperError::value("Invalid paper session ID"));
     }
     let args = &normalize_numeric_args(args);
@@ -607,6 +778,85 @@ mod tests {
             "--steps=1",
             "0123456789abcdef0123456789abcdef"
         ]));
+        // `--` marker forms argparse absorbs into the positional match: `--` directly before
+        // the ID or directly after it; `--limit`/`--steps` options may precede either.
+        assert!(claimed(&[
+            "status",
+            "0123456789abcdef0123456789abcdef",
+            "--"
+        ]));
+        assert!(claimed(&[
+            "export",
+            "0123456789abcdef0123456789abcdef",
+            "--"
+        ]));
+        assert!(claimed(&[
+            "export",
+            "--limit",
+            "1",
+            "0123456789abcdef0123456789abcdef",
+            "--"
+        ]));
+        assert!(claimed(&[
+            "step",
+            "--action",
+            "hold",
+            "--summary",
+            "x",
+            "0123456789abcdef0123456789abcdef",
+            "--"
+        ]));
+        assert!(claimed(&["run", "0123456789abcdef0123456789abcdef", "--"]));
+        assert!(claimed(&[
+            "run",
+            "--steps",
+            "1",
+            "0123456789abcdef0123456789abcdef",
+            "--"
+        ]));
+        assert!(claimed(&["run", "--", "0123456789abcdef0123456789abcdef"]));
+        // argparse's negative-number matcher (Unicode Nd digits included) makes `-5` / `-５`
+        // positional IDs; `run` reports the original's `Invalid paper session ID` after
+        // `--limit` validation. `-5.5` is also a negative-number positional.
+        assert!(claimed(&["status", "-5"]));
+        assert!(claimed(&["status", "-５"]));
+        assert!(claimed(&["status", "-5", "--"]));
+        assert!(claimed(&["status", "-5.5", "--"]));
+        assert!(claimed(&["export", "-5"]));
+        assert!(claimed(&["export", "--limit", "0", "-5"]));
+        assert!(claimed(&["export", "--limit", "0", "-5", "--"]));
+        assert!(claimed(&[
+            "step",
+            "-5",
+            "--action",
+            "hold",
+            "--summary",
+            "x"
+        ]));
+        assert!(claimed(&[
+            "step",
+            "--action",
+            "hold",
+            "--summary",
+            "x",
+            "-5",
+            "--"
+        ]));
+        assert!(claimed(&["run", "-5"]));
+        assert!(claimed(&["run", "-5", "--"]));
+        // Out-of-range Python integers saturate; the runtime range checks reject them.
+        assert!(claimed(&[
+            "export",
+            "0123456789abcdef0123456789abcdef",
+            "--limit",
+            "99999999999999999999999"
+        ]));
+        assert!(claimed(&[
+            "run",
+            "0123456789abcdef0123456789abcdef",
+            "--steps",
+            "99999999999999999999999"
+        ]));
     }
 
     #[test]
@@ -623,8 +873,14 @@ mod tests {
                 "--steps=1",
                 "extra",
             ],
-            &["run", "0123456789abcdef0123456789abcdef", "--"],
             &["run", "0123456789abcdef0123456789abcdef", "--stream"],
+            &[
+                "run",
+                "0123456789abcdef0123456789abcdef",
+                "--steps",
+                "1",
+                "--",
+            ],
             &["list", "--x"],
             &["list", "--"],
             &["status"],
@@ -639,12 +895,6 @@ mod tests {
                 "0123456789abcdef0123456789abcdef",
                 "--limit",
                 "1.5",
-            ],
-            &[
-                "export",
-                "0123456789abcdef0123456789abcdef",
-                "--limit",
-                "99999999999999999999999",
             ],
             &["export", "0123456789abcdef0123456789abcdef", "--lim", "1"],
             &["create", "--start", "2026-01-05"],
@@ -746,12 +996,14 @@ mod tests {
             "--initial-cash",
             "1_0"
         ]));
-        // `--` positional forms: status/export accept `-- ID` (options before `--` allowed);
-        // trailing `--` and step/run `--` shapes stay on the fallback.
+        // `--` positional forms: `-- ID` (options before `--` allowed) and `ID --` (trailing
+        // marker, options before the ID) are claimed; a trailing `--` after options that
+        // follow the ID is an argparse extra and stays on the Python fallback.
         for ok in [
             &["status", "--", "--help"][..],
             &["status", "--", "-"],
             &["status", "--", "00000000000000000000000000000000"],
+            &["status", "00000000000000000000000000000000", "--"],
             &["export", "--", "--limit"],
             &[
                 "export",
@@ -767,11 +1019,46 @@ mod tests {
                 "00000000000000000000000000000000",
             ],
             &["export", "--", "id"],
+            &["export", "00000000000000000000000000000000", "--"],
+            &[
+                "export",
+                "--limit",
+                "1",
+                "00000000000000000000000000000000",
+                "--",
+            ],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "--",
+                "00000000000000000000000000000000",
+            ],
+            &[
+                "step",
+                "--action",
+                "hold",
+                "--summary",
+                "x",
+                "00000000000000000000000000000000",
+                "--",
+            ],
+            &["run", "--", "00000000000000000000000000000000"],
+            &[
+                "run",
+                "--steps",
+                "1",
+                "--",
+                "00000000000000000000000000000000",
+            ],
+            &["run", "00000000000000000000000000000000", "--"],
         ] {
             assert!(claimed(ok), "{ok:?}");
         }
         for bad in [
-            &["status", "00000000000000000000000000000000", "--"][..],
+            &["status", "00000000000000000000000000000000", "--", "--"][..],
             &[
                 "export",
                 "00000000000000000000000000000000",
@@ -779,16 +1066,6 @@ mod tests {
                 "1",
                 "--",
             ],
-            &["export", "00000000000000000000000000000000", "--"],
-            &[
-                "step",
-                "--action",
-                "hold",
-                "--summary",
-                "x",
-                "--",
-                "00000000000000000000000000000000",
-            ],
             &[
                 "step",
                 "00000000000000000000000000000000",
@@ -798,7 +1075,21 @@ mod tests {
                 "x",
                 "--",
             ],
-            &["run", "--", "00000000000000000000000000000000"],
+            &[
+                "run",
+                "00000000000000000000000000000000",
+                "--steps",
+                "1",
+                "--",
+            ],
+            &["run", "-5", "--steps", "1", "--"],
+            &[
+                "run",
+                "--",
+                "00000000000000000000000000000000",
+                "--steps",
+                "1",
+            ],
         ] {
             assert!(!claimed(bad), "{bad:?}");
         }
@@ -814,8 +1105,12 @@ mod tests {
         assert_eq!(int_value(" 5 "), Some(5));
         assert_eq!(int_value("５"), Some(5));
         assert_eq!(int_value("١_٠"), Some(10));
+        assert_eq!(int_value("99999999999999999999999"), Some(i64::MAX));
+        assert_eq!(int_value("-99999999999999999999999"), Some(i64::MIN));
+        assert_eq!(int_value(&"9".repeat(4300)), Some(i64::MAX));
+        assert_eq!(int_value(&"9".repeat(4301)), None);
         assert_eq!(int_value("1.5"), None);
         assert_eq!(int_value(""), None);
-        assert_eq!(int_value("99999999999999999999999"), None);
+        assert_eq!(int_value("²"), None);
     }
 }

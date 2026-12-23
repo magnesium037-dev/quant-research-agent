@@ -35,6 +35,12 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-23 18:50）
+
+- `feat/rust-port`：上轮已推 `c5aa64e`；本轮提交见 `git log -1`（302 cases / 回退形态收口 / LIFT 就绪度实测；无任何需批准操作），自 `77100c4` 起 **57+** 提交；本地与远端一致；仍无 PR、未触碰 `main`/默认分支。
+- CI：`c5aa64e`（run 51287835178）双平台 success；本轮提交待跑。
+- 其余结论不变：默认分支 `feat/research-agent-mvp` 与 `main` 分叉、无保护/required checks、无 force-push/删分支/revert 证据；主线与 PR 仍待用户决定（`USER-DECISIONS.md` §2）。
+
 ## 更新（2026-12-23 16:40）
 
 - `feat/rust-port`：已推进至 `a2a2e34` 及本轮提交（270 cases / 288 bindings / 第十四次模拟 / A1+C8 Rust 补丁与 2 个新用例；最新 `git log -1`）；自 `77100c4` 起 **56+** 个提交；本地与远端一致；仍无 PR、未触碰 `main`/默认分支。

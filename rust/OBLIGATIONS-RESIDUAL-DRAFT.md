@@ -1,6 +1,6 @@
 # Obligations 残余 142 处理草案（最终版；2026-12-23；第十四次模拟基线；第 15 批后；只读分析；待用户批准，未执行）
 
-**性质：分析/提案，未执行**。依据 `%TEMP%\oblig-full-sim9\repo`（253-case、active **271 bindings + 248 waive + 6 attest**）的 `obligations --check --json`：**159 blocking id = error-path 151 + export 7 + env 1**（families 0、waived 248、attested 6、block 159；账目 744 = 66 matched + 271 bound + 248 waived + 159 uncovered）。本文件**不修改** bindings/proposal/toml/evidence，不激活/不 waive/不 attest、不 commit；真实仓库仅修改本文件。
+**性质：分析/提案，未执行**。依据 `%TEMP%\oblig-full-sim9\repo`（253-case、active **271 bindings + 248 waive + 6 attest**）的 `obligations --check --json`：**159 blocking id = error-path 151 + export 7 + env 1**（families 0、waived 248、attested 6、block 159；账目 744 = 66 matched + 271 bound + 248 waived + 159 uncovered）。本文件**不修改** bindings/proposal/toml/evidence，不激活/不 waive/不 attest、不 commit；真实仓库仅修改本文件。 **302-case 快照（第 16 批）：无新增/减少，仍 142 = A0 + B116 + C26**；第 16 批仅增 32 条验收 case（argparse 错误 / 已绑定 paper/episode/plan 行 / 已绑 export），无新绑定、无强化，分类/地板/命令不变。
 
 ## 0. 数字校验与基线
 
@@ -501,3 +501,7 @@ rust-anything obligations waive 'error:src/qagent/materials.py#_fetch:raise Valu
 ### 7.5 bridge/lift 事实
 
 - app `rust-anything.json` 的 `units: []`；`.app-record` 空/未跟踪；4 个 bridge crate（expert gate failed[size,runtime]、planning failed[size,literals]、strategy passed、trajectory passed）均不在 app 依赖图；`app lift` 第一道硬门是 **obligations**；lift 后未录形态不再有 Python 兜底。
+
+### 7.6 第 16 批验收 case（302-case 快照；残余 142 不变）
+- 第 16 批 +32 条非 obligations 口径 case：17 条 exit2 argparse（无 obligation 行）、7 条 exit1 命中已绑定 error 行（episode_runner/paper_runner `steps must be 1..150`、paper.get_trajectory、paper._path）、8 条 exit0 命中已绑定 export/行（paper get_trajectory/run_session/status_session/step_session）；无新增/强化。
+- verify（302-case 副本、288 bindings）：**390/396**，390 id 集合与 sim14 前完全一致（new-only 0/missing 0）；sim14 复核在 302-case 副本重跑得 **142/0/142**（error 134 + export 7 + env 1；账目 744=66+288+248+142）；**残余仍 142 = A0+B116+C26**；分类/地板/命令不变。

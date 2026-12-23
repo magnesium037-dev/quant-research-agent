@@ -1,0 +1,5 @@
+usage: qagent backtest [-h] --symbols SYMBOLS [SYMBOLS ...] --start START
+                       --end END [--lookback {20,60,120}] [--top-k {1,2}]
+                       [--rebalance {daily,weekly}]
+                       [--initial-cash INITIAL_CASH]
+qagent backtest: error: argument --lookback: invalid choice: '999999999999999999999' (choose from 20, 60, 120)

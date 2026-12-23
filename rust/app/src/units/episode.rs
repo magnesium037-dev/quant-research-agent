@@ -219,34 +219,60 @@ fn parse_create(words: &[&str]) -> Option<CreateArgs> {
 
 /// `episode run ID [--steps N] [--stream] [--continue-after-partial]`.
 fn parse_run(words: &[&str]) -> Option<RunArgs> {
-    let mut id: Option<String> = None;
-    let mut steps: Option<i64> = None;
-    let mut stream = false;
-    let mut continue_after_partial = false;
-    let mut after_marker = false;
-    let mut index = 0usize;
-    while index < words.len() {
-        let word = words[index];
-        if !after_marker && word == "--" {
-            after_marker = true;
-            index += 1;
-            continue;
-        }
-        if after_marker {
-            if id.is_some() {
+    let mut state = RunArgsState::default();
+    if let Some(marker) = words.iter().position(|word| *word == "--") {
+        // argparse's positional pattern `(-*A-*)` only absorbs a `--` marker directly before
+        // the ID (`options -- ID`) or directly after it (`options ID --`). A marker after
+        // options that follow the ID is reported as an extra, so leave those shapes to Python.
+        if marker + 2 == words.len() {
+            let id = words[marker + 1];
+            if !is_positional(id) {
                 return None;
             }
-            id = Some(word.to_string());
-            index += 1;
-            continue;
+            parse_run_options(&words[..marker], &mut state, false)?;
+            state.id = Some(id.to_string());
+        } else if marker + 1 == words.len() {
+            let id = *words.get(marker.checked_sub(1)?)?;
+            if !is_positional(id) {
+                return None;
+            }
+            parse_run_options(&words[..marker - 1], &mut state, false)?;
+            state.id = Some(id.to_string());
+        } else {
+            return None;
         }
+    } else {
+        parse_run_options(words, &mut state, true)?;
+    }
+    Some(RunArgs {
+        id: state.id?,
+        steps: state.steps.unwrap_or(60),
+        stream: state.stream,
+        continue_after_partial: state.continue_after_partial,
+    })
+}
+
+#[derive(Default)]
+struct RunArgsState {
+    id: Option<String>,
+    steps: Option<i64>,
+    stream: bool,
+    continue_after_partial: bool,
+}
+
+/// `episode run` options in any order; `allow_id` admits the single positional ID (no-marker
+/// form), while option-only prefixes (`options -- ID` / `options ID --`) reject positionals.
+fn parse_run_options(tokens: &[&str], state: &mut RunArgsState, allow_id: bool) -> Option<()> {
+    let mut index = 0usize;
+    while index < tokens.len() {
+        let word = tokens[index];
         if word == "--stream" {
-            stream = true;
+            state.stream = true;
             index += 1;
             continue;
         }
         if word == "--continue-after-partial" {
-            continue_after_partial = true;
+            state.continue_after_partial = true;
             index += 1;
             continue;
         }
@@ -256,35 +282,28 @@ fn parse_run(words: &[&str]) -> Option<RunArgs> {
                 raw = inline;
                 index += 1;
             } else {
-                let next = *words.get(index + 1)?;
+                let next = *tokens.get(index + 1)?;
                 if next.starts_with('-') && !negative_number(next) {
                     return None;
                 }
                 raw = next;
                 index += 2;
             }
-            // Python `int(...)` spellings: whitespace, underscores, mapped Unicode digits.
-            match super::pynum::int(raw) {
-                super::pynum::IntResult::Value(value) => steps = Some(value),
-                _ => return None,
-            }
+            // Python `int(...)` spellings; out-of-range integers saturate, and `run_episode`'s
+            // 1..150 validation rejects them with the original's message.
+            state.steps = Some(super::pynum::int_saturated(raw)?);
             continue;
         }
         if word.starts_with('-') && word != "-" {
             return None;
         }
-        if id.is_some() || !positional(word) {
+        if !allow_id || state.id.is_some() || !positional(word) {
             return None;
         }
-        id = Some(word.to_string());
+        state.id = Some(word.to_string());
         index += 1;
     }
-    Some(RunArgs {
-        id: id?,
-        steps: steps.unwrap_or(60),
-        stream,
-        continue_after_partial,
-    })
+    Some(())
 }
 
 /// `argparse` treats a lone `-` as a positional value; any other leading dash is option-like.
@@ -772,6 +791,33 @@ mod tests {
         assert_eq!(
             error_detail(&EpisodeError::new("sqlite3.OperationalError", "locked")),
             "OperationalError"
+        );
+    }
+
+    #[test]
+    fn run_steps_accept_big_ints_and_adjacent_markers() {
+        let big = "9".repeat(25);
+        match parse("episode", &words(&["run", "id", "--steps", &big])) {
+            Some(Request::Run(args)) => assert_eq!(args.steps, i64::MAX),
+            other => panic!("expected run request, got {other:?}"),
+        }
+        // `--` is absorbed only directly before the ID or directly after it; a marker after
+        // options that follow the ID is an argparse extra (left to the prelude/fallback).
+        assert!(matches!(
+            parse("episode", &words(&["run", "--steps", "1", "--", "id"])),
+            Some(Request::Run(_))
+        ));
+        assert!(matches!(
+            parse("episode", &words(&["run", "--steps", "1", "id", "--"])),
+            Some(Request::Run(_))
+        ));
+        assert_eq!(
+            parse("episode", &words(&["run", "id", "--steps", "1", "--"])),
+            None
+        );
+        assert_eq!(
+            parse("episode", &words(&["run", "--", "id", "--steps", "1"])),
+            None
         );
     }
 

@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["paper", "create", "--start", "2026-04-20", "--end", "2026-04-24", "--"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 2
+fs.sandbox = true
+fs.base = "paper-create-trailing-dash.in"

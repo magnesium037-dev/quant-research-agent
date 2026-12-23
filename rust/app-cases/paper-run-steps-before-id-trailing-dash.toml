@@ -1,0 +1,8 @@
+bin.name = "qagent"
+args = ["paper", "run", "--steps", "1", "0a000000000000000000000000000001", "--"]
+env.add.QAGENT_APP_FIXTURE = "app-fixture.json"
+env.add.QAGENT_CONFIG = "rust/missing-config.json"
+env.add.QAGENT_HOME = "../qhome"
+status.code = 0
+fs.sandbox = true
+fs.base = "paper-run-steps-before-id-trailing-dash.in"

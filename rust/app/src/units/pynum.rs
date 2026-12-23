@@ -1,12 +1,22 @@
 //! Python `int()` / `float()` parsing for argparse-typed values.
 //!
 //! `argparse` converts option values with Python's `int`/`float` before validating `type`,
-//! `choices` or the command's own domain. Python accepts surrounding whitespace, single
-//! underscores between digits, `inf`/`nan` spellings and any Unicode decimal digit (`Nd`) block
-//! (e.g. full-width `１２３`, mathematical bold `𝟏`). This module mirrors that grammar over all
-//! 68 Unicode `Nd` blocks; inputs it cannot classify (other numeric categories, huge integers)
-//! return `Unsupported` so callers can leave them on the original Python path instead of
-//! misreporting an error.
+//! `choices` or the command's own domain. Python accepts surrounding whitespace (the Unicode
+//! `White_Space` set, which is exactly what Rust's `str::trim` strips), an optional sign,
+//! single underscores between digits, and any Unicode decimal digit (`Nd`) block (e.g.
+//! full-width `１２３`, mathematical bold `𝟙`); `float` additionally accepts a fraction,
+//! an exponent and `inf`/`infinity`/`nan` spellings. Characters that are numeric but not `Nd`
+//! (`²`, `½`, `Ⅷ`, `①`, `四`) are rejected by Python's `int`/`float` with a `ValueError`, so
+//! they are [`Parsed::Invalid`] / [`IntResult::Invalid`] here as well.
+//!
+//! Python 3.12's default `sys.get_int_max_str_digits()` limit (4300 decimal digits) is part of
+//! `int(text)`: longer spellings raise `ValueError`, which `argparse` renders as
+//! `invalid int value`. Integers beyond `i64` are [`IntResult::Big`]; callers either saturate
+//! them for bounded options or render `str(int(value))` via [`int_text`]. Nothing is left
+//! unclassified.
+
+/// Python 3.12 default `sys.get_int_max_str_digits()`.
+pub const PY_INT_MAX_STR_DIGITS: usize = 4300;
 
 /// Result of a Python-style numeric conversion.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -15,8 +25,6 @@ pub enum Parsed<T> {
     Value(T),
     /// Python rejects the token (`invalid int/float value`).
     Invalid,
-    /// Valid in Python's wider grammar but not modelled here (fallback).
-    Unsupported,
 }
 
 /// Python `int(text)` result. `Big(sign)` is a syntactically valid integer outside `i64`.
@@ -25,7 +33,6 @@ pub enum IntResult {
     Value(i64),
     Big { negative: bool },
     Invalid,
-    Unsupported,
 }
 
 /// `float(text)`: surrounding whitespace, optional sign, decimal digits (Unicode Nd mapped),
@@ -50,9 +57,9 @@ pub fn float(text: &str) -> Parsed<f64> {
             normalized.push(char::from(b'0' + digit));
         } else if ch.is_ascii() {
             normalized.push(*ch);
-        } else if ch.is_numeric() {
-            return Parsed::Unsupported;
         } else {
+            // Python `float` only accepts Unicode `Nd` digits; other numeric categories are
+            // `ValueError` (`could not convert string to float`).
             return Parsed::Invalid;
         }
     }
@@ -71,7 +78,9 @@ pub fn float(text: &str) -> Parsed<f64> {
     }
     match normalized.parse::<f64>() {
         Ok(value) => Parsed::Value(value),
-        Err(_) => Parsed::Unsupported,
+        // Unreachable for the grammar above (Rust saturates huge exponents to inf/0); kept as
+        // a rejection so an unexpected parse failure is never claimed as accepted.
+        Err(_) => Parsed::Invalid,
     }
 }
 
@@ -115,12 +124,14 @@ fn valid_decimal_grammar(text: &str) -> bool {
     index == bytes.len()
 }
 
-/// Python `int(text)`: surrounding whitespace, optional sign, Unicode decimal digits with
-/// single underscores between digits, no fraction/exponent.
-pub fn int(text: &str) -> IntResult {
+/// `str(int(text))` when Python's `int(text)` accepts the spelling: canonical ASCII decimal
+/// (optional `-`, no leading zeros, no underscores/whitespace). `None` mirrors Python raising
+/// `ValueError` (invalid spelling, or more than 4300 decimal digits). The result is returned in
+/// full, even when it does not fit in `i64`.
+pub fn int_text(text: &str) -> Option<String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return IntResult::Invalid;
+        return None;
     }
     let chars: Vec<char> = trimmed.chars().collect();
     let mut index = 0usize;
@@ -130,52 +141,66 @@ pub fn int(text: &str) -> IntResult {
         index = 1;
     }
     if index >= chars.len() {
-        return IntResult::Invalid;
+        return None;
     }
-    let mut magnitude: u128 = 0;
+    let mut digits: Vec<u8> = Vec::new();
     let mut saw_digit = false;
     let mut previous_underscore = false;
-    let mut overflow = false;
     for ch in &chars[index..] {
         if *ch == '_' {
             if !saw_digit || previous_underscore {
-                return IntResult::Invalid;
+                return None;
             }
             previous_underscore = true;
             continue;
         }
-        let Some(digit) = decimal_digit(*ch) else {
-            if !ch.is_ascii() && ch.is_numeric() {
-                return IntResult::Unsupported;
-            }
-            return IntResult::Invalid;
-        };
+        let digit = decimal_digit(*ch)?;
         saw_digit = true;
         previous_underscore = false;
-        if !overflow {
-            magnitude = magnitude
-                .saturating_mul(10)
-                .saturating_add(u128::from(digit));
-            if magnitude > u128::from(i64::MAX as u64) + 1 {
-                overflow = true;
-            }
+        digits.push(digit);
+        if digits.len() > PY_INT_MAX_STR_DIGITS {
+            return None;
         }
     }
     if previous_underscore || !saw_digit {
+        return None;
+    }
+    let first = digits.iter().position(|digit| *digit != 0);
+    let significant = first.map_or(&digits[digits.len()..], |start| &digits[start..]);
+    let mut out = String::with_capacity(significant.len() + usize::from(negative));
+    if negative && !significant.is_empty() {
+        out.push('-');
+    }
+    for digit in significant {
+        out.push(char::from(b'0' + digit));
+    }
+    if significant.is_empty() {
+        out.push('0');
+    }
+    Some(out)
+}
+
+/// Python `int(text)`: [`int_text`] plus the `i64` split.
+pub fn int(text: &str) -> IntResult {
+    let Some(normalized) = int_text(text) else {
         return IntResult::Invalid;
-    }
-    if overflow {
-        return IntResult::Big { negative };
-    }
-    let signed: i128 = if negative {
-        -(magnitude as i128)
-    } else {
-        magnitude as i128
     };
-    if signed < i128::from(i64::MIN) || signed > i128::from(i64::MAX) {
-        return IntResult::Big { negative };
+    match normalized.parse::<i64>() {
+        Ok(value) => IntResult::Value(value),
+        Err(_) => IntResult::Big {
+            negative: normalized.starts_with('-'),
+        },
     }
-    IntResult::Value(signed as i64)
+}
+
+/// Python `int(text)` saturated to `i64` (out-of-range values become the `i64` bounds), for
+/// options whose own range validation rejects anything outside it either way.
+pub fn int_saturated(text: &str) -> Option<i64> {
+    match int(text) {
+        IntResult::Value(value) => Some(value),
+        IntResult::Big { negative } => Some(if negative { i64::MIN } else { i64::MAX }),
+        IntResult::Invalid => None,
+    }
 }
 
 /// Zero code point of every Unicode `Nd` decimal-digit block (Unicode 15: 68 blocks, each ten
@@ -203,6 +228,12 @@ fn decimal_digit(ch: char) -> Option<u8> {
     None
 }
 
+/// Whether `ch` is a Unicode `Nd` decimal digit (Python `str.isdecimal()`), used for
+/// argparse's `\d` negative-number matcher.
+pub fn is_decimal(ch: char) -> bool {
+    decimal_digit(ch).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +243,7 @@ mod tests {
         assert_eq!(float("1_0"), Parsed::Value(10.0));
         assert_eq!(float(" 5 "), Parsed::Value(5.0));
         assert_eq!(float("\t5\n"), Parsed::Value(5.0));
+        assert_eq!(float("\u{a0}5\u{a0}"), Parsed::Value(5.0));
         assert_eq!(float("１００"), Parsed::Value(100.0));
         assert_eq!(float("١٠٠"), Parsed::Value(100.0));
         // Mathematical bold (U+1D7CE..), double-struck and every other Unicode Nd block.
@@ -236,6 +268,10 @@ mod tests {
         assert_eq!(float("1._5"), Parsed::Invalid);
         assert_eq!(float("1e"), Parsed::Invalid);
         assert_eq!(float("."), Parsed::Invalid);
+        // Numeric characters outside `Nd` are Python `ValueError`, not a wider grammar.
+        for bad in ["²", "½", "Ⅷ", "①", "四", "〇", "㊀"] {
+            assert_eq!(float(bad), Parsed::Invalid, "{bad}");
+        }
     }
 
     #[test]
@@ -250,6 +286,16 @@ mod tests {
         assert_eq!(int("𝟙_𝟚"), IntResult::Value(12));
         assert_eq!(int("+5"), IntResult::Value(5));
         assert_eq!(int("-0"), IntResult::Value(0));
+        assert_eq!(int("-9223372036854775808"), IntResult::Value(i64::MIN));
+        assert_eq!(int("9223372036854775807"), IntResult::Value(i64::MAX));
+        assert_eq!(
+            int("9223372036854775808"),
+            IntResult::Big { negative: false }
+        );
+        assert_eq!(
+            int("-9223372036854775809"),
+            IntResult::Big { negative: true }
+        );
         assert_eq!(int("1__0"), IntResult::Invalid);
         assert_eq!(int("1_"), IntResult::Invalid);
         assert_eq!(int("_1"), IntResult::Invalid);
@@ -260,5 +306,54 @@ mod tests {
             int("99999999999999999999999999"),
             IntResult::Big { negative: false }
         );
+        // Numeric characters outside `Nd` are Python `ValueError`.
+        for bad in ["²", "½", "Ⅷ", "①", "四", "〇", "㊀"] {
+            assert_eq!(int(bad), IntResult::Invalid, "{bad}");
+        }
+        // Python 3.12's default 4300-digit conversion limit.
+        assert_eq!(
+            int(&"9".repeat(PY_INT_MAX_STR_DIGITS)),
+            IntResult::Big { negative: false }
+        );
+        assert_eq!(
+            int(&"9".repeat(PY_INT_MAX_STR_DIGITS + 1)),
+            IntResult::Invalid
+        );
+        assert_eq!(
+            int(&("1_".repeat(PY_INT_MAX_STR_DIGITS - 1) + "1")),
+            IntResult::Big { negative: false }
+        );
+        assert_eq!(
+            int(&("1_".repeat(PY_INT_MAX_STR_DIGITS) + "1")),
+            IntResult::Invalid
+        );
+    }
+
+    #[test]
+    fn int_text_is_python_str_int() {
+        assert_eq!(int_text("1_0").as_deref(), Some("10"));
+        assert_eq!(int_text(" 020 ").as_deref(), Some("20"));
+        assert_eq!(int_text("+5").as_deref(), Some("5"));
+        assert_eq!(int_text("-0").as_deref(), Some("0"));
+        assert_eq!(int_text("５０").as_deref(), Some("50"));
+        assert_eq!(
+            int_text("999999999999999999999").as_deref(),
+            Some("999999999999999999999")
+        );
+        assert_eq!(
+            int_text("-999999999999999999999").as_deref(),
+            Some("-999999999999999999999")
+        );
+        assert_eq!(int_text("x"), None);
+        assert_eq!(int_text("1__0"), None);
+        assert_eq!(int_text(&"9".repeat(PY_INT_MAX_STR_DIGITS + 1)), None);
+    }
+
+    #[test]
+    fn saturated_int_keeps_bounds() {
+        assert_eq!(int_saturated("-5"), Some(-5));
+        assert_eq!(int_saturated("999999999999999999999"), Some(i64::MAX));
+        assert_eq!(int_saturated("-999999999999999999999"), Some(i64::MIN));
+        assert_eq!(int_saturated("x"), None);
     }
 }

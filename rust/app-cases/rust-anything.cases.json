@@ -1083,6 +1083,134 @@
     "paper-create-invalid-calendar-params": {
       "digest": "8ccfc1a2aaa4cc2befda68ad8e2aa73de58ac7206968d7fcf1714658eb734fc8",
       "wild": []
+    },
+    "backtest-lookback-big-choice": {
+      "digest": "4b355dc7f30df8cb41eacbf782076484b30ccb1f1e581913406a200d41943f73",
+      "wild": []
+    },
+    "backtest-lookback-big-underscores": {
+      "digest": "6153701db5ebfd55ca725a1651a01fa5f5118091a7ed621091cac9b9a3975308",
+      "wild": []
+    },
+    "backtest-lookback-fullwidth-negative": {
+      "digest": "5082e5a629fdda669e1ee7d1c673fb048ccc5eab4c1c033f64cb52cf877db0c2",
+      "wild": []
+    },
+    "backtest-lookback-long-digits": {
+      "digest": "48e2d4ed60e5bd33c6f4e8bf14912932f7a8ad80259a275740841436dda44d7f",
+      "wild": []
+    },
+    "backtest-lookback-roman-nondigit": {
+      "digest": "adbd795a777916828d8f193b4bf873eef5dbdff2474ac006c998909475635f10",
+      "wild": []
+    },
+    "episode-run-id-before-options-trailing-dash": {
+      "digest": "0a16d5abf582ad5d6cddc84e0c56130f6f5d8d66dd6188e2a93a429cf3d5a335",
+      "wild": []
+    },
+    "episode-run-options-before-id-steps-zero": {
+      "digest": "516b387c648eaddd12830c33454e1b494639b6ca31019810f62f723bb2a37e3e",
+      "wild": []
+    },
+    "episode-run-steps-big-choice": {
+      "digest": "0b20f0c73e9f377f1a03fdde9fcbfc1a5fe8bc82e850e36724c902167316285f",
+      "wild": []
+    },
+    "episode-run-steps-long-digits": {
+      "digest": "52caebeb4042971b0145b7bbea2444b3632103e1c1c6e313a479ee547aef1dcc",
+      "wild": []
+    },
+    "help-option-equals-nonascii": {
+      "digest": "c246432cb1ff1e7b78656900eb4759c56002ee4a3429061d326e0951fa9af12e",
+      "wild": []
+    },
+    "paper-create-trailing-dash": {
+      "digest": "4b23523f9286d0f8067c8b7c500a729f079d55d52cae790f06942fee984839dc",
+      "wild": []
+    },
+    "paper-export-id-trailing-dash": {
+      "digest": "dbb7703c2540c91eb995acc462e330976010b1f96a86878cb0be0cc0c6c0bb64",
+      "wild": []
+    },
+    "paper-export-limit-before-id-trailing-dash": {
+      "digest": "3f88fd318cb8a3b9cc2873e6236ec762842bf3bab17def200a4e5d3c3297a08a",
+      "wild": []
+    },
+    "paper-export-limit-big-choice": {
+      "digest": "b1bdaee758363fa52302c3089639d73fd67ddaa6d73c86e742b3e2925558863a",
+      "wild": []
+    },
+    "paper-export-limit-control-char": {
+      "digest": "b8670181d45a89ba220887ebb35f0103c662021a89cdc216a9dca04a32cb3fe2",
+      "wild": []
+    },
+    "paper-export-limit-superscript-nondigit": {
+      "digest": "c9fab93ad01d09ae37c8bf7f601be20e17ab7bf290439d1659f5bd6d5a02ab54",
+      "wild": []
+    },
+    "paper-export-negative-id-limit-zero": {
+      "digest": "c9ebe284cc6bb7e4bdfeba2ecefb05891917b2a2f5eca9f1d7a2a6f468d281c7",
+      "wild": []
+    },
+    "paper-run-double-dash-id": {
+      "digest": "e2b1e86cc19835ccc6f865837476893fc740331766dc472d3d75db10882cb31e",
+      "wild": []
+    },
+    "paper-run-id-trailing-dash": {
+      "digest": "e66a482c2001b9ddfe595f3f741f77f537471a2ca4489f513948951b0f214960",
+      "wild": []
+    },
+    "paper-run-steps-before-id-trailing-dash": {
+      "digest": "2e52b3052b69b13a4e20bc17f9219b6e9e9240d4eb85263c09b372bf44de13fd",
+      "wild": []
+    },
+    "paper-run-steps-big-choice": {
+      "digest": "f49d3727b87422d816d3882b08eb13f49db81593137da16a2fe48ef6751eb5b6",
+      "wild": []
+    },
+    "paper-status-fullwidth-negative-id": {
+      "digest": "f254919dbc9f789f049f26ecbba02b5f0adb07bef000b04e9ab2f7592d13c085",
+      "wild": []
+    },
+    "paper-status-id-trailing-dash": {
+      "digest": "3a4ea47f00185c8e715e84b77a6437576461f3713396305a9d25c882cdf603df",
+      "wild": []
+    },
+    "paper-status-negative-id": {
+      "digest": "69cd15e7ff1f852f557a6dde396d44c4055ddd80b74003f9a6d8f4a38c8bc8a5",
+      "wild": []
+    },
+    "paper-step-equals-options-double-dash": {
+      "digest": "db0c0e16a3fdb474e6c9f2531a67453d485f61295801aadd2f1aecf5a27b02e3",
+      "wild": []
+    },
+    "paper-step-id-before-options-trailing-dash": {
+      "digest": "a4175ab045ca6479cd8a48aedfeaf8e632474ef9b504aba59a1eb147e41e1a2d",
+      "wild": []
+    },
+    "paper-step-options-before-id-trailing-dash": {
+      "digest": "305288b031b97554519f99da711f1b0ee4de59f413bf093621f13b65248faf2c",
+      "wild": []
+    },
+    "plan-cash-backslash": {
+      "digest": "12a4883333e5b06417249dbb1ec26125a60c88e7b048e7abce5e8f67a6e3b4f5",
+      "wild": []
+    },
+    "plan-cash-control-char": {
+      "digest": "7152223a7938d0d693f38771a9171570cf8939a5d0ce2d5c597ed011aca58549",
+      "wild": []
+    },
+    "plan-cash-embedded-quote": {
+      "digest": "d6f228f05217a79e3167263323173b583e76ebf9790b322e9d0f726ec483424f",
+      "wild": []
+    },
+    "plan-cash-fullwidth-negative-fee-error": {
+      "digest": "d1d7e74a16c6e8fb87811ae99cae57971c3cc4d68078f5067db564763584e553",
+      "wild": []
+    },
+    "plan-cash-superscript-nondigit": {
+      "digest": "ecbf5eaf50a55e552bff4817b029bc71c6b9b7257393433768d43114114af4da",
+      "wild": []
     }
   }
 }

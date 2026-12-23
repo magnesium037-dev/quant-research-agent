@@ -6,6 +6,7 @@
 # Fourteenth full approval simulation (270 cases, 288 binds, 248 waive, 6 attest): final 142 uncovered = error 134 + export 7 + env 1
 # (waived 248, attested 6, block 142; 744 = 66 matched + 288 bound + 248 waived + 142 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 141.
 # Fifteenth batch closed A1 1 (run_research experiment budget, low-cost 13 run_backtest single msg) + C8 1 (paper invalid calendar params, Rust fixture/data TypeError alignment); residual 144 -> 142 = A0 + B116 + C26.
+# Sixteenth batch (302-case snapshot, 2026-12-23): +32 non-obligations acceptance cases (paper -- forms/negative ids/>i64/non-Nd/repr error/Unicode Nd/episode run --); no new/changed obligation lines -> 288 bindings unchanged; verify 390 uncovered / 396 block (same 390 ids); sim14 final 142 unchanged; evidence cli_cases=302.
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====

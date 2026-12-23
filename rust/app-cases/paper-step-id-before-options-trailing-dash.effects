@@ -1,0 +1,10 @@
+db
+DB rust/qa-seed/research.db
+TABLE channel_bindings
+TABLE channel_pairings
+TABLE channel_sessions
+TABLE events
+TABLE experiments
+TABLE memories
+TABLE runs
+TABLE snapshots

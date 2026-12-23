@@ -56,7 +56,9 @@ pub(super) fn positional(word: &str) -> bool {
 }
 
 /// `argparse`'s `_negative_number_matcher` (`^-\d+$|^-\d*\.\d+$`): only these `-`-prefixed
-/// tokens are accepted as an option value instead of being treated as an option.
+/// tokens are accepted as an option value (or positional) instead of being treated as an
+/// option. Python's `\d` matches every Unicode `Nd` decimal digit, so `-５` / `-.５` qualify
+/// while `-²` / `-½` do not.
 pub(super) fn negative_number(word: &str) -> bool {
     let Some(rest) = word.strip_prefix('-') else {
         return false;
@@ -64,14 +66,13 @@ pub(super) fn negative_number(word: &str) -> bool {
     if rest.is_empty() {
         return false;
     }
-    if rest.bytes().all(|b| b.is_ascii_digit()) {
+    let decimal = super::pynum::is_decimal;
+    if rest.chars().all(decimal) {
         return true;
     }
     match rest.split_once('.') {
         Some((whole, fraction)) => {
-            whole.bytes().all(|b| b.is_ascii_digit())
-                && !fraction.is_empty()
-                && fraction.bytes().all(|b| b.is_ascii_digit())
+            whole.chars().all(decimal) && !fraction.is_empty() && fraction.chars().all(decimal)
         }
         None => false,
     }
@@ -133,16 +134,6 @@ fn parse_plan(words: &[&str]) -> Option<Request> {
         }
     }
     let cash = cash?;
-    // Position integer fields with non-ASCII Python digits/whitespace are left to the original.
-    for position in &positions {
-        let parts: Vec<&str> = position.split(':').collect();
-        if parts.len() == 3
-            && (matches!(parse_py_int(parts[1]), PyInt::Unsupported)
-                || matches!(parse_py_int(parts[2]), PyInt::Unsupported))
-        {
-            return None;
-        }
-    }
     Some(Request::Plan(PlanArgs {
         cash,
         positions,
@@ -168,13 +159,12 @@ enum PyInt {
     Value(i64),
     /// Not a valid Python `int` (`_position` raises the format `ValueError`).
     Invalid,
-    /// Valid in Python but outside the ASCII subset mirrored here (fall back to the original).
-    Unsupported,
 }
 
 /// Python `int(text)`: surrounding whitespace, optional sign, Unicode decimal digits with
 /// single underscores between digits. Valid integers outside `i64` saturate (they are rejected
-/// by `validate_portfolio`'s range checks); unmodelled Unicode digit blocks are `Unsupported`.
+/// by `validate_portfolio`'s range checks); anything Python's `int` rejects (including
+/// non-`Nd` numeric characters) is `Invalid`.
 fn parse_py_int(text: &str) -> PyInt {
     match super::pynum::int(text) {
         super::pynum::IntResult::Value(value) => PyInt::Value(value),
@@ -182,7 +172,6 @@ fn parse_py_int(text: &str) -> PyInt {
             PyInt::Value(if negative { i64::MIN } else { i64::MAX })
         }
         super::pynum::IntResult::Invalid => PyInt::Invalid,
-        super::pynum::IntResult::Unsupported => PyInt::Unsupported,
     }
 }
 
@@ -222,13 +211,13 @@ fn parse_positions(raw_positions: &[String]) -> Result<Vec<PositionArg>, StoreEr
         }
         let quantity = match parse_py_int(parts[1]) {
             PyInt::Value(value) => value,
-            PyInt::Invalid | PyInt::Unsupported => {
+            PyInt::Invalid => {
                 return Err(StoreError::value(POSITION_FORMAT_ERROR));
             }
         };
         let available_quantity = match parse_py_int(parts[2]) {
             PyInt::Value(value) => value,
-            PyInt::Invalid | PyInt::Unsupported => {
+            PyInt::Invalid => {
                 return Err(StoreError::value(POSITION_FORMAT_ERROR));
             }
         };
@@ -688,14 +677,38 @@ mod tests {
         assert_eq!(parse_py_int("١٢"), PyInt::Value(12));
         assert_eq!(parse_py_int("１２"), PyInt::Value(12));
         assert_eq!(parse_py_int("1_2"), PyInt::Value(12));
+        // Numeric characters outside Unicode `Nd` are Python `ValueError`s.
+        for bad in ["²", "½", "Ⅷ", "①", "四"] {
+            assert_eq!(parse_py_int(bad), PyInt::Invalid, "{bad}");
+        }
+        assert_eq!(
+            parse_py_int(&"9".repeat(super::super::pynum::PY_INT_MAX_STR_DIGITS)),
+            PyInt::Value(i64::MAX)
+        );
+        assert_eq!(
+            parse_py_int(&"9".repeat(super::super::pynum::PY_INT_MAX_STR_DIGITS + 1)),
+            PyInt::Invalid
+        );
     }
 
     #[test]
     fn negative_number_matches_argparse_pattern() {
-        for good in ["-5", "-0", "-.5", "-5.25"] {
+        for good in [
+            "-5",
+            "-0",
+            "-.5",
+            "-5.25",
+            "-５",
+            "-.５",
+            "-١٢",
+            "-𝟙𝟚",
+            "-１２.３",
+        ] {
             assert!(negative_number(good), "{good}");
         }
-        for bad in ["-", "-x", "-5.", "-inf", "--cash", "-5e3"] {
+        for bad in [
+            "-", "-x", "-5.", "-inf", "--cash", "-5e3", "-²", "-½", "-Ⅷ", "-①", "-四",
+        ] {
             assert!(!negative_number(bad), "{bad}");
         }
     }
