@@ -1067,6 +1067,14 @@
     "episode-run-review-projection-over-budget": {
       "digest": "4b6194c1a162dae26927904da7922e104b347038c14860e2030bbf91952cc78f",
       "wild": []
+    },
+    "chat-open-missing-session": {
+      "digest": "3b4bcc49359e412c8533d4b449e3a815a88c2b21cccbd83501c9db1d98645959",
+      "wild": []
+    },
+    "chat-approve-missing-memory": {
+      "digest": "034973a83668b55401893bf5345e0dfdede687eb9862fa2920d6f02f92a73726",
+      "wild": []
     }
   }
 }

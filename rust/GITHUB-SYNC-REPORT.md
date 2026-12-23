@@ -35,6 +35,12 @@
 - 本地 `feat/rust-port` 工作已在远端；未提交改动在提交前只存在于工作树。
 - 如需“防丢”，给主线加 protection/ruleset + required checks；若按 `.merge-plan` 建新 `qa/` 仓，先冻结本地工作树再迁移。
 
+## 更新（2026-12-23 12:55）
+
+- `feat/rust-port`：已推进至 `c3a709e` 及本轮提交（268 cases / 286 bindings / 第十三次模拟；最新 `git log -1`）；自 `77100c4` 起 **54+** 个提交；本地与远端一致；仍无 PR、未触碰 `main`/默认分支。
+- CI：`c3a709e` 及近期 push（`a694e4c`/`a77db5c`/`3f5b780`）均双平台 success；本轮提交待跑。
+- 其余结论不变：默认分支 `feat/research-agent-mvp` 与 `main` 分叉、无保护/required checks、无 force-push/删分支/revert 证据；主线与 PR 仍待用户决定（`USER-DECISIONS.md` §2）。
+
 ## 更新（2026-12-23 12:20）
 
 - `feat/rust-port`：已推进至 `a694e4c` 及本轮提交（266 cases / 284 bindings / 第十二次模拟 / Unicode Nd 扩展；最新 `git log -1`）；自 `77100c4` 起 **52+** 个提交；本地与远端一致；仍无 PR、未触碰 `main`/默认分支。

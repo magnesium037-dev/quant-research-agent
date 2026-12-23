@@ -1836,3 +1836,44 @@ Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-si
 - 若用户批准 284 bindings + 248 waive + 6 attest：真实 684 block → **146 block**（146 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 146 = error 138 + export 7 + env 1；env waiver → **145**。
 - 后续：残余 146 = A1（run_research 实验预算耗尽）+ B115 + C30；A2/A3 归零；第 14 批无低成本可达项（A1 需 13 次 backtest、effects 大 → 保留 A/转 C/waive；其余为 C30 决策/waive 与 B115 waive）；地板：A 全关 1 → 145=B115+C30；B waive → C30；推荐下界≈115，保守 115–145（C8+C9+C10 暂缓 17 → 132–145）。
 - 风险：266 cases 的 Python 全量 replay 进行中、Rust 待跑；review_projection 依赖 big-ev 110,000 字符 seed；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。
+## 第十三次全批准模拟（2026-12-23；268 cases；286 bindings；第十四批后）
+
+仅在 `%TEMP%\oblig-full-sim13\repo`（268-case 仓库副本，排除 target）执行；真实仓库未激活 bindings/decisions、未 waive/attest、未改源码/case、未 `--evidence --write`（lead 已刷新真实证据 268/744；副本 268 基线 394/400）。沿用 §1–§5 的 248 条 waive + 6 family attest（exact ids/组不变），纳入第十四批 2 条 error（284→286；chat `_chat_run`、`main` pending memory）；另 `Too many redirects` 复核 C10→B10（死代码，不影响 bindings）。
+
+### 结果总览
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，268 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（286 bindings，未 waive） | **392** | 6 | **398** | 0 | 0 | error 202 + export 165 + flag 16 + env 9；较 sim12 −2 |
+| ① 248 条 waive 后 | **144** | 6 | **150** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **144** | **0** | **144** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `obligations --check --json`：**uncovered 144**（error-path **136** / export **7** / env **1**=`env:QAGENT_KNOWLEDGE_DIR`）、families []、**waived 248**、**attested 6**、wildcards 0、fallbacks 0、notes []；`--check` **exit 1**，文本 `Standing …: 144 block app lift`。
+- 账目：**744 = matched 66 + bound 286 + waived 248 + uncovered 144**；相对第十二次（146）**−2**；env waiver → **143**；worker 剔除 → **145**；allocation 严格剔除 → **146**；import2 绑定 → **142**。
+### 执行命令与结果
+
+```powershell
+# 1) 副本（268 cases）激活 286 条 proposed bindings
+Copy-Item "<repo>\rust\obligations-bindings.proposed.toml" "%TEMP%\oblig-full-sim13\repo\rust\obligations-bindings.toml"
+& $ra obligations "%TEMP%\oblig-full-sim13\repo" --check --json   # 392 uncovered + 6 = 398 block
+# 2) 39 组/248 ids waive（exact ids/reason 同第一次模拟附录 A）
+& $ra obligations waive '<组内 exact ids…>' --reason '<组 reason>' --repo "%TEMP%\oblig-full-sim13\repo"
+# 3) 6 family attest
+& $ra obligations attest <export|command|flag|route|env|error-path> --reason '<理由>' --repo "%TEMP%\oblig-full-sim13\repo"
+& $ra obligations "%TEMP%\oblig-full-sim13\repo" --check --json   # exit 1；144 / 0 / 144；waived 248；attested 6
+```
+
+- **探针**：`command:runs`（已绑定关闭）与 `#ask`（自动 matched）waive → exit 2，`error: nothing to waive: \`<id>\` has a recorded case`；状态不变（392 uncovered/waived 0）。
+- **过滤/跳过**：248 个提案 waive id 与 286 bindings 后 blocking（392）求交：全部仍 blocking → skipped 0；39 组 exit 0、被拒 0；ADRs 009–047；attest 6/6 exit 0（ADRs 048–053）。
+### 最终仍 blocking 的 144 条（分组）
+
+- error-path（136）：`src/qagent/episode.py` 46、`src/qagent/agent.py` 15、`src/qagent/store.py` 13、`src/qagent/data.py` 12、`src/qagent/materials.py` 12、`src/qagent/paper.py` 11、`src/qagent/paper_data.py` 7、`src/qagent/episode_runtime.py` 6、`src/qagent/strategy.py` 6、`src/qagent/planning.py` 4、`src/qagent/memory.py` 2、`src/qagent/backtest.py` 1、`src/qagent/cli.py` 1。
+- export（7）：`src/qagent/agent.py` 3、`src/qagent/memory.py` 2、`src/qagent/episode.py` 1、`src/qagent/store.py` 1。
+- env（1）：`ENV` 1。
+- export 7 清单：`compress_memory`、`definition`、`text_schema`、`set_episode_opportunity`、`apply_summary`、`fallback_summary`、`Store.get_snapshot`。
+### 结论与建议（最终）
+
+- 若用户批准 286 bindings + 248 waive + 6 attest：真实 684 block → **144 block**（144 uncovered、0 family、248 waived、6 attested）；仍不可 lift，剩余 144 = error 136 + export 7 + env 1；env waiver → **143**。
+- 最终 A/B/C：**144 = A1（1：run_research 实验预算耗尽）+ B116（B1 18、B2 11、B3 9、B4 8、B5 6、B6 12、B7 13、B8 10、B9 13、B10 16）+ C27（C1 6、C2 2、C3 2、C5 1、C8 1、C9 6、C10 9）**；A2/A3 归零；C4/C6/C7 已关闭；`Too many redirects` C10→B10（死代码）。
+- 第 15 批：无低成本可达项；C10 需远端 fetch seam（9）、C9/C8 需宽口径/fixture（7）、C1 overflow（6）、C2/C3/C5 决策（5）、A1 高成本（1）；建议收尾进入 waive/决策审批。地板：A 全关 1 → 143=B116+C27；B waive → C27；推荐下界≈116；保守 116–143（C8+C9+C10 暂缓 16 → 132–143）。
+- 风险：268 cases 的 Python 全量 replay 进行中、Rust 待跑；chat 2 条依赖 `.stdin`/qa-seed；Too many redirects 死代码判定依赖 range(4)/:67（改 redirect 逻辑需复核）；C8/C9/C10 需 fixture/wrapper/fetch seam；worker/allocation/import2/env 边界；attest 指纹；真实仓库无 active decisions。

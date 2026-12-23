@@ -1,11 +1,11 @@
 # PROPOSED binding draft for rust-anything obligations; NOT ACTIVE (no active bindings file).
-# Thirteenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify13\repo against the 266-case snapshot:
-# with the first 282 bindings baseline was 396 uncovered / 402 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
-# adding the 2 error bindings of section 21 gives 394 uncovered / 400 block
-# (2/2 removed: 2 error, 0 new, no validation error). Total binds = 284.
-# Twelfth full approval simulation (266 cases, 284 binds, 248 waive, 6 attest): final 146 uncovered = error 138 + export 7 + env 1
-# (waived 248, attested 6, block 146; 744 = 66 matched + 284 bound + 248 waived + 146 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 145.
-# Thirteenth batch closed A2 1 (episode attempt limit) + A3 1 (review_projection over budget); residual 148 -> 146 = A1 (run_research experiment budget) + B115 + C30.
+# Fourteenth batch verified 2026-12-23 in %TEMP%\oblig-bind-verify14\repo against the 268-case snapshot:
+# with the first 284 bindings baseline was 394 uncovered / 400 block (incl. env drift QAGENT_KNOWLEDGE_DIR);
+# adding the 2 error bindings of section 22 gives 392 uncovered / 398 block
+# (2/2 removed: 2 error, 0 new, no validation error). Total binds = 286.
+# Thirteenth full approval simulation (268 cases, 286 binds, 248 waive, 6 attest): final 144 uncovered = error 136 + export 7 + env 1
+# (waived 248, attested 6, block 144; 744 = 66 matched + 286 bound + 248 waived + 144 uncovered). env:QAGENT_KNOWLEDGE_DIR waiver would make 143.
+# Fourteenth batch closed C6 chat 2 (cli._chat_run + cli.main pending-memory); residual 146 -> 144 = A1 (run_research experiment budget) + B116 + C27; Too many redirects reclassified C10->B10 (dead code).
 # Real ledger 744 entries; real current check 678 uncovered / 684 block (not activated). Re-run --evidence --write before applying.
 
 # ===== first batch (134-case snapshot; 102 binds; 677 -> 575 uncovered) =====
@@ -1712,7 +1712,7 @@ obligation = "error:src/qagent/paper.py#_target:raise ValueError(\"Paper session
 cases = ["cli:paper-run-no-weekly-signal"]
 reason = "cli:paper-run-no-weekly-signal（argv=['paper', 'run', '0a000000000000000000000000000001', '--steps', '1']，exit 1；stderr=`错误: Paper session has no observable weekly signal`；stdout 空；.effects 无 error（未创建 run / effects 仅 DB 元信息））；触发输入：`paper run 0a…001 --steps 1`；seed calendar 同周仅 3 天并重算 snapshot_id（无 prior/可观测 weekly signal）；paper.py:269-276 `_target(state, observed, execution)`：`if not prior ...: raise ValueError(\"Paper session has no observable weekly signal\")`（:276）；paper run 路径在状态观察/目标计算阶段抛出（失败于创建 run 前；effects 仅 DB 元信息）；CLI stderr `错误:`；对应复核 A3 项 `paper._target`（已关）。"
 
-# ===== thirteenth batch (266-case snapshot; +2 error = episode.decide_episode attempt limit + episode_runtime.review_projection context budget; 396 -> 394; no strengthens) =====
+# ===== thirteenth batch (266-case snapshot; +2 error = episode.decide_episode attempt limit + episode_runtime.review_projection context budget; 396 -> 394) =====
 # kind: error
 [[bind]]
 obligation = "error:src/qagent/episode.py#decide_episode:raise ValueError(\"Episode attempt limit reached\")"
@@ -1724,3 +1724,16 @@ reason = "cli:episode-run-attempt-limit（argv=['episode', 'run', 'e200000000000
 obligation = "error:src/qagent/episode_runtime.py#review_projection:raise ValueError(\"完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘\")"
 cases = ["cli:episode-run-review-projection-over-budget"]
 reason = "cli:episode-run-review-projection-over-budget（argv=['episode', 'run', 'e4000000000000000000000000000004', '--steps', '1']，exit 1（partial）；stderr 空；stdout 含 `结果与反事实复盘尚未完整保存。`；.effects tool event result.error=`完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘`）；触发输入：`episode run e7…007 --steps 1`；completed review seed（version=1、cursor=1=steps 长度=execution_dates 长度、snapshot_id 校验通过）；`steps[0].evidence` 含 `source_id=\"big-ev\"`、`content=\"b\"*110000`（无 facts）、`decision.evidence_ids=[\"big-ev\"]`；脚本 episode_outcome；base projection 6,744 字节 → 116,987 字节；episode_runtime.py:185-188 dispatch `episode_outcome`（review phase）→ `episode.review_episode` + `episode.episode_trajectory` → `review_projection(trajectory, payload)`（:201-235）；`cited_sources` 收录被引用的 big-ev 且无 facts 时带完整 content（:217-218）；`if len(json.dumps(projected, ensure_ascii=False)) > 110_000: raise ValueError(\"完整复盘超出单轮上下文预算，需要分段审阅；未截取成已完成复盘\")`（:232-233）；agent 工具循环捕获 → failures；run partial；effects episode_outcome result.error 同文案；**对应 A3 第 13 批可选计划**（seed 膨胀可行；复核确认）。"
+
+# ===== fourteenth batch (268-case snapshot; +2 error = cli._chat_run missing session + cli.main missing pending memory (C6 chat stdin); 394 -> 392; no strengthens) =====
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/cli.py#_chat_run:raise ValueError(\"会话 ID 不唯一或不存在\")"
+cases = ["cli:chat-open-missing-session"]
+reason = "cli:chat-open-missing-session（argv=['chat', '--plain']（`chat --plain`，.stdin=`/open zzz-missing / /exit`），exit 1；stderr=`错误: 会话 ID 不唯一或不存在`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（无历史 run）；stdin `/open zzz-missing` → 命令解析 `/open <prefix>` → `_chat_open` → `_chat_run(store, 'zzz-missing')`；`matches=[run for run in store.list_runs() if run['id'].startswith(prefix)]` 为 0 个；cli.py:146-150 `_chat_run`：`if len(matches) != 1: raise ValueError(\"会话 ID 不唯一或不存在\")`（:149）；`_chat_open` 调用；chat 主循环捕获 → stderr `错误:`；LLM env 全空且未触发模型请求；**对应 C6 交互 chat 项**（第 14 批关闭）。"
+
+# kind: error
+[[bind]]
+obligation = "error:src/qagent/cli.py#main:raise ValueError(\"待确认记忆 ID 不存在或不唯一\")"
+cases = ["cli:chat-approve-missing-memory"]
+reason = "cli:chat-approve-missing-memory（argv=['chat', '--plain']（`chat --plain`，.stdin=`/approve zzz-no-such / /exit`），exit 1；stderr=`错误: 待确认记忆 ID 不存在或不唯一`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（pending 无匹配）；stdin `/approve zzz-no-such` → chat 主循环 `question.startswith(('/approve ', '/reject '))` → `matches=[item for item in store.memory_list('pending') if item['id'].startswith('zzz-no-such')]` 为 0 个；cli.py:375-382 chat 主循环：`if len(matches) != 1: raise ValueError(\"待确认记忆 ID 不存在或不唯一\")`（:380）；main 捕获 → stderr `错误:`；未进入 memory_approve/reject；**对应 C6 交互 chat 项**（第 14 批关闭）。"

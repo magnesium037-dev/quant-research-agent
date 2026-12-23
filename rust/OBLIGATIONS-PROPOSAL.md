@@ -2057,3 +2057,60 @@ error:src/qagent/expert.py#get_historical_cases:raise ValueError("案例记录�
 - 本批后剩余 146 = A1（run_research 实验预算）+ B115 + C30；`OBLIGATIONS-RESIDUAL-DRAFT.md` 已同步（146 基线；A1 only；A2/A3 归零；第 13 批关闭 2；第 14 批无低成本；地板 115–145；17 条命令）。
 - 第 14 批建议：不再新增低成本 case；A1 实验预算（13 次 backtest，effects 大）保留 A 或转 C/waive；C30 进入用户决策/waive（C1 overflow、C2 import、C3 无调用者、C5 env、C6 chat、C8 Rust fixture、C9 paper_data wrapper、C10 materials fetch seam/大 fixture）；B115 批量 waive 审阅。
 - 风险：266 cases 的 Python 全量 replay 进行中、Rust 待跑（lead 另有未提交 `pynum.rs`/`argparse.rs` Unicode Nd 改动，不关 obligations，未触碰）；review_projection 依赖 big-ev 110,000 字符 seed（6,744→116,987，阈值 110,000；重录时需保持）；C8/C9/C10 需 fixture/wrapper/宽口径/fetch seam；worker/allocation/import2/env 边界影响 147/148/144/145；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。
+## 22. 第十四批绑定扩展与最终残余（2026-12-23；268-case 快照；新增 2 error；0 export / 0 强化）
+
+**状态**：`rust/obligations-bindings.proposed.toml` 由 284 → **286 条**（+2 error，proposed，仍未激活）；真实仓库无 active bindings/decisions，未 waive/attest、未改源码/case、未在真实仓库 `--evidence --write`（lead 已刷新真实证据 268/744；268 副本基线 394/400）。本批 2 个 chat stdin case 全部核对：`cli._chat_run 会话 ID 不唯一或不存在`、`cli.main 待确认记忆 ID 不存在或不唯一`（C6 交互 chat 归零）；另复核 `materials._fetch: Too many redirects` 为死代码 → C10→B10；最终残余 **144 = A1（run_research 实验预算耗尽）+ B116 + C27**。
+
+### 22.1 2 个新 case 逐条归属
+| # | 新 case | 输出/证据 | obligation | 处理 |
+|---:|---|---|---|---|
+| 1 | `chat-open-missing-session` | `chat --plain` + `.stdin` `/open zzz-missing`、`/exit`；exit1；stderr `错误: 会话 ID 不唯一或不存在`；stdout chat 头部+提示（无模型请求）；effects 仅 DB 元信息（无 error）；QAGENT_HOME=`rust/qa-seed` 无历史 run → `matches` 0 个 | `cli._chat_run:raise ValueError("会话 ID 不唯一或不存在")`（cli.py:146-150，:149；`_chat_open`→`_chat_run`） | **新增 error**（C6；第 14 批关闭） |
+| 2 | `chat-approve-missing-memory` | `chat --plain` + `.stdin` `/approve zzz-no-such`、`/exit`；exit1；stderr `错误: 待确认记忆 ID 不存在或不唯一`；stdout chat 头部+提示；effects 仅 DB 元信息；qa-seed pending 无匹配 → `matches` 0 个 | `cli.main:raise ValueError("待确认记忆 ID 不存在或不唯一")`（cli.py:375-382，:380；chat 主循环 `/approve` 分支） | **新增 error**（C6；第 14 批关闭） |
+
+**合计**：2 个新 id = 2 error；0 export/0 强化。
+
+### 22.2 新增 2 条（reason 详见 TOML §22）
+
+- **1.** `error:src/qagent/cli.py#_chat_run:raise ValueError("会话 ID 不唯一或不存在")` ← `cli:chat-open-missing-session`
+  - cli:chat-open-missing-session（argv=['chat', '--plain']（`chat --plain`，.stdin=`/open zzz-missing / /exit`），exit 1；stderr=`错误: 会话 ID 不唯一或不存在`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（无历史 run）；stdin `/open zzz-missing` → 命令解析 `/open <prefix>` → `_chat_open` → `_chat_run(store, 'zzz-missing')`；`matches=[run for run in store.list_runs() if run['id'].startswith(prefix)]` 为 0 个；cli.py:146-150 `_chat_run`：`if len(matches) != 1: raise ValueError("会话 ID 不唯一或不存在")`（:149）；`_chat_open` 调用；chat 主循环捕获 → stderr `错误:`；LLM env 全空且未触发模型请求；**对应 C6 交互 chat 项**（第 14 批关闭）。
+- **2.** `error:src/qagent/cli.py#main:raise ValueError("待确认记忆 ID 不存在或不唯一")` ← `cli:chat-approve-missing-memory`
+  - cli:chat-approve-missing-memory（argv=['chat', '--plain']（`chat --plain`，.stdin=`/approve zzz-no-such / /exit`），exit 1；stderr=`错误: 待确认记忆 ID 不存在或不唯一`；stdout 为 chat 交互头部+提示（无模型请求）；.effects 仅 DB 元信息（无 error））；触发输入：QAGENT_HOME=rust/qa-seed（pending 无匹配）；stdin `/approve zzz-no-such` → chat 主循环 `question.startswith(('/approve ', '/reject '))` → `matches=[item for item in store.memory_list('pending') if item['id'].startswith('zzz-no-such')]` 为 0 个；cli.py:375-382 chat 主循环：`if len(matches) != 1: raise ValueError("待确认记忆 ID 不存在或不唯一")`（:380）；main 捕获 → stderr `错误:`；未进入 memory_approve/reject；**对应 C6 交互 chat 项**（第 14 批关闭）。
+
+### 22.3 收尾复核：`materials._fetch: Too many redirects` 死代码（C10→B10）
+
+- **结论：不可达/死代码 → B10**。`materials.py:52-96 _fetch`：`for hop in range(4)`（hop=0..3）；redirect 分支（301/302/303/307/308）在 `hop == 3` 时 `if not location or hop == 3: raise ValueError("Missing redirect target or too many redirects")`（:67），先于 `continue`；非 redirect 分支只会 `return` 或继续 `raise`（超时/HTTP/10MB/压缩等）；循环不可能正常结束到 :96，故 :95 `raise ValueError("Too many redirects")` 不可达；无 CLI/tool/worker 路径可触发（`_fetch` 仅在 `materials` worker 内，redirect 4 次必在 :67 抛）。**C10 10→9、C 28→27、B 115→116**。
+- 最终残余 **144 = A1（1：run_research 实验预算耗尽）+ B116 + C27**；B 组：B1 18、B2 11、B3 9、B4 8、B5 6、B6 12、B7 13、B8 10、B9 13、B10 16（含 Too many redirects）；C 组：C1 6、C2 2、C3 2、C5 1、C8 1、C9 6、C10 9（C4/C6/C7 已关闭）；A2/A3 归零。
+- **第 15 批结论：无低成本可达项**。C10（9）需远端 materials fetch seam；C9（6）paper_data wrapper 宽口径/改 wrapper；C8（1）需 Rust fixture calendar 类型；C1（6）overflow fixture；C2 import（2）/C3 无调用者（2）/C5 env（1）为决策/waive；A1 实验预算需 >12 次 run_backtest（MAX_EXPERIMENTS=12；agent.py:883-884；13 次可行但 effects/fixture 体积与耗时大）→ 建议保留 A/转 C/waive。建议收尾进入 waive/决策审批。
+- 地板：A 全关（1）→ **143 = B116 + C27**；B 全 waive → **C27**；推荐处理下界≈**116**（仅 B116）；保守 **116–143**；C8+C9+C10 暂缓（1+6+9=16）→ **132–143**。
+- 边界变体：主口径 **144**；env waiver → **143**；worker 边界剔除 → **145**；allocation 严格剔除 → **146**；import2 绑定 → **142**。
+
+### 22.4 验证（`%TEMP%\oblig-bind-verify14\repo`，268 cases，284→286 bindings）
+| 项目 | 旧 284 bindings（副本 baseline） | +第十四批 2 后 |
+|---|---:|---:|
+| uncovered | **394** | **392** |
+| family blockers | 6 | 6 |
+| block `app lift` | **400** | **398** |
+| validation error | 0 | **0** |
+| removed | — | **2（恰为新 id 集合：2 error）** |
+| new uncovered | — | **0** |
+
+- 命令：副本（268 cases、evidence cli_cases=268/entries 744）→ 复制 284 proposed 为 active → check=394/400 → 加第十四批 2 条后 check=392/398；exit 1；无 validation error；差集恰为 2 个新 id；new 0；286 条全部被接受。
+### 22.5 第十三次全批准模拟（268 cases；286 bindings）
+
+在全新副本 `%TEMP%\oblig-full-sim13\repo`（268 cases，286 bindings）执行 286 bindings → 248 waive（39 组，§1–§4 exact ids）→ 6 family attest（ADRs 009–053）：
+| 阶段 | uncovered | family blockers | block | waived | attested | 说明 |
+|---|---:|---:|---:|---:|---:|---|
+| 真实仓库（当前，268 证据） | 678 | 6 | 684 | 0 | 0 | 744 ledger；未动真实仓库 |
+| 副本 baseline（286 bindings，未 waive） | **392** | 6 | **398** | 0 | 0 | error 202 + export 165 + flag 16 + env 9；较 sim12 −2 |
+| ① 248 条 waive 后 | **144** | 6 | **150** | **248** | 0 | 39 组 exit 0；跳过 0；被拒 0；ADRs 009–047 |
+| ② 6 family attest 后（最终） | **144** | **0** | **144** | **248** | **6** | ADRs 048–053；exit 1；仍非 lift-ready |
+
+- 最终 `--check --json`：**uncovered 144（error-path 136 + export 7 + env 1）**、families []、waived 248、attested 6、wildcards 0、fallbacks 0、notes []；exit 1，文本 `Standing …: 144 block app lift`。
+- 账目：**744 = matched 66 + bound 286 + waived 248 + uncovered 144**；较 sim12（146）**−2**；env waiver → **143**；worker 边界剔除 → **145**；allocation 严格剔除 → **146**；import2 绑定 → **142**。
+- 残余 144：error 136 分模块 = episode 46、agent 15、store 13、data 12、materials 12、paper 11、paper_data 7、episode_runtime 6、strategy 6、planning 4、memory 2、backtest 1、cli 1（较 sim12：cli 3→1（chat 2 关）；其余不变）；export 7 = agent 3（compress_memory/definition/text_schema）+ memory 2（apply_summary/fallback_summary）+ episode 1（set_episode_opportunity）+ store 1（Store.get_snapshot）；env 1=`env:QAGENT_KNOWLEDGE_DIR`。
+- 探针：`command:runs`/`#ask` 已关闭 id waive → exit 2 `nothing to waive: … has a recorded case`；39 组 waive 全 exit 0、0 skipped、0 refused；attest 6/6 exit 0。
+### 22.6 最终残余与风险
+
+- 最终 `OBLIGATIONS-RESIDUAL-DRAFT.md`：**144 = A1（1）+ B116 + C27**（144/144 id 全列；历史 190→174→159→152→148→146→144；第 14 批关闭记录 + Too many redirects 复核；第 15 批无低成本结论；地板 143/116–143；17 条 waive 命令）。
+- 第 15 批/收尾：无低成本可达项；建议就 B116 批量 waive、C27 逐组决策（C10 远端 fetch seam 9、C9 paper_data wrapper 6、C8 Rust fixture 1、C1 overflow 6、C2 import 2、C3 无调用者 2、C5 env 1）、A1 实验预算 1 条转 C/waive 或保留延后；env waiver →143。
+- 风险：268 cases 的 Python 全量 replay 进行中、Rust 待跑；chat 2 条依赖 `.stdin` 与 qa-seed 无匹配（stdin `/open`、`/approve`）；Too many redirects 死代码判定依赖 `for hop in range(4)` 与 :67 分支（若未来改 hop 数/redirect 处理需复核）；C8/C9/C10 需 fixture/wrapper/fetch seam 或 waive；worker/allocation/import2/env 边界影响 145/146/142/143；attest 指纹随 ledger 变化须最后执行；真实仓库无 active decisions。

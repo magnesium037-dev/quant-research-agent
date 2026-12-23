@@ -284,6 +284,8 @@
     "paper-run-attempt-limit",
     "paper-run-no-weekly-signal",
     "episode-run-attempt-limit",
-    "episode-run-review-projection-over-budget"
+    "episode-run-review-projection-over-budget",
+    "chat-open-missing-session",
+    "chat-approve-missing-memory"
   ]
 }

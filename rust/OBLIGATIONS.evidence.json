@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything/evidence@1",
   "sources": {
-    "cli_cases": 266,
+    "cli_cases": 268,
     "http_cases": 0,
     "units": [
       {
