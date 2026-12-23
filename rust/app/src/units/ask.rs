@@ -540,7 +540,19 @@ fn resolve_allowed(files: &[String]) -> Option<Vec<String>> {
 
 fn build_dispatcher(fixture: Option<&Fixture>) -> Result<BuiltinDispatcher, Fatal> {
     let client = fixture::build_client(fixture).map_err(|error| Fatal::from_store(&error))?;
-    Ok(BuiltinDispatcher::live(Arc::new(client)))
+    let dispatcher = BuiltinDispatcher::live(Arc::new(client));
+    // The original fixture patches `planning._now` to the fixture clock, so the agent's
+    // `plan_rebalance`/`review_plan` tools must evaluate `now` from the same clock instead of
+    // the wall clock (which changes `needs_input`/`wait` decisions).
+    match fixture {
+        Some(fixture) => {
+            let now = fixture
+                .market_time()
+                .map_err(|error| Fatal::from_store(&error))?;
+            Ok(dispatcher.with_planning_now(now))
+        }
+        None => Ok(dispatcher),
+    }
 }
 
 fn run_field(row: &Value, key: &str, default: &str) -> Result<Value, Fatal> {
@@ -1086,6 +1098,31 @@ mod tests {
         }
         assert!(parse("ask", &words(&["q", "--"])).is_some());
         assert!(parse("ask", &words(&["--", "a", "b"])).is_none());
+    }
+
+    #[test]
+    fn dispatcher_uses_fixture_clock_for_planning_tools() {
+        // Python's fixture patches `planning._now`; the ask dispatcher must read the same clock
+        // or `plan_rebalance`/`review_plan` compare the portfolio date with the wall clock.
+        let fixture = Fixture::from_value(&json!({
+            "schema": "qagent/app-plan-fixture@1",
+            "now": "2026-09-21T10:00:00+08:00",
+            "store": {
+                "clock_base": "2026-09-21T02:00:00+00:00",
+                "clock_step_seconds": 1,
+                "run_ids": ["run-plan-clock"]
+            }
+        }))
+        .unwrap();
+        let dispatcher = build_dispatcher(Some(&fixture)).unwrap();
+        assert_eq!(
+            dispatcher.planning_now.map(|now| now.isoformat()),
+            Some("2026-09-21T10:00:00+08:00".to_string())
+        );
+        assert_eq!(
+            dispatcher.planning_now,
+            Some(fixture.market_time().unwrap())
+        );
     }
 
     #[test]
